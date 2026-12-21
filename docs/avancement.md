@@ -4,11 +4,11 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **En cours : lot 1**, à valider à l'écran par le propriétaire.
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 2.**
 
 | Lot | État |
 | --- | --- |
-| 1. Squelette, tests, lint, Docker | Codé, à valider à l'écran |
+| 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
 | 2. Lecture des GEDCOM et GDZ, compteurs | À faire |
 | 3. Base, arbres multiples, écran d'import | À faire |
 | 4. Fiches et recherche | À faire |
