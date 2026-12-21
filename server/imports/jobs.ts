@@ -1,0 +1,198 @@
+import { createHash, randomUUID } from 'node:crypto'
+import { createWriteStream } from 'node:fs'
+import { mkdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+import { Transform, type Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
+import { Worker } from 'node:worker_threads'
+import { GedcomError } from '../../core/gedcom/model.ts'
+import type { ImportAnswers, ImportJob } from '../../core/trees.ts'
+import type { AppDatabase } from '../db/database.ts'
+import { dataPaths, SOURCE_FILE, tidyTreeFiles } from '../files.ts'
+import type { TreeScope } from '../trees/access.ts'
+import { readImportFolders } from '../trees/queries.ts'
+import { explainImportError } from './errors.ts'
+import type { ImportRequest } from './run-import.ts'
+import type { WorkerMessage } from './worker.ts'
+
+/** Taille maximale d'un fichier envoyé, en octets. */
+export const MAX_UPLOAD_SIZE = 2 * 1024 ** 3
+
+export class ImportConflict extends Error {}
+
+interface Entry {
+  scope: TreeScope
+  job: ImportJob
+  request: ImportRequest
+  isCancelled: boolean
+  worker?: Worker
+  upload?: AbortController
+  /** Fin du travail en cours : réception du fichier ou import. */
+  finished: Promise<void>
+}
+
+/** Imports en cours, un par arbre. Ils passent l'un après l'autre pour ménager la mémoire. */
+export class ImportJobs {
+  readonly #db: AppDatabase
+  readonly #dataDir: string
+  readonly #entries = new Map<number, Entry>()
+  #queue: Promise<void> = Promise.resolve()
+
+  constructor(db: AppDatabase, dataDir: string) {
+    this.#db = db
+    this.#dataDir = dataDir
+  }
+
+  get({ treeId }: TreeScope): ImportJob | null {
+    return this.#entries.get(treeId)?.job ?? null
+  }
+
+  /** Reçoit un fichier, puis lance sa lecture en arrière-plan. Se termine quand le fichier est reçu. */
+  async start(scope: TreeScope, fileName: string, content: Readable): Promise<void> {
+    const previous = this.#entries.get(scope.treeId)
+    if (previous && ['queued', 'running'].includes(previous.job.state)) {
+      content.resume()
+      throw new ImportConflict('Un import est déjà en cours pour cet arbre.')
+    }
+    const folder = randomUUID()
+    const received = Promise.withResolvers<void>()
+    const upload = new AbortController()
+    const entry: Entry = {
+      scope,
+      job: { fileName, state: 'running', step: 'receiving' },
+      request: {
+        dataDir: this.#dataDir, treeId: scope.treeId, userId: scope.userId, folder, fileName,
+        fileHash: '', fileSize: 0, isConfirmed: false, answers: {},
+      },
+      isCancelled: false,
+      upload,
+      finished: received.promise,
+    }
+    // La place est prise avant toute attente : deux envois simultanés ne se croisent pas.
+    this.#entries.set(scope.treeId, entry)
+    if (previous) await this.#discardFiles(previous)
+
+    const staged = this.#stagedFolder(entry)
+    const hash = createHash('sha256')
+    const control = new Transform({
+      transform(chunk: Buffer, _encoding, done) {
+        entry.request.fileSize += chunk.length
+        if (entry.request.fileSize > MAX_UPLOAD_SIZE) {
+          done(new GedcomError('Ce fichier est trop volumineux : la limite est de 2 Go.'))
+          return
+        }
+        hash.update(chunk)
+        done(null, chunk)
+      },
+    })
+    try {
+      await mkdir(staged, { recursive: true })
+      await pipeline(content, control, createWriteStream(join(staged, SOURCE_FILE)), { signal: upload.signal })
+      entry.request.fileHash = hash.digest('hex')
+      if (!entry.isCancelled) this.#enqueue(entry)
+    } catch (error) {
+      await this.#discardFiles(entry)
+      if (!entry.isCancelled) entry.job = { fileName, state: 'failed', message: explainUpload(error) }
+    } finally {
+      delete entry.upload
+      received.resolve()
+    }
+  }
+
+  /** Confirme un remplacement. Il peut revenir à l'état « confirm » si une question reste sans réponse. */
+  confirm(scope: TreeScope, answers: ImportAnswers): void {
+    const entry = this.#entries.get(scope.treeId)
+    if (entry?.job.state !== 'confirm') throw new ImportConflict('Aucun import n’attend de confirmation.')
+    entry.request.answers = answers
+    entry.request.isConfirmed = true
+    this.#enqueue(entry)
+  }
+
+  /** Abandonne l'import et efface le fichier reçu. Sans effet s'il n'y en a pas. */
+  async cancel(scope: TreeScope): Promise<void> {
+    const entry = this.#entries.get(scope.treeId)
+    if (!entry) return
+    entry.isCancelled = true
+    entry.upload?.abort()
+    await entry.worker?.terminate()
+    // Un import en file d'attente se retire de lui-même quand vient son tour.
+    if (entry.job.state !== 'queued') await entry.finished
+    await this.#discardFiles(entry)
+    if (this.#entries.get(scope.treeId) === entry) this.#entries.delete(scope.treeId)
+  }
+
+  #stagedFolder({ request }: Entry): string {
+    return join(dataPaths(this.#dataDir).staging, request.folder)
+  }
+
+  /** Retire le fichier reçu et tout dossier que la base ne connaît pas. */
+  async #discardFiles(entry: Entry): Promise<void> {
+    await rm(this.#stagedFolder(entry), { recursive: true, force: true })
+    await tidyTreeFiles(this.#dataDir, entry.scope.treeId, readImportFolders(this.#db, entry.scope))
+  }
+
+  #enqueue(entry: Entry): void {
+    const { fileName } = entry.request
+    entry.job = { fileName, state: 'queued' }
+    entry.finished = this.#queue.then(() => this.#run(entry))
+    this.#queue = entry.finished
+  }
+
+  async #run(entry: Entry): Promise<void> {
+    if (entry.isCancelled) return
+    const { fileName } = entry.request
+    entry.job = { fileName, state: 'running', step: 'reading' }
+    const result = await this.#runWorker(entry)
+    if (entry.isCancelled) return
+    try {
+      if (result.type === 'outcome' && result.outcome.state === 'confirm') {
+        entry.job = { fileName, state: 'confirm', preview: result.outcome.preview }
+        return
+      }
+      await this.#discardFiles(entry)
+    } catch (error) {
+      // L'import est fait ou refusé : un ménage raté sera repris au prochain démarrage.
+      console.error(`Ménage des fichiers impossible : ${(error as NodeJS.ErrnoException).code ?? 'erreur'}`)
+    }
+    if (result.type === 'error') entry.job = { fileName, state: 'failed', message: result.message }
+    else this.#entries.delete(entry.scope.treeId)
+  }
+
+  #runWorker(entry: Entry): Promise<Exclude<WorkerMessage, { type: 'progress' }>> {
+    return new Promise((resolve) => {
+      const worker = new Worker(new URL('./worker.ts', import.meta.url), { workerData: entry.request })
+      entry.worker = worker
+      let result: Exclude<WorkerMessage, { type: 'progress' }> | undefined
+      worker.on('message', (message: WorkerMessage) => {
+        if (message.type !== 'progress') {
+          result = message
+        } else if (!entry.isCancelled) {
+          const { step, done, total } = message
+          entry.job = {
+            fileName: entry.request.fileName,
+            state: 'running',
+            step,
+            ...(done !== undefined && { done }),
+            ...(total !== undefined && { total }),
+          }
+        }
+      })
+      worker.on('error', (error) => {
+        result ??= { type: 'error', message: explainImportError(error) }
+      })
+      // Le fil a fermé la base quand il s'arrête : ses fichiers peuvent être rangés.
+      worker.on('exit', () => {
+        delete entry.worker
+        resolve(result ?? { type: 'error', message: 'L’import s’est arrêté avant la fin.' })
+      })
+    })
+  }
+}
+
+function explainUpload(error: unknown): string {
+  const { code, name } = error as NodeJS.ErrnoException
+  if (name === 'AbortError' || code === 'ECONNRESET' || code === 'ERR_STREAM_PREMATURE_CLOSE') {
+    return 'L’envoi du fichier a été interrompu.'
+  }
+  return explainImportError(error)
+}

@@ -1,0 +1,96 @@
+import { createHash } from 'node:crypto'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { setTimeout as wait } from 'node:timers/promises'
+import type { ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
+import { createApp } from '../../server/app.ts'
+import type { AppDatabase, ConnectOptions } from '../../server/db/database.ts'
+import { startServices } from '../../server/start.ts'
+
+export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
+
+/** Tables qui portent des données d'arbre, avec leur colonne d'identifiant d'arbre. */
+export const TREE_TABLES = [
+  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'media_files', 'unreadable_lines',
+] as const
+
+/** L'application complète, sans réseau, dans un dossier provisoire. */
+export async function startTestServer(options: ConnectOptions & { dataDir?: string } = {}) {
+  const { dataDir = temporaryFolder(), ...connectOptions } = options
+  const { db, api, jobs } = await startServices(dataDir, connectOptions)
+  const app = createApp({ dataDir, webDir: dataDir, api })
+
+  const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+    const response = await app.request(`/api${path}`, {
+      method,
+      headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...headers },
+      ...(body !== undefined && { body: JSON.stringify(body) }),
+    })
+    const text = await response.text()
+    return { status: response.status, body: text ? JSON.parse(text) : undefined }
+  }
+  const createTree = async (name = 'Arbre fictif'): Promise<number> =>
+    ((await call('POST', '/trees', { name, color: 'teal' })).body as TreeSummary).id
+  const tree = async (id: number) => (await call('GET', `/trees/${id}`)).body as TreeSummary
+  const upload = (id: number, content: string | Uint8Array, name = 'arbre.ged') =>
+    app.request(`/api/trees/${id}/import?name=${encodeURIComponent(name)}`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream' },
+      body: Buffer.from(content),
+    })
+  /** Attend que l'import s'arrête : terminé (null), refusé ou à confirmer. */
+  const settle = async (id: number): Promise<ImportJob | null> => {
+    for (;;) {
+      const { job } = await tree(id)
+      if (job?.state !== 'queued' && job?.state !== 'running') return job
+      await wait(10)
+    }
+  }
+  const importFile = async (id: number, content: string | Uint8Array, name?: string) => {
+    await upload(id, content, name)
+    return settle(id)
+  }
+  const confirm = async (id: number, answers = {}) => {
+    await call('POST', `/trees/${id}/import/confirm`, { answers })
+    return settle(id)
+  }
+  const people = async (id: number, search = '') =>
+    (await call('GET', `/trees/${id}/people?q=${encodeURIComponent(search)}`)).body as PersonSummary[]
+  const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
+  return {
+    dataDir, db, jobs, app, call, createTree, tree, people, report, upload, settle, importFile, confirm,
+    close: () => {
+      db.$client.close()
+      rmSync(dataDir, { recursive: true, force: true })
+    },
+  }
+}
+
+export type TestServer = Awaited<ReturnType<typeof startTestServer>>
+
+/** Toutes les lignes d'un arbre, pour comparer la base avant et après. */
+export function dumpTree(db: AppDatabase, treeId: number) {
+  const rows = Object.fromEntries(
+    TREE_TABLES.map((table) => [table, db.$client.prepare(`SELECT * FROM ${table} WHERE tree_id = ? ORDER BY 1, 2, 3`).all(treeId)]),
+  )
+  return { ...rows, trees: db.$client.prepare('SELECT * FROM trees WHERE id = ?').all(treeId) }
+}
+
+/** Empreinte de chaque fichier d'un dossier. */
+export function hashFiles(folder: string): Record<string, string> {
+  if (!existsSync(folder)) return {}
+  const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+  return Object.fromEntries(
+    files
+      .map((entry) => join(entry.parentPath, entry.name))
+      .sort()
+      .map((path) => [path.slice(folder.length), createHash('sha256').update(readFileSync(path)).digest('hex')]),
+  )
+}
+
+/** Tout ce qu'un arbre laisse sur le disque et dans la base. */
+export const snapshot = ({ db, dataDir }: Pick<TestServer, 'db' | 'dataDir'>, treeId: number) => ({
+  rows: dumpTree(db, treeId),
+  files: hashFiles(join(dataDir, 'trees', String(treeId))),
+})

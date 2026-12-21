@@ -1,0 +1,108 @@
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import Database from 'better-sqlite3'
+import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { temporaryFolder } from '../../tests/support/server.ts'
+import { createTree, ensureLocalOwner } from '../trees/writer.ts'
+import { backupDatabase, connect, KEPT_BACKUPS, openDatabase, whenFree } from './database.ts'
+import * as schema from './schema.ts'
+
+let folder: string
+beforeEach(() => {
+  folder = temporaryFolder()
+})
+afterEach(() => rmSync(folder, { recursive: true, force: true }))
+
+const backups = () => (existsSync(join(folder, 'backups')) ? readdirSync(join(folder, 'backups')) : [])
+
+/** Copie des migrations, avec une de plus. */
+function withExtraMigration(sql: string): string {
+  const migrations = join(folder, 'migrations')
+  cpSync(join(import.meta.dirname, 'migrations'), migrations, { recursive: true })
+  const journalPath = join(migrations, 'meta/_journal.json')
+  const journal = JSON.parse(readFileSync(journalPath, 'utf8'))
+  journal.entries.push({ idx: 99, version: '6', when: Date.now() + 1e9, tag: '0099_test', breakpoints: true })
+  writeFileSync(journalPath, JSON.stringify(journal))
+  writeFileSync(join(migrations, '0099_test.sql'), sql)
+  return migrations
+}
+
+describe('openDatabase', () => {
+  it('crée la base en mode WAL, puis la rouvre sans copie inutile', () => {
+    const db = openDatabase(folder)
+    expect(db.$client.pragma('journal_mode', { simple: true })).toBe('wal')
+    expect(db.$client.pragma('foreign_keys', { simple: true })).toBe(1)
+    db.$client.close()
+    openDatabase(folder).$client.close()
+    expect(backups()).toEqual([])
+  })
+
+  it('copie la base avant une migration, avec ses données d’avant', () => {
+    const db = openDatabase(folder)
+    createTree(db, ensureLocalOwner(db), { name: 'Témoin', color: 'teal', status: 'active' })
+    db.$client.close()
+
+    const updated = openDatabase(folder, { migrations: withExtraMigration('ALTER TABLE trees ADD COLUMN essai text;') })
+    expect(updated.$client.prepare('SELECT name, essai FROM trees').all()).toEqual([{ name: 'Témoin', essai: null }])
+    updated.$client.close()
+
+    expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
+    const copy = new Database(join(folder, 'backups', backups()[0]!), { readonly: true })
+    expect(copy.prepare('SELECT * FROM trees').all()).toHaveLength(1)
+    expect(copy.prepare('SELECT * FROM trees').get()).not.toHaveProperty('essai')
+    copy.close()
+  })
+
+  it('refuse de démarrer si une migration échoue, et laisse les données intactes', () => {
+    const db = openDatabase(folder)
+    createTree(db, ensureLocalOwner(db), { name: 'Témoin', color: 'teal', status: 'active' })
+    db.$client.close()
+    const migrations = withExtraMigration('DELETE FROM trees;--> statement-breakpoint\nALTER TABLE absente ADD COLUMN essai text;')
+    expect(() => openDatabase(folder, { migrations })).toThrow()
+    const again = openDatabase(folder)
+    expect(again.$client.prepare('SELECT name FROM trees').all()).toEqual([{ name: 'Témoin' }])
+    again.$client.close()
+  })
+})
+
+describe('structure de la base', () => {
+  it('les migrations sont à jour avec le schéma', async () => {
+    const meta = join(import.meta.dirname, 'migrations/meta')
+    const last = readdirSync(meta).filter((name) => name.endsWith('_snapshot.json')).sort().at(-1)!
+    const snapshot = JSON.parse(readFileSync(join(meta, last), 'utf8'))
+    const current = await generateSQLiteDrizzleJson(schema, snapshot.id)
+    expect(await generateSQLiteMigration(snapshot, current)).toEqual([])
+  })
+})
+
+describe('copies locales', () => {
+  it('garde les plus récentes seulement', async () => {
+    const db = openDatabase(folder)
+    const made: string[] = []
+    for (let index = 0; index < KEPT_BACKUPS + 2; index++) {
+      made.push(backupDatabase(db, folder, 'reimport'))
+      await new Promise((resolve) => setTimeout(resolve, 3))
+    }
+    db.$client.close()
+    expect(backups().map((name) => join(folder, 'backups', name)).sort()).toEqual(made.slice(-KEPT_BACKUPS))
+  })
+})
+
+describe('whenFree', () => {
+  it('attend la fin d’une autre écriture sans bloquer le serveur', async () => {
+    const db = openDatabase(folder, { busyTimeout: 1 })
+    const owner = ensureLocalOwner(db)
+    const other = connect(folder)
+    other.$client.exec('BEGIN IMMEDIATE')
+    let ticks = 0
+    const timer = setInterval(() => ticks++, 10)
+    const write = whenFree(() => createTree(db, owner, { name: 'Attente', color: 'teal', status: 'active' }))
+    setTimeout(() => other.$client.exec('COMMIT'), 250)
+    expect(await write).toBeGreaterThan(0)
+    clearInterval(timer)
+    expect(ticks).toBeGreaterThan(5)
+    other.$client.close()
+    db.$client.close()
+  })
+})

@@ -1,0 +1,165 @@
+import { parseDate, type DateKind } from '../dates.ts'
+import { cleanPlace, searchKey } from '../text.ts'
+import { familyLinks, indexRecords } from './family-links.ts'
+import { childOf, type GedcomDataset, type GedcomStructure } from './model.ts'
+import { archivePath, isExternalFile } from './report.ts'
+import { SUBSTRUCTURES } from './specification.ts'
+
+/** Un enregistrement du fichier, complet. Le reste de ce module n'en est qu'une lecture. */
+export interface ProjectedRecord {
+  /** Unique dans le fichier, et identique d'une lecture à l'autre du même fichier. */
+  key: string
+  kind: string
+  xref?: string
+  structure: GedcomStructure
+}
+
+export interface PersonName {
+  raw: string
+  type?: string
+  given: string
+  surname: string
+  /** Prénoms et nom normalisés, pour chercher et comparer. */
+  key: string
+}
+
+export interface PersonEvent {
+  tag: string
+  type?: string
+  value?: string
+  valueKey?: string
+  dateRaw?: string
+  datePhrase?: string
+  dateKind?: DateKind
+  /** Bornes en jours juliens. Absentes si la date n'est pas comprise ou n'a pas de limite de ce côté. */
+  dateMin?: number
+  dateMax?: number
+  placeRaw?: string
+  place?: string
+}
+
+export interface ProjectedIndividual {
+  key: string
+  xref?: string
+  sex?: string
+  names: PersonName[]
+  events: PersonEvent[]
+}
+
+export interface ProjectedFamily {
+  key: string
+  xref?: string
+  events: PersonEvent[]
+}
+
+export interface ProjectedLink {
+  family: string
+  individual: string
+  role: 'partner' | 'child'
+  side?: 'HUSB' | 'WIFE'
+  pedigree?: string
+}
+
+export interface ProjectedMedia {
+  record: string
+  position: number
+  /** Valeur du fichier, telle quelle. */
+  path: string
+  /** Nom de l'entrée dans l'archive. Absent si le fichier est ailleurs. */
+  archivePath?: string
+}
+
+export interface ProjectedTree {
+  records: ProjectedRecord[]
+  individuals: ProjectedIndividual[]
+  families: ProjectedFamily[]
+  links: ProjectedLink[]
+  media: ProjectedMedia[]
+}
+
+/** Événements et attributs : les sous-structures qui portent une date et un lieu, sacrements mormons exclus. */
+function eventTags(parentType: string): ReadonlySet<string> {
+  const tags = (SUBSTRUCTURES[parentType] ?? '').split(' ').flatMap((item) => {
+    const [tag = '', type = tag] = item.split(':')
+    const allowed = new Set((SUBSTRUCTURES[type] ?? '').split(' ').map((child) => child.split(':')[0]))
+    return allowed.has('DATE') && allowed.has('PLAC') && !allowed.has('TEMP') ? [tag] : []
+  })
+  return new Set(tags)
+}
+const INDIVIDUAL_EVENTS = eventTags('record-INDI')
+const FAMILY_EVENTS = eventTags('record-FAM')
+
+function readName(structure: GedcomStructure): PersonName {
+  const raw = structure.payload ?? ''
+  const type = childOf(structure, 'TYPE')?.payload
+  const [before = '', between = ''] = raw.split('/')
+  const tidy = (text: string) => text.replace(/\s+/g, ' ').trim()
+  const given = tidy(childOf(structure, 'GIVN')?.payload ?? before)
+  const surname = tidy(childOf(structure, 'SURN')?.payload ?? between)
+  return { raw, ...(type && { type }), given, surname, key: searchKey(`${given} ${surname}`) }
+}
+
+function readEvent(structure: GedcomStructure): PersonEvent {
+  const { tag, payload: value } = structure
+  const type = childOf(structure, 'TYPE')?.payload
+  const date = childOf(structure, 'DATE')
+  const phrase = date && childOf(date, 'PHRASE')?.payload
+  const parsed = date?.payload ? parseDate(date.payload) : null
+  const place = childOf(structure, 'PLAC')?.payload
+  return {
+    tag,
+    ...(type && { type }),
+    ...(value && { value }),
+    ...(value && value !== 'Y' && { valueKey: searchKey(value) }),
+    ...(date?.payload && { dateRaw: date.payload }),
+    ...(phrase && { datePhrase: phrase }),
+    ...(parsed && { dateKind: parsed.kind }),
+    ...(parsed && parsed.min !== null && { dateMin: parsed.min }),
+    ...(parsed && parsed.max !== null && { dateMax: parsed.max }),
+    ...(place && { placeRaw: place, place: cleanPlace(place) }),
+  }
+}
+
+/** Lit un GEDCOM en version 7 et en sort ce que la base range. */
+export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
+  const tree: ProjectedTree = { records: [], individuals: [], families: [], links: [], media: [] }
+  const seen = new Map<string, number>()
+
+  for (const structure of source) {
+    const { tag: kind, xref, children } = structure
+    if (kind === 'TRLR') continue
+    const name = xref ?? kind
+    const rank = seen.get(name) ?? 0
+    seen.set(name, rank + 1)
+    const key = `${name}#${rank}`
+    const base = { key, ...(xref && { xref }) }
+    tree.records.push({ ...base, kind, structure })
+
+    const eventsAmong = (tags: ReadonlySet<string>) => children.filter(({ tag }) => tags.has(tag)).map(readEvent)
+    if (kind === 'INDI') {
+      const sex = childOf(structure, 'SEX')?.payload
+      const names = children.filter(({ tag }) => tag === 'NAME').map(readName)
+      tree.individuals.push({ ...base, ...(sex && { sex }), names, events: eventsAmong(INDIVIDUAL_EVENTS) })
+    } else if (kind === 'FAM') {
+      tree.families.push({ ...base, events: eventsAmong(FAMILY_EVENTS) })
+    } else if (kind === 'OBJE') {
+      children
+        .filter(({ tag, payload }) => tag === 'FILE' && payload)
+        .forEach(({ payload: path = '' }, position) => {
+          tree.media.push({ record: key, position, path, ...(!isExternalFile(path) && { archivePath: archivePath(path) }) })
+        })
+    }
+  }
+
+  // Un lien vise toujours le premier enregistrement qui porte l'identifiant.
+  for (const { family, individual, role, side, pedigree } of familyLinks(indexRecords(source).byId)) {
+    tree.links.push({
+      family: `${family}#0`,
+      individual: `${individual}#0`,
+      role,
+      ...(side && { side }),
+      ...(pedigree && { pedigree }),
+    })
+  }
+  return tree
+}

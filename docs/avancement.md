@@ -4,13 +4,13 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 3.**
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 4.**
 
 | Lot | État |
 | --- | --- |
 | 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
-| 2. Lecture des GEDCOM et GDZ, compteurs | Fait le 21 décembre 2026, compteurs à comparer par le propriétaire |
-| 3. Base, arbres multiples, écran d'import | À faire |
+| 2. Lecture des GEDCOM et GDZ, compteurs | Fait, compteurs validés le 21 décembre 2026 |
+| 3. Base, arbres multiples, écran d'import | Fait, validé le 21 décembre 2026 |
 | 4. Fiches et recherche | À faire |
 | 5. Ascendance, Sosa, filtre « Ancêtres directs » | À faire |
 | 6. Informations manquantes | À faire |
@@ -19,7 +19,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot
 ## Règles Git
 
 - Une branche par lot, créée depuis `main`.
-- Fusion quand GitHub Actions est au vert et que le propriétaire a validé à l'écran.
+- Fusion sur `main` quand GitHub Actions est au vert. Le propriétaire teste ensuite l'appli.
 - Aucun fichier de `data/private/` n'est suivi. À vérifier avant chaque commit.
 
 ## Critères communs
@@ -190,6 +190,15 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 - **Tables de la norme** (lot 2) : `core/gedcom/specification.ts` est généré depuis les tables officielles de GEDCOM 7.0.18, avec `npm run gedcom:spec`.
 - **Dates** (lot 2) : les bornes sont en jours juliens, pour comparer des calendriers différents. Une date non comprise garde son texte et n'est jamais devinée.
 - **Limites d'une archive** (lot 2) : 20 000 fichiers, 4 Go décompressés, 256 Mo pour `gedcom.ged`. Ce sont des constantes de `server/gedcom/archive.ts`.
+- **better-sqlite3 et Drizzle** (lot 3) : prévus au cahier des charges. `drizzle-kit` écrit les migrations avec `npm run db:generate`. `npm audit` signale quatre alertes modérées sur son ancien esbuild : outil de développement seulement, absent de l'image Docker.
+- **Scripts d'installation npm coupés** (lot 3) : `ignore-scripts` dans `.npmrc`. better-sqlite3 est livré déjà compilé pour Mac et Linux ; sans ce réglage, npm le recompile et échoue sans Python, dans l'image Docker par exemple.
+- **vue-router** (lot 3) : une adresse par écran, avec retour arrière et lien direct vers un arbre.
+- **Icônes Lucide** (lot 3) : incluses dans la page à la construction, sans appel à un service extérieur.
+- **Modèle** (lot 3) : `records` garde chaque enregistrement GEDCOM complet. Les autres tables en sont une lecture, faite par `core/gedcom/project.ts`. Une correction de cette lecture demande un réimport ou une migration.
+- **Écritures** (lot 3) : `server/trees/writer.ts` est le seul fichier qui modifie la base, un test le vérifie. Toute lecture demande un `TreeScope`, que seul `server/trees/access.ts` délivre après contrôle des droits.
+- **Rattachement au réimport** (lot 3) : `core/reimport.ts` compare nom, dates, famille et sexe. Une seule différence garde l'identifiant. Seule une personne qui porte un réglage donne lieu à une question. Les autres cas douteux reçoivent un nouvel identifiant interne et comptent comme « disparue » et « nouvelle ».
+- **Fichiers gardés** (lot 3) : le fichier d'origine des 3 derniers imports, les images du dernier, et 10 copies de la base. Une copie garde les données d'un arbre supprimé jusqu'à son remplacement.
+- **Image abîmée dans un GDZ** (lot 3) : le fichier entier est refusé, comme pour un `gedcom.ged` abîmé.
 
 ## Constats sur les fichiers du propriétaire
 
@@ -199,8 +208,8 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 
 ## À prévoir dans un lot suivant
 
-- **Lot 3** : contrôler la taille réelle et le CRC de chaque média au moment de l'extraire. Le lot 2 ne décompresse que `gedcom.ged`.
-- **Lot 3** : les lignes illisibles et les tags inconnus sont dans le résultat de `parseGedcom`, à enregistrer avec l'arbre.
+- **Lot 6** : les marquages « sans objet » doivent entrer dans les personnes `anchored` de `server/imports/run-import.ts`, comme la racine, et survivre au remplacement.
+- **Lot 7** : brancher l'utilisateur connecté sur `userOf` dans `server/start.ts`, et rattacher les arbres du propriétaire local à son compte.
 
 ## À décider au début d'un lot
 

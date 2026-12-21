@@ -1,5 +1,6 @@
 import { dateShape, parseDate } from '../dates.ts'
 import { findParentLoops } from '../pedigree.ts'
+import { familyLinks, indexRecords } from './family-links.ts'
 import { childOf, VOID_POINTER, type GedcomDataset, type GedcomStructure } from './model.ts'
 import { isPlausibleTag } from './parse.ts'
 import { DATE_TYPES, POINTER_TARGETS, SUBSTRUCTURES } from './specification.ts'
@@ -77,6 +78,9 @@ function countMissing(items: ReadonlySet<string>, from: ReadonlySet<string>): nu
   return [...items].filter((item) => !from.has(item)).length
 }
 
+/** Adresse web ou chemin de l'ordinateur d'origine : le fichier n'est pas dans l'archive. */
+export const isExternalFile = (file: string) => /^([a-z][a-z0-9+.-]*:|\/)/i.test(file)
+
 /** Fichiers médias cités et rangés avec le GEDCOM, et nombre de ceux qui sont ailleurs. */
 function mediaFiles(records: readonly GedcomStructure[]): { local: Set<string>; external: number } {
   const local = new Set<string>()
@@ -85,7 +89,7 @@ function mediaFiles(records: readonly GedcomStructure[]): { local: Set<string>; 
     if (record.tag !== 'OBJE') continue
     for (const { tag, payload } of record.children) {
       if (tag !== 'FILE' || !payload) continue
-      if (/^([a-z][a-z0-9+.-]*:|\/)/i.test(payload)) external.add(payload)
+      if (isExternalFile(payload)) external.add(payload)
       else local.add(archivePath(payload))
     }
   }
@@ -105,13 +109,7 @@ export function archivePath(file: string): string {
 
 export function reportOn(dataset: GedcomDataset, archiveEntries?: readonly string[]): GedcomReport {
   const { records } = dataset
-  const byId = new Map<string, GedcomStructure>()
-  let duplicateIds = 0
-  for (const record of records) {
-    if (!record.xref) continue
-    if (byId.has(record.xref)) duplicateIds++
-    else byId.set(record.xref, record)
-  }
+  const { byId, duplicateIds } = indexRecords(records)
 
   const unknown = new Map<string, UnknownTag>()
   const badDates = new Map<string, { shape: string; count: number; firstLine: number }>()
@@ -211,35 +209,16 @@ export function reportOn(dataset: GedcomDataset, archiveEntries?: readonly strin
   }
 }
 
-/** Compare les liens notés sur les personnes et sur les familles, et relève les parents de chacun. */
+/** Compte les liens notés d'un seul côté, et relève les parents de chacun. */
 function checkFamilies(byId: ReadonlyMap<string, GedcomStructure>) {
-  const fromFamilies = new Set<string>()
-  const fromIndividuals = new Set<string>()
-  const parentsOfFamily = new Map<string, string[]>()
-
-  for (const [id, record] of byId) {
-    for (const { tag, pointer } of record.children) {
-      if (!pointer) continue
-      const target = byId.get(pointer)?.tag
-      if (record.tag === 'FAM' && target === 'INDI') {
-        if (tag === 'CHIL') fromFamilies.add(`${pointer} C ${id}`)
-        if (tag === 'HUSB' || tag === 'WIFE') {
-          fromFamilies.add(`${pointer} S ${id}`)
-          parentsOfFamily.set(id, [...(parentsOfFamily.get(id) ?? []), pointer])
-        }
-      } else if (record.tag === 'INDI' && target === 'FAM') {
-        if (tag === 'FAMC') fromIndividuals.add(`${id} C ${pointer}`)
-        if (tag === 'FAMS') fromIndividuals.add(`${id} S ${pointer}`)
-      }
-    }
+  const links = familyLinks(byId)
+  const partners = new Map<string, string[]>()
+  for (const { role, family, individual } of links) {
+    if (role === 'partner') partners.set(family, [...(partners.get(family) ?? []), individual])
   }
-
   const parentsOf = new Map<string, string[]>()
-  for (const link of new Set([...fromFamilies, ...fromIndividuals])) {
-    if (!link.includes(' C ')) continue
-    const [child = '', family = ''] = link.split(' C ')
-    parentsOf.set(child, [...(parentsOf.get(child) ?? []), ...(parentsOfFamily.get(family) ?? [])])
+  for (const { role, family, individual } of links) {
+    if (role === 'child') parentsOf.set(individual, [...(parentsOf.get(individual) ?? []), ...(partners.get(family) ?? [])])
   }
-  const oneSided = countMissing(fromFamilies, fromIndividuals) + countMissing(fromIndividuals, fromFamilies)
-  return { oneSided, parentsOf }
+  return { oneSided: links.filter((link) => !link.inFamily || !link.inIndividual).length, parentsOf }
 }

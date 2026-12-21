@@ -1,3 +1,6 @@
+import { createWriteStream } from 'node:fs'
+import { Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { crc32 } from 'node:zlib'
 import yauzl, { type Entry, type ZipFile } from 'yauzl'
 import { GedcomError } from '../../core/gedcom/model.ts'
@@ -31,9 +34,12 @@ const FILE_TYPE_MASK = 0o170000
 
 const refuse = (reason: string) => new GedcomError(`Archive refusée : ${reason}`)
 
+/** Panne du disque pendant l'écriture : l'archive n'y est pour rien. */
+const isDiskError = (error: unknown) => /^(ENOSPC|EDQUOT|EACCES|EPERM|EIO|EROFS|EEXIST|ENOENT)$/.test((error as NodeJS.ErrnoException)?.code ?? '')
+
 /** yauzl refuse de lui-même les chemins sortants et les tailles mensongères. Ses messages citent des noms de fichiers. */
-function translate(error: unknown): GedcomError {
-  if (error instanceof GedcomError) return error
+function translate(error: unknown): unknown {
+  if (error instanceof GedcomError || isDiskError(error)) return error
   const message = error instanceof Error ? error.message : ''
   if (/relative path|absolute path|invalid characters in fileName/.test(message)) {
     return refuse('un fichier veut s’écrire en dehors de son dossier.')
@@ -83,11 +89,14 @@ async function readEntry(zip: ZipFile, entry: Entry, maxSize: number): Promise<U
   return content
 }
 
+const openArchive = (path: string) =>
+  yauzl.openPromise(path, { lazyEntries: true, autoClose: false, strictFileNames: true })
+
 /** Lit un .gdz en mémoire après avoir contrôlé toutes ses entrées. N'écrit rien sur le disque. */
 export async function readArchive(path: string, limits = ARCHIVE_LIMITS): Promise<GedcomArchive> {
   let zip: ZipFile | undefined
   try {
-    zip = await yauzl.openPromise(path, { lazyEntries: true, autoClose: false, strictFileNames: true })
+    zip = await openArchive(path)
     const entries = await listEntries(zip, limits)
     const gedcom = entries.get(GEDCOM_ENTRY)
     if (!gedcom) throw refuse('elle ne contient pas de fichier gedcom.ged à sa racine.')
@@ -95,6 +104,47 @@ export async function readArchive(path: string, limits = ARCHIVE_LIMITS): Promis
       gedcom: await readEntry(zip, gedcom, limits.gedcomSize),
       files: [...entries.keys()].filter((name) => name !== GEDCOM_ENTRY && !name.endsWith('/')),
     }
+  } catch (error) {
+    throw translate(error)
+  } finally {
+    zip?.close()
+  }
+}
+
+/**
+ * Extrait des fichiers d'une archive. `targets` associe un nom d'entrée, accents
+ * composés, au chemin où l'écrire : aucun nom de l'archive ne sert de chemin.
+ * Contrôle la taille réelle et la somme de contrôle. Renvoie la taille de chaque fichier trouvé.
+ */
+export async function extractFiles(
+  path: string,
+  targets: ReadonlyMap<string, string>,
+  onFile: (done: number) => void = () => {},
+  limits = ARCHIVE_LIMITS,
+): Promise<Map<string, number>> {
+  let zip: ZipFile | undefined
+  try {
+    zip = await openArchive(path)
+    const sizes = new Map<string, number>()
+    for (const [entryName, entry] of await listEntries(zip, limits)) {
+      const name = entryName.normalize('NFC')
+      const target = targets.get(name)
+      if (target === undefined || sizes.has(name)) continue
+      let checksum = 0
+      let size = 0
+      const control = new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+          checksum = crc32(chunk, checksum)
+          size += chunk.length
+          done(null, chunk)
+        },
+      })
+      await pipeline(await zip.openReadStreamPromise(entry), control, createWriteStream(target, { flags: 'wx' }))
+      if (checksum !== entry.crc32 || size !== entry.uncompressedSize) throw refuse('un des fichiers joints est abîmé.')
+      sizes.set(name, size)
+      onFile(sizes.size)
+    }
+    return sizes
   } catch (error) {
     throw translate(error)
   } finally {

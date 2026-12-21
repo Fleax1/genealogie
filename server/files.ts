@@ -1,0 +1,46 @@
+import { mkdir, readdir, rm } from 'node:fs/promises'
+import { join } from 'node:path'
+
+/** Imports d'un arbre dont le fichier d'origine est gardé. Les images ne le sont que pour le dernier. */
+export const KEPT_SOURCE_FILES = 3
+
+/** Emplacements dans le dossier de données. */
+export const dataPaths = (dataDir: string) => ({
+  database: join(dataDir, 'genealogie.sqlite'),
+  backups: join(dataDir, 'backups'),
+  /** Fichiers reçus, avant leur enregistrement. Vidé à chaque démarrage. */
+  staging: join(dataDir, 'staging'),
+  trees: join(dataDir, 'trees'),
+  tree: (treeId: number) => join(dataDir, 'trees', String(treeId)),
+  import: (treeId: number, folder: string) => join(dataDir, 'trees', String(treeId), folder),
+})
+
+/** Contenu d'un dossier d'import. */
+export const SOURCE_FILE = 'source'
+export const MEDIA_FOLDER = 'media'
+
+const list = (folder: string) => readdir(folder).catch(() => [])
+
+/**
+ * Met le dossier d'un arbre en accord avec la base : un dossier d'import
+ * inconnu vient d'un import interrompu. `folders` va du plus récent au plus ancien.
+ */
+export async function tidyTreeFiles(dataDir: string, treeId: number, folders: readonly string[]): Promise<void> {
+  const root = dataPaths(dataDir).tree(treeId)
+  for (const folder of await list(root)) {
+    const rank = folders.indexOf(folder)
+    if (rank < 0 || rank >= KEPT_SOURCE_FILES) await rm(join(root, folder), { recursive: true, force: true })
+    else if (rank > 0) await rm(join(root, folder, MEDIA_FOLDER), { recursive: true, force: true })
+  }
+  if (folders.length === 0) await rm(root, { recursive: true, force: true })
+}
+
+/** Au démarrage : retire ce qu'un arrêt brutal a pu laisser. */
+export async function tidyAllFiles(dataDir: string, foldersOf: ReadonlyMap<number, readonly string[]>): Promise<void> {
+  const paths = dataPaths(dataDir)
+  await rm(paths.staging, { recursive: true, force: true })
+  await mkdir(paths.staging, { recursive: true })
+  for (const name of await list(paths.trees)) {
+    if (/^\d+$/.test(name)) await tidyTreeFiles(dataDir, Number(name), foldersOf.get(Number(name)) ?? [])
+  }
+}

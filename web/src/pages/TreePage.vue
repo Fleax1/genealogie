@@ -1,0 +1,171 @@
+<script setup lang="ts">
+import { useToast } from '@nuxt/ui/composables'
+import { computed, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { TREE_STATUSES, type ImportReport as Report, type PersonSummary, type TreeStatus } from '../../../core/trees.ts'
+import { api } from '../api.ts'
+import ImportReport from '../components/ImportReport.vue'
+import JobProgress from '../components/JobProgress.vue'
+import MissingTree from '../components/MissingTree.vue'
+import PersonPicker from '../components/PersonPicker.vue'
+import TreeDot from '../components/TreeDot.vue'
+import TreeForm from '../components/TreeForm.vue'
+import { formatDate, formatNumber, messageOf, STATUS_LABELS, useTrees } from '../trees.ts'
+
+const { trees, put, remove } = useTrees()
+const router = useRouter()
+const toast = useToast()
+const treeId = Number(useRoute().params.treeId)
+const tree = computed(() => trees.value.find(({ id }) => id === treeId))
+
+const report = ref<Report | null>()
+const isEditing = ref(false)
+const isDeleting = ref(false)
+const isRemoving = ref(false)
+const isPickingRoot = ref(false)
+
+const fail = (error: unknown) => toast.add({ title: messageOf(error), color: 'error', icon: 'i-lucide-triangle-alert' })
+
+watch(() => tree.value?.import?.importedAt, async (importedAt) => {
+  if (importedAt === undefined) return
+  try {
+    report.value = await api.readReport(treeId)
+  } catch (error) {
+    fail(error)
+  }
+}, { immediate: true })
+
+const counters = computed(() => {
+  const current = tree.value?.import
+  if (!current) return []
+  return [
+    { label: 'Individus', value: current.individuals },
+    { label: 'Familles', value: current.families },
+    { label: 'Sources', value: current.sources },
+    { label: 'Médias', value: current.media },
+  ]
+})
+
+const statusItems = TREE_STATUSES.map((value) => ({ value, label: STATUS_LABELS[value] }))
+async function changeStatus(status: TreeStatus) {
+  try {
+    put(await api.updateTree(treeId, { status }))
+  } catch (error) {
+    fail(error)
+  }
+}
+
+async function chooseRoot(person: PersonSummary) {
+  try {
+    put(await api.updateTree(treeId, { rootId: person.id }))
+    isPickingRoot.value = false
+  } catch (error) {
+    fail(error)
+  }
+}
+
+async function removeTree() {
+  isRemoving.value = true
+  try {
+    await api.deleteTree(treeId)
+    const name = tree.value?.name
+    await router.push({ name: 'home' })
+    remove(treeId)
+    toast.add({ title: `L’arbre « ${name} » est supprimé`, icon: 'i-lucide-check' })
+  } catch (error) {
+    fail(error)
+  } finally {
+    isRemoving.value = false
+    isDeleting.value = false
+  }
+}
+</script>
+
+<template>
+  <MissingTree v-if="!tree" />
+  <UContainer v-else as="main" class="flex-1 space-y-8 py-10">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
+      <TreeDot :color="tree.color" class="size-4!" />
+      <h1 class="min-w-0 text-2xl font-semibold tracking-tight break-words text-highlighted sm:text-3xl">{{ tree.name }}</h1>
+      <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+        <USelect :model-value="tree.status" :items="statusItems" class="w-32" aria-label="État de l’arbre" @update:model-value="changeStatus($event as TreeStatus)" />
+        <UButton color="neutral" variant="subtle" icon="i-lucide-pencil" @click="isEditing = true">Modifier</UButton>
+        <UButton color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer</UButton>
+      </div>
+    </div>
+
+    <section v-if="tree.job" class="flex flex-wrap items-center gap-4 rounded-xl p-5 ring ring-default">
+      <JobProgress v-if="tree.job.state === 'queued' || tree.job.state === 'running'" :job="tree.job" class="flex-1" />
+      <p v-else class="flex-1 text-default">
+        {{ tree.job.state === 'confirm' ? 'Un nouveau fichier attend ta confirmation.' : 'Le dernier fichier envoyé a été refusé.' }}
+      </p>
+      <UButton color="neutral" variant="subtle" :to="{ name: 'import', params: { treeId } }">Voir l’import</UButton>
+    </section>
+
+    <section v-if="!tree.import && !tree.job" class="rounded-xl p-8 text-center ring ring-default">
+      <h2 class="text-lg font-semibold text-highlighted">Cet arbre est vide</h2>
+      <p class="mt-1 text-muted">Importe un fichier GEDCOM ou GDZ pour le remplir.</p>
+      <UButton class="mt-5" size="lg" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">Importer un fichier</UButton>
+    </section>
+
+    <template v-if="tree.import">
+      <section aria-labelledby="root-title" class="rounded-xl p-5 ring" :class="tree.root ? 'ring-default' : 'bg-primary/5 ring-primary/40'">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 id="root-title" class="text-sm text-muted">Individu racine (Sosa 1)</h2>
+            <p v-if="tree.root" class="text-lg font-semibold text-highlighted">
+              {{ tree.root.name }}
+              <span class="ml-1 text-base font-normal text-muted tabular-nums">{{ tree.root.life }}</span>
+            </p>
+            <p v-else class="max-w-prose text-default">
+              Choisis la personne dont tu remontes l’ascendance, toi par exemple. Tu pourras en changer.
+            </p>
+          </div>
+          <UButton v-if="tree.root" color="neutral" variant="subtle" @click="isPickingRoot = !isPickingRoot">
+            {{ isPickingRoot ? 'Fermer' : 'Changer de racine' }}
+          </UButton>
+        </div>
+        <PersonPicker v-if="!tree.root || isPickingRoot" :key="tree.import.importedAt" class="mt-4" :tree-id="treeId" @choose="chooseRoot" />
+      </section>
+
+      <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div v-for="counter in counters" :key="counter.label" class="flex flex-col-reverse rounded-xl p-5 ring ring-default">
+          <dt class="text-sm text-muted">{{ counter.label }}</dt>
+          <dd class="text-3xl font-semibold tracking-tight text-highlighted tabular-nums">{{ formatNumber(counter.value) }}</dd>
+        </div>
+      </dl>
+
+      <section aria-labelledby="report-title" class="space-y-5 rounded-xl p-5 ring ring-default">
+        <div class="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h2 id="report-title" class="text-lg font-semibold text-highlighted">Rapport d’import</h2>
+            <p class="text-sm text-muted">{{ formatDate(tree.import.importedAt) }}</p>
+          </div>
+          <UButton v-if="!tree.job" color="neutral" variant="subtle" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">
+            Remplacer par un nouveau fichier
+          </UButton>
+        </div>
+        <ImportReport v-if="report" :report="report" />
+      </section>
+    </template>
+
+    <TreeForm v-model:open="isEditing" :tree="tree" />
+    <UModal v-model:open="isDeleting" :title="`Supprimer « ${tree.name} » ?`" description="Cette action ne peut pas être annulée.">
+      <template #body>
+        <p class="text-default">
+          L’arbre, ses images et ses fichiers d’origine seront effacés de l’appli. Tes autres arbres ne changent pas,
+          et le fichier que tu avais choisi reste sur ton ordinateur.
+        </p>
+        <p class="mt-3 text-sm text-muted">
+          Les copies de secours déjà faites avant un remplacement gardent ses données. Elles s’effacent au fil des suivantes.
+        </p>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton color="neutral" variant="ghost" @click="isDeleting = false">Annuler</UButton>
+          <UButton color="error" :loading="isRemoving" @click="removeTree">Supprimer l’arbre</UButton>
+        </div>
+      </template>
+    </UModal>
+  </UContainer>
+</template>

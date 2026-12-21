@@ -1,0 +1,81 @@
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { family, fictionalArchive, file } from '../../tests/support/family.ts'
+import { schemaTables } from '../../tests/support/schema.ts'
+import { snapshot, startTestServer, TREE_TABLES, type TestServer } from '../../tests/support/server.ts'
+import { runImport } from '../imports/run-import.ts'
+
+let server: TestServer
+beforeEach(async () => {
+  server = await startTestServer()
+})
+afterEach(() => server.close())
+
+describe('étanchéité', () => {
+  it('importer, réimporter ou supprimer un arbre laisse l’autre identique', async () => {
+    const [a, b] = [await server.createTree('A'), await server.createTree('B')]
+    await server.importFile(b, fictionalArchive(300, 2).archive)
+    await server.call('PATCH', `/trees/${b}`, { rootId: (await server.people(b))[0]!.id })
+    const before = snapshot(server, b)
+    const isIntact = () => expect(snapshot(server, b)).toEqual(before)
+
+    // Mêmes identifiants GEDCOM que dans l'autre arbre : ils ne doivent pas se mélanger.
+    await server.importFile(a, fictionalArchive(300, 2).archive)
+    isIntact()
+    await server.importFile(a, fictionalArchive(350, 3).archive)
+    expect(await server.confirm(a)).toBeNull()
+    expect((await server.tree(a)).import?.individuals).toBe(350)
+    isIntact()
+    await server.call('DELETE', `/trees/${a}`)
+    isIntact()
+
+    for (const table of TREE_TABLES) {
+      expect(server.db.$client.prepare(`SELECT count(*) AS n FROM ${table} WHERE tree_id = ?`).get(a)).toEqual({ n: 0 })
+    }
+    expect(existsSync(join(server.dataDir, 'trees', String(a)))).toBe(false)
+  })
+
+  it('la base refuse un lien entre deux arbres', async () => {
+    const [a, b] = [await server.createTree(), await server.createTree()]
+    await server.importFile(a, file(...family))
+    const { id } = server.db.$client.prepare(`SELECT id FROM records WHERE kind = 'INDI'`).get() as { id: number }
+    expect(() => server.db.$client.prepare('INSERT INTO individuals (tree_id, id) VALUES (?, ?)').run(b, id)).toThrow(/FOREIGN KEY/)
+  })
+
+  it('chaque table de données d’arbre est connue des tests et porte un identifiant obligatoire', () => {
+    const { withTree, without } = schemaTables()
+    expect(withTree.map(({ name }) => name).sort()).toEqual([...TREE_TABLES].sort())
+    expect(withTree.every(({ isRequired }) => isRequired)).toBe(true)
+    expect(without.sort()).toEqual(['trees', 'users'])
+  })
+
+  it('aucune requête ne touche une table d’arbre sans identifiant d’arbre', async () => {
+    const queries: string[] = []
+    const { dataDir } = server
+    server.db.$client.close()
+    server = await startTestServer({ dataDir, logger: { logQuery: (query) => queries.push(query) } })
+    // Le ménage du démarrage lit les dossiers de tous les arbres : c'est la seule exception.
+    queries.length = 0
+
+    const id = await server.createTree()
+    // Sans fil séparé, pour voir aussi les requêtes de l'import.
+    for (const folder of ['premier', 'second']) {
+      const staged = join(dataDir, 'staging', folder)
+      mkdirSync(staged)
+      writeFileSync(join(staged, 'source'), file(...family, 'une ligne illisible'))
+      const request = { dataDir, treeId: id, userId: 'local', folder, fileName: 'a', fileHash: 'a', fileSize: 1, isConfirmed: true, answers: {} }
+      expect(await runImport(server.db, request)).toEqual({ state: 'done' })
+      await server.call('PATCH', `/trees/${id}`, { rootId: (await server.people(id, 'jean'))[0]!.id })
+    }
+    await server.call('GET', '/trees')
+    await server.report(id)
+    await server.call('DELETE', `/trees/${id}`)
+
+    const touching = queries.filter((query) => TREE_TABLES.some((table) => query.includes(`"${table}"`)))
+    for (const table of TREE_TABLES.filter((name) => name !== 'media_files')) {
+      expect(touching.some((query) => query.includes(`"${table}"`)), table).toBe(true)
+    }
+    expect(touching.filter((query) => !/"tree_id" = \?|^insert into "\w+" \([^)]*"tree_id"/.test(query))).toEqual([])
+  })
+})
