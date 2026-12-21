@@ -10,7 +10,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot
 | --- | --- |
 | 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
 | 2. Lecture des GEDCOM et GDZ, compteurs | Fait, compteurs validés le 21 décembre 2026 |
-| 3. Base, arbres multiples, écran d'import | Fait le 21 décembre 2026, à vérifier à l'écran par le propriétaire |
+| 3. Base, arbres multiples, écran d'import | Fait, validé le 21 décembre 2026 |
 | 4. Fiches et recherche | À faire |
 | 5. Ascendance, Sosa, filtre « Ancêtres directs » | À faire |
 | 6. Informations manquantes | À faire |
