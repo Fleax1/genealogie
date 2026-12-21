@@ -1,0 +1,41 @@
+{
+  "name": "genealogie",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "^26.0.0"
+  },
+  "dependencies": {
+    "@hono/node-server": "2.1.13",
+    "hono": "5.0.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@nuxt/ui": "4.13.3",
+    "@playwright/test": "1.66.1",
+    "@types/node": "26.6.12",
+    "@vitejs/plugin-vue": "6.1.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-vue": "10.14.0",
+    "globals": "17.15.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.77.0",
+    "vite": "8.4.5",
+    "vitest": "5.1.2",
+    "vue": "3.5.48",
+    "vue-tsc": "3.4.4"
+  },
+  "scripts": {
+    "start": "npm run build && node --env-file-if-exists=.env server/main.ts",
+    "dev": "node scripts/dev.ts",
+    "build": "vite build",
+    "lint": "eslint . --max-warnings 0",
+    "typecheck": "tsc -p core && tsc -p tsconfig.json && vue-tsc -p web",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:container": "bash scripts/test-container.sh",
+    "check": "npm run lint && npm run typecheck && npm run test && npm run test:e2e"
+  }
+}

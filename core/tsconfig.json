@@ -1,0 +1,7 @@
+{
+  // Ni DOM ni types Node : ce code tourne dans le navigateur et sur le serveur.
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2024"], "types": [] },
+  "include": ["."],
+  "exclude": ["**/*.test.ts"]
+}

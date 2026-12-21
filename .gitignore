@@ -1,0 +1,21 @@
+# Données réelles : jamais dans Git
+data/private/
+
+# macOS
+.DS_Store
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Données locales de l'application
+/data/app/
+
+# Dépendances et fichiers générés
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.tsbuildinfo

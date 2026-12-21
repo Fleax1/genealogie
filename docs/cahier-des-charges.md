@@ -121,6 +121,7 @@ Un écran dédié montre en un coup d’œil ce qui manque à chaque personne : 
 - **Sans objet** : pas de décès réclamé pour une personne présumée vivante, ni de mariage pour un enfant mort avant 15 ans. L’utilisateur peut aussi le marquer à la main, et ce marquage survit à un réimport.
 - **Mariage** : « manquant » seulement si une union ou un enfant est connu. Sinon « sans objet », avec la mention « aucune union connue ». Pour plusieurs unions, la colonne affiche l’état le moins complet.
 - **Personne sans date** : dans ce tableau, son époque est estimée d’après ses parents, conjoints et enfants. Sans aucun indice, le décès est « manquant ». La règle stricte de présomption de vie reste réservée à la confidentialité.
+- **Lieux et acte** : ces deux colonnes portent sur la naissance, le mariage et le décès connus. « Lieux » est complet si chacun a un lieu, « acte » si chacun a une source ou une image. L’état est imprécis si c’est partiel, manquant si aucun n’en a, et sans objet si aucun de ces événements n’est connu.
 - **Baptême et inhumation** : acceptés à la place de la naissance et du décès, avec une mention distincte.
 - **Période probable** (phase 2) : l’appli déduit où chercher. Un père vivant au mariage de sa fille en 1812 et dit décédé à celui de son fils en 1820 est mort entre les deux.
 - **Dans l’arbre** : une pastille sur chaque case signale les lacunes, avec un mode qui les met en évidence.
@@ -230,6 +231,7 @@ La référence est FamilySearch GEDCOM 7.0.18. Le 5.5.1 est converti à l’entr
 - **Versions** : une 7.x inconnue déclenche un avertissement, jamais un rejet. Le brouillon 7.1 est ignoré.
 - **Tags inconnus et extensions** : toujours conservés, listés dans le rapport et réexportés.
 - **Dates** : texte d’origine conservé, plus des bornes min et max. `AFT` est une borne basse, exclue des contrôles de cohérence.
+- **Dates approchées** : « vers » et « estimé » valent plus ou moins 5 ans, « calculé » plus ou moins 2 ans. Ces marges sont des constantes réglables. Elles servent aux calculs seulement, et le texte d’origine reste affiché.
 - **Sécurité ZIP** : chemins sortants bloqués, limites sur la taille décompressée et le nombre de fichiers.
 
 ### Réimport
@@ -321,6 +323,8 @@ L’appli doit être plus rapide et plus agréable que Filae au quotidien. Ces o
 - **Traitements longs** (import, doublons, export) en arrière-plan, sans bloquer l’interface.
 - **Pannes** : surveillance de disponibilité par Uptime Kuma, hébergé sur le NAS, sauvegarde quotidienne et restauration testée.
 
+**Design** : l’interface est moderne, claire et épurée, en thème clair et sombre selon le réglage de l’appareil. Tous les écrans partagent les mêmes couleurs, espacements et composants.
+
 L’usage principal est sur ordinateur. Sur téléphone et tablette, la consultation, la recherche et l’ajout d’une photo d’acte doivent rester confortables. La saisie longue et les graphiques comparés ne sont pas optimisés pour ces écrans.
 
 La reprise des actes existants, environ 100 par arbre, passe par un dépôt de plusieurs images à la fois, à rattacher ensuite aux fiches.
@@ -365,5 +369,3 @@ Le choix par défaut s’applique tant que rien d’autre n’est décidé.
 | Les invités voient-ils les personnes vivantes ? | Non, activable par personne |
 | Combien d’individus dans le plus gros des 5 arbres ? | Dimensionné pour 20 arbres et 100 000 individus au total, dont 50 000 dans un seul arbre |
 | Quel nom de domaine ? | Décidé au lot 7 de la phase 1 |
-| Quelle marge pour « vers 1780 » ? | À décider au début du lot 2 de la phase 1 |
-| Que contiennent les colonnes « lieux » et « acte » des informations manquantes ? | À décider au début du lot 6 de la phase 1 |

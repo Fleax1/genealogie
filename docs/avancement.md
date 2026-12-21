@@ -4,11 +4,11 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 1.**
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 2.**
 
 | Lot | État |
 | --- | --- |
-| 1. Squelette, tests, lint, Docker | À faire |
+| 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
 | 2. Lecture des GEDCOM et GDZ, compteurs | À faire |
 | 3. Base, arbres multiples, écran d'import | À faire |
 | 4. Fiches et recherche | À faire |
@@ -44,7 +44,7 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 - Toutes les dépendances sont en version stable.
 
 **À vérifier par toi**
-- La page d'accueil s'ouvre sur ton Mac avec la commande donnée.
+- La page d'accueil s'ouvre sur ton Mac avec `npm ci` puis `npm start`, sans Docker.
 - Un faux fichier posé dans `data/private/` n'apparaît pas dans GitHub Desktop.
 
 ## Lot 2. Lecture des GEDCOM et GDZ, compteurs
@@ -53,7 +53,7 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 - Parseur dans `core/` pour le 5.5.1, le 7.x et le `.gdz`, avec détection par le contenu.
 - Conversion du 5.5.1 vers le modèle 7 à l'entrée.
 - Encodages UTF-8, UTF-16 et Windows-1252. ANSEL détecté et refusé avec un message clair.
-- Dates : texte brut, bornes min et max, calendrier républicain. `AFT` donne une borne basse.
+- Dates : texte brut, bornes min et max, calendrier républicain. Marges des dates approchées en constantes réglables. `AFT` donne une borne basse.
 - Tags inconnus et extensions conservés et listés.
 - Lecture ZIP protégée : chemins sortants, taille décompressée, nombre de fichiers.
 - Commande qui affiche uniquement des compteurs : individus, familles, sources, médias, tags inconnus, dates non comprises, liens cassés, boucles. Elle indique aussi le logiciel, la version et l'encodage lus dans l'en-tête.
@@ -182,10 +182,13 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 - Teste l'accès de secours.
 - Constate la sauvegarde sur le NAS le lendemain et fais une restauration avec ta clé privée.
 
+## Choix techniques
+
+- **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
+- **TypeScript 6.0.3, pas 7** : `typescript-eslint` 8.77, qui sert au lint, exige une version inférieure à 6.1 (constaté le 21 décembre 2026). À réessayer quand `npm view typescript-eslint peerDependencies` accepte TypeScript 7, à vérifier au début de chaque lot.
+
 ## À décider au début d'un lot
 
-- **Lot 2** : marge à donner à « vers 1780 ».
-- **Lot 6** : contenu exact des colonnes « lieux » et « acte ».
 - **Lot 7** : nom de domaine.
 
 ## Idées hors lot
