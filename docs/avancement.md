@@ -191,6 +191,7 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 - **Dates** (lot 2) : les bornes sont en jours juliens, pour comparer des calendriers différents. Une date non comprise garde son texte et n'est jamais devinée.
 - **Limites d'une archive** (lot 2) : 20 000 fichiers, 4 Go décompressés, 256 Mo pour `gedcom.ged`. Ce sont des constantes de `server/gedcom/archive.ts`.
 - **better-sqlite3 et Drizzle** (lot 3) : prévus au cahier des charges. `drizzle-kit` écrit les migrations avec `npm run db:generate`. `npm audit` signale quatre alertes modérées sur son ancien esbuild : outil de développement seulement, absent de l'image Docker.
+- **Scripts d'installation npm coupés** (lot 3) : `ignore-scripts` dans `.npmrc`. better-sqlite3 est livré déjà compilé pour Mac et Linux ; sans ce réglage, npm le recompile et échoue sans Python, dans l'image Docker par exemple.
 - **vue-router** (lot 3) : une adresse par écran, avec retour arrière et lien direct vers un arbre.
 - **Icônes Lucide** (lot 3) : incluses dans la page à la construction, sans appel à un service extérieur.
 - **Modèle** (lot 3) : `records` garde chaque enregistrement GEDCOM complet. Les autres tables en sont une lecture, faite par `core/gedcom/project.ts`. Une correction de cette lecture demande un réimport ou une migration.
