@@ -1,0 +1,186 @@
+import { and, eq, sql } from 'drizzle-orm'
+import type { UnreadableLine } from '../../core/gedcom/model.ts'
+import type { ProjectedTree } from '../../core/gedcom/project.ts'
+import type { ImportReport, TreeInput } from '../../core/trees.ts'
+import type { AppDatabase } from '../db/database.ts'
+import {
+  events,
+  familyMembers,
+  imports,
+  individuals,
+  mediaFiles,
+  names,
+  records,
+  trees,
+  unreadableLines,
+  users,
+} from '../db/schema.ts'
+import type { TreeScope } from './access.ts'
+import { hasIndividual } from './queries.ts'
+
+/**
+ * Service d'écriture unique : aucune autre partie de l'application ne modifie
+ * la base, un test le vérifie. Il enregistre l'auteur, l'origine et le statut.
+ */
+
+/** Compte utilisé tant que la connexion Google n'existe pas (lot 7). */
+export const LOCAL_OWNER = 'local'
+
+export function ensureLocalOwner(db: AppDatabase): string {
+  db.insert(users).values({ id: LOCAL_OWNER, name: 'Propriétaire', createdAt: Date.now() }).onConflictDoNothing().run()
+  return LOCAL_OWNER
+}
+
+export function createTree(db: AppDatabase, userId: string, input: TreeInput): number {
+  const now = Date.now()
+  const { id } = db
+    .insert(trees)
+    .values({ ...input, ownerId: userId, createdAt: now, updatedAt: now, updatedBy: userId })
+    .returning({ id: trees.id })
+    .get()
+  return id
+}
+
+export type TreeChange = Partial<TreeInput & { rootId: number }>
+
+/** Faux si la racine demandée n'est pas dans cet arbre. Rien n'est alors modifié. */
+export function updateTree(db: AppDatabase, scope: TreeScope, change: TreeChange): boolean {
+  return db.transaction(
+    (tx) => {
+      if (change.rootId !== undefined && !hasIndividual(tx, scope, change.rootId)) return false
+      tx.update(trees)
+        .set({ ...change, updatedAt: Date.now(), updatedBy: scope.userId })
+        .where(eq(trees.id, scope.treeId))
+        .run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Efface l'arbre et tout ce qui porte son identifiant. */
+export function deleteTree(db: AppDatabase, scope: TreeScope): void {
+  db.delete(trees).where(and(eq(trees.id, scope.treeId), eq(trees.ownerId, scope.userId))).run()
+}
+
+export interface StoredMedia {
+  storedName: string
+  size: number
+}
+
+export interface TreeContent {
+  tree: ProjectedTree
+  unreadable: readonly UnreadableLine[]
+  /** Identifiant interne à reprendre, par clé d'enregistrement. */
+  keptIds: ReadonlyMap<string, number>
+  rootId: number | null
+  /** Fichiers extraits, par nom d'entrée dans l'archive. */
+  media: ReadonlyMap<string, StoredMedia>
+  import: { folder: string; fileName: string; fileHash: string; report: ImportReport }
+}
+
+/** Remplace tout le contenu d'un arbre, en une seule transaction. */
+export function replaceTreeContent(
+  db: AppDatabase,
+  { treeId, userId }: TreeScope,
+  content: TreeContent,
+  onProgress: (done: number, total: number) => void = () => {},
+): void {
+  const { tree, keptIds, media } = content
+  const now = Date.now()
+  const total = tree.records.length + tree.individuals.length + tree.families.length
+  let done = 0
+  const advance = () => {
+    if (++done % 1000 === 0 || done === total) onProgress(done, total)
+  }
+
+  db.transaction(
+    (tx) => {
+      tx.delete(records).where(eq(records.treeId, treeId)).run()
+      tx.delete(unreadableLines).where(eq(unreadableLines.treeId, treeId)).run()
+
+      const value = sql.placeholder
+      const insertRecord = tx
+        .insert(records)
+        .values({
+          id: value('id'), treeId, kind: value('kind'), xref: value('xref'), position: value('position'),
+          structure: value('structure'), authorId: userId, origin: 'import', status: 'official', createdAt: now,
+        })
+        .prepare()
+      const insertIndividual = tx.insert(individuals).values({ treeId, id: value('id'), sex: value('sex') }).prepare()
+      const insertName = tx
+        .insert(names)
+        .values({
+          treeId, individualId: value('individualId'), position: value('position'), type: value('type'), raw: value('raw'),
+          given: value('given'), surname: value('surname'), key: value('key'),
+        })
+        .prepare()
+      const insertEvent = tx
+        .insert(events)
+        .values({
+          treeId, recordId: value('recordId'), position: value('position'), tag: value('tag'), type: value('type'),
+          value: value('value'), valueKey: value('valueKey'), dateRaw: value('dateRaw'), datePhrase: value('datePhrase'),
+          dateKind: value('dateKind'), dateMin: value('dateMin'), dateMax: value('dateMax'),
+          placeRaw: value('placeRaw'), place: value('place'),
+        })
+        .prepare()
+      const insertMember = tx
+        .insert(familyMembers)
+        .values({
+          treeId, familyId: value('familyId'), individualId: value('individualId'), role: value('role'),
+          position: value('position'), side: value('side'), pedigree: value('pedigree'),
+        })
+        .prepare()
+
+      const ids = new Map<string, number>()
+      const idOf = (key: string) => {
+        const id = ids.get(key)
+        if (id === undefined) throw new Error('Lien vers un enregistrement absent')
+        return id
+      }
+      // SQLite ne redonne jamais un numéro déjà servi : un nouvel identifiant ne prend pas la place d'un ancien.
+      for (const [position, { key, kind, xref = null, structure }] of tree.records.entries()) {
+        const id = keptIds.get(key) ?? null
+        const { lastInsertRowid } = insertRecord.run({ id, kind, xref, position, structure })
+        ids.set(key, Number(lastInsertRowid))
+        advance()
+      }
+
+      const saveEvents = (recordId: number, list: ProjectedTree['families'][number]['events']) =>
+        list.forEach((event, position) =>
+          insertEvent.run({
+            recordId, position, tag: event.tag, type: event.type ?? null, value: event.value ?? null,
+            valueKey: event.valueKey ?? null, dateRaw: event.dateRaw ?? null, datePhrase: event.datePhrase ?? null,
+            dateKind: event.dateKind ?? null, dateMin: event.dateMin ?? null, dateMax: event.dateMax ?? null,
+            placeRaw: event.placeRaw ?? null, place: event.place ?? null,
+          }),
+        )
+      for (const individual of tree.individuals) {
+        const id = idOf(individual.key)
+        insertIndividual.run({ id, sex: individual.sex ?? null })
+        individual.names.forEach(({ type = null, raw, given, surname, key }, position) =>
+          insertName.run({ individualId: id, position, type, raw, given, surname, key }),
+        )
+        saveEvents(id, individual.events)
+        advance()
+      }
+      for (const family of tree.families) {
+        saveEvents(idOf(family.key), family.events)
+        advance()
+      }
+      tree.links.forEach(({ family, individual, role, side = null, pedigree = null }, position) =>
+        insertMember.run({ familyId: idOf(family), individualId: idOf(individual), role, position, side, pedigree }),
+      )
+      for (const { record, position, path, archivePath } of tree.media) {
+        const stored = archivePath === undefined ? undefined : media.get(archivePath)
+        const state = archivePath === undefined ? 'external' : stored ? 'stored' : 'missing'
+        tx.insert(mediaFiles).values({ treeId, recordId: idOf(record), position, path, state, ...stored }).run()
+      }
+      for (const { line, text } of content.unreadable) tx.insert(unreadableLines).values({ treeId, line, text }).run()
+
+      tx.insert(imports).values({ treeId, ...content.import, authorId: userId, createdAt: content.import.report.importedAt }).run()
+      tx.update(trees).set({ rootId: content.rootId, updatedAt: now, updatedBy: userId }).where(eq(trees.id, treeId)).run()
+    },
+    { behavior: 'immediate' },
+  )
+}

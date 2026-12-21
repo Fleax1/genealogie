@@ -24,7 +24,7 @@ Les réglages sont facultatifs. Pour changer le port ou le dossier de données, 
 
 ## Données
 
-- `data/app/` : données de l'application. Ignoré par Git.
+- `data/app/` : base, images, fichiers d'origine et copies de secours de l'application. Ignoré par Git.
 - `data/private/` : vrais fichiers GEDCOM. Ignoré par Git.
 
 ## Compter le contenu d'un GEDCOM
@@ -46,6 +46,7 @@ Pour un fichier rangé ailleurs : `npm run gedcom -- chemin/vers/arbre.gdz`.
 | `npm run dev` | Serveur et page avec rechargement automatique, sur <http://localhost:5173> |
 | `npm run check` | Lint, typage, tests Vitest et Playwright |
 | `npm run gedcom:generate -- 50000 /tmp/arbre.gdz` | Crée un arbre fictif, en 7.0 ou en 5.5.1 (ajouter `5.5.1` à la fin) |
+| `npm run db:generate` | Écrit une migration après un changement de `server/db/schema.ts` |
 | `npm run gedcom:spec` | Régénère les tables de la norme GEDCOM 7 |
 | `npm run test:container` | Construit l'image, teste la page et la persistance du volume (Docker nécessaire) |
 

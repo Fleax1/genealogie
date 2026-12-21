@@ -1,0 +1,189 @@
+import { sql } from 'drizzle-orm'
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
+import type { DateKind } from '../../core/dates.ts'
+import type { GedcomStructure } from '../../core/gedcom/model.ts'
+import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/trees.ts'
+
+/**
+ * Chaque table de données d'arbre porte `tree_id`. Les clés étrangères le
+ * reprennent : une ligne ne peut pas viser celle d'un autre arbre.
+ *
+ * `records` garde chaque enregistrement GEDCOM complet, tags inconnus compris.
+ * Les tables `individuals`, `names`, `events`, `family_members` et `media_files`
+ * en sont une lecture, faite par core/gedcom/project.ts.
+ */
+
+export const users = sqliteTable('users', {
+  id: text().primaryKey(),
+  name: text().notNull(),
+  createdAt: integer('created_at').notNull(),
+})
+
+export const trees = sqliteTable(
+  'trees',
+  {
+    // Jamais réutilisé, même après une suppression.
+    id: integer().primaryKey({ autoIncrement: true }),
+    name: text().notNull(),
+    color: text().$type<TreeColor>().notNull(),
+    status: text({ enum: TREE_STATUSES }).notNull(),
+    ownerId: text('owner_id').notNull().references(() => users.id),
+    /** Individu racine (Sosa 1). Sans clé étrangère, qui serait circulaire : le service d'écriture le vérifie. */
+    rootId: integer('root_id'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    updatedBy: text('updated_by').notNull().references(() => users.id),
+  },
+  (table) => [index('trees_owner').on(table.ownerId)],
+)
+
+const treeId = () =>
+  integer('tree_id')
+    .notNull()
+    .references(() => trees.id, { onDelete: 'cascade' })
+
+/** Un import réussi. Le plus récent est celui en place. */
+export const imports = sqliteTable(
+  'imports',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    treeId: treeId(),
+    /** Nom du dossier qui contient le fichier d'origine et les médias. */
+    folder: text().notNull().unique(),
+    fileName: text('file_name').notNull(),
+    fileHash: text('file_hash').notNull(),
+    report: text({ mode: 'json' }).$type<ImportReport>().notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('imports_tree').on(table.treeId)],
+)
+
+export const records = sqliteTable(
+  'records',
+  {
+    /** Identifiant interne stable, distinct de celui du GEDCOM. */
+    id: integer().primaryKey({ autoIncrement: true }),
+    treeId: treeId(),
+    kind: text().notNull(),
+    xref: text(),
+    /** Rang dans le fichier. */
+    position: integer().notNull(),
+    structure: text({ mode: 'json' }).$type<GedcomStructure>().notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    unique('records_tree_id').on(table.treeId, table.id),
+    index('records_tree_kind').on(table.treeId, table.kind, table.position),
+    check('records_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('records_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
+export const individuals = sqliteTable(
+  'individuals',
+  { treeId: treeId(), id: integer().notNull(), sex: text() },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.id] }),
+    foreignKey({ columns: [table.treeId, table.id], foreignColumns: [records.treeId, records.id] }).onDelete('cascade'),
+  ],
+)
+
+export const names = sqliteTable(
+  'names',
+  {
+    treeId: treeId(),
+    individualId: integer('individual_id').notNull(),
+    position: integer().notNull(),
+    type: text(),
+    raw: text().notNull(),
+    given: text().notNull(),
+    surname: text().notNull(),
+    key: text().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.individualId, table.position] }),
+    foreignKey({
+      columns: [table.treeId, table.individualId],
+      foreignColumns: [individuals.treeId, individuals.id],
+    }).onDelete('cascade'),
+  ],
+)
+
+export const familyMembers = sqliteTable(
+  'family_members',
+  {
+    treeId: treeId(),
+    familyId: integer('family_id').notNull(),
+    individualId: integer('individual_id').notNull(),
+    role: text({ enum: ['partner', 'child'] }).notNull(),
+    /** Ordre dans la famille. */
+    position: integer().notNull(),
+    side: text({ enum: ['HUSB', 'WIFE'] }),
+    pedigree: text(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.familyId, table.role, table.individualId] }),
+    index('family_members_individual').on(table.treeId, table.individualId),
+    foreignKey({ columns: [table.treeId, table.familyId], foreignColumns: [records.treeId, records.id] }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.treeId, table.individualId],
+      foreignColumns: [individuals.treeId, individuals.id],
+    }).onDelete('cascade'),
+  ],
+)
+
+/** Événements et attributs d'une personne ou d'une famille, métiers compris. */
+export const events = sqliteTable(
+  'events',
+  {
+    treeId: treeId(),
+    recordId: integer('record_id').notNull(),
+    position: integer().notNull(),
+    tag: text().notNull(),
+    type: text(),
+    value: text(),
+    valueKey: text('value_key'),
+    dateRaw: text('date_raw'),
+    datePhrase: text('date_phrase'),
+    dateKind: text('date_kind').$type<DateKind>(),
+    /** Bornes en jours juliens. */
+    dateMin: integer('date_min'),
+    dateMax: integer('date_max'),
+    placeRaw: text('place_raw'),
+    place: text(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.recordId, table.position] }),
+    foreignKey({ columns: [table.treeId, table.recordId], foreignColumns: [records.treeId, records.id] }).onDelete('cascade'),
+  ],
+)
+
+export const mediaFiles = sqliteTable(
+  'media_files',
+  {
+    treeId: treeId(),
+    recordId: integer('record_id').notNull(),
+    position: integer().notNull(),
+    /** Valeur FILE du GEDCOM, telle quelle. */
+    path: text().notNull(),
+    state: text({ enum: ['stored', 'missing', 'external'] }).notNull(),
+    /** Nom dans le dossier de l'import. */
+    storedName: text('stored_name'),
+    size: integer(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.recordId, table.position] }),
+    foreignKey({ columns: [table.treeId, table.recordId], foreignColumns: [records.treeId, records.id] }).onDelete('cascade'),
+  ],
+)
+
+/** Lignes du fichier que la norme ne permet pas de lire, conservées telles quelles. */
+export const unreadableLines = sqliteTable(
+  'unreadable_lines',
+  { treeId: treeId(), line: integer().notNull(), text: text().notNull() },
+  (table) => [primaryKey({ columns: [table.treeId, table.line] })],
+)

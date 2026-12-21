@@ -8,9 +8,10 @@ export default defineConfig({
   plugins: [
     vue(),
     ui({
-      router: false,
       autoImport: false,
       ui: { colors: { primary: 'teal', neutral: 'zinc' } },
+      // Les icônes sont dans la page générée : aucun appel à un service extérieur.
+      icon: { clientBundle: { scan: true } },
     }),
   ],
   build: { outDir: join(import.meta.dirname, 'dist/web'), emptyOutDir: true },
