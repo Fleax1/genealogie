@@ -1,0 +1,68 @@
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createApp } from './app.ts'
+
+let root: string
+let dataDir: string
+let webDir: string
+
+beforeEach(async () => {
+  root = await mkdtemp(join(tmpdir(), 'genealogie-'))
+  dataDir = join(root, 'data')
+  webDir = join(root, 'web')
+  await mkdir(join(webDir, 'assets'), { recursive: true })
+  await writeFile(join(webDir, 'index.html'), '<p>page</p>')
+  await writeFile(join(webDir, 'assets', 'app.js'), 'const ok = 1')
+  await writeFile(join(root, 'secret.txt'), 'secret')
+})
+
+afterEach(() => rm(root, { recursive: true, force: true }))
+
+describe('/api/health', () => {
+  it('répond 200 quand le dossier de données accepte l’écriture, sans laisser de trace', async () => {
+    const response = await createApp({ dataDir, webDir }).request('/api/health')
+    expect(response.status).toBe(200)
+    expect(await response.json()).toEqual({ status: 'ok', storage: 'ok' })
+    expect(await readdir(dataDir)).toEqual([])
+  })
+
+  it('répond 503 quand le dossier de données est inutilisable', async () => {
+    await writeFile(dataDir, 'un fichier à la place du dossier')
+    const response = await createApp({ dataDir, webDir }).request('/api/health')
+    expect(response.status).toBe(503)
+    expect(await response.json()).toEqual({ status: 'error', storage: 'error' })
+  })
+})
+
+describe('routes', () => {
+  it('sert la page, y compris sur une adresse interne', async () => {
+    const app = createApp({ dataDir, webDir })
+    for (const path of ['/', '/une/adresse/interne']) {
+      const response = await app.request(path)
+      expect(response.status).toBe(200)
+      expect(await response.text()).toBe('<p>page</p>')
+    }
+  })
+
+  it('sert les fichiers générés et répond 404 quand ils manquent', async () => {
+    const app = createApp({ dataDir, webDir })
+    expect(await (await app.request('/assets/app.js')).text()).toBe('const ok = 1')
+    expect((await app.request('/assets/absent.js')).status).toBe(404)
+  })
+
+  it('répond 404 en JSON sur une route d’API inconnue', async () => {
+    const response = await createApp({ dataDir, webDir }).request('/api/inconnue')
+    expect(response.status).toBe(404)
+    expect(await response.json()).toEqual({ error: 'Route inconnue' })
+  })
+
+  it.each(['/../secret.txt', '/%2e%2e/secret.txt', '/..%2fsecret.txt', '/assets/..%2f..%2fsecret.txt'])(
+    'ne sert aucun fichier hors du dossier de la page : %s',
+    async (path) => {
+      const response = await createApp({ dataDir, webDir }).request(path)
+      expect(await response.text()).not.toContain('secret')
+    },
+  )
+})
