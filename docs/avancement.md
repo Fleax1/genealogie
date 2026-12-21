@@ -1,0 +1,193 @@
+# Avancement
+
+Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit les lots. En cas d'écart, le cahier des charges l'emporte.
+
+## Où en est-on
+
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 1.**
+
+| Lot | État |
+| --- | --- |
+| 1. Squelette, tests, lint, Docker | À faire |
+| 2. Lecture des GEDCOM et GDZ, compteurs | À faire |
+| 3. Base, arbres multiples, écran d'import | À faire |
+| 4. Fiches et recherche | À faire |
+| 5. Ascendance, Sosa, filtre « Ancêtres directs » | À faire |
+| 6. Informations manquantes | À faire |
+| 7. Connexion Google, sauvegardes, mise en ligne | À faire |
+
+## Règles Git
+
+- Une branche par lot, créée depuis `main`.
+- Fusion quand GitHub Actions est au vert et que le propriétaire a validé à l'écran.
+- Aucun fichier de `data/private/` n'est suivi. À vérifier avant chaque commit.
+
+## Critères communs
+
+Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, un commit, et une liste courte de vérifications à l'écran.
+
+## Lot 1. Squelette, tests, lint, Docker
+
+**Contenu**
+- Un projet unique en TypeScript strict, avec `core/`, `server/` et `web/`.
+- Hono sert une page Vue 3 (Vite, Nuxt UI, Tailwind) et une route de santé.
+- Vitest, Playwright, ESLint et vérification des types, lancés par une seule commande.
+- Règle de lint qui interdit Vue, Hono et Drizzle dans `core/`.
+- Dockerfile, volume de données, `.env.example`.
+- `.gitignore` avec `data/private/` et `.DS_Store`.
+- Les mêmes contrôles lancés par GitHub Actions à chaque envoi.
+
+**Critères de fin**
+- Un import de Vue, Hono ou Drizzle dans `core/` fait échouer le lint. Un test le prouve.
+- L'image Docker se construit, démarre et répond. Un fichier du volume survit à un redémarrage.
+- Un test Playwright ouvre la page servie par le conteneur.
+- Toutes les dépendances sont en version stable.
+
+**À vérifier par toi**
+- La page d'accueil s'ouvre sur ton Mac avec la commande donnée.
+- Un faux fichier posé dans `data/private/` n'apparaît pas dans GitHub Desktop.
+
+## Lot 2. Lecture des GEDCOM et GDZ, compteurs
+
+**Contenu**
+- Parseur dans `core/` pour le 5.5.1, le 7.x et le `.gdz`, avec détection par le contenu.
+- Conversion du 5.5.1 vers le modèle 7 à l'entrée.
+- Encodages UTF-8, UTF-16 et Windows-1252. ANSEL détecté et refusé avec un message clair.
+- Dates : texte brut, bornes min et max, calendrier républicain. `AFT` donne une borne basse.
+- Tags inconnus et extensions conservés et listés.
+- Lecture ZIP protégée : chemins sortants, taille décompressée, nombre de fichiers.
+- Commande qui affiche uniquement des compteurs : individus, familles, sources, médias, tags inconnus, dates non comprises, liens cassés, boucles. Elle indique aussi le logiciel, la version et l'encodage lus dans l'en-tête.
+- Générateur d'arbres fictifs, dont celui de 50 000 individus.
+
+**Critères de fin**
+- Les compteurs sont exacts sur des fichiers fictifs dans chaque format.
+- Chaque ligne d'un fichier est soit interprétée, soit conservée et comptée dans le rapport.
+- Un ZIP piégé est refusé sans rien écrire. Une filiation en boucle est signalée sans blocage.
+- Un fichier ANSEL est refusé avec un message qui explique quoi faire.
+- Une version 7.x inconnue donne un avertissement, pas un rejet.
+- La commande n'affiche aucun nom de personne, aucune date d'événement et aucun lieu.
+
+**À vérifier par toi**
+- Dépose tes 5 fichiers dans `data/private/`, lance la commande, et compare les individus et les familles avec ceux de Filae.
+- Confirme que l'en-tête de chaque fichier indique bien Filae, et signale tout refus pour ANSEL.
+- Transmets les tags inconnus et les dates non comprises, sans donnée personnelle.
+
+## Lot 3. Base, arbres multiples, écran d'import
+
+**Contenu**
+- SQLite en mode WAL et migrations Drizzle. Toute donnée d'arbre porte l'identifiant de son arbre.
+- Service d'écriture unique : auteur, origine, statut.
+- Contrôle d'accès placé dès ce lot sur chaque requête, avec un propriétaire local unique.
+- Arbres : créer, renommer, couleur, état (en cours, en pause, archivé), supprimer. L'arbre actif est toujours visible.
+- Import en arrière-plan avec progression, rapport et choix de l'individu racine.
+- Réimport par remplacement, après confirmation. La racine et les identifiants internes sont rattachés selon la règle du cahier des charges, section « Réimport ». Fichier d'origine et médias conservés.
+- Copie locale de la base avant chaque migration et chaque réimport.
+
+**Critères de fin**
+- Deux arbres importés affichent les mêmes nombres d'individus et de familles que la commande du lot 2.
+- Importer, réimporter ou supprimer un arbre laisse l'autre identique, comparaison de la base à l'appui.
+- Réimporter deux fois le même fichier ne crée aucun doublon.
+- Au réimport, un nom ou une date corrigé ne détache pas la racine. Un identifiant changé déclenche la recherche par nom, dates et famille, et un cas douteux pose la question. Chaque cas a son test.
+- Un import interrompu ou refusé ne laisse aucune trace.
+- Une requête sans identifiant d'arbre est impossible ou échoue en test.
+- L'import de 50 000 individus ne fige pas l'interface.
+
+**À vérifier par toi**
+- Importe deux de tes arbres, compare les compteurs et lis le rapport.
+- Réimporte le premier, puis supprime-le : le second ne bouge pas.
+- Change d'arbre depuis plusieurs écrans : le nom et la couleur suivent.
+
+## Lot 4. Fiches et recherche
+
+**Contenu**
+- Version compacte de l'arbre actif envoyée au navigateur. Les détails se chargent à l'ouverture de la fiche.
+- Fiche en lecture seule : noms, événements, professions, parents, unions, enfants, fratrie, témoins, notes, sources et images importées.
+- Passage d'une fiche à l'autre sans rechargement.
+- Recherche dans l'arbre actif, sans tenir compte des accents ni de la casse, avec recherche phonétique française.
+- Accueil d'un arbre : fiche de la racine et compteurs.
+- Option « tous les arbres », calculée par le serveur.
+- Recherche globale au clavier. Écrans utilisables sur téléphone.
+
+**Critères de fin**
+- Les images d'un `.gdz` s'affichent sur les bonnes fiches.
+- Une image absente du fichier est signalée sans casser la fiche.
+- Sur 50 000 individus, mesuré en local : fiche sous 100 ms, détails sous 300 ms, recherche sous 50 ms par frappe, premier chargement sous 3 s.
+
+**À vérifier par toi**
+- Compare une dizaine de fiches que tu connais bien avec Filae, dont une union multiple et une date approximative.
+- Cherche un nom avec une orthographe voisine.
+- Essaie une fiche et une recherche sur ton téléphone ou en fenêtre étroite.
+
+## Lot 5. Ascendance, Sosa, filtre « Ancêtres directs »
+
+**Contenu**
+- Numérotation Sosa dans `core/`, avec implexe (plusieurs numéros par personne) et arrêt sur les boucles.
+- Arbre d'ascendance en SVG, avec zoom et seulement les cases visibles à l'écran.
+- Choix et changement de l'individu racine.
+- Filtre : fonction unique de `core/`, bouton et raccourci clavier, bandeau avec les effectifs, mémorisation par arbre.
+- Affinage : côté paternel, côté maternel, plage de générations.
+
+**Critères de fin**
+- Numéros Sosa exacts sur des arbres fictifs avec implexe, filiations multiples et boucle.
+- L'arbre et la recherche s'appuient sur le même ensemble de personnes quand le filtre est actif.
+- Un ancêtre présent sur plusieurs branches compte une fois.
+- Sur 50 000 individus, en local : filtre sous 100 ms, 10 générations sous 300 ms.
+
+**À vérifier par toi**
+- Contrôle une vingtaine de numéros Sosa, dont un implexe si tu en as un.
+- Active le filtre, change d'écran, recharge : il reste actif, et chaque arbre garde son réglage.
+- Change de racine : l'arbre, les numéros et l'effectif du bandeau suivent.
+
+## Lot 6. Informations manquantes
+
+**Contenu**
+- Règles des quatre états dans `core/` : complet, imprécis, manquant, sans objet. Mariage « sans objet » avec la mention « aucune union connue » si ni union ni enfant n'est connu.
+- Tableau : une ligne par individu, colonnes masquables et triables, icône en plus de la couleur.
+- Baptême et inhumation acceptés, avec une mention distincte.
+- Filtres combinables et enregistrés, dont « Ancêtres directs ».
+- Marquage manuel « sans objet », conservé au réimport.
+- Pastilles sur les cases de l'arbre et mode de mise en évidence.
+- Export CSV. Le PDF est en phase 5 et la période probable en phase 2.
+
+**Critères de fin**
+- Chaque règle d'état a ses tests, cas limites compris.
+- Avec le filtre, l'arbre, la recherche et ce tableau portent exactement sur les mêmes personnes.
+- Un marquage manuel survit à un réimport du même fichier.
+- Le tableau reste fluide sur 50 000 individus.
+
+**À vérifier par toi**
+- Relis l'état de 20 personnes connues, dont un enfant mort jeune, une personne vivante, un adulte sans union connue et un ancêtre sans aucune date.
+- Combine « sans décès », une commune et « Ancêtres directs », puis enregistre ce filtre.
+- Ouvre le CSV dans ton tableur : les accents sont corrects.
+
+## Lot 7. Connexion Google, sauvegardes, mise en ligne
+
+**Contenu**
+- Better Auth avec Google, sessions en base et révocables, compte reconnu par son identifiant stable.
+- Liste d'adresses autorisées réduite à celle du propriétaire, sans écran d'invitation. Accès de secours du propriétaire.
+- Nom de domaine, puis déploiement sur l'OVH VPS-1 avec Coolify, en HTTPS, avec une seule instance à la fois, y compris pendant une mise à jour.
+- Sauvegarde nocturne chiffrée, que le NAS TrueNAS SCALE vient chercher : base, médias et fichiers d'origine. Clé publique sur le VPS, clé privée dans le gestionnaire de mots de passe du propriétaire.
+- Procédure de restauration, alerte si une sauvegarde échoue, surveillance par Uptime Kuma sur le NAS.
+
+**Critères de fin**
+- Une adresse non autorisée ne reçoit aucune donnée, sur chaque route de l'API et sur les images.
+- En production, l'application refuse de démarrer si la connexion n'est pas configurée.
+- Une session révoquée perd l'accès aussitôt.
+- Une restauration complète sur une machine vide redonne les mêmes compteurs.
+- Les objectifs de rapidité sont mesurés sur le VPS avec 50 000 individus.
+- Tous les critères d'acceptation de la phase 1 sont cochés.
+
+**À vérifier par toi**
+- Connecte-toi avec ton compte, puis avec un autre compte Google : le second ne voit rien.
+- Teste l'accès de secours.
+- Constate la sauvegarde sur le NAS le lendemain et fais une restauration avec ta clé privée.
+
+## À décider au début d'un lot
+
+- **Lot 2** : marge à donner à « vers 1780 ».
+- **Lot 6** : contenu exact des colonnes « lieux » et « acte ».
+- **Lot 7** : nom de domaine.
+
+## Idées hors lot
+
+Aucune pour l'instant.
