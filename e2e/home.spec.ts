@@ -17,7 +17,8 @@ test('la page d’accueil s’affiche et confirme que le serveur répond', async
   await page.goto('/')
 
   await expect(page).toHaveTitle('Généalogie')
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Généalogie')
+  await expect(page.getByRole('banner')).toContainText('Généalogie')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tes arbres, réunis au même endroit')
   await expect(page.getByRole('status')).toContainText('Le serveur répond et le dossier de données est accessible.')
   const overflow = await page.evaluate('document.documentElement.scrollWidth - innerWidth')
   expect(overflow).toBeLessThanOrEqual(0)

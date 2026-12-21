@@ -5,7 +5,14 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   root: join(import.meta.dirname, 'web'),
-  plugins: [vue(), ui({ router: false, autoImport: false })],
+  plugins: [
+    vue(),
+    ui({
+      router: false,
+      autoImport: false,
+      ui: { colors: { primary: 'teal', neutral: 'zinc' } },
+    }),
+  ],
   build: { outDir: join(import.meta.dirname, 'dist/web'), emptyOutDir: true },
   server: { proxy: { '/api': `http://127.0.0.1:${process.env.PORT || '3000'}` } },
 })

@@ -323,6 +323,8 @@ L’appli doit être plus rapide et plus agréable que Filae au quotidien. Ces o
 - **Traitements longs** (import, doublons, export) en arrière-plan, sans bloquer l’interface.
 - **Pannes** : surveillance de disponibilité par Uptime Kuma, hébergé sur le NAS, sauvegarde quotidienne et restauration testée.
 
+**Design** : l’interface est moderne, claire et épurée, en thème clair et sombre selon le réglage de l’appareil. Tous les écrans partagent les mêmes couleurs, espacements et composants.
+
 L’usage principal est sur ordinateur. Sur téléphone et tablette, la consultation, la recherche et l’ajout d’une photo d’acte doivent rester confortables. La saisie longue et les graphiques comparés ne sont pas optimisés pour ces écrans.
 
 La reprise des actes existants, environ 100 par arbre, passe par un dépôt de plusieurs images à la fois, à rattacher ensuite aux fiches.
