@@ -4,12 +4,12 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 2.**
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 3.**
 
 | Lot | État |
 | --- | --- |
 | 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
-| 2. Lecture des GEDCOM et GDZ, compteurs | À faire |
+| 2. Lecture des GEDCOM et GDZ, compteurs | Fait le 21 décembre 2026, compteurs à comparer par le propriétaire |
 | 3. Base, arbres multiples, écran d'import | À faire |
 | 4. Fiches et recherche | À faire |
 | 5. Ascendance, Sosa, filtre « Ancêtres directs » | À faire |
@@ -185,7 +185,22 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
-- **TypeScript 6.0.3, pas 7** : `typescript-eslint` 8.77, qui sert au lint, exige une version inférieure à 6.1 (constaté le 21 décembre 2026). À réessayer quand `npm view typescript-eslint peerDependencies` accepte TypeScript 7, à vérifier au début de chaque lot.
+- **TypeScript 6.0.3, pas 7** : `typescript-eslint` 8.77, qui sert au lint, exige une version inférieure à 6.1 (constaté le 21 décembre 2026, début du lot 2 compris). À réessayer quand `npm view typescript-eslint peerDependencies` accepte TypeScript 7, à vérifier au début de chaque lot.
+- **yauzl** (lot 2) : lecture des ZIP. Il lit les entrées sans tout charger en mémoire, refuse les chemins sortants et les tailles mensongères. Un lecteur maison serait un risque de sécurité inutile.
+- **Tables de la norme** (lot 2) : `core/gedcom/specification.ts` est généré depuis les tables officielles de GEDCOM 7.0.18, avec `npm run gedcom:spec`.
+- **Dates** (lot 2) : les bornes sont en jours juliens, pour comparer des calendriers différents. Une date non comprise garde son texte et n'est jamais devinée.
+- **Limites d'une archive** (lot 2) : 20 000 fichiers, 4 Go décompressés, 256 Mo pour `gedcom.ged`. Ce sont des constantes de `server/gedcom/archive.ts`.
+
+## Constats sur les fichiers du propriétaire
+
+- Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
+- Ces fichiers servent seulement à tester. Ils ne sont ni dans le dépôt, ni dans les jeux de test.
+- Ils utilisent des sources avec image sur chaque événement, des notes qui citent une source et une même image citée plusieurs fois. À couvrir au lot 4.
+
+## À prévoir dans un lot suivant
+
+- **Lot 3** : contrôler la taille réelle et le CRC de chaque média au moment de l'extraire. Le lot 2 ne décompresse que `gedcom.ged`.
+- **Lot 3** : les lignes illisibles et les tags inconnus sont dans le résultat de `parseGedcom`, à enregistrer avec l'arbre.
 
 ## À décider au début d'un lot
 

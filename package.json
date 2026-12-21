@@ -8,13 +8,15 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.13",
-    "hono": "5.0.4"
+    "hono": "5.0.4",
+    "yauzl": "3.4.0"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@nuxt/ui": "4.13.3",
     "@playwright/test": "1.66.1",
     "@types/node": "26.6.12",
+    "@types/yauzl": "3.4.0",
     "@vitejs/plugin-vue": "6.1.2",
     "eslint": "10.17.0",
     "eslint-plugin-vue": "10.14.0",
@@ -36,6 +38,9 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:container": "bash scripts/test-container.sh",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run test:e2e"
+    "check": "npm run lint && npm run typecheck && npm run test && npm run test:e2e",
+    "gedcom:spec": "node scripts/update-gedcom-spec.ts",
+    "gedcom": "node scripts/gedcom-report.ts",
+    "gedcom:generate": "node scripts/generate-tree.ts"
   }
 }

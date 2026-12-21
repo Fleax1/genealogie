@@ -27,12 +27,26 @@ Les réglages sont facultatifs. Pour changer le port ou le dossier de données, 
 - `data/app/` : données de l'application. Ignoré par Git.
 - `data/private/` : vrais fichiers GEDCOM. Ignoré par Git.
 
+## Compter le contenu d'un GEDCOM
+
+Dépose tes fichiers `.ged` ou `.gdz` dans `data/private/`, puis lance :
+
+```sh
+npm run gedcom
+```
+
+La commande affiche le logiciel, l'encodage, les individus, les familles, les sources, les médias, les tags inconnus, les dates non comprises, les liens cassés et les boucles de filiation. Elle n'affiche ni nom, ni date, ni lieu : son résultat peut être copié sans risque. Elle ne modifie rien.
+
+Pour un fichier rangé ailleurs : `npm run gedcom -- chemin/vers/arbre.gdz`.
+
 ## Développement
 
 | Commande | Rôle |
 | --- | --- |
 | `npm run dev` | Serveur et page avec rechargement automatique, sur <http://localhost:5173> |
 | `npm run check` | Lint, typage, tests Vitest et Playwright |
+| `npm run gedcom:generate -- 50000 /tmp/arbre.gdz` | Crée un arbre fictif, en 7.0 ou en 5.5.1 (ajouter `5.5.1` à la fin) |
+| `npm run gedcom:spec` | Régénère les tables de la norme GEDCOM 7 |
 | `npm run test:container` | Construit l'image, teste la page et la persistance du volume (Docker nécessaire) |
 
 Avant le premier `npm run check`, installe le navigateur de test avec `npx playwright install chromium`.
