@@ -12,7 +12,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lot 4 à tes
 | 2. Lecture des GEDCOM et GDZ, compteurs | Fait, compteurs validés le 21 décembre 2026 |
 | 3. Base, arbres multiples, écran d'import | Fait, validé le 21 décembre 2026 |
 | 4. Fiches et recherche | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 5. Ascendance, Sosa, filtre « Ancêtres directs » | À faire |
+| 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | À faire |
 | 6. Informations manquantes | À faire |
 | 7. Connexion Google, sauvegardes, mise en ligne | À faire |
 
@@ -118,9 +118,13 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 - Cherche un nom avec une orthographe voisine.
 - Essaie une fiche et une recherche sur ton téléphone ou en fenêtre étroite.
 
-## Lot 5. Ascendance, Sosa, filtre « Ancêtres directs »
+## Lot 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs »
+
+Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et réalisée en premier. Maquette manipulable, famille fictive : https://claude.ai/artifact/XCtz9VeGbZpkyoUqrdkZvh. Son avis sur la maquette est à recueillir avant de coder.
 
 **Contenu**
+- Vue famille, onglet « Famille » : disposition, couleurs et gestes décrits au cahier des charges, « Arbres et analyse ». Générations affichées et collatéraux réglables, mini-carte, accès à la fiche, recentrage sur une autre personne.
+- Déplacement et zoom communs à la vue famille et à l'arbre d'ascendance.
 - Numérotation Sosa dans `core/`, avec implexe (plusieurs numéros par personne) et arrêt sur les boucles.
 - Arbre d'ascendance en SVG, avec zoom et seulement les cases visibles à l'écran.
 - Choix et changement de l'individu racine.
@@ -130,10 +134,13 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 **Critères de fin**
 - Numéros Sosa exacts sur des arbres fictifs avec implexe, filiations multiples et boucle.
 - L'arbre et la recherche s'appuient sur le même ensemble de personnes quand le filtre est actif.
+- Vue famille : disposition testée avec unions multiples, demi-fratrie, parent inconnu, implexe et boucle. Couleurs de branche testées dans `core/`.
+- Glisser, molette, pincement et sélection testés dans Playwright, sans barre de défilement, en taille ordinateur et téléphone.
 - Un ancêtre présent sur plusieurs branches compte une fois.
 - Sur 50 000 individus, en local : filtre sous 100 ms, 10 générations sous 300 ms.
 
 **À vérifier par toi**
+- Parcours la vue famille à la souris puis au doigt, et active ou coupe les couleurs de branche.
 - Contrôle une vingtaine de numéros Sosa, dont un implexe si tu en as un.
 - Active le filtre, change d'écran, recharge : il reste actif, et chaque arbre garde son réglage.
 - Change de racine : l'arbre, les numéros et l'effectif du bandeau suivent.

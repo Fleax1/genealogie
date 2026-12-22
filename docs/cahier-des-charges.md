@@ -73,6 +73,9 @@ La méthode de travail est ascendante : partir d’un ancêtre et remonter, acte
 ### Arbres et analyse
 
 - Ascendance, descendance, roue, arbre mixte et chronologie de vie.
+- **Vue famille** (phase 1) : la personne centrale, ses ascendants au-dessus avec leurs fratries, ses conjoints à côté, ses enfants en dessous, et les autres unions de ses parents avec leurs enfants.
+  - Couleurs de branche activables, avec légende : père du père, mère du père, père de la mère, mère de la mère. Seuls les ascendants directs portent une couleur. Le père porte celle de son père, la mère celle de son père.
+  - Aucune barre de défilement : glisser à la souris ou au doigt déplace l’arbre, la molette ou le pincement zoome, un clic ou un appui sélectionne une personne.
 - Numérotation Sosa-Stradonitz avec choix de l’individu racine, et d’Aboville pour les descendances.
 - Complétude par génération, implexe, consanguinité et ancêtres communs.
 - Calcul de tous les chemins de parenté dans un arbre.
@@ -335,7 +338,7 @@ L’ordre suit trois règles : l’utile au quotidien d’abord, chaque phase ut
 
 | Phase | Contenu | Pourquoi à ce moment |
 | --- | --- | --- |
-| 1. Consulter | Connexion Google, arbres multiples, import, fiches, recherche, ascendance avec Sosa, filtre « Ancêtres directs », informations manquantes, sauvegardes et mise en ligne. Images et sources importées en lecture seule | Rend les 5 arbres consultables sans Filae, où se font encore les corrections |
+| 1. Consulter | Connexion Google, arbres multiples, import, fiches, recherche, vue famille, ascendance avec Sosa, filtre « Ancêtres directs », informations manquantes, sauvegardes et mise en ligne. Images et sources importées en lecture seule | Rend les 5 arbres consultables sans Filae, où se font encore les corrections |
 | 2. Analyser | Statistiques, métiers normalisés, lien de parenté, roue, descendance, période probable | Fonctionne sur les données importées, sans attendre la saisie |
 | 3. Travailler | Modification complète, historique, actes et images, citations, transcriptions, export GEDCOM, réimport avec comparaison | L’appli devient l’endroit où les arbres sont tenus à jour |
 | 4. Claude en brouillon | Masquage des personnes vivantes, puis serveur MCP, brouillons dans l’arbre, validation | S’appuie sur la saisie, les sources et l’historique de la phase 3 |
