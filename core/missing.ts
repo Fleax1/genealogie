@@ -41,7 +41,8 @@ export const DEATH_TAGS = ['DEAT', 'BURI', 'CREM']
 export const YEAR = 365.2425
 /** Une personne sans décès connu est présumée vivante en dessous de cet âge. */
 export const LIFE_YEARS = 100
-const MARRIAGE_AGE = 15
+/** En dessous, ni mariage ni métier ne sont réclamés, ni acte pour un enfant vivant. */
+const ADULT_AGE = 15
 /** Écarts moyens, pour situer une personne sans date d'après ses proches. */
 const GENERATION_YEARS = 30
 const AGE_AT_MARRIAGE = 25
@@ -159,12 +160,27 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
     return { state: 'none', note: `Personne présumée vivante${born.isGuess ? ', d’après ses proches' : ''}` }
   }
 
-  function marriageStatus(id: number, isYoung: boolean): FieldStatus {
+  /** Pourquoi rien d'adulte n'est attendu : mort avant 15 ans, ou moins de 15 ans aujourd'hui. */
+  function youthNote(id: number): string | undefined {
+    const { birth, death } = tree.personOf.get(id) ?? {}
+    const isUnder = (from: number, to: number) => to - from < ADULT_AGE * YEAR
+    if (death) {
+      const born = middle(read(birth))
+      return born !== undefined && isUnder(born, middle(read(death)) ?? today) ? 'Décès avant 15 ans' : undefined
+    }
+    const born = bornAbout(id)
+    if (!born || !isUnder(born.day, today)) return undefined
+    if (born.isGuess) return unionsOf(id).length > 0 ? undefined : 'Moins de 15 ans, d’après ses proches'
+    // « Avant 2021 » ne dit pas l'âge.
+    return bornOf(id)?.min == null ? undefined : 'Moins de 15 ans'
+  }
+
+  function marriageStatus(id: number, youth: string | undefined): FieldStatus {
     const unions = unionsOf(id)
     const possible = tree.personOf.get(id)?.isNeverMarried ? [] : unions.filter(({ isUnmarried }) => !isUnmarried)
     if (possible.length === 0) {
       const isDenied = unions.length > 0 || tree.personOf.get(id)?.isNeverMarried
-      return { state: 'none', note: isDenied ? 'Pas de mariage, d’après le fichier' : isYoung ? 'Décès avant 15 ans' : 'Aucune union connue' }
+      return { state: 'none', note: isDenied ? 'Pas de mariage, d’après le fichier' : (youth ?? 'Aucune union connue') }
     }
     const all = possible.map((family) => ({ family, status: eventStatus(family.marriage) }))
     const { family, status } = all.reduce((worst, one) => (FIELD_STATES.indexOf(one.status.state) < FIELD_STATES.indexOf(worst.status.state) ? one : worst))
@@ -185,8 +201,7 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
     const { birth, death, job, isHidden } = tree.personOf.get(id) ?? {}
     // Rien n'est à chercher sur une personne masquée, et rien n'en est dit.
     if (isHidden) return Object.fromEntries(MISSING_FIELDS.map((field) => [field, { state: 'none', note: 'Personne vivante, masquée' }])) as unknown as Statuses
-    const [born, died] = [middle(read(birth)), middle(read(death))]
-    const isYoung = born !== undefined && died !== undefined && died - born < MARRIAGE_AGE * YEAR
+    const youth = youthNote(id)
 
     const events = [
       ...(birth ? [['naissance', birth] as const] : []),
@@ -206,13 +221,16 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
 
     return {
       birth: eventStatus(birth),
-      marriage: marriageStatus(id, isYoung),
+      marriage: marriageStatus(id, youth),
       death: deathStatus(id, death),
       places: { ...partsStatus(events, ({ place }) => place !== undefined, 'lieu'), ...(places.length > 0 && { text: places.join(' · ') }) },
-      job: job ? { state: 'complete', text: job } : isYoung ? { state: 'none', note: 'Décès avant 15 ans' } : { state: 'missing' },
+      job: job ? { state: 'complete', text: job } : youth ? { state: 'none', note: youth } : { state: 'missing' },
       father: parent(parentage?.father),
       mother: parent(parentage?.mother),
-      record: { ...partsStatus(events, ({ hasProof }) => hasProof === true, 'acte'), ...(proven > 0 && { text: `${proven} sur ${events.length}` }) },
+      // L'acte d'un enfant vivant n'est pas à chercher.
+      record: youth && !death && proven === 0
+        ? { state: 'none', note: youth }
+        : { ...partsStatus(events, ({ hasProof }) => hasProof === true, 'acte'), ...(proven > 0 && { text: `${proven} sur ${events.length}` }) },
     }
   }
 
