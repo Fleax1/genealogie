@@ -5,6 +5,7 @@ import { APP_NAME } from '../../../core/app.ts'
 import { displayName } from '../../../core/names.ts'
 import MissingTree from '../components/MissingTree.vue'
 import PersonSheet from '../components/PersonSheet.vue'
+import RootLink from '../components/RootLink.vue'
 import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
 import { useRoot } from '../root.ts'
 import { useTreeData } from '../tree-data.ts'
@@ -35,6 +36,7 @@ const previous = computed(() => {
   if (name === 'missing') return 'Retour aux informations manquantes'
   if (name === 'family') return 'Retour à la vue famille'
   if (name === 'ascent') return 'Retour à l’ascendance'
+  if (name === 'link') return 'Retour au lien de parenté'
   const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined
   return from && `Retour à ${displayName(from)}`
 })
@@ -58,8 +60,10 @@ watchEffect(() => {
         <p v-if="person.life" class="mt-1 text-lg text-muted tabular-nums">{{ person.life }}</p>
         <p v-if="sosa" class="mt-1 font-medium text-primary tabular-nums">{{ sosa }}</p>
         <p v-if="ancestors?.uncertain.has(personId)" class="mt-1 text-sm text-muted">Plusieurs filiations possibles : la première du fichier est suivie pour les numéros Sosa.</p>
+        <RootLink v-if="summary.root && !isRoot" :tree="tree" :person-id="personId" :root-id="summary.root.id" />
         <div class="mt-4 flex flex-wrap gap-2">
           <UButton icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Voir sa famille en arbre</UButton>
+          <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
           <UButton v-if="!isRoot" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
         </div>
         <UAlert v-if="kept && !kept.has(personId)" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-list-filter" description="Cette personne est hors du filtre « Ancêtres directs ». Sa fiche reste consultable." />

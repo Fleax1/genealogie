@@ -5,6 +5,7 @@ import EmergencyPage from './pages/EmergencyPage.vue'
 import FamilyPage from './pages/FamilyPage.vue'
 import HomePage from './pages/HomePage.vue'
 import ImportPage from './pages/ImportPage.vue'
+import LinkPage from './pages/LinkPage.vue'
 import MissingPage from './pages/MissingPage.vue'
 import PeoplePage from './pages/PeoplePage.vue'
 import PersonPage from './pages/PersonPage.vue'
@@ -21,6 +22,7 @@ export const router = createRouter({
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.
     { path: '/arbres/:treeId(\\d+)/famille/:personId(\\d+)?', name: 'family', component: FamilyPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/ascendance', name: 'ascent', component: AscentPage, meta: { isCanvas: true } },
+    { path: '/arbres/:treeId(\\d+)/lien/:personId(\\d+)?/:otherId(\\d+)?', name: 'link', component: LinkPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/informations-manquantes', name: 'missing', component: MissingPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/personnes', name: 'people', component: PeoplePage },
     { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)', name: 'person', component: PersonPage },

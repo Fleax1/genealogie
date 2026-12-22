@@ -11,12 +11,14 @@ import BranchLegend from '../components/BranchLegend.vue'
 import FamilyCard from '../components/FamilyCard.vue'
 import MissingTree from '../components/MissingTree.vue'
 import GapToggle from '../components/GapToggle.vue'
+import LinkPrompt from '../components/LinkPrompt.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import RootButton from '../components/RootButton.vue'
 import StepperField from '../components/StepperField.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
 import { isRecord, stored } from '../stored.ts'
+import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
 import { useTreeData } from '../tree-data.ts'
 import { useTrees } from '../trees.ts'
@@ -59,6 +61,7 @@ const chosenPerson = computed(() => tree.value?.personOf.get(chosenNode.value?.i
 watch(centerId, () => {
   chosen.value = undefined
 })
+const { first: linkFrom, take } = useLinkPick(treeId)
 const canvas = useTemplateRef('canvas')
 const open = (id: number) => router.push({ name: 'family', params: { treeId, personId: id } })
 
@@ -81,17 +84,17 @@ watchEffect(() => {
       <UAlert color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     </UContainer>
     <template v-else-if="tree && layout">
-      <TreeCanvas ref="canvas" :name="name" :label="`Famille de ${displayName(center)}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="focus" @clear="chosen = undefined">
+      <TreeCanvas ref="canvas" :name="name" :label="`Famille de ${displayName(center)}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="focus" @clear="linkFrom = chosen = undefined">
         <template #default="{ isNear }">
           <circle v-for="(dot, index) in layout.dots" :key="`union.${index}`" :cx="dot.x" :cy="dot.y" r="4" class="fill-(--ui-bg) stroke-(--tree-line)" stroke-width="1.75" />
           <template v-for="node in layout.nodes" :key="node.key">
             <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x - FAMILY_CARD.width / 2}px, ${node.y}px)` }">
-              <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)" :is-spotlit="isSpotlit" :is-selected="node.id !== undefined && node.id === chosenNode?.id" @choose="chosen = node.key" />
+              <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)" :is-spotlit="isSpotlit" :is-selected="node.id !== undefined && node.id === chosenNode?.id" @choose="take(node.id) || (chosen = node.key)" />
             </g>
           </template>
         </template>
       </TreeCanvas>
-      <div class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4" :class="chosenPerson && 'sm:right-100'">
+      <div class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4" :class="(chosenPerson || linkFrom !== undefined) && 'sm:right-100'">
         <BranchLegend />
         <GapToggle />
         <UPopover :content="{ align: 'start' }">
@@ -106,9 +109,10 @@ watchEffect(() => {
         </UPopover>
         <RootButton v-if="summary.root" :name="summary.root.name" @show="showRoot(summary.root.id)" />
       </div>
+      <LinkPrompt v-if="linkFrom !== undefined" :tree-id="treeId" :person-id="linkFrom" :name="displayName(tree.personOf.get(linkFrom))" @cancel="linkFrom = undefined" />
       <PersonPanel
-        v-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation" :color="colorOf(chosenNode.branch)"
-        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" @close="chosen = undefined"
+        v-else-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation" :color="colorOf(chosenNode.branch)"
+        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" can-link @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
       >
         <template v-if="!chosenNode.isCenter" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-locate-fixed" @click="open(chosenPerson.id)">Centrer</UButton>

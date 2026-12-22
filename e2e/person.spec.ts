@@ -189,6 +189,8 @@ test('50 000 individus : fiches et recherche dans les temps', async ({ page }) =
     families: { partners: number[]; children: number[] }[]
   }
   expect(people).toHaveLength(50_000)
+  // Avec une racine, chaque fiche calcule aussi son lien avec elle.
+  expect((await page.request.patch(home.replace('/arbres/', '/api/trees/'), { data: { rootId: people.at(-1)!.id } })).ok()).toBe(true)
   const parent = families.find(({ children }) => children.length > 2)!.partners[0]!
 
   // Mesures prises dans la page : du geste à l'image affichée, sans le temps du test lui-même.
@@ -202,6 +204,8 @@ test('50 000 individus : fiches et recherche dans les temps', async ({ page }) =
   await page.goto(`${home}/personnes/${parent}`)
   await expect(title(page)).toBeVisible()
   const firstLoad = (await page.evaluate('performance.now()')) as number
+
+  await expect(page.getByTestId('root-link')).toContainText('racine')
 
   // Les fiches des enfants n'ont jamais été ouvertes.
   await expect(page.getByRole('heading', { name: 'Événements' })).toBeVisible()
