@@ -2,6 +2,7 @@ import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
 import type { DateKind } from '../../core/dates.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
+import { MISSING_FIELDS } from '../../core/missing.ts'
 import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/trees.ts'
 
 /**
@@ -155,7 +156,7 @@ export const associations = sqliteTable(
   ],
 )
 
-/** Événements et attributs d'une personne ou d'une famille, métiers compris. */
+/** Événements et attributs d'une personne ou d'une famille, métiers compris. « NO » : le fichier dit que `value` n'a pas eu lieu. */
 export const events = sqliteTable(
   'events',
   {
@@ -174,10 +175,35 @@ export const events = sqliteTable(
     dateMax: integer('date_max'),
     placeRaw: text('place_raw'),
     place: text(),
+    /** Une source ou une image est citée, directement ou dans une note. */
+    hasProof: integer('has_proof', { mode: 'boolean' }).notNull().default(false),
   },
   (table) => [
     primaryKey({ columns: [table.treeId, table.recordId, table.position] }),
     foreignKey({ columns: [table.treeId, table.recordId], foreignColumns: [records.treeId, records.id] }).onDelete('cascade'),
+  ],
+)
+
+/** Informations marquées « sans objet » à la main. Le service d'écriture les remet en place après un réimport. */
+export const exemptions = sqliteTable(
+  'exemptions',
+  {
+    treeId: treeId(),
+    individualId: integer('individual_id').notNull(),
+    field: text({ enum: MISSING_FIELDS }).notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.individualId, table.field] }),
+    foreignKey({
+      columns: [table.treeId, table.individualId],
+      foreignColumns: [individuals.treeId, individuals.id],
+    }).onDelete('cascade'),
+    check('exemptions_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('exemptions_status', sql`${table.status} in ('official', 'draft')`),
   ],
 )
 

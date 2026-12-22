@@ -106,6 +106,49 @@ describe('réimport', () => {
     })
   })
 
+  describe('marquages « sans objet »', () => {
+    let anneId: number
+    const marks = async () => (await server.compact(id)).marks
+    beforeEach(async () => {
+      anneId = (await server.people(id, 'anne'))[0]!.id
+      for (const field of ['death', 'job']) await server.mark(id, anneId, field)
+      await server.mark(id, rootId, 'job')
+    })
+
+    it('survivent à deux réimports du même fichier, avec leur auteur et leur date', async () => {
+      const read = () => server.db.$client.prepare('SELECT * FROM exemptions ORDER BY individual_id, field').all()
+      const before = read()
+      expect(before).toHaveLength(3)
+      for (let turn = 0; turn < 2; turn++) {
+        expect(await server.importFile(id, file(...family))).toMatchObject({ preview: { questions: [] } })
+        await server.confirm(id)
+        expect(read()).toEqual(before)
+      }
+    })
+
+    it('suivent une personne dont l’identifiant change', async () => {
+      await server.importFile(id, file(...family.map((line) => line.replace('@I2@', '@P77@'))))
+      await server.confirm(id)
+      expect(await marks()).toEqual({ [anneId]: ['death', 'job'], [rootId]: ['job'] })
+    })
+
+    it('un cas douteux pose la question, sans la confondre avec la racine', async () => {
+      const doubtful = file(...person('I3', 'Jean /Témoin/', '12 MAR 1802'), ...person('P1', 'Anne /Fictif/', '1775'), ...person('P2', 'Anne /Fictif/', 'ABT 1775'))
+      const job = await server.importFile(id, doubtful)
+      const questions = job?.state === 'confirm' ? job.preview.questions : []
+      expect(questions).toMatchObject([{ person: { id: anneId }, isRoot: false, isMarked: true, candidates: [{}, {}] }])
+      expect(await server.confirm(id, { [anneId]: questions[0]!.candidates[1]!.key })).toBeNull()
+      expect(await marks()).toEqual({ [anneId]: ['death', 'job'], [rootId]: ['job'] })
+    })
+
+    it('une personne disparue est annoncée avant que ses marquages ne partent', async () => {
+      const job = await server.importFile(id, file(...person('I3', 'Jean /Témoin/', '12 MAR 1802')))
+      expect(job).toMatchObject({ preview: { questions: [{ person: { id: anneId }, isRoot: false, candidates: [] }] } })
+      await server.confirm(id)
+      expect(await marks()).toEqual({ [rootId]: ['job'] })
+    })
+  })
+
   it('prévient quand la racine a disparu du fichier', async () => {
     expect(await server.importFile(id, file(...person('X1', 'Zoé /Gabarit/', '1900')))).toMatchObject({
       preview: { questions: [{ person: { id: rootId, name: 'Jean Témoin' }, candidates: [] }] },

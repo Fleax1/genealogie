@@ -1,0 +1,174 @@
+import { readFile } from 'node:fs/promises'
+import { expect, test, type Page } from '@playwright/test'
+import { file, person } from '../tests/support/family.ts'
+import { generateTree } from '../tests/support/tree.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+
+test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
+
+const born = (id: string, name: string, sex: string, date: string, place: string, ...rest: string[]) =>
+  [...person(id, name, date), `2 PLAC ${place}`, `1 SEX ${sex}`, ...rest]
+const family = file(
+  ...born('I1', 'Jean /Témoin/', 'M', '12 MAR 1802', 'Villefictive, France', '1 DEAT', '2 DATE 1850', '1 OCCU fileur'),
+  ...born('I2', 'Pierre /Témoin/', 'M', 'ABT 1770', 'Villefictive, France'), ...born('I3', 'Anne /Fictif/', 'F', '1775', 'Testigny'),
+  ...born('I4', 'Rose /Témoin/', 'F', '4 MAY 1804', 'Villefictive, France', '1 DEAT', '2 DATE 6 JUN 1806'),
+  '0 @I5@ INDI', '1 NAME Zoé /Modèle/', '1 SEX F', '1 CHR', '2 DATE 3 MAR 1990',
+  '0 @F1@ FAM', '1 HUSB @I2@', '1 WIFE @I3@', '1 CHIL @I1@', '1 CHIL @I4@', '1 MARR', '2 DATE 3 FEB 1800',
+)
+const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name })
+const row = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name: new RegExp(name) }) })
+const cell = (page: Page, name: string, field: string) => row(page, name).getByRole('button', { name: new RegExp(`^${field} :`) })
+const names = (page: Page) => page.getByRole('rowheader')
+
+async function openMissing(page: Page, label: string) {
+  await createTree(page, treeName(label))
+  await chooseFile(page, family)
+  await page.getByRole('button', { name: /Jean Témoin/ }).click()
+  await expect(page.getByText('Individu racine (Sosa 1)')).toBeVisible()
+  await tab(page, 'Lacunes').click()
+  await expect(names(page)).toHaveCount(5)
+}
+const filterState = async (page: Page, field: string, state: string) => {
+  await page.getByRole('button', { name: `Filtrer : ${field}`, exact: true }).click()
+  await page.getByRole('checkbox', { name: new RegExp(`^${state}`) }).click()
+  await page.keyboard.press('Escape')
+}
+
+test('tableau : quatre états, tri, colonnes et aller-retour vers une fiche', async ({ page }) => {
+  await openMissing(page, 'Lacunes')
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Informations manquantes')
+  await expect(cell(page, 'Jean', 'Naissance')).toHaveAttribute('aria-label', 'Naissance : complet, 12 mars 1802')
+  await expect(cell(page, 'Pierre', 'Naissance')).toHaveAttribute('aria-label', 'Naissance : imprécis, vers 1770')
+  await expect(cell(page, 'Pierre', 'Décès')).toHaveAttribute('aria-label', 'Décès : manquant')
+  await expect(cell(page, 'Zoé', 'Décès')).toHaveAttribute('aria-label', 'Décès : sans objet, Personne présumée vivante')
+  await expect(cell(page, 'Zoé', 'Naissance')).toContainText('Baptême')
+  await expect(cell(page, 'Rose', 'Mariage')).toHaveAttribute('aria-label', 'Mariage : sans objet, Décès avant 15 ans')
+  await expect(cell(page, 'Jean', 'Mariage')).toHaveAttribute('aria-label', 'Mariage : sans objet, Aucune union connue')
+
+  await page.getByRole('button', { name: 'Décès', exact: true }).click()
+  await expect(names(page)).toHaveText([/Anne/, /Pierre/, /Jean/, /Rose/, /Zoé/])
+  await page.getByRole('button', { name: 'Décès', exact: true }).click()
+  await expect(names(page)).toHaveText([/Rose/, /Jean/, /Anne/, /Pierre/, /Zoé/])
+
+  await page.getByRole('button', { name: 'Colonnes' }).click()
+  await page.getByRole('switch', { name: 'Métier' }).click()
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('columnheader')).toHaveCount(8)
+  await page.getByRole('link', { name: /Jean Témoin/ }).click()
+  await page.getByRole('button', { name: 'Retour aux informations manquantes' }).click()
+  await expect(page.getByRole('columnheader')).toHaveCount(8)
+  expect(await page.evaluate('[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]')).toEqual([0, 0])
+})
+
+test('filtres combinés avec « Ancêtres directs », enregistrés, puis exportés', async ({ page }) => {
+  await openMissing(page, 'Combiné')
+  await filterState(page, 'Décès', 'Manquant')
+  await expect(names(page)).toHaveText([/Anne/, /Pierre/])
+  await page.getByLabel('Événement du lieu').click()
+  await page.getByRole('option', { name: 'Né à' }).click()
+  await page.getByLabel('Filtrer par commune').fill('villefic')
+  await expect(names(page)).toHaveText([/Pierre/])
+  await page.getByRole('button', { name: 'Ancêtres directs' }).click()
+  await expect(page.getByRole('region', { name: 'Filtre actif' })).toContainText('3 personnes sur 5')
+  await page.getByRole('button', { name: 'Enregistrer ce filtre' }).click()
+  await page.getByLabel('Nom du filtre').fill('Décès à chercher')
+  await page.keyboard.press('Enter')
+
+  await page.getByRole('button', { name: 'Tout effacer' }).click()
+  // Même ensemble de personnes que les autres écrans.
+  await expect(names(page)).toHaveText([/Anne/, /Jean/, /Pierre/])
+  await page.keyboard.press('a')
+  await expect(names(page)).toHaveCount(5)
+  await page.reload()
+  await page.getByRole('button', { name: 'Filtres enregistrés' }).click()
+  await page.getByRole('button', { name: 'Décès à chercher', exact: true }).click()
+  await expect(names(page)).toHaveText([/Pierre/])
+  await expect(page.getByRole('button', { name: 'Ancêtres directs' })).toHaveAttribute('aria-pressed', 'true')
+
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Exporter en CSV' }).click()
+  const download = await downloading
+  expect(download.suggestedFilename()).toMatch(/informations manquantes\.csv$/)
+  const text = await readFile(await download.path(), 'utf8')
+  expect(text).toMatch(/^\uFEFFNom;Prénoms;Sosa;Naissance;/)
+  expect(text.split('\r\n')).toHaveLength(3)
+  expect(text).toContain('Témoin;Pierre;2;vers 1770;Imprécis;3 février 1800;Complet;;Manquant;')
+})
+
+test('marquage « sans objet », gardé après un réimport', async ({ page }) => {
+  await openMissing(page, 'Marquage')
+  await cell(page, 'Pierre', 'Métier').click()
+  await page.getByRole('button', { name: 'Marquer « sans objet »' }).click()
+  await expect(cell(page, 'Pierre', 'Métier')).toHaveAttribute('aria-label', 'Métier : sans objet, Marqué à la main')
+  await tab(page, 'Accueil').click()
+  await page.getByRole('link', { name: 'Remplacer par un nouveau fichier' }).click()
+  await chooseFile(page, family)
+  await page.getByRole('button', { name: 'Remplacer l’arbre' }).click()
+  await expect(counter(page, 'Individus')).toHaveText('5')
+  await tab(page, 'Lacunes').click()
+  await cell(page, 'Pierre', 'Métier').click()
+  await page.getByRole('button', { name: 'Retirer « sans objet »' }).click()
+  await expect(cell(page, 'Pierre', 'Métier')).toHaveAttribute('aria-label', 'Métier : manquant')
+})
+
+test('pastilles dans les arbres et mise en évidence', async ({ page }) => {
+  await openMissing(page, 'Pastilles')
+  await tab(page, 'Famille').click()
+  const pierre = page.locator('[data-person]').filter({ hasText: 'Pierre' })
+  await expect(pierre.locator('.gap-badge')).toContainText('5')
+  await pierre.click()
+  await expect(page.getByRole('complementary', { name: 'Personne choisie' })).toContainText('Manque : décès, métier, père, mère, acte')
+  await page.getByRole('button', { name: 'Mettre les lacunes en évidence' }).click()
+  await expect(pierre).toHaveClass(/has-gaps/)
+
+  await tab(page, 'Ascendance').click()
+  await expect(page.locator('[data-sosa="2"]')).toHaveClass(/has-gaps/)
+  await expect(page.locator('[data-sosa="1"] .gap-badge')).toHaveText(/1$/)
+  await tab(page, 'Lacunes').click()
+  await page.getByRole('button', { name: 'Colonnes' }).click()
+  await page.getByRole('switch', { name: 'Acte' }).click()
+  await page.keyboard.press('Escape')
+  await tab(page, 'Ascendance').click()
+  await expect(page.locator('[data-sosa="1"]')).toHaveClass(/has-no-gap/)
+})
+
+test('50 000 individus : le tableau reste fluide', async ({ page }) => {
+  test.skip(test.info().project.name !== 'ordinateur', 'Mesure faite une fois.')
+  test.setTimeout(120_000)
+  await createTree(page, treeName('Grand tableau'))
+  await chooseFile(page, generateTree({ individuals: 50_000 }).gedcom)
+  await expect(counter(page, 'Individus')).toHaveText(/^50.000$/, { timeout: 90_000 })
+  await tab(page, 'Personnes').click()
+  await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
+
+  // Du geste à l'image affichée.
+  const measure = (action: string, isDone: string) => page.evaluate(`new Promise((resolve) => {
+    const start = performance.now()
+    ;(${action})()
+    const look = () => ((${isDone})() ? setTimeout(() => resolve(Math.round(performance.now() - start))) : requestAnimationFrame(look))
+    requestAnimationFrame(look)
+  })`) as Promise<number>
+  const open = await measure(`() => document.querySelector('nav[aria-label="Écrans de l’arbre"] a[href$="/informations-manquantes"]').click()`, `() => document.querySelector('tbody [data-state]')`)
+  const sort = await measure(`() => document.querySelectorAll('thead th button')[1].click()`, `() => document.querySelector('thead th:nth-child(2)[aria-sort]')`)
+  // Défile de loin en loin : la durée de chaque pas est celle du dessin de nouvelles lignes.
+  const scroll = (await page.evaluate(`(async () => {
+    const box = document.querySelector('[role=region][aria-label^="Tableau"]')
+    const frame = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)))
+    let worst = 0
+    for (let step = 1; step <= 30; step++) {
+      const start = performance.now()
+      box.scrollTop = step * 80_000
+      await frame()
+      await frame()
+      worst = Math.max(worst, performance.now() - start)
+    }
+    return Math.round(worst)
+  })()`)) as number
+  expect(await page.getByRole('row').count()).toBeLessThan(60)
+  await expect(page.locator('tbody [data-state]').first()).toBeAttached()
+  console.log(`Tableau ouvert en ${open} ms, trié en ${sort} ms, défilement ${scroll} ms au pire`)
+  const margin = process.env.CI ? 4 : 1
+  expect(open).toBeLessThan(1000 * margin)
+  expect(sort).toBeLessThan(300 * margin)
+  expect(scroll).toBeLessThan(150 * margin)
+})

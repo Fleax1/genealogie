@@ -24,6 +24,15 @@ export const witnesses = [
   ...family.slice(-4), '1 MARR', '2 DATE 1800', '2 ASSO @I4@', '3 ROLE WITN',
 ]
 
+/** Des événements avec et sans preuve, et d'autres qui n'ont pas eu lieu. */
+export const proofs = [
+  ...person('I1', 'Jean /Témoin/', '1802'), '2 SOUR @S1@', '1 BIRT', '2 DATE 1803', '1 CHR', '2 NOTE Vu', '3 SOUR @S1@', '1 OCCU fileur', '2 SOUR @VOID@',
+  '1 DEAT Y', '2 SOUR @VOID@', '3 PAGE vue 12', '1 SOUR @S1@', '1 NO MARR', '1 RESI', '2 OBJE @O1@', '2 PLAC Testigny',
+  ...person('I2', 'Anne /Fictif/'), '1 NO MARR', '2 DATE TO 1830', '1 BURI', '2 NOTE Le mot "tag":"SOUR" dans un texte',
+  '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 NO MARR', '2 SOUR @S1@', '1 DIV Y',
+  '0 @S1@ SOUR', '1 TITL Registre fictif', '0 @O1@ OBJE', '1 FILE acte.jpg', '2 FORM image/jpeg',
+]
+
 /** Un pixel, dans un PNG valide. */
 export const tinyPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { Hono, type Context } from 'hono'
 import { compress } from 'hono/compress'
+import { isMissingField } from '../core/missing.ts'
 import {
   isTreeColor,
   isTreeStatus,
@@ -19,7 +20,7 @@ import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.t
 import { readCompactTree, readMediaFile, readPersonDetails } from './trees/person-queries.ts'
 import { readReport, readTree } from './trees/queries.ts'
 import { TreeSearch } from './trees/search.ts'
-import { createTree, deleteTree, updateTree, type TreeChange } from './trees/writer.ts'
+import { createTree, deleteTree, markField, updateTree, type TreeChange } from './trees/writer.ts'
 
 export interface ApiOptions {
   db: AppDatabase
@@ -140,6 +141,14 @@ export function createApi({ db, dataDir, jobs, userOf }: ApiOptions) {
     const id = readId(c.req.param('personId'))
     const details = id === undefined ? undefined : readPersonDetails(db, c.get('scope'), id)
     return details ? c.json(details) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 404)
+  })
+
+  // Information « sans objet » : PUT la marque, DELETE retire la marque.
+  api.on(['PUT', 'DELETE'], '/trees/:treeId/people/:personId/exemptions/:field', async (c) => {
+    const [id, field] = [readId(c.req.param('personId')), c.req.param('field')]
+    if (!isMissingField(field)) return c.json({ error: 'Cette information n’existe pas.' }, 400)
+    const isDone = id !== undefined && (await whenFree(() => markField(db, c.get('scope'), id, field, c.req.method === 'PUT')))
+    return isDone ? c.body(null, 204) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 404)
   })
 
   api.get('/trees/:treeId/media/:recordId/:position', async (c) => {

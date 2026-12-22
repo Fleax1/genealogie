@@ -2,7 +2,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import type { ImportAnswers } from '../../../core/trees.ts'
+import type { ImportAnswers, ImportQuestion } from '../../../core/trees.ts'
 import { api, uploadTree } from '../api.ts'
 import JobProgress from '../components/JobProgress.vue'
 import MissingTree from '../components/MissingTree.vue'
@@ -70,6 +70,10 @@ const rows = computed(() => {
 const unanswered = computed(
   () => preview.value?.questions.some(({ person, candidates }) => candidates.length > 0 && !answers.value[person.id]) ?? false,
 )
+
+/** Ce que perd l'arbre si la personne n'est pas retrouvée. */
+const lossOf = ({ isRoot, isMarked }: ImportQuestion) =>
+  [isRoot && 'Tu choisiras une nouvelle racine après l’import.', isMarked && 'Ses marquages « sans objet » seront perdus.'].filter(Boolean).join(' ')
 
 async function act(action: () => Promise<unknown>) {
   isWaiting.value = true
@@ -144,22 +148,23 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
           {{ plural(preview.counts.added, 'nouvelle') }}, {{ plural(preview.counts.removed, 'disparue') }}.
         </p>
 
-        <template v-for="{ person, candidates } in preview.questions" :key="person.id">
-          <fieldset v-if="candidates.length > 0" class="space-y-3 rounded-lg bg-warning/10 p-4">
-            <legend class="sr-only">Retrouver la racine</legend>
+        <template v-for="question in preview.questions" :key="question.person.id">
+          <fieldset v-if="question.candidates.length > 0" class="space-y-3 rounded-lg bg-warning/10 p-4">
+            <legend class="sr-only">Retrouver {{ question.person.name }}</legend>
             <p class="text-default">
-              La racine de l’arbre est <strong>{{ person.name }}</strong> <span class="text-muted">{{ person.life }}</span>.
+              {{ question.isRoot ? 'La racine de l’arbre est' : 'Tu as marqué des informations « sans objet » pour' }}
+              <strong>{{ question.person.name }}</strong> <span class="text-muted">{{ question.person.life }}</span>.
               Qui est-ce dans le nouveau fichier ?
             </p>
             <URadioGroup
-              v-model="answers[person.id]"
+              v-model="answers[question.person.id]"
               :items="[
-                ...candidates.map(({ key, name, life, sameXref }) => ({
+                ...question.candidates.map(({ key, name, life, sameXref }) => ({
                   value: key,
                   label: `${name} ${life}`.trim(),
                   ...(sameXref && { description: 'Même identifiant dans le fichier' }),
                 })),
-                { value: NOBODY, label: 'Aucune de ces personnes', description: 'Tu choisiras une nouvelle racine après l’import.' },
+                { value: NOBODY, label: 'Aucune de ces personnes', description: lossOf(question) },
               ]"
             />
           </fieldset>
@@ -168,8 +173,8 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
             color="warning"
             variant="subtle"
             icon="i-lucide-triangle-alert"
-            :title="`La racine, ${person.name}, n’est pas dans ce fichier`"
-            description="Tu choisiras une nouvelle racine après l’import. Vérifie que c’est le bon fichier."
+            :title="`${question.isRoot ? `La racine, ${question.person.name},` : question.person.name} n’est pas dans ce fichier`"
+            :description="`${lossOf(question)} Vérifie que c’est le bon fichier.`"
           />
         </template>
 
@@ -199,7 +204,7 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
         />
         <p class="text-sm text-muted">
           {{ tree.import
-            ? 'Rien n’est remplacé sans ta confirmation. La racine de l’arbre est conservée.'
+            ? 'Rien n’est remplacé sans ta confirmation. La racine et les marquages « sans objet » sont conservés.'
             : 'Le fichier reste dans l’appli. Il n’est envoyé à aucun service extérieur.' }}
         </p>
       </template>

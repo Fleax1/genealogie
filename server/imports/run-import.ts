@@ -11,7 +11,7 @@ import { dataPaths, MEDIA_FOLDER, SOURCE_FILE } from '../files.ts'
 import { extractFiles } from '../gedcom/archive.ts'
 import { readGedcomFile } from '../gedcom/read-file.ts'
 import { openTree, type TreeScope } from '../trees/access.ts'
-import { readCounts, readCurrentImport, readMatchable, readPerson, readRootId } from '../trees/queries.ts'
+import { readCounts, readCurrentImport, readMatchable, readMarkedIds, readPerson, readRootId } from '../trees/queries.ts'
 import { replaceTreeContent, type StoredMedia } from '../trees/writer.ts'
 
 export interface ImportRequest {
@@ -47,7 +47,8 @@ function compareWithCurrent(
 ): Comparison {
   const current = readMatchable(db, scope)
   const rootId = readRootId(db, scope)
-  const anchored = new Set(rootId === null ? [] : [String(rootId)])
+  const marked = new Set(readMarkedIds(db, scope).map(String))
+  const anchored = new Set([...(rootId === null ? [] : [String(rootId)]), ...marked])
   const { matches, doubts, lost } = matchIndividuals(current.tree, next, anchored)
   const byKey = new Map(next.individuals.map((individual) => [individual.key, individual]))
   const xrefs = new Map(current.tree.individuals.map(({ key, xref }) => [key, xref]))
@@ -61,6 +62,8 @@ function compareWithCurrent(
     else if (answer !== null && candidates.length > 0) isPending = true
     questions.push({
       person: readPerson(db, scope, Number(key))!,
+      isRoot: key === String(rootId),
+      isMarked: marked.has(key),
       candidates: candidates.map((candidate) => {
         const { names, events, xref } = byKey.get(candidate)!
         const dateOf = (tag: string) => events.find((event) => event.tag === tag && event.dateRaw)?.dateRaw

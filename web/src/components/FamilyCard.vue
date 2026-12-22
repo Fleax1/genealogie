@@ -5,9 +5,11 @@ import { FAMILY_CARD, type FamilyNode } from '../../../core/family-view.ts'
 import { shortLife } from '../../../core/lifespan.ts'
 import { displayName, shortGiven } from '../../../core/names.ts'
 import { fitText } from '../fit-text.ts'
+import { gapText } from '../missing.ts'
+import GapBadge from './GapBadge.vue'
 import PersonDisc from './PersonDisc.vue'
 
-const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean }>()
+const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean }>()
 defineEmits<{ choose: [] }>()
 
 const { width, height } = FAMILY_CARD
@@ -29,10 +31,11 @@ const label = computed(() => (props.person ? [displayName(props.person), props.p
   <g
     v-if="person"
     class="tree-card"
-    :class="{ 'is-center': node.isCenter, 'is-selected': isSelected }"
+    :class="{ 'is-center': node.isCenter, 'is-selected': isSelected, 'has-gaps': isSpotlit && gaps?.length, 'has-no-gap': isSpotlit && !gaps?.length }"
     role="button"
     tabindex="0"
     :aria-label="label"
+    :aria-description="gapText(gaps) || undefined"
     :aria-pressed="isSelected"
     :data-person="person.id"
     @click="$emit('choose')"
@@ -53,6 +56,7 @@ const label = computed(() => (props.person ? [displayName(props.person), props.p
     <text class="given" :x="middle" y="91" text-anchor="middle">{{ texts.given }}</text>
     <text class="surname" :x="middle" y="107" text-anchor="middle">{{ texts.surname }}</text>
     <text class="life" :x="middle" y="125" text-anchor="middle">{{ texts.life }}</text>
+    <GapBadge v-if="gaps?.length" :gaps="gaps" :x="width - 6" :y="6" />
   </g>
   <g v-else class="tree-card is-unknown">
     <rect class="surface" x="0.75" y="0.75" :width="width - 1.5" :height="height - 1.5" rx="16" />

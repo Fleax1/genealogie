@@ -24,6 +24,7 @@ const tabs = computed(() => {
     { label: 'Famille', icon: 'i-lucide-network', name: 'family', isActive: route.name === 'family', params: personId ? { personId } : {} },
     { label: 'Ascendance', icon: 'i-lucide-git-fork', name: 'ascent', isActive: route.name === 'ascent' },
     { label: 'Personnes', icon: 'i-lucide-users-round', name: 'people', isActive: route.name === 'people' || route.name === 'person' },
+    { label: 'Lacunes', icon: 'i-lucide-clipboard-list', name: 'missing', isActive: route.name === 'missing' },
   ]
 })
 </script>

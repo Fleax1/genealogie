@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { file, witnesses } from '../../tests/support/family.ts'
+import { fictionalArchive, file, proofs, witnesses } from '../../tests/support/family.ts'
 import { startTestServer, temporaryFolder } from '../../tests/support/server.ts'
 import { createTree, ensureLocalOwner } from '../trees/writer.ts'
 import { backupDatabase, connect, KEPT_BACKUPS, openDatabase, whenFree } from './database.ts'
@@ -87,11 +87,33 @@ describe('migration des associations', () => {
     const imported = read(server.db.$client)
     expect(imported).toHaveLength(6)
     // Retour à la base du lot 3.
-    server.db.$client.exec(`DROP TABLE associations; DROP INDEX records_tree_xref; DELETE FROM __drizzle_migrations WHERE created_at > (SELECT min(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.exec(`DROP TABLE associations; DROP INDEX records_tree_xref; DROP TABLE exemptions; ALTER TABLE events DROP COLUMN has_proof;
+      DELETE FROM __drizzle_migrations WHERE created_at > (SELECT min(created_at) FROM __drizzle_migrations)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(read(updated.$client)).toEqual(imported)
     updated.$client.close()
+  })
+})
+
+describe('migration des informations manquantes', () => {
+  it('donne la même lecture qu’un nouvel import, sans réimporter', async () => {
+    const server = await startTestServer({ dataDir: folder })
+    const ids = [await server.createTree('A'), await server.createTree('B')]
+    for (const id of ids) await server.importFile(id, file(...proofs))
+    await server.importFile(await server.createTree('C'), fictionalArchive(300, 4).archive)
+    const read = (client: Database.Database) => client.prepare('SELECT * FROM events ORDER BY tree_id, record_id, position').all() as { tag: string; has_proof: number }[]
+    const imported = read(server.db.$client)
+    expect(imported.filter(({ tag }) => tag === 'NO')).toHaveLength(4)
+    expect(new Set(imported.map(({ has_proof }) => has_proof))).toEqual(new Set([0, 1]))
+    // Retour à la base du lot 5.
+    server.db.$client.exec(`DROP TABLE exemptions; DELETE FROM events WHERE tag = 'NO'; ALTER TABLE events DROP COLUMN has_proof;
+      DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.close()
+    const updated = openDatabase(folder)
+    expect(read(updated.$client)).toEqual(imported)
+    updated.$client.close()
+    expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
   })
 })
 

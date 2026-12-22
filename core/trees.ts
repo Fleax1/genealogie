@@ -77,8 +77,11 @@ export interface ImportCandidate {
 }
 
 export interface ImportQuestion {
-  /** La personne en place, qui est la racine de l'arbre. */
+  /** Une personne en place qui porte un réglage. */
   person: PersonSummary
+  isRoot: boolean
+  /** Vrai si une information y est marquée « sans objet ». */
+  isMarked: boolean
   /** Vide si personne ne lui ressemble dans le nouveau fichier. */
   candidates: ImportCandidate[]
 }

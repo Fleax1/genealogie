@@ -1,10 +1,11 @@
-import { and, asc, eq, inArray, isNotNull } from 'drizzle-orm'
-import type { CompactFamily, CompactPerson, CompactTree } from '../../core/compact.ts'
+import { and, asc, eq, inArray } from 'drizzle-orm'
+import type { CompactEvent, CompactFamily, CompactPerson, CompactTree } from '../../core/compact.ts'
 import { lifespan, yearLabel } from '../../core/lifespan.ts'
+import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core/missing.ts'
 import { displayName } from '../../core/names.ts'
 import { describePerson, type PersonDetails, type RecordReader, type StoredRecord } from '../../core/person-details.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { associations, events, familyMembers, individuals, mediaFiles, names, records } from '../db/schema.ts'
+import { associations, events, exemptions, familyMembers, individuals, mediaFiles, names, records } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { readCurrentImport } from './queries.ts'
 
@@ -37,23 +38,42 @@ export function readCompactTree(db: AppDatabase, scope: TreeScope): CompactTree 
       else (person.otherNames ??= []).push(displayName({ given, surname }))
     }
 
-    // La première date de chaque sorte l'emporte, comme partout : c'est celle que le fichier préfère.
-    const dates = new Map<number, Record<string, string>>()
-    const dated = tx
-      .select({ id: events.recordId, tag: events.tag, date: events.dateRaw })
+    const places = new Map<string, number>()
+    const eventsOf = new Map<number, (CompactEvent & { tag: string; value: string | null; isDated: boolean })[]>()
+    const rows = tx
+      .select({
+        id: events.recordId, tag: events.tag, value: events.value, date: events.dateRaw, phrase: events.datePhrase,
+        place: events.place, hasProof: events.hasProof,
+      })
       .from(events)
-      .where(and(eq(events.treeId, treeId), inArray(events.tag, ['BIRT', 'DEAT', 'MARR']), isNotNull(events.dateRaw)))
+      .where(and(eq(events.treeId, treeId), inArray(events.tag, [...BIRTH_TAGS, ...DEATH_TAGS, 'MARR', 'OCCU', 'NO'])))
       .orderBy(asc(events.recordId), asc(events.position))
       .all()
-    for (const { id, tag, date } of dated) {
-      const known = dates.get(id) ?? {}
-      known[tag] ??= date!
-      dates.set(id, known)
+    for (const { id, tag, value, date, phrase, place, hasProof } of rows) {
+      // La norme : une date, un lieu ou « Y » affirment qu'un événement a eu lieu. Sinon, le fichier en parle seulement.
+      if (tag !== 'OCCU' && tag !== 'NO' && !date && !phrase && !place && value !== 'Y') continue
+      if (place && !places.has(place)) places.set(place, places.size)
+      const list = eventsOf.get(id) ?? []
+      list.push({
+        tag, value, isDated: Boolean(date),
+        ...(date && { date }), ...(!date && phrase && { phrase }), ...(place && { place: places.get(place)! }), ...(hasProof && { hasProof }),
+      })
+      eventsOf.set(id, list)
     }
-    for (const [id, { BIRT, DEAT }] of dates) {
+       /** La première date de chaque sorte l'emporte, comme partout : c'est celle que le fichier préfère. */
+    const firstDate = (id: number, tag: string) => eventsOf.get(id)?.find((event) => event.tag === tag && event.isDated)?.date
+    const denies = (id: number, tag: string) => eventsOf.get(id)?.some((event) => event.tag === 'NO' && event.value === tag) ?? false
+    for (const [id, list] of eventsOf) {
       const person = people.get(id)
-      const life = person && lifespan(BIRT, DEAT)
-      if (life) person.life = life
+      if (!person) continue
+      const life = lifespan(firstDate(id, 'BIRT'), firstDate(id, 'DEAT'))
+      const birth = eventFrom(list, BIRTH_TAGS)
+      const death = eventFrom(list, DEATH_TAGS)
+      const job = list.find(({ tag, value }) => tag === 'OCCU' && value?.trim())?.value
+      Object.assign(person, {
+        ...(life && { life }), ...(birth && { birth }), ...(death && { death }), ...(job && { job }),
+        ...(denies(id, 'MARR') && { isNeverMarried: true }),
+      })
     }
 
     const families = new Map<number, CompactFamily>()
@@ -66,8 +86,12 @@ export function readCompactTree(db: AppDatabase, scope: TreeScope): CompactTree 
     for (const { familyId, individualId, role, pedigree } of members) {
       let family = families.get(familyId)
       if (!family) {
-        const married = yearLabel(dates.get(familyId)?.MARR ?? '')
-        family = { id: familyId, partners: [], children: [], ...(married && { married }) }
+        const married = yearLabel(firstDate(familyId, 'MARR') ?? '')
+        const marriage = eventFrom(eventsOf.get(familyId) ?? [], ['MARR'])
+        family = {
+          id: familyId, partners: [], children: [], ...(married && { married }), ...(marriage && { marriage }),
+          ...(denies(familyId, 'MARR') && { isUnmarried: true as const }),
+        }
         families.set(familyId, family)
       }
       if (role === 'partner') family.partners.push(individualId)
@@ -76,7 +100,12 @@ export function readCompactTree(db: AppDatabase, scope: TreeScope): CompactTree 
         if (pedigree) (family.pedigrees ??= {})[individualId] = pedigree
       }
     }
-    return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()] }
+
+    const marks: Record<number, MissingField[]> = {}
+    for (const { id, field } of tx.select({ id: exemptions.individualId, field: exemptions.field }).from(exemptions).where(eq(exemptions.treeId, treeId)).all()) {
+      (marks[id] ??= []).push(field)
+    }
+    return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()], places: [...places.keys()], marks }
   })
 }
 

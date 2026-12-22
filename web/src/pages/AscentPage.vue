@@ -9,11 +9,13 @@ import { useBranchColors } from '../branch-colors.ts'
 import AscentCard from '../components/AscentCard.vue'
 import BranchLegend from '../components/BranchLegend.vue'
 import MissingTree from '../components/MissingTree.vue'
+import GapToggle from '../components/GapToggle.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
 import { useRoot } from '../root.ts'
 import { stored } from '../stored.ts'
+import { useMissing } from '../missing.ts'
 import { useTreeData } from '../tree-data.ts'
 import { formatNumber, plural, useTrees } from '../trees.ts'
 
@@ -27,6 +29,7 @@ const summary = computed(() => trees.value.find(({ id }) => id === treeId))
 const { tree, error, reload } = useTreeData(() => treeId)
 const { ancestors, kept, generations } = useAncestorFilter(() => treeId)
 const { colorOf } = useBranchColors()
+const { gapLabels, isSpotlit } = useMissing(() => treeId)
 const { chooseRoot: saveRoot } = useRoot(treeId)
 
 const highest = computed(() => Math.max(LOWEST, generations.value))
@@ -74,21 +77,24 @@ watch(() => ancestors.value?.rootId, () => {
             <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x}px, ${node.y}px)` }">
               <!-- De très loin, un texte illisible ne ferait que ralentir. -->
               <rect v-if="scale < 0.14" :width="ASCENT_CARD.width" :height="ASCENT_CARD.height" rx="14" :style="{ fill: colorOf(node.branch) ?? 'var(--tree-line)' }" />
-              <AscentCard v-else :node="node" :person="tree.personOf.get(node.id)!" :color="colorOf(node.branch)" :is-selected="node.id === chosenNode?.id" @choose="chosen = node.sosa" @more="wanted = shown + 1" />
+              <AscentCard v-else :node="node" :person="tree.personOf.get(node.id)!" :color="colorOf(node.branch)" :gaps="gapLabels(node.id)" :is-spotlit="isSpotlit" :is-selected="node.id === chosenNode?.id" @choose="chosen = node.sosa" @more="wanted = shown + 1" />
             </g>
           </template>
         </template>
       </TreeCanvas>
       <div class="pointer-events-none absolute top-3 left-3 flex flex-col items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4 sm:flex-row">
         <BranchLegend />
-        <div class="tree-float flex items-center gap-1 p-1">
-          <USelect :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
-          <UButton color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" @click="isPickingRoot = true">Racine</UButton>
+        <div class="flex gap-2">
+          <GapToggle />
+          <div class="tree-float flex items-center gap-1 p-1">
+            <USelect :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
+            <UButton color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" @click="isPickingRoot = true">Racine</UButton>
+          </div>
         </div>
       </div>
       <PersonPanel
         v-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="relationOf(chosenNode)" :color="colorOf(chosenNode.branch)"
-        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" @close="chosen = undefined"
+        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" @close="chosen = undefined"
       >
         <template v-if="chosenNode.firstSosa || ancestors?.uncertain.has(chosenPerson.id)" #note>
           <p v-if="chosenNode.firstSosa" class="mt-3 text-sm text-muted">

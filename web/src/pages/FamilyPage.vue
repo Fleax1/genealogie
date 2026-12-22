@@ -10,11 +10,13 @@ import { useBranchColors } from '../branch-colors.ts'
 import BranchLegend from '../components/BranchLegend.vue'
 import FamilyCard from '../components/FamilyCard.vue'
 import MissingTree from '../components/MissingTree.vue'
+import GapToggle from '../components/GapToggle.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import StepperField from '../components/StepperField.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
 import { isRecord, stored } from '../stored.ts'
+import { useMissing } from '../missing.ts'
 import { useTreeData } from '../tree-data.ts'
 import { useTrees } from '../trees.ts'
 
@@ -33,6 +35,7 @@ const summary = computed(() => trees.value.find(({ id }) => id === treeId))
 const { tree, error, reload } = useTreeData(() => treeId)
 const { ancestors, isKept } = useAncestorFilter(() => treeId)
 const { colorOf } = useBranchColors()
+const { gapLabels, isSpotlit } = useMissing(() => treeId)
 
 /** Garde le dernier dessin pendant que la page change. */
 const centerId = computed<number | undefined>((previous) =>
@@ -75,27 +78,30 @@ watchEffect(() => {
           <circle v-for="(dot, index) in layout.dots" :key="`union.${index}`" :cx="dot.x" :cy="dot.y" r="4" class="fill-(--ui-bg) stroke-(--tree-line)" stroke-width="1.75" />
           <template v-for="node in layout.nodes" :key="node.key">
             <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x - FAMILY_CARD.width / 2}px, ${node.y}px)` }">
-              <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :is-selected="node.id !== undefined && node.id === chosenNode?.id" @choose="chosen = node.key" />
+              <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)" :is-spotlit="isSpotlit" :is-selected="node.id !== undefined && node.id === chosenNode?.id" @choose="chosen = node.key" />
             </g>
           </template>
         </template>
       </TreeCanvas>
       <div class="pointer-events-none absolute top-3 left-3 flex items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4">
         <BranchLegend />
-        <UPopover :content="{ align: 'start' }">
-          <div class="tree-float p-1"><UButton color="neutral" variant="ghost" icon="i-lucide-sliders-horizontal" size="lg" aria-label="Affichage" title="Affichage"><span class="max-sm:hidden">Affichage</span></UButton></div>
-          <template #content>
-            <div class="w-72 space-y-3 p-4">
-              <StepperField v-model="settings.up" label="Générations au-dessus" :max="MAX_UP" />
-              <StepperField v-model="settings.down" label="Générations en dessous" :max="MAX_DOWN" />
-              <USwitch v-model="settings.hasCollaterals" label="Frères et sœurs, oncles et tantes" />
-            </div>
-          </template>
-        </UPopover>
+        <div class="flex gap-2 max-sm:flex-col">
+          <GapToggle />
+          <UPopover :content="{ align: 'start' }">
+            <div class="tree-float p-1"><UButton color="neutral" variant="ghost" icon="i-lucide-sliders-horizontal" size="lg" aria-label="Affichage" title="Affichage"><span class="max-sm:hidden">Affichage</span></UButton></div>
+            <template #content>
+              <div class="w-72 space-y-3 p-4">
+                <StepperField v-model="settings.up" label="Générations au-dessus" :max="MAX_UP" />
+                <StepperField v-model="settings.down" label="Générations en dessous" :max="MAX_DOWN" />
+                <USwitch v-model="settings.hasCollaterals" label="Frères et sœurs, oncles et tantes" />
+              </div>
+            </template>
+          </UPopover>
+        </div>
       </div>
       <PersonPanel
         v-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation" :color="colorOf(chosenNode.branch)"
-        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" @close="chosen = undefined"
+        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" @close="chosen = undefined"
       >
         <template v-if="!chosenNode.isCenter" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-locate-fixed" @click="open(chosenPerson.id)">Centrer</UButton>

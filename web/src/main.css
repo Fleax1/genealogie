@@ -180,6 +180,31 @@
   stroke: var(--tree-line);
   stroke-dasharray: 5 5;
 }
+.gap-badge circle {
+  fill: var(--ui-bg);
+  stroke: var(--ui-warning);
+  stroke-width: 1.5;
+}
+.gap-badge text,
+.tree-card.is-center .gap-badge text {
+  fill: var(--ui-warning);
+  font-size: 11px;
+  font-weight: 700;
+}
+/* Mode « lacunes » : les fiches complètes s'effacent, les autres ressortent. */
+.tree-card.has-no-gap {
+  opacity: 0.3;
+}
+.tree-card.has-gaps .surface {
+  stroke: var(--ui-warning);
+  stroke-width: 2;
+}
+.tree-card.has-gaps .gap-badge circle {
+  fill: var(--ui-warning);
+}
+.tree-card.has-gaps .gap-badge text {
+  fill: var(--ui-bg);
+}
 .tree-card.is-outside {
   opacity: 0.45;
 }

@@ -4,7 +4,7 @@ import { displayName } from '../../../core/names.ts'
 import PersonDisc from './PersonDisc.vue'
 
 /** Personne choisie dans un arbre : à droite sur ordinateur, en bas sur téléphone. */
-defineProps<{ treeId: number; person: CompactPerson; relation?: string | undefined; sosa?: string | undefined; color?: string | undefined }>()
+defineProps<{ treeId: number; person: CompactPerson; relation?: string | undefined; sosa?: string | undefined; gaps?: string[]; color?: string | undefined }>()
 defineEmits<{ close: [] }>()
 </script>
 
@@ -21,6 +21,7 @@ defineEmits<{ close: [] }>()
         <p v-if="sosa" class="mt-1 text-sm font-medium text-primary tabular-nums">{{ sosa }}</p>
       </div>
     </div>
+    <p v-if="gaps?.length" class="mt-3 text-sm text-muted"><span class="font-medium text-warning">Manque</span> : {{ gaps.join(', ').toLowerCase() }}</p>
     <slot name="note" />
     <div class="mt-4 flex gap-2">
       <UButton class="flex-1 justify-center whitespace-nowrap" size="lg" icon="i-lucide-user-round" :to="{ name: 'person', params: { treeId, personId: person.id } }">Ouvrir la fiche</UButton>

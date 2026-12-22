@@ -4,7 +4,7 @@ import { displayName } from '../../core/names.ts'
 import type { MatchableRecord, MatchableTree } from '../../core/reimport.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { events, familyMembers, imports, individuals, names, records, trees } from '../db/schema.ts'
+import { events, exemptions, familyMembers, imports, individuals, names, records, trees } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 
 export function readCounts(db: AppDatabase, { treeId }: TreeScope): ImportPreview['before'] {
@@ -70,6 +70,10 @@ export function readTree(db: AppDatabase, scope: TreeScope): Omit<TreeSummary, '
 
 export const readRootId = (db: AppDatabase, { treeId }: TreeScope): number | null =>
   db.select({ rootId: trees.rootId }).from(trees).where(eq(trees.id, treeId)).get()?.rootId ?? null
+
+/** Personnes qui portent un marquage « sans objet ». */
+export const readMarkedIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>
+  db.selectDistinct({ id: exemptions.individualId }).from(exemptions).where(eq(exemptions.treeId, treeId)).all().map(({ id }) => id)
 
 /** Dossiers des imports, du plus récent au plus ancien. */
 export const readImportFolders = (db: AppDatabase, { treeId }: TreeScope): string[] =>

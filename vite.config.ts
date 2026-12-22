@@ -11,7 +11,8 @@ export default defineConfig({
       autoImport: false,
       ui: { colors: { primary: 'teal', neutral: 'zinc' } },
       // Les icônes sont dans la page générée : aucun appel à un service extérieur.
-      icon: { clientBundle: { scan: true } },
+      // Certaines sont nommées dans un fichier .ts, que la recherche ignore par défaut.
+      icon: { clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] } } },
     }),
   ],
   build: { outDir: join(import.meta.dirname, 'dist/web'), emptyOutDir: true },

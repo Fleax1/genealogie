@@ -1,3 +1,4 @@
+import type { MissingField } from './missing.ts'
 import type { ImportSummary } from './trees.ts'
 
 /** Version légère d'un arbre, envoyée entière au navigateur. Les champs vides sont absents. */
@@ -7,6 +8,25 @@ export interface CompactTree {
   /** Dans l'ordre du fichier. */
   people: CompactPerson[]
   families: CompactFamily[]
+  /** Lieux nettoyés, chacun une fois. Les événements citent leur rang. */
+  places?: string[]
+  /** Informations marquées « sans objet » à la main, par personne. */
+  marks?: Marks
+}
+
+export type Marks = Readonly<Record<number, readonly MissingField[]>>
+
+/** Naissance, mariage ou décès dont le fichier affirme qu'il a eu lieu. core/missing.ts dit s'il est complet. */
+export interface CompactEvent {
+  /** Événement accepté à la place, d'où vient la date : baptême, inhumation… */
+  tag?: string
+  /** Texte GEDCOM. */
+  date?: string
+  /** Date en toutes lettres, quand le fichier ne donne que cela. */
+  phrase?: string
+  place?: number
+  /** Une source ou une image est citée. */
+  hasProof?: true
 }
 
 export interface CompactPerson {
@@ -18,6 +38,11 @@ export interface CompactPerson {
   life?: string
   /** Autres noms, pour la recherche. */
   otherNames?: string[]
+  birth?: CompactEvent
+  death?: CompactEvent
+  job?: string
+  /** Le fichier dit que cette personne ne s'est jamais mariée. */
+  isNeverMarried?: true
 }
 
 export interface CompactFamily {
@@ -29,6 +54,9 @@ export interface CompactFamily {
   pedigrees?: Record<number, string>
   /** Année du mariage, prête à afficher. */
   married?: string
+  marriage?: CompactEvent
+  /** Le fichier dit que ce couple ne s'est pas marié. */
+  isUnmarried?: true
 }
 
 export interface TreeIndex {
@@ -39,9 +67,11 @@ export interface TreeIndex {
   parentFamilies: ReadonlyMap<number, readonly CompactFamily[]>
   /** Familles où la personne est conjoint. */
   unions: ReadonlyMap<number, readonly CompactFamily[]>
+  places: readonly string[]
+  marks: Marks
 }
 
-export function indexTree({ importedAt, people, families }: CompactTree): TreeIndex {
+export function indexTree({ importedAt, people, families, places = [], marks = {} }: CompactTree): TreeIndex {
   const parentFamilies = new Map<number, CompactFamily[]>()
   const unions = new Map<number, CompactFamily[]>()
   const add = (map: Map<number, CompactFamily[]>, id: number, family: CompactFamily) => {
@@ -53,7 +83,7 @@ export function indexTree({ importedAt, people, families }: CompactTree): TreeIn
     for (const id of family.partners) add(unions, id, family)
     for (const id of family.children) add(parentFamilies, id, family)
   }
-  return { importedAt, people, personOf: new Map(people.map((person) => [person.id, person])), parentFamilies, unions }
+  return { importedAt, people, personOf: new Map(people.map((person) => [person.id, person])), parentFamilies, unions, places, marks }
 }
 
 export interface Relatives {

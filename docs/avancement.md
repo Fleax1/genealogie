@@ -4,7 +4,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lot 5 à tester, puis lot 6.**
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester, puis lot 7.**
 
 | Lot | État |
 | --- | --- |
@@ -13,7 +13,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lot 5 à tes
 | 3. Base, arbres multiples, écran d'import | Fait, validé le 21 décembre 2026 |
 | 4. Fiches et recherche | Fait, navigation validée le 22 décembre 2026 |
 | 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 6. Informations manquantes | À faire |
+| 6. Informations manquantes | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 7. Connexion Google, sauvegardes, mise en ligne | À faire |
 
 ## Règles Git
@@ -222,6 +222,21 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Réglages d'affichage** (lot 5) : filtre par arbre, couleurs et générations sont gardés dans le navigateur (`web/src/stored.ts`), donc propres à chaque appareil.
 - **Rapidité mesurée** (lot 5), en local avec 50 000 individus : filtre 25 ms, dix générations complètes 75 ms.
 
+- **Quatre états** (lot 6) : `core/missing.ts` est la seule règle, pour le tableau, les pastilles et l'export. `core/missing-list.ts` filtre, trie et écrit le CSV. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - une date est complète au jour près ; une année ou un mois seul est imprécis ;
+  - si la naissance est moins précise que le baptême, c'est la date du baptême qui est affichée, avec sa mention, et de même pour le décès avec l'inhumation ou la crémation ;
+  - un décès connu sans date est manquant, avec la mention « Événement connu, date inconnue » ;
+  - le métier est sans objet pour un enfant mort avant 15 ans ;
+  - un père ou une mère sans nom, seulement par adoption, ou parmi plusieurs filiations possibles, est imprécis ;
+  - `NO MARR` sans période vaut « sans objet ». Selon la norme, un événement vide, sans date, lieu ni `Y`, n'est pas un événement connu ;
+  - une source ou une image compte comme acte si elle est citée par l'événement, même dans une note, pas si elle est citée par la fiche entière.
+- **Époque estimée** (lot 6) : naissance d'après les proches directs, 30 ans par génération, 25 ans au mariage, 60 ans au décès. Constantes de `core/missing.ts`, utilisées pour ce tableau seulement, pas pour la confidentialité.
+- **Marquages « sans objet »** (lot 6) : table `exemptions`. Une personne marquée est traitée comme la racine au réimport : elle est retrouvée, ou une question est posée. Un marquage s'efface devant une information devenue complète.
+- **Migration du lot 6** : la preuve de chaque événement est relue dans les fiches déjà en base, sans réimport. Environ 2 secondes pour 50 000 individus, après une copie de la base.
+- **Pastilles** (lot 6) : elles comptent les informations manquantes, pas les imprécises, et seulement pour les colonnes affichées dans le tableau.
+- **Filtres enregistrés et colonnes** (lot 6) : gardés dans le navigateur et communs à tous les arbres. Un filtre enregistré retient aussi « Ancêtres directs ».
+- **Rapidité mesurée** (lot 6), en local avec 50 000 individus : tableau ouvert en 0,6 s, trié en 90 ms, 70 ms au pire par saut de défilement. Seules les lignes proches de l'écran sont dessinées.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -231,7 +246,6 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 ## À prévoir dans un lot suivant
 
 - **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
-- **Lot 6** : les marquages « sans objet » doivent entrer dans les personnes `anchored` de `server/imports/run-import.ts`, comme la racine, et survivre au remplacement.
 - **Lot 7** : brancher l'utilisateur connecté sur `userOf` dans `server/start.ts`, et rattacher les arbres du propriétaire local à son compte.
 
 ## À décider au début d'un lot
@@ -240,6 +254,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## Idées hors lot
 
+- Garder les filtres enregistrés sur le serveur, pour les retrouver sur un autre appareil.
 - Miniatures des images, si l'ouverture d'une fiche très illustrée paraît lente une fois en ligne.
 - Liens web cliquables dans les notes.
 - `ALIA` (« peut-être la même personne ») n'est pas affiché sur la fiche.

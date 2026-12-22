@@ -1,0 +1,78 @@
+import { computed, ref, type Ref } from 'vue'
+import type { AncestorFilter } from '../../core/ancestors.ts'
+import { gregorianToJdn } from '../../core/calendars.ts'
+import { assessFacts, FIELD_LABELS, FIELD_STATES, gapsOf, isMissingField, MISSING_FIELDS, type FieldState, type MissingField, type Statuses, withMarks } from '../../core/missing.ts'
+import { PLACE_EVENTS, type MissingFilter, type MissingSort, type PlaceEvent } from '../../core/missing-list.ts'
+import { isSettings } from './ancestor-filter.ts'
+import { api } from './api.ts'
+import { isRecord, stored } from './stored.ts'
+import { replaceMarks, useTreeData, type LoadedTree } from './tree-data.ts'
+import { plural } from './trees.ts'
+
+export const STATE_LOOKS: Record<FieldState, { icon: string; color: string }> = {
+  missing: { icon: 'i-lucide-circle-x', color: 'text-error' },
+  vague: { icon: 'i-lucide-circle-dashed', color: 'text-warning' },
+  complete: { icon: 'i-lucide-circle-check', color: 'text-primary' },
+  none: { icon: 'i-lucide-minus', color: 'text-dimmed' },
+}
+
+/** États d'après le fichier, pour chaque import. Un marquage garde les mêmes personnes : rien n'est recalculé. */
+const assessed = new WeakMap<LoadedTree['personOf'], (id: number) => Statuses>()
+function assessedIn(tree: LoadedTree) {
+  let factsOf = assessed.get(tree.personOf)
+  if (!factsOf) {
+    const now = new Date()
+    assessed.set(tree.personOf, (factsOf = assessFacts(tree, gregorianToJdn(now.getFullYear(), now.getMonth() + 1, now.getDate()))))
+  }
+  return withMarks(factsOf, tree.marks)
+}
+
+/** Colonnes affichées. Une colonne masquée ne compte pas dans les pastilles des arbres. */
+export const shownFields = stored<MissingField[]>('lacunes.colonnes', [...MISSING_FIELDS], (value): value is MissingField[] => Array.isArray(value) && value.every(isMissingField))
+export const isSpotlit = stored<boolean>('lacunes.en-evidence', false, (value) => typeof value === 'boolean')
+
+export const gapText = (gaps: readonly string[] = []) =>
+  gaps.length > 0 ? `${plural(gaps.length, 'information manquante', 'informations manquantes')} : ${gaps.join(', ').toLowerCase()}` : ''
+
+const isFilter = (value: unknown): value is MissingFilter =>
+  isRecord(value) && typeof value.name === 'string' && typeof value.place === 'string' && PLACE_EVENTS.includes(value.event as PlaceEvent) && isRecord(value.states) &&
+  Object.entries(value.states).every(([field, states]) => isMissingField(field) && Array.isArray(states) && states.every((one) => FIELD_STATES.includes(one)))
+
+export const emptyFilter = (): MissingFilter => ({ name: '', place: '', event: 'any', states: {} })
+
+/** Filtre enregistré, commun à tous les arbres. */
+export interface SavedFilter {
+  label: string
+  filter: MissingFilter
+  /** Réglages du filtre « Ancêtres directs ». null : il est coupé. */
+  ancestors: AncestorFilter | null
+}
+export const savedFilters = stored<SavedFilter[]>('lacunes.filtres', [], (value): value is SavedFilter[] =>
+  Array.isArray(value) && value.every((one) => isRecord(one) && typeof one.label === 'string' && isFilter(one.filter) && (one.ancestors === null || (isRecord(one.ancestors) && isSettings({ ...one.ancestors, isOn: true })))))
+
+/** Filtre en cours, par arbre : il survit à un aller-retour vers une fiche et à un rechargement. */
+const filters = new Map<number, Ref<MissingFilter>>()
+export function filterOf(treeId: number) {
+  let own = filters.get(treeId)
+  if (!own) filters.set(treeId, (own = stored(`lacunes.${treeId}`, emptyFilter(), isFilter)))
+  return own
+}
+export const missingSort = ref<MissingSort>({ by: 'name' })
+
+export function useMissing(treeId: () => number) {
+  const { tree } = useTreeData(treeId)
+  const statusesOf = computed(() => tree.value && assessedIn(tree.value))
+  return {
+    tree,
+    statusesOf,
+    isSpotlit,
+    gapLabels: (id: number) => (statusesOf.value ? gapsOf(statusesOf.value(id), shownFields.value).map((field) => FIELD_LABELS[field]) : []),
+    async mark(id: number, field: MissingField, isMarked: boolean) {
+      await api.markField(treeId(), id, field, isMarked)
+      replaceMarks(treeId(), (marks) => {
+        const others = (marks[id] ?? []).filter((one) => one !== field)
+        return { ...marks, [id]: isMarked ? [...others, field] : others }
+      })
+    },
+  }
+}

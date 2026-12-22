@@ -1,5 +1,5 @@
 import { computed, shallowReactive, shallowRef, watch, type ShallowRef } from 'vue'
-import { indexTree, type TreeIndex } from '../../core/compact.ts'
+import { indexTree, type Marks, type TreeIndex } from '../../core/compact.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
 import { buildSearchIndex, type SearchIndex } from '../../core/search.ts'
 import { api } from './api.ts'
@@ -49,6 +49,12 @@ async function read(treeId: number) {
   } catch (error) {
     errors.set(treeId, messageOf(error))
   }
+}
+
+/** Remplace les marquages « sans objet » d'un arbre chargé, sans le relire. */
+export function replaceMarks(treeId: number, change: (marks: Marks) => Marks) {
+  const tree = loaded.get(treeId)
+  if (tree) loaded.set(treeId, { ...tree, marks: change(tree.marks) })
 }
 
 /** Charge l'arbre demandé et le recharge après chaque import. L'ancienne version reste affichée en attendant. */

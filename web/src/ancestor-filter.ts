@@ -7,7 +7,7 @@ import { formatNumber, plural, useTrees } from './trees.ts'
 export type FilterSettings = AncestorFilter & { isOn: boolean }
 
 const isGeneration = (value: unknown) => value === undefined || (Number.isInteger(value) && Number(value) > 0)
-const isSettings = (value: unknown): value is FilterSettings =>
+export const isSettings = (value: unknown): value is FilterSettings =>
   isRecord(value) && typeof value.isOn === 'boolean' && (value.side === undefined || value.side === 'paternal' || value.side === 'maternal') &&
   isGeneration(value.from) && isGeneration(value.to)
 

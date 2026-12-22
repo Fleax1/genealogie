@@ -1,11 +1,13 @@
 import { and, eq, sql } from 'drizzle-orm'
 import type { UnreadableLine } from '../../core/gedcom/model.ts'
 import type { ProjectedTree } from '../../core/gedcom/project.ts'
+import type { MissingField } from '../../core/missing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import {
   associations,
   events,
+  exemptions,
   familyMembers,
   imports,
   individuals,
@@ -64,6 +66,28 @@ export function deleteTree(db: AppDatabase, scope: TreeScope): void {
   db.delete(trees).where(and(eq(trees.id, scope.treeId), eq(trees.ownerId, scope.userId))).run()
 }
 
+/** Marque une information « sans objet », ou retire la marque. Faux si la personne n'est pas dans cet arbre. */
+export function markField(db: AppDatabase, scope: TreeScope, individualId: number, field: MissingField, isMarked: boolean): boolean {
+  const { treeId, userId } = scope
+  return db.transaction(
+    (tx) => {
+      if (!hasIndividual(tx, scope, individualId)) return false
+      if (isMarked) {
+        tx.insert(exemptions)
+          .values({ treeId, individualId, field, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() })
+          .onConflictDoNothing()
+          .run()
+      } else {
+        tx.delete(exemptions)
+          .where(and(eq(exemptions.treeId, treeId), eq(exemptions.individualId, individualId), eq(exemptions.field, field)))
+          .run()
+      }
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
 export interface StoredMedia {
   storedName: string
   size: number
@@ -97,6 +121,8 @@ export function replaceTreeContent(
 
   db.transaction(
     (tx) => {
+      // Effacées avec les anciennes fiches, elles reviennent sur les personnes retrouvées.
+      const marks = tx.select().from(exemptions).where(eq(exemptions.treeId, treeId)).all()
       tx.delete(records).where(eq(records.treeId, treeId)).run()
       tx.delete(unreadableLines).where(eq(unreadableLines.treeId, treeId)).run()
 
@@ -122,7 +148,7 @@ export function replaceTreeContent(
           treeId, recordId: value('recordId'), position: value('position'), tag: value('tag'), type: value('type'),
           value: value('value'), valueKey: value('valueKey'), dateRaw: value('dateRaw'), datePhrase: value('datePhrase'),
           dateKind: value('dateKind'), dateMin: value('dateMin'), dateMax: value('dateMax'),
-          placeRaw: value('placeRaw'), place: value('place'),
+          placeRaw: value('placeRaw'), place: value('place'), hasProof: value('hasProof'),
         })
         .prepare()
       const insertMember = tx
@@ -153,11 +179,13 @@ export function replaceTreeContent(
             recordId, position, tag: event.tag, type: event.type ?? null, value: event.value ?? null,
             valueKey: event.valueKey ?? null, dateRaw: event.dateRaw ?? null, datePhrase: event.datePhrase ?? null,
             dateKind: event.dateKind ?? null, dateMin: event.dateMin ?? null, dateMax: event.dateMax ?? null,
-            placeRaw: event.placeRaw ?? null, place: event.place ?? null,
+            placeRaw: event.placeRaw ?? null, place: event.place ?? null, hasProof: event.hasProof ?? false,
           }),
         )
+      const people = new Set<number>()
       for (const individual of tree.individuals) {
         const id = idOf(individual.key)
+        people.add(id)
         insertIndividual.run({ id, sex: individual.sex ?? null })
         individual.names.forEach(({ type = null, raw, given, surname, key }, position) =>
           insertName.run({ individualId: id, position, type, raw, given, surname, key }),
@@ -172,6 +200,7 @@ export function replaceTreeContent(
       tree.links.forEach(({ family, individual, role, side = null, pedigree = null }, position) =>
         insertMember.run({ familyId: idOf(family), individualId: idOf(individual), role, position, side, pedigree }),
       )
+      for (const mark of marks) if (people.has(mark.individualId)) tx.insert(exemptions).values(mark).run()
       for (const { record, individual } of tree.associations) {
         tx.insert(associations).values({ treeId, recordId: idOf(record), individualId: idOf(individual) }).run()
       }

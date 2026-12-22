@@ -16,7 +16,7 @@ export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
 /** Tables qui portent des données d'arbre, avec leur colonne d'identifiant d'arbre. */
 export const TREE_TABLES = [
-  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'media_files', 'unreadable_lines',
+  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'media_files', 'unreadable_lines',
 ] as const
 
 /** L'application complète, sans réseau, dans un dossier provisoire. */
@@ -67,9 +67,11 @@ export async function startTestServer(options: ConnectOptions & { dataDir?: stri
     }))
   const details = async (id: number, personId: number) =>
     (await call('GET', `/trees/${id}/people/${personId}`)).body as PersonDetails
+  const mark = (id: number, personId: number, field: string, isMarked = true) =>
+    call(isMarked ? 'PUT' : 'DELETE', `/trees/${id}/people/${personId}/exemptions/${field}`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, app, call, createTree, tree, compact, people, details, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, app, call, createTree, tree, compact, people, details, mark, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

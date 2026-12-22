@@ -17,6 +17,7 @@ describe('étanchéité', () => {
     const [a, b] = [await server.createTree('A'), await server.createTree('B')]
     await server.importFile(b, fictionalArchive(300, 2).archive)
     await server.call('PATCH', `/trees/${b}`, { rootId: (await server.people(b))[0]!.id })
+    await server.mark(b, (await server.people(b))[0]!.id, 'job')
     const before = snapshot(server, b)
     const isIntact = () => expect(snapshot(server, b)).toEqual(before)
 
@@ -66,7 +67,11 @@ describe('étanchéité', () => {
       writeFileSync(join(staged, 'source'), file(...witnesses, '0 @O1@ OBJE', '1 FILE a.jpg', 'une ligne illisible'))
       const request = { dataDir, treeId: id, userId: 'local', folder, fileName: 'a', fileHash: 'a', fileSize: 1, isConfirmed: true, answers: {} }
       expect(await runImport(server.db, request)).toEqual({ state: 'done' })
-      await server.call('PATCH', `/trees/${id}`, { rootId: (await server.people(id, 'jean'))[0]!.id })
+      const { id: jean } = (await server.people(id, 'jean'))[0]!
+      await server.call('PATCH', `/trees/${id}`, { rootId: jean })
+      await server.mark(id, jean, 'job')
+      await server.mark(id, jean, 'death')
+      await server.mark(id, jean, 'death', false)
     }
     await server.call('GET', '/trees')
     await server.report(id)

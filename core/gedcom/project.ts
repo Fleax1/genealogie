@@ -1,7 +1,7 @@
 import { parseDate, type DateKind } from '../dates.ts'
 import { cleanPlace, searchKey } from '../text.ts'
 import { familyLinks, indexRecords } from './family-links.ts'
-import { childOf, type GedcomDataset, type GedcomStructure } from './model.ts'
+import { childOf, VOID_POINTER, type GedcomDataset, type GedcomStructure } from './model.ts'
 import { archivePath, isExternalFile } from './report.ts'
 import { SUBSTRUCTURES } from './specification.ts'
 
@@ -36,6 +36,8 @@ export interface PersonEvent {
   dateMax?: number
   placeRaw?: string
   place?: string
+  /** Une source ou une image est citée, directement ou dans une note. */
+  hasProof?: true
 }
 
 export interface ProjectedIndividual {
@@ -106,6 +108,14 @@ export function readName(structure: GedcomStructure): PersonName {
   return { raw, ...(type && { type }), given, surname, key: searchKey(`${given} ${surname}`) }
 }
 
+/** Une source sans fiche reste une preuve si elle est décrite sur place. */
+const isProof = ({ tag, pointer, children }: GedcomStructure) =>
+  (tag === 'SOUR' || tag === 'OBJE') && (pointer !== VOID_POINTER || children.length > 0)
+const hasProof = (structure: GedcomStructure): boolean => structure.children.some((child) => isProof(child) || hasProof(child))
+
+/** « NO MARR » sans période : l'événement n'a jamais eu lieu. Avec une période, il a pu avoir lieu à un autre moment. */
+const isDenial = (structure: GedcomStructure) => structure.tag === 'NO' && Boolean(structure.payload) && !childOf(structure, 'DATE')
+
 function readEvent(structure: GedcomStructure): PersonEvent {
   const { tag, payload: value } = structure
   const type = childOf(structure, 'TYPE')?.payload
@@ -124,6 +134,7 @@ function readEvent(structure: GedcomStructure): PersonEvent {
     ...(parsed && parsed.min !== null && { dateMin: parsed.min }),
     ...(parsed && parsed.max !== null && { dateMax: parsed.max }),
     ...(place && { placeRaw: place, place: cleanPlace(place) }),
+    ...(hasProof(structure) && { hasProof: true as const }),
   }
 }
 
@@ -142,7 +153,8 @@ export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
     const base = { key, ...(xref && { xref }) }
     tree.records.push({ ...base, kind, structure })
 
-    const eventsAmong = (tags: ReadonlySet<string>) => children.filter(({ tag }) => tags.has(tag)).map(readEvent)
+    const eventsAmong = (tags: ReadonlySet<string>) =>
+      [...children.filter(({ tag }) => tags.has(tag)), ...children.filter(isDenial)].map(readEvent)
     if (kind === 'INDI') {
       const sex = childOf(structure, 'SEX')?.payload
       const names = children.filter(({ tag }) => tag === 'NAME').map(readName)

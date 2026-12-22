@@ -1,5 +1,5 @@
 import { calendarSpan, jdnToGregorian, type Calendar } from './calendars.ts'
-import { parseDate, type CalendarDate } from './dates.ts'
+import { parseDate, type CalendarDate, type ParsedDate } from './dates.ts'
 
 const GREGORIAN_MONTHS = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
@@ -53,8 +53,10 @@ const until = (date: CalendarDate, word: 'à' | 'en') => `${date.day === undefin
 /** Date GEDCOM en français. Un texte non compris est rendu tel quel, jamais deviné. */
 export function formatDate(raw: string): string {
   const date = parseDate(raw)
-  if (!date) return raw
-  const { kind, start, end = start } = date
+  return date ? formatParsedDate(date) : raw
+}
+
+export function formatParsedDate({ kind, start, end = start }: ParsedDate): string {
   switch (kind) {
     case 'exact':
       return simpleText(start)

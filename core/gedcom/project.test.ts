@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encode, parse } from '../../tests/support/gedcom.ts'
+import { proofs } from '../../tests/support/family.ts'
 import { generateTree } from '../../tests/support/tree.ts'
 import { parseGedcom } from './parse.ts'
 import { projectTree } from './project.ts'
@@ -78,6 +79,14 @@ describe('projectTree', () => {
     )
     const [first, second, family] = records.filter(({ kind }) => kind !== 'HEAD').map(({ key }) => key)
     expect(associations).toEqual([{ record: first, individual: second }, { record: family, individual: second }])
+  })
+
+  it('signale les événements prouvés et ceux qui n’ont pas eu lieu', () => {
+    const tree = project(...proofs)
+    const summary = [...tree.individuals, ...tree.families].map(({ events }) => events.map(({ tag, value, hasProof }) => [tag, ...(tag === 'NO' ? [value] : []), ...(hasProof ? ['prouvé'] : [])].join(' ')))
+    expect(summary).toEqual([
+      ['BIRT prouvé', 'BIRT', 'CHR prouvé', 'OCCU', 'DEAT prouvé', 'RESI prouvé', 'NO MARR'], ['BURI'], ['DIV', 'NO MARR prouvé'],
+    ])
   })
 
   it('compte juste sur un arbre fictif', () => {

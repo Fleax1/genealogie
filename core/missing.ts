@@ -1,0 +1,227 @@
+import { parentageOf } from './ancestors.ts'
+import type { CompactEvent, CompactFamily, Marks, TreeIndex } from './compact.ts'
+import { formatParsedDate } from './date-format.ts'
+import { parseDate, type ParsedDate } from './dates.ts'
+import { eventLabel } from './labels.ts'
+import { displayName, UNNAMED } from './names.ts'
+
+/** Ce qui manque à chaque personne. Seule définition des quatre états : tableau, arbres et export l'utilisent. */
+
+export const MISSING_FIELDS = ['birth', 'marriage', 'death', 'places', 'job', 'father', 'mother', 'record'] as const
+export type MissingField = (typeof MISSING_FIELDS)[number]
+export const isMissingField = (value: unknown): value is MissingField => MISSING_FIELDS.includes(value as MissingField)
+export const FIELD_LABELS: Record<MissingField, string> = {
+  birth: 'Naissance', marriage: 'Mariage', death: 'Décès', places: 'Lieux', job: 'Métier', father: 'Père', mother: 'Mère', record: 'Acte',
+}
+
+/** Du plus au moins urgent à chercher. */
+export const FIELD_STATES = ['missing', 'vague', 'complete', 'none'] as const
+export type FieldState = (typeof FIELD_STATES)[number]
+export const STATE_LABELS: Record<FieldState, string> = { missing: 'Manquant', vague: 'Imprécis', complete: 'Complet', none: 'Sans objet' }
+
+export interface FieldStatus {
+  state: FieldState
+  /** Ce qui est connu, prêt à afficher. */
+  text?: string
+  /** Événement qui tient la place de celui attendu : « Baptême ». */
+  via?: string
+  /** Explication de l'état. */
+  note?: string
+  /** Jour julien, pour trier. */
+  day?: number
+  /** Marqué « sans objet » par l'utilisateur. */
+  isManual?: true
+}
+export type Statuses = Readonly<Record<MissingField, FieldStatus>>
+
+/** Événements acceptés, le premier étant celui attendu. */
+export const BIRTH_TAGS = ['BIRT', 'CHR', 'BAPM']
+export const DEATH_TAGS = ['DEAT', 'BURI', 'CREM']
+
+const YEAR = 365.2425
+/** Une personne sans décès connu est présumée vivante en dessous de cet âge. */
+const LIFE_YEARS = 100
+const MARRIAGE_AGE = 15
+/** Écarts moyens, pour situer une personne sans date d'après ses proches. */
+const GENERATION_YEARS = 30
+const AGE_AT_MARRIAGE = 25
+const AGE_AT_DEATH = 60
+
+type DateText = Pick<CompactEvent, 'date' | 'phrase'>
+
+/** Complète au jour près. Une année seule laisse encore l'acte à trouver. */
+function dateState({ date, phrase }: DateText, parsed = date ? parseDate(date) : null): FieldState {
+  if (parsed?.kind === 'exact' && parsed.min === parsed.max) return 'complete'
+  return date || phrase ? 'vague' : 'missing'
+}
+
+/** Réunit les événements d'une même sorte : la meilleure date, puis le premier lieu et la première preuve. */
+export function eventFrom(events: readonly (CompactEvent & { tag: string })[], tags: readonly string[]): CompactEvent | undefined {
+  const known = tags.flatMap((tag) => events.filter((event) => event.tag === tag))
+  const [first] = known
+  if (!first) return undefined
+  const rank = (event: DateText) => FIELD_STATES.indexOf(dateState(event))
+  const { tag, date, phrase } = known.length === 1 ? first : known.reduce((best, one) => (rank(one) > rank(best) ? one : best))
+  const place = known.find((one) => one.place !== undefined)?.place
+  return {
+    ...(tag !== tags[0] && { tag }),
+    ...(date && { date }),
+    ...(phrase && { phrase }),
+    ...(place !== undefined && { place }),
+    ...(known.some(({ hasProof }) => hasProof) && { hasProof: true as const }),
+  }
+}
+
+const middle = (date: ParsedDate | null) => (date && date.min !== null && date.max !== null ? (date.min + date.max) / 2 : undefined)
+
+type StatusesOf = (id: number) => Statuses
+
+/** États d'une personne, marquages compris. `today` est un jour julien. */
+export const assess = (tree: TreeIndex, today: number): StatusesOf => withMarks(assessFacts(tree, today), tree.marks)
+
+/** Ajoute les marquages « sans objet ». Une marque reste en réserve tant que l'information est complète. */
+export function withMarks(factsOf: StatusesOf, marks: Marks): StatusesOf {
+  return (id) => {
+    const facts = factsOf(id)
+    const fields = marks[id]?.filter((field) => facts[field].state === 'missing' || facts[field].state === 'vague') ?? []
+    if (fields.length === 0) return facts
+    const changes = fields.map((field) => {
+      const { text } = facts[field]
+      return [field, { state: 'none', ...(text && { text }), note: 'Marqué à la main', isManual: true }]
+    })
+    return { ...facts, ...Object.fromEntries(changes) }
+  }
+}
+
+/** États d'après le fichier seul, calculés à la demande et gardés. */
+export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
+  const dates = new Map<string, ParsedDate | null>()
+  const read = (event: CompactEvent | undefined): ParsedDate | null => {
+    if (!event?.date) return null
+    let parsed = dates.get(event.date)
+    if (parsed === undefined) dates.set(event.date, (parsed = parseDate(event.date)))
+    return parsed
+  }
+
+  function eventStatus(event: CompactEvent | undefined): FieldStatus {
+    if (!event) return { state: 'missing' }
+    const parsed = read(event)
+    const state = dateState(event, parsed)
+    const via = event.tag && { via: eventLabel(event.tag) }
+    if (state === 'missing') return { state, ...via, note: 'Événement connu, date inconnue' }
+    const day = parsed?.min ?? parsed?.max ?? undefined
+    return { state, text: parsed ? formatParsedDate(parsed) : (event.date ?? event.phrase!), ...via, ...(day !== undefined && { day }) }
+  }
+
+  /** Une fiche de famille réduite à cette seule personne ne prouve pas une union. */
+  const unionsOf = (id: number): readonly CompactFamily[] =>
+    (tree.unions.get(id) ?? []).filter(({ partners, children, marriage, isUnmarried }) => partners.length > 1 || children.length > 0 || marriage || isUnmarried)
+  const bornOf = (id: number) => read(tree.personOf.get(id)?.birth)
+  const marriageClues = (id: number) =>
+    unionsOf(id).flatMap(({ marriage }) => {
+      const day = middle(read(marriage))
+      return day === undefined ? [] : [day - AGE_AT_MARRIAGE * YEAR]
+    })
+
+  /** Naissance d'un proche d'après sa seule fiche. */
+  function ownClue(id: number): number | undefined {
+    const born = bornOf(id)
+    const died = middle(read(tree.personOf.get(id)?.death))
+    return middle(born) ?? marriageClues(id)[0] ?? born?.min ?? born?.max ?? (died === undefined ? undefined : died - AGE_AT_DEATH * YEAR)
+  }
+
+  function bornAbout(id: number): { day: number; isGuess: boolean } | undefined {
+    const born = bornOf(id)
+    const known = middle(born)
+    if (known !== undefined) return { day: known, isGuess: false }
+    const clues = marriageClues(id)
+    const add = (relative: number | undefined, years: number) => {
+      const day = relative === undefined || relative === id ? undefined : ownClue(relative)
+      if (day !== undefined) clues.push(day + years * YEAR)
+    }
+    const parentage = parentageOf(tree, id)
+    add(parentage?.father, GENERATION_YEARS)
+    add(parentage?.mother, GENERATION_YEARS)
+    for (const { partners, children } of tree.unions.get(id) ?? []) {
+      for (const partner of partners) add(partner, 0)
+      for (const child of children) add(child, -GENERATION_YEARS)
+    }
+    const bound = born?.min ?? born?.max ?? undefined
+    if (clues.length === 0) return bound === undefined ? undefined : { day: bound, isGuess: false }
+    const mean = clues.reduce((sum, day) => sum + day, 0) / clues.length
+    return { day: Math.min(Math.max(mean, born?.min ?? -Infinity), born?.max ?? Infinity), isGuess: true }
+  }
+
+  function deathStatus(id: number, death: CompactEvent | undefined): FieldStatus {
+    if (death) return eventStatus(death)
+    const born = bornAbout(id)
+    if (!born || today - born.day >= LIFE_YEARS * YEAR) return { state: 'missing' }
+    return { state: 'none', note: `Personne présumée vivante${born.isGuess ? ', d’après ses proches' : ''}` }
+  }
+
+  function marriageStatus(id: number, isYoung: boolean): FieldStatus {
+    const unions = unionsOf(id)
+    const possible = tree.personOf.get(id)?.isNeverMarried ? [] : unions.filter(({ isUnmarried }) => !isUnmarried)
+    if (possible.length === 0) {
+      const isDenied = unions.length > 0 || tree.personOf.get(id)?.isNeverMarried
+      return { state: 'none', note: isDenied ? 'Pas de mariage, d’après le fichier' : isYoung ? 'Décès avant 15 ans' : 'Aucune union connue' }
+    }
+    const all = possible.map((family) => ({ family, status: eventStatus(family.marriage) }))
+    const { family, status } = all.reduce((worst, one) => (FIELD_STATES.indexOf(one.status.state) < FIELD_STATES.indexOf(worst.status.state) ? one : worst))
+    if (all.length === 1 || status.state === 'complete') return status
+    const partner = family.partners.find((one) => one !== id)
+    const other = partner === undefined ? 'un conjoint inconnu' : displayName(tree.personOf.get(partner))
+    return { ...status, note: [`${all.length} unions, dont celle avec ${other}`, status.note].filter(Boolean).join('. ') }
+  }
+
+  function partsStatus(events: readonly (readonly [label: string, event: CompactEvent])[], isKnown: (event: CompactEvent) => boolean, word: string): FieldStatus {
+    if (events.length === 0) return { state: 'none', note: 'Ni naissance, ni mariage, ni décès connu' }
+    const lacking = events.filter(([, event]) => !isKnown(event)).map(([label]) => label)
+    if (lacking.length === 0) return { state: 'complete' }
+    return { state: lacking.length === events.length ? 'missing' : 'vague', note: `Sans ${word} : ${[...new Set(lacking)].join(', ')}` }
+  }
+
+  function compute(id: number): Statuses {
+    const { birth, death, job } = tree.personOf.get(id) ?? {}
+    const [born, died] = [middle(read(birth)), middle(read(death))]
+    const isYoung = born !== undefined && died !== undefined && died - born < MARRIAGE_AGE * YEAR
+
+    const events = [
+      ...(birth ? [['naissance', birth] as const] : []),
+      ...unionsOf(id).flatMap(({ marriage }) => (marriage ? [['mariage', marriage] as const] : [])),
+      ...(death ? [['décès', death] as const] : []),
+    ]
+    const places = [...new Set(events.flatMap(([, { place }]) => (place === undefined ? [] : [tree.places[place]!])))]
+    const proven = events.filter(([, { hasProof }]) => hasProof).length
+
+    const parentage = parentageOf(tree, id)
+    const parent = (one: number | undefined): FieldStatus => {
+      if (one === undefined) return { state: 'missing' }
+      const text = displayName(tree.personOf.get(one))
+      const note = parentage?.isAdoptive ? 'Filiation adoptive seulement' : parentage?.isUncertain ? 'Plusieurs filiations possibles' : undefined
+      return { state: note || text === UNNAMED ? 'vague' : 'complete', text, ...(note && { note }) }
+    }
+
+    return {
+      birth: eventStatus(birth),
+      marriage: marriageStatus(id, isYoung),
+      death: deathStatus(id, death),
+      places: { ...partsStatus(events, ({ place }) => place !== undefined, 'lieu'), ...(places.length > 0 && { text: places.join(' · ') }) },
+      job: job ? { state: 'complete', text: job } : isYoung ? { state: 'none', note: 'Décès avant 15 ans' } : { state: 'missing' },
+      father: parent(parentage?.father),
+      mother: parent(parentage?.mother),
+      record: { ...partsStatus(events, ({ hasProof }) => hasProof === true, 'acte'), ...(proven > 0 && { text: `${proven} sur ${events.length}` }) },
+    }
+  }
+
+  const known = new Map<number, Statuses>()
+  return (id) => {
+    let statuses = known.get(id)
+    if (!statuses) known.set(id, (statuses = compute(id)))
+    return statuses
+  }
+}
+
+/** Lacunes d'une personne parmi les colonnes suivies : ce que compte la pastille des arbres. */
+export const gapsOf = (statuses: Statuses, fields: readonly MissingField[]): MissingField[] =>
+  fields.filter((field) => statuses[field].state === 'missing')

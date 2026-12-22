@@ -32,6 +32,7 @@ const previous = computed(() => {
   const { name, params } = router.resolve(back)
   if (Number(params.treeId) !== treeId) return undefined
   if (name === 'people') return 'Retour à la liste'
+  if (name === 'missing') return 'Retour aux informations manquantes'
   if (name === 'family') return 'Retour à la vue famille'
   if (name === 'ascent') return 'Retour à l’ascendance'
   const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined

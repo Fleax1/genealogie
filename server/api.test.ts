@@ -133,10 +133,10 @@ describe('fiches', () => {
     const { people, families, importedAt } = await server.compact(id)
     expect(importedAt).toBe((await server.tree(id)).import!.importedAt)
     const [pierre, anne, jean, zoe] = people
-    expect(jean).toEqual({ id: expect.any(Number), given: 'Jean', surname: 'Témoin', life: '° 1802' })
+    expect(jean).toEqual({ id: expect.any(Number), given: 'Jean', surname: 'Témoin', life: '° 1802', birth: { date: '12 MAR 1802' } })
     expect(zoe).toMatchObject({ sex: 'F', life: '† 1850', otherNames: ['Zoé Témoin'] })
     expect(families).toEqual([{
-      id: expect.any(Number), partners: [pierre!.id, anne!.id], children: [jean!.id, zoe!.id], pedigrees: { [zoe!.id]: 'ADOPTED' }, married: 'vers 1800',
+      id: expect.any(Number), partners: [pierre!.id, anne!.id], children: [jean!.id, zoe!.id], pedigrees: { [zoe!.id]: 'ADOPTED' }, married: 'vers 1800', marriage: { date: 'ABT 1800' },
     }])
   })
 
@@ -260,5 +260,41 @@ describe('droits', () => {
     expect((await server.call('POST', '/trees', { name: 'x', color: 'teal' }, { origin: 'null' })).status).toBe(403)
     const own = { origin: 'http://localhost:3000', host: 'localhost:3000' }
     expect((await server.call('PATCH', `/trees/${id}`, { name: 'Bon' }, own)).status).toBe(200)
+  })
+})
+
+describe('informations manquantes', () => {
+  it('envoie les événements, les lieux et les preuves avec l’arbre', async () => {
+    const id = await server.createTree()
+    await server.importFile(id, file(
+      ...person('I1', 'Jean /Témoin/', 'ABT 1802'), '1 CHR', '2 DATE 3 MAR 1802', '2 PLAC Testigny,  France', '2 SOUR @S1@', '1 DEAT', '1 OCCU fileur', '1 NO MARR',
+      ...person('I2', 'Anne /Fictif/'), '1 DEAT Y', '1 BIRT', '2 DATE', '3 PHRASE un soir', '1 OCCU',
+      '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 MARR', '2 PLAC Testigny, France', '1 NO MARR', '0 @S1@ SOUR', '1 TITL Registre fictif',
+    ))
+    const { people, families, places, marks } = await server.compact(id)
+    expect(people).toMatchObject([
+      { life: '° vers 1802', birth: { tag: 'CHR', date: '3 MAR 1802', place: 0, hasProof: true }, job: 'fileur', isNeverMarried: true },
+      { birth: { phrase: 'un soir' }, death: {} },
+    ])
+    // Un événement vide ne dit pas qu'il a eu lieu.
+    expect(people[0]).not.toHaveProperty('death')
+    expect(people[1]).not.toHaveProperty('job')
+    expect(families).toMatchObject([{ marriage: { place: 0 }, isUnmarried: true }])
+    expect(places).toEqual(['Testigny, France'])
+    expect(marks).toEqual({})
+  })
+
+  it('marque et démarque une information, dans son arbre seulement', async () => {
+    const [a, b] = [await server.createTree(), await server.createTree()]
+    for (const id of [a, b]) await server.importFile(id, file(...family))
+    const [one] = await server.people(a, 'jean')
+    expect((await server.mark(a, one!.id, 'job')).status).toBe(204)
+    expect((await server.mark(a, one!.id, 'job')).status).toBe(204)
+    expect((await server.compact(a)).marks).toEqual({ [one!.id]: ['job'] })
+    expect(server.db.$client.prepare('SELECT author_id, origin, status FROM exemptions').all()).toEqual([{ author_id: 'local', origin: 'manual', status: 'official' }])
+    expect((await server.mark(b, one!.id, 'job')).status).toBe(404)
+    expect((await server.mark(a, one!.id, 'inventé')).status).toBe(400)
+    expect((await server.mark(a, one!.id, 'job', false)).status).toBe(204)
+    expect((await server.compact(a)).marks).toEqual({})
   })
 })
