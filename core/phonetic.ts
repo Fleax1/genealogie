@@ -42,7 +42,7 @@ const RULES: readonly (readonly [RegExp, string])[] = [
   [/ai|ei/g, 'e'],
   [/(?<=[aeiouU])s(?=[aeiouU123])/g, 'z'],
   // Lettres muettes à la fin.
-  [/(?<=r)k+$/, ''],
+  [/(?<=[r123])[kG]+$/, ''],
   [/(?<=.)(?:er|ez)$/, 'e'],
   [/(?<=.)[tdsxpz]+$/, ''],
   [/(?<=[^e])e$/, ''],

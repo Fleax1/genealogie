@@ -56,10 +56,8 @@ watch([() => props.tree, () => props.personId], () => {
 </script>
 
 <template>
-  <div class="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
-    <aside class="lg:order-last" aria-label="Famille">
-      <PersonFamily :tree="tree" :person-id="personId" class="rounded-xl p-5 ring ring-default" />
-    </aside>
+  <div class="space-y-10">
+    <PersonFamily :tree="tree" :person-id="personId" />
 
     <div class="min-w-0 space-y-8">
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]" />

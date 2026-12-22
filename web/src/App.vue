@@ -7,6 +7,7 @@ import { APP_NAME } from '../../core/app.ts'
 import type { TreeSummary } from '../../core/trees.ts'
 import SearchDialog from './components/SearchDialog.vue'
 import TreeForm from './components/TreeForm.vue'
+import TreeNav from './components/TreeNav.vue'
 import TreeSwitcher from './components/TreeSwitcher.vue'
 import { useTrees } from './trees.ts'
 
@@ -59,6 +60,7 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
             <span class="flex gap-0.5 max-sm:hidden" aria-hidden="true"><UKbd value="meta" /><UKbd value="K" /></span>
           </UButton>
         </UContainer>
+        <TreeNav v-if="routeTreeId && active?.import" :tree-id="routeTreeId" />
       </header>
       <RouterView :key="String(route.params.treeId ?? '')" @create="isCreating = true" />
     </div>

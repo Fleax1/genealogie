@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, watchEffect } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
 import { displayName } from '../../../core/names.ts'
 import MissingTree from '../components/MissingTree.vue'
 import PersonSheet from '../components/PersonSheet.vue'
-import TreeDot from '../components/TreeDot.vue'
 import { useTreeData } from '../tree-data.ts'
 import { useTrees } from '../trees.ts'
 
 const { trees } = useTrees()
 const route = useRoute()
+const router = useRouter()
 const treeId = Number(route.params.treeId)
 /** Garde la dernière fiche pendant que la page change. */
 const personId = computed<number>((previous) => (route.name === 'person' ? Number(route.params.personId) : (previous ?? 0)))
@@ -18,6 +18,18 @@ const summary = computed(() => trees.value.find(({ id }) => id === treeId))
 const { tree, error, reload } = useTreeData(() => treeId)
 const person = computed(() => tree.value?.personOf.get(personId.value))
 const isRoot = computed(() => summary.value?.root?.id === personId.value)
+
+/** Écran d'où l'on vient, quand c'est une autre fiche ou la liste de cet arbre. */
+const previous = computed(() => {
+  // Relu à chaque changement d'adresse : l'historique du navigateur n'est pas réactif.
+  const back: unknown = route.fullPath && window.history.state?.back
+  if (typeof back !== 'string') return undefined
+  const { name, params } = router.resolve(back)
+  if (Number(params.treeId) !== treeId) return undefined
+  if (name === 'people') return 'Retour à la liste'
+  const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined
+  return from && `Retour à ${displayName(from)}`
+})
 
 watchEffect(() => {
   if (route.name === 'person' && person.value) document.title = `${displayName(person.value)} · ${APP_NAME}`
@@ -27,9 +39,7 @@ watchEffect(() => {
 <template>
   <MissingTree v-if="!summary" />
   <UContainer v-else as="main" class="flex-1 space-y-8 py-8 sm:py-10">
-    <RouterLink :to="{ name: 'tree', params: { treeId } }" class="inline-flex items-center gap-2 rounded-sm text-sm text-muted hover:text-default">
-      <UIcon name="i-lucide-arrow-left" class="size-4" /> <TreeDot :color="summary.color" /> {{ summary.name }}
-    </RouterLink>
+    <UButton v-if="previous" color="neutral" variant="subtle" icon="i-lucide-arrow-left" @click="router.back()">{{ previous }}</UButton>
     <UAlert v-if="error && !tree" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     <template v-else-if="tree && person">
       <header>

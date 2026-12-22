@@ -25,8 +25,10 @@ const results = computed(() => tree.value && searchPeople(tree.value.searchIndex
           class="flex w-full cursor-pointer items-baseline justify-between gap-4 px-4 py-2.5 text-left hover:bg-elevated focus-visible:bg-elevated focus-visible:outline-none"
           @click="emit('choose', person)"
         >
-          <span class="font-medium text-default">{{ displayName(person) }}</span>
-          <span class="shrink-0 text-sm text-muted tabular-nums">{{ person.life }}</span>
+          <span class="min-w-0 flex-1">
+            <span class="font-medium text-default">{{ displayName(person) }}</span> <span class="text-sm text-muted tabular-nums">{{ person.life }}</span>
+          </span>
+          <span class="shrink-0 text-sm font-medium text-primary">Choisir</span>
         </button>
       </li>
     </ul>

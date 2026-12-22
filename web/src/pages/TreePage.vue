@@ -129,11 +129,15 @@ async function removeTree() {
             </p>
             <p v-else class="max-w-prose text-default">
               Choisis la personne dont tu remontes l’ascendance, toi par exemple. Tu pourras en changer.
+              Pour seulement ouvrir une fiche, va dans <RouterLink :to="{ name: 'people', params: { treeId } }" class="font-medium text-primary underline underline-offset-4">Personnes</RouterLink>.
             </p>
           </div>
-          <UButton v-if="tree.root" color="neutral" variant="subtle" @click="isPickingRoot = !isPickingRoot">
-            {{ isPickingRoot ? 'Fermer' : 'Changer de racine' }}
-          </UButton>
+          <div v-if="tree.root" class="flex flex-wrap gap-2">
+            <UButton icon="i-lucide-user-round" :to="{ name: 'person', params: { treeId, personId: tree.root.id } }">Ouvrir la fiche</UButton>
+            <UButton color="neutral" variant="subtle" @click="isPickingRoot = !isPickingRoot">
+              {{ isPickingRoot ? 'Fermer' : 'Changer de racine' }}
+            </UButton>
+          </div>
         </div>
         <PersonPicker v-if="!tree.root || isPickingRoot" :key="tree.import.importedAt" class="mt-4" :tree-id="treeId" @choose="chooseRoot" />
         <UAlert v-if="dataError && !treeData" class="mt-4" color="error" variant="subtle" :description="dataError" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />

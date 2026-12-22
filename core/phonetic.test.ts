@@ -12,7 +12,7 @@ describe('phoneticKey', () => {
     ['Mathieu', 'Matthieu'], ['Mathieu', 'Mathieux'], ['Boulanger', 'Boulenger'], ['Hénault', 'Esnault'], ['Étienne', 'Estienne'],
     ['Catherine', 'Katherine'], ['Baptiste', 'Batiste'], ['Guillaume', 'Guilleaume'], ['Jean', 'Jehan'], ['Simon', 'Symon'],
     ['Martin', 'Martain'], ['Rousseau', 'Rousseaux'], ['Quentin', 'Cantin'], ['Chrétien', 'Crétien'], ['Schmitt', 'Schmidt'],
-    ['Geoffroy', 'Joffroi'], ['Lambert', 'Lembert'], ['Rose', 'Roze'], ['Françoise', 'Fransoise'], ['Perrin', 'Perin'],
+    ['Geoffroy', 'Joffroi'], ['Lambert', 'Lembert'], ['Rose', 'Roze'], ['Françoise', 'Fransoise'], ['Perrin', 'Perin'], ['Blanc', 'Blan'], ['Lebourg', 'Lebour'], ['Témoin', 'Témoing'],
   ])('« %s » et « %s » se prononcent pareil', (one, other) => {
     expect(sound(one)).toBe(sound(other))
   })

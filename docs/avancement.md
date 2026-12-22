@@ -204,6 +204,7 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 - **Recherche** (lot 4) : `core/search.ts` est la seule règle, dans le navigateur pour l'arbre actif et sur le serveur pour « tous les arbres ». Les orthographes voisines viennent de `core/phonetic.ts`, des règles maison pour les noms français : aucune bibliothèque stable ne les couvre avec la cédille et les « s » muets anciens.
 - **Témoins** (lot 4) : la table `associations` donne les fiches qui citent une personne. La migration la remplit pour les arbres déjà importés, sans réimport.
 - **Images** (lot 4) : seuls les formats d'image courants et le PDF s'ouvrent dans le navigateur, les autres fichiers se téléchargent. Il n'y a pas de miniatures : chaque vignette charge l'image d'origine.
+- **Navigation** (lot 4, après l'essai du propriétaire) : onglets de l'arbre dans l'en-tête (`TreeNav.vue`, où s'ajouteront les écrans des lots suivants), liste « Personnes », cartes de famille en haut de la fiche et bouton « Retour à… ».
 - **Rapidité mesurée** (lot 4), en local avec 50 000 individus : premier chargement 1 s, fiche 28 ms, détails 45 ms, recherche 13 ms par frappe. Le test Playwright refuse un dépassement des objectifs, avec une marge de 4 sur les machines de GitHub.
 - **Windows** (lot 4) : GitHub Actions installe, démarre et teste aussi l'appli sous Windows.
 

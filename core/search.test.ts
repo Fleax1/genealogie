@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CompactPerson } from './compact.ts'
-import { buildSearchIndex, searchPeople } from './search.ts'
+import { buildSearchIndex, listByName, searchPeople } from './search.ts'
 
 const names: [string, string, Partial<CompactPerson>?][] = [
   ['Jean', 'Témoin'], ['Jeanne', 'Témoin'], ['Étienne', 'Lefèvre'], ['Anne', 'Lefebvre'], ['Zoé', 'Modèle', { otherNames: ['Zoé Lefèvre'] }],
@@ -47,5 +47,13 @@ describe('searchPeople', () => {
     expect(results.map(({ person }) => person.id)).toEqual([1, 2])
     expect(total).toBe(people.length)
     expect(find('temoin', 1)).toMatchObject({ total: 2, results: [{ person: { id: 1 } }] })
+  })
+})
+
+describe('listByName', () => {
+  it('range par nom puis par prénom, sans tenir compte des accents, les sans-nom à la fin', () => {
+    const list = [['Zoé', 'Émond'], ['Anne', ''], ['Rose', 'Fictif'], ['Élise', 'Fictif'], ['Jean', 'Émile']] as const
+    const index = buildSearchIndex(list.map(([given, surname], id) => ({ id, given, surname })))
+    expect(listByName(index).map(({ id }) => id)).toEqual([4, 0, 3, 2, 1])
   })
 })

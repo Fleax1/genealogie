@@ -65,6 +65,15 @@ export function buildSearchIndex(people: readonly SearchablePerson[]): SearchInd
   return { people, words: [...words.values()], order }
 }
 
+/** Toutes les personnes, par nom puis par prénom. Celles qui n'ont pas de nom sont à la fin. */
+export function listByName({ people, order }: SearchIndex): SearchablePerson[] {
+  const list = new Array<SearchablePerson>(people.length)
+  people.forEach((person, rank) => {
+    list[order[rank]!] = person
+  })
+  return list
+}
+
 function gap(word: Word, query: string, sound: string): number {
   if (word.text === query) return EXACT
   if (word.text.startsWith(query)) return START

@@ -35,9 +35,9 @@ test('passer d’une fiche à l’autre sans recharger la page', async ({ page }
   await expect(title(page)).toHaveText('Jean Témoin')
   await expect(page).toHaveTitle(/^Jean Témoin/)
   await expect(page.getByText('Individu racine')).toBeVisible()
-  const relatives = page.getByRole('complementary', { name: 'Famille' })
+  const relatives = page.getByRole('region', { name: 'Famille' })
   await expect(relatives.getByRole('link')).toHaveText([/Père.*Pierre Témoin|Parent.*Pierre Témoin/, /Anne Fictif/, /Zoé Fictif/, /Louis Témoin/])
-  await expect(relatives.getByText('Demi-frères et demi-sœurs')).toBeVisible()
+  await expect(relatives.getByRole('link', { name: /Demi-frère.*Louis Témoin/ })).toBeVisible()
   const birth = page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Naissance' }) })
   await expect(birth).toContainText('Marraine : Rose Modèle')
   await birth.getByRole('link', { name: 'Rose Modèle' }).click()
@@ -45,7 +45,7 @@ test('passer d’une fiche à l’autre sans recharger la page', async ({ page }
   await expect(title(page)).toHaveText('Rose Modèle')
   await expect(page.getByText('Citation dans la fiche de Pierre Témoin et Anne Fictif (témoin, mariage, 1800)')).toBeVisible()
   await expectNoOverflow(page)
-  await page.goBack()
+  await page.getByRole('button', { name: 'Retour à Jean Témoin' }).click()
   await expect(title(page)).toHaveText('Jean Témoin')
   await relatives.getByRole('link', { name: /Zoé/ }).click()
   await expect(page.getByRole('heading', { name: 'Profession : meunière' })).toBeVisible()
@@ -58,6 +58,47 @@ test('passer d’une fiche à l’autre sans recharger la page', async ({ page }
 
   await page.reload()
   await expect(title(page)).toHaveText('Anne Fictif')
+})
+
+test('la liste des personnes ouvre les fiches et se retrouve au retour', async ({ page }) => {
+  await createTree(page, treeName('Liste'))
+  const crowd = Array.from({ length: 130 }, (_, rank) => person(`P${rank}`, `Rose /Fictif/`, String(1700 + rank))).flat()
+  await chooseFile(page, file(...family, ...crowd))
+  await expect(counter(page, 'Individus')).toHaveText('133')
+
+  await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name: 'Personnes' }).click()
+  await expect(title(page)).toHaveText('Personnes')
+  const people = page.getByRole('main').getByRole('link')
+  await expect(people).toHaveCount(120)
+  await expect(people.first()).toContainText('Anne Fictif')
+  await page.getByRole('button', { name: /Afficher la suite/ }).click()
+  await expect(people).toHaveCount(133)
+  await expect(page.getByRole('heading', { name: 'Témoin', exact: true })).toBeVisible()
+  await people.last().click()
+  await expect(title(page)).toHaveText('Pierre Témoin')
+  await page.getByRole('button', { name: 'Retour à la liste' }).click()
+  await expect(people).toHaveCount(133)
+  await expect(people.last()).toBeInViewport()
+
+  await page.getByLabel('Filtrer la liste').fill('temoing')
+  await expect(people).toHaveText([/Jean Témoin/, /Pierre Témoin/])
+  await people.first().click()
+  await expect(title(page)).toHaveText('Jean Témoin')
+  await page.getByRole('region', { name: 'Famille' }).getByRole('link', { name: /Pierre/ }).click()
+  await page.getByRole('button', { name: 'Retour à Jean Témoin' }).click()
+  await page.getByRole('button', { name: 'Retour à la liste' }).click()
+  await expect(page.getByLabel('Filtrer la liste')).toHaveValue('temoing')
+  await expect(people).toHaveCount(2)
+  await expectNoOverflow(page)
+
+  // Une adresse ouverte directement n'a pas de fiche précédente.
+  await people.first().click()
+  await expect(title(page)).toHaveText('Jean Témoin')
+  const address = page.url()
+  await page.goto('about:blank')
+  await page.goto(address)
+  await expect(title(page)).toHaveText('Jean Témoin')
+  await expect(page.getByRole('button', { name: /^Retour/ })).toHaveCount(0)
 })
 
 test('les images s’ouvrent en grand, une image absente est signalée', async ({ page }) => {
@@ -169,7 +210,7 @@ test('50 000 individus : fiches et recherche dans les temps', async ({ page }) =
     sheets.push(
       (await page.evaluate(`(async () => {
         const before = document.querySelector('h1').textContent + location.pathname
-        const link = [...document.querySelectorAll('aside a')].filter((one) => /Fils|Fille/.test(one.textContent))[${turn}]
+        const link = [...document.querySelectorAll('[aria-labelledby=family-title] a')].filter((one) => /Fils|Fille/.test(one.textContent))[${turn}]
         const target = new URL(link.href).pathname
         const start = performance.now()
         link.click()
@@ -183,6 +224,10 @@ test('50 000 individus : fiches et recherche dans les temps', async ({ page }) =
     await expect(page).toHaveURL(new RegExp(`/${parent}$`))
     await expect(page.getByRole('heading', { name: 'Événements' })).toBeVisible()
   }
+
+  // La liste complète s'ouvre et se filtre sans gêne, même sur un grand arbre.
+  await page.getByRole('link', { name: 'Personnes', exact: true }).click()
+  await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
 
   await search(page, '')
   const keys = (await page.evaluate(`(async () => {
