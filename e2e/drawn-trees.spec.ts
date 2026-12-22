@@ -212,6 +212,34 @@ test('vue famille : glisser et pincer au doigt', async ({ page }) => {
   await expect(panel(page)).toContainText('Personne centrale')
 })
 
+test('« Tout voir » va au bout même si la fenêtre change de taille en route', async ({ page }) => {
+  await openFamily(page, 'Taille')
+  const { width, height } = page.viewportSize()!
+  const isWhole = async () => {
+    await settled(page)
+    const boxes = await page.evaluate(`[...document.querySelectorAll('.tree-place')].map((one) => one.getBoundingClientRect().toJSON())`) as { left: number; right: number }[]
+    expect(boxes.length).toBeGreaterThanOrEqual(12)
+    expect(Math.min(...boxes.map(({ left }) => left))).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...boxes.map(({ right }) => right))).toBeLessThanOrEqual(page.viewportSize()!.width)
+  }
+  for (let turn = 0; turn < 4; turn++) await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  await settled(page)
+  // La taille change pendant l'animation, comme quand le bandeau du filtre apparaît.
+  await page.evaluate(`new Promise((resolve) => {
+    document.querySelector('[aria-label="Tout voir"]').click()
+    setTimeout(() => { document.querySelector('main').style.marginTop = '40px'; resolve() }, 100)
+  })`)
+  await isWhole()
+  await page.setViewportSize({ width: width - 60, height })
+  await isWhole()
+
+  // Après un geste, un changement de taille garde l'endroit regardé.
+  await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  const { k } = await settled(page)
+  await page.setViewportSize({ width, height })
+  expect((await settled(page)).k).toBeCloseTo(k, 5)
+})
+
 test('ascendance : numéros, suite des générations et changement de racine', async ({ page }) => {
   await openFamily(page, 'Ascendance')
   await tab(page, 'Ascendance').click()
@@ -301,6 +329,8 @@ test('50 000 individus : filtre et dix générations dans les temps', async ({ p
   await expect(counter(page, 'Individus')).toHaveText(/^50.000$/, { timeout: 90_000 })
   await page.getByLabel('Chercher une personne').fill('rose1')
   await page.getByRole('button', { name: /^Rose1 / }).click()
+  // Sans racine enregistrée, le bouton du filtre renvoie à l'accueil de l'arbre.
+  await expect(page.getByRole('link', { name: 'Ouvrir la fiche' })).toBeVisible()
   await tab(page, 'Personnes').click()
   await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
 
