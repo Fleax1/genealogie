@@ -17,7 +17,6 @@ Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propri�
 | 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 6. Informations manquantes | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 7. Connexion Google, sauvegardes, mise en ligne | En cours : code fait le 22 décembre 2026, déploiement à faire (`docs/mise-en-ligne.md`) |
-
 | 8. Lien de parenté | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 9. Descendance et roue | À faire |
 | 10. Métiers normalisés et premières statistiques | À faire |
