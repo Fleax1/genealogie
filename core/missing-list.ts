@@ -29,7 +29,7 @@ export interface MissingSource {
 }
 
 /** Vrai si un événement de la personne a eu lieu là. Chaque mot cherché commence un mot du lieu, à la suite. */
-function placeTest({ places, personOf, unions }: TreeIndex, text: string, event: PlaceEvent): ((id: number) => boolean) | undefined {
+export function placeTest({ places, personOf, unions }: TreeIndex, text: string, event: PlaceEvent): ((id: number) => boolean) | undefined {
   const query = searchKey(text)
   if (!query) return undefined
   const found = new Set(places.flatMap((place, rank) => (` ${searchKey(place)}`.includes(` ${query}`) ? [rank] : [])))

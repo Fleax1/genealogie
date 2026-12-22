@@ -281,3 +281,48 @@
 .tree-more:focus-visible circle {
   stroke: var(--ui-primary);
 }
+
+/* Graphiques. Couleurs vérifiées : bien distinctes pour un daltonien, et lisibles sur leur fond. */
+:root {
+  --chart-main: #00919a;
+  --chart-male: #00919a;
+  --chart-female: #e8604c;
+  --chart-other: #a1a1aa;
+}
+.dark {
+  --chart-main: #0e9aa0;
+  --chart-male: #0e9aa0;
+  --chart-female: #e2695a;
+  --chart-other: #71717a;
+}
+/* Quand la fenêtre rétrécit, l'ancien dessin dépasse un instant : il ne doit pas élargir la page. */
+.chart-box {
+  overflow: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+.chart-tip-title {
+  margin-bottom: 2px;
+  color: var(--ui-text-muted);
+  font-size: 12px;
+}
+.chart-tip-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ui-text-toned);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.chart-tip-key {
+  width: 12px;
+  height: 3px;
+  border-radius: 2px;
+}
+.chart-tip-value {
+  color: var(--ui-text-highlighted);
+  font-weight: 600;
+}
+/* Tableau croisé : plus la case compte de personnes, plus elle est teintée. */
+.heat-cell {
+  background: color-mix(in oklab, var(--chart-main) var(--heat), transparent);
+}

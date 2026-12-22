@@ -223,6 +223,13 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await guest.getByRole('link', { name: 'Lacunes' }).click()
   await expect(guest.getByRole('table')).toBeVisible()
   await expect(guest.getByRole('table')).not.toContainText('Personne vivante')
+  await guest.getByRole('link', { name: 'Statistiques' }).click()
+  await expect(guest.getByText('Les personnes vivantes masquées ne sont pas comptées.')).toBeVisible()
+  await expect(guest.getByRole('status').filter({ hasText: /^2 personnes$/ })).toBeVisible()
+  await guest.getByRole('button', { name: /Personnes au métier connu/ }).click()
+  await expect(guest.getByRole('dialog').getByRole('link')).toHaveText([/menuisier.*Paul/])
+  await guest.keyboard.press('Escape')
+  await checkBothSizes(guest, 'invite-statistiques-masque')
   expect(received.join('\n')).toContain('Paul')
   expect(received.join('\n')).not.toMatch(REVEALING)
 

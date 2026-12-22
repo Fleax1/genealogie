@@ -106,6 +106,15 @@ describe('arbre masqué', () => {
     expect(hideLiving(talking, new Set(), (text) => text.includes('Léa')).people).toEqual([one(1, { death: {} })])
   })
 
+  it('ne garde des métiers que ceux qui ne nomment personne, avec leurs seuls lieux', () => {
+    const jobs = [{ text: 'employé de Léa', date: '1920', place: 1 }, { text: 'maçon', date: '1930', place: 2 }]
+    const working = tree([one(1, { job: jobs[0]!.text, jobs }), one(2, { job: 'nourrice', jobs: [{ text: 'nourrice', place: 0 }] })], [], ['Lieu secret', 'Chez Léa', 'Testigny'])
+    const result = hideLiving(working, new Set([2]), (text) => text.includes('Léa'))
+    expect(result.people[0]).toEqual(one(1, { job: 'maçon', jobs: [{ text: 'maçon', date: '1930', place: 0 }] }))
+    expect(result.places).toEqual(['Testigny'])
+    expect(JSON.stringify(result)).not.toMatch(/nourrice|secret|Léa/)
+  })
+
   it('ne change rien à l’arbre reçu', () => {
     expect(whole.people[2]!.given).toBe('Prénom3')
     expect(whole.places).toHaveLength(4)

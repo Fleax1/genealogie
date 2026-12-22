@@ -284,6 +284,20 @@ describe('informations manquantes', () => {
     expect(marks).toEqual({})
   })
 
+  it('envoie tous les métiers, avec leur date et leur lieu', async () => {
+    const id = await server.createTree()
+    await server.importFile(id, file(
+      ...person('I1', 'Jean /Témoin/'), '1 OCCU fileur', '2 DATE 1820', '2 PLAC Testigny', '1 OCCU', '1 OCCU maire',
+      ...person('I2', 'Anne /Fictif/'), '1 OCCU fileuse',
+    ))
+    const { people, places } = await server.compact(id)
+    expect(people[0]).toMatchObject({ job: 'fileur', jobs: [{ text: 'fileur', date: '1820', place: 0 }, { text: 'maire' }] })
+    // Rien n'est répété quand un seul mot dit tout.
+    expect(people[1]).toMatchObject({ job: 'fileuse' })
+    expect(people[1]).not.toHaveProperty('jobs')
+    expect(places).toEqual(['Testigny'])
+  })
+
   it('marque et démarque une information, dans son arbre seulement', async () => {
     const [a, b] = [await server.createTree(), await server.createTree()]
     for (const id of [a, b]) await server.importFile(id, file(...family))

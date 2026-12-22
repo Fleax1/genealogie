@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import type { CompactEvent, CompactFamily, CompactPerson, CompactTree } from '../../core/compact.ts'
+import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactTree } from '../../core/compact.ts'
 import { lifespan, yearLabel } from '../../core/lifespan.ts'
 import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core/missing.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
@@ -80,9 +80,12 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     const life = lifespan(firstDate(id, 'BIRT'), firstDate(id, 'DEAT'))
     const birth = eventFrom(list, BIRTH_TAGS)
     const death = eventFrom(list, DEATH_TAGS)
-    const job = list.find(({ tag, value }) => tag === 'OCCU' && value?.trim())?.value
+    const jobs = list.flatMap(({ tag, value, date, place }): CompactJob[] =>
+      tag === 'OCCU' && value?.trim() ? [{ text: value, ...(date && { date }), ...(place !== undefined && { place }) }] : [])
+    const [first] = jobs
+    const isPlain = jobs.length === 1 && Object.keys(first!).length === 1
     Object.assign(person, {
-      ...(life && { life }), ...(birth && { birth }), ...(death && { death }), ...(job && { job }),
+      ...(life && { life }), ...(birth && { birth }), ...(death && { death }), ...(first && { job: first.text }), ...(first && !isPlain && { jobs }),
       ...(denies(id, 'MARR') && { isNeverMarried: true }),
     })
   }

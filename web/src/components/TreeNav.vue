@@ -36,6 +36,7 @@ const tabs = computed(() => {
     { label: 'Descendance', icon: 'i-lucide-list-tree', name: 'descent', isActive: route.name === 'descent', params: forebearId ? { personId: forebearId } : {} },
     { label: 'Personnes', icon: 'i-lucide-users-round', name: 'people', isActive: route.name === 'people' || route.name === 'person' },
     { label: 'Lacunes', icon: 'i-lucide-clipboard-list', name: 'missing', isActive: route.name === 'missing' },
+    { label: 'Statistiques', short: 'Stats', icon: 'i-lucide-chart-column', name: 'statistics', isActive: route.name === 'statistics' },
   ]
 })
 </script>
@@ -47,11 +48,13 @@ const tabs = computed(() => {
         v-for="tab in tabs"
         :key="tab.label"
         :to="{ name: tab.name, params: { treeId, ...tab.params } }"
-        class="-mb-px flex items-center gap-x-2 border-b-2 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary max-sm:flex-auto max-sm:flex-col max-sm:gap-y-0.5 max-sm:py-1.5 max-sm:text-[0.625rem] sm:px-3"
+        class="-mb-px flex items-center gap-x-2 border-b-2 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary max-sm:flex-auto max-sm:flex-col max-sm:gap-y-0.5 max-sm:py-1.5 max-sm:text-[0.625rem] max-[25rem]:text-[0.5625rem] max-[25rem]:tracking-tight sm:px-3"
         :class="tab.isActive ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-default'"
         :aria-current="tab.isActive ? 'page' : undefined"
       >
-        <UIcon :name="tab.icon" class="size-4 max-sm:size-5" /> {{ tab.label }}
+        <UIcon :name="tab.icon" class="size-4 max-sm:size-5" />
+        <template v-if="tab.short"><span class="max-lg:sr-only">{{ tab.label }}</span><span class="lg:hidden" aria-hidden="true">{{ tab.short }}</span></template>
+        <template v-else>{{ tab.label }}</template>
       </RouterLink>
     </nav>
     <FilterButton :tree-id="treeId" />

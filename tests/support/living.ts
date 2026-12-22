@@ -1,8 +1,9 @@
 import { file, person, tinyPng } from './family.ts'
 import { buildZip } from './zip.ts'
 
-/** Tout ce qui, dans l'arbre ci-dessous, parle d'une personne vivante. Rien de cela ne doit sortir quand elles sont masquées. */
-export const REVEALING = /L[ée]a\b|Marc\b|Tomas|Caché|Pupuce|Cachebourg|SECRET|1950|1948|1975|1981/i
+/** Tout ce qui, dans l'arbre ci-dessous, parle d'une personne vivante. Rien de cela ne doit sortir quand elles sont masquées.
+ * Les années sont des nombres entiers : l'heure d'un import, en millisecondes, peut contenir « 1981 ». */
+export const REVEALING = /L[ée]a\b|Marc\b|Tomas|Caché|Pupuce|Cachebourg|SECRET|\b(?:1950|1948|1975|1981)\b/i
 
 /**
  * Paul et Anne, décédés, ont une fille vivante, Léa, mariée à Marc et mère de Tomas. Des notes, des sources, des images

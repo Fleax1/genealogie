@@ -6,7 +6,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester. Lot 7 : l'appli est en ligne, les vérifications avec le propriétaire restent à faire.**
 
-Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lots 8 et 9 à tester. Lot 10 pas commencé.**
+Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lots 8, 9 et 10 à tester. Lot 11 pas commencé.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -22,7 +22,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 8. Lien de parenté | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 9. Descendance et roue | Fait le 22 décembre 2026, à vérifier à l'écran |
 | Partage. Personnes vivantes, invitations, pages publiques | Fait le 22 décembre 2026, à vérifier en ligne |
-| 10. Métiers normalisés et premières statistiques | À faire |
+| 10. Métiers normalisés et premières statistiques | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 11. Toutes les statistiques, comparaison | À faire |
 | 12. Période probable | À faire |
 
@@ -297,10 +297,30 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 **Reste à essayer avec un vrai invité**
 - La connexion d'une personne absente de la liste des testeurs de Google, l'appli étant en mode « Testing ». La documentation de Google dit que c'est possible, car l'appli ne demande que le nom, l'adresse et le profil. Les tests remplacent Google : ils ne le prouvent pas.
 
+## Lot 10. Métiers et premières statistiques
+
+**Contenu**
+- Regroupement des métiers dans `core/jobs.ts` : féminin, pluriel, accents et précisions (« chez… », « à Testigny »). Le texte du fichier reste inchangé et visible.
+- Onglet « Statistiques », avec deux thèmes : métiers et âges.
+- Métiers : les plus fréquents, par siècle, par commune, de parent à enfant, et au fil d'une lignée.
+- Âges : au décès, au premier mariage, à la première naissance, et écart entre conjoints. Médiane, moyenne, effectif, tranches et détail par siècle.
+- Filtres par sexe, siècle de naissance et commune, en plus de « Ancêtres directs » avec ses côtés et ses générations.
+- Chaque nombre ouvre la liste des personnes, avec le lien vers leur fiche.
+- Tous les métiers d'une personne sont envoyés au navigateur, avec leur date et leur lieu. Aucune migration : ils étaient déjà en base.
+
+**Critères de fin**
+- Regroupement, dates imprécises ou contradictoires, adoption, remariage, calendriers et boucle ont leurs tests dans `core/`.
+- Une personne masquée n'entre dans aucun nombre, aucune liste ni aucune infobulle.
+- Aucun débordement sur téléphone. Sur 50 000 individus, l'écran s'ouvre en moins de 1,5 s en local.
+
+**À vérifier par toi**
+- Ouvre « Statistiques » : les métiers regroupés sont-ils les bons ? Le bouton en haut à droite du cadre montre les textes d'origine.
+- Touche une barre ou une case, ouvre une fiche, puis « Retour aux statistiques ».
+- Dans « Âges », regarde les personnes « Non comptées », puis active « Compter les dates imprécises ».
+
 ## Lots suivants de la phase 2
 
-- **Lot 10. Métiers normalisés et premières statistiques** : regroupement des métiers avec texte d'origine conservé, écran de statistiques avec ECharts, métiers et âges, filtres, effectifs, clic vers les fiches.
-- **Lot 11. Toutes les statistiques** : familles, lieux, noms, calendrier, complétude, comparaison de deux sélections, biais de longévité. La part de faits prouvés et les actes trouvés par mois dépendent des phases 3 et 6.
+- **Lot 11. Toutes les statistiques** : familles, lieux, noms, calendrier, complétude, comparaison de deux sélections, longévité des ancêtres directs comparée à celle de leurs frères et sœurs (le lot 10 affiche seulement l'avertissement). La part de faits prouvés et les actes trouvés par mois dépendent des phases 3 et 6.
 - **Lot 12. Période probable** : bornes déduites des actes des proches, dans le tableau des lacunes et sur la fiche.
 
 ## Choix techniques
@@ -395,6 +415,21 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Politique de confidentialité** (partage) : `web/src/pages/PrivacyPage.vue` décrit ce que fait le code. À relire quand la connexion, le partage ou les sauvegardes changent.
 - **Rapidité mesurée** (partage), en local avec 50 000 individus : 2,4 s pour préparer le masquage, une fois par import et par jour, puis 0,15 s de plus par chargement de l'arbre.
 
+- **Métiers** (lot 10) : `core/jobs.ts` est la seule règle de regroupement. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - deux métiers voisins, cultivateur et laboureur par exemple, restent distincts : les réunir serait une interprétation ;
+  - le nom affiché est toujours une écriture du fichier, au masculin s'il s'y trouve ;
+  - « laboureur, marchand de bois » donne deux métiers, « ancien cultivateur » compte comme cultivateur, « sans profession » n'est pas un métier ;
+  - époque d'un métier : sa date, sinon les 30 ans de la personne, sinon son mariage ou son décès. Lieu : celui du métier, sinon du décès, sinon de la naissance ;
+  - une commune est la première partie du lieu, sans adresse entre parenthèses. Deux communes de même nom comptent ensemble.
+- **Âges** (lot 10) : `core/statistics.ts`. Précisions choisies par défaut :
+  - un âge demande deux dates au jour près. Le baptême et l'inhumation sont acceptés à la place de la naissance et du décès ;
+  - avec « Compter les dates imprécises », le milieu de la période est pris, si elle ne dépasse pas 12 ans. `AFT` et `BEF` ne donnent jamais d'âge ;
+  - un premier mariage ou une première naissance n'est sûr que si les autres sont datés et plus récents ;
+  - des dates qui se contredisent, ou un âge de plus de 120 ans, sont comptés à part ;
+  - « Petit effectif » s'affiche en dessous de 10.
+- **Rapidité mesurée** (lot 10), en local avec 50 000 individus : écran ouvert en 0,3 s, passage aux âges en 0,4 s.
+- **ECharts** (lot 10) : 6.1.0, prévu au cahier des charges, en SVG. La page est chargée à la première ouverture de l'onglet (186 ko compressés) : le reste de l'appli ne s'alourdit pas. Si le site a été mis à jour entre-temps, la page se recharge d'elle-même (`web/src/router.ts`).
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -404,7 +439,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 ## À prévoir dans un lot suivant
 
 - **Phase 3** : ouvrir la modification des fiches aux invités « Modification ». Un portrait passe par le masquage des images (`Shield.media`).
-- **Statistiques (lots 10 et 11)** : écarter les personnes masquées (`isHidden`) des effectifs.
+- **Statistiques (lot 11)** : partir de `readFacts` et `selectPeople`, qui écartent déjà les personnes masquées (`isHidden`).
 - **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
 
 ## À décider
