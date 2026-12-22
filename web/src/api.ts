@@ -1,4 +1,6 @@
-import type { ImportAnswers, ImportReport, PersonSummary, TreeInput, TreeSummary } from '../../core/trees.ts'
+import type { CompactTree } from '../../core/compact.ts'
+import type { Media, PersonDetails } from '../../core/person-details.ts'
+import type { GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
 
 /** Refus du serveur ou panne. Le message est prêt à afficher. */
 export class ApiError extends Error {}
@@ -37,12 +39,16 @@ export const api = {
     call<TreeSummary>('PATCH', `/trees/${id}`, change),
   deleteTree: (id: number) => call<void>('DELETE', `/trees/${id}`),
   readReport: (id: number) => call<ImportReport | null>('GET', `/trees/${id}/report`),
-  findPeople: (id: number, search: string) =>
-    call<PersonSummary[]>('GET', `/trees/${id}/people?q=${encodeURIComponent(search)}`),
+  /** null tant qu'aucun fichier n'a été importé. */
+  readCompactTree: (id: number) => call<CompactTree | null>('GET', `/trees/${id}/compact`),
+  readPerson: (treeId: number, id: number) => call<PersonDetails>('GET', `/trees/${treeId}/people/${id}`),
+  searchAllTrees: (query: string) => call<GlobalSearchResults>('GET', `/search?q=${encodeURIComponent(query)}`),
   confirmImport: (id: number, answers: ImportAnswers) =>
     call<TreeSummary>('POST', `/trees/${id}/import/confirm`, { answers }),
   cancelImport: (id: number) => call<TreeSummary>('DELETE', `/trees/${id}/import`),
 }
+
+export const mediaUrl = (treeId: number, { recordId, position }: Media) => `/api/trees/${treeId}/media/${recordId}/${position}`
 
 /** Envoie un fichier. XMLHttpRequest est le seul à donner l'avancement d'un envoi. */
 export function uploadTree(id: number, file: File, onProgress: (ratio: number) => void): Promise<TreeSummary> {

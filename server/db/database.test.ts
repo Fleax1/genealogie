@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { temporaryFolder } from '../../tests/support/server.ts'
+import { file, witnesses } from '../../tests/support/family.ts'
+import { startTestServer, temporaryFolder } from '../../tests/support/server.ts'
 import { createTree, ensureLocalOwner } from '../trees/writer.ts'
 import { backupDatabase, connect, KEPT_BACKUPS, openDatabase, whenFree } from './database.ts'
 import * as schema from './schema.ts'
@@ -73,6 +74,24 @@ describe('structure de la base', () => {
     const snapshot = JSON.parse(readFileSync(join(meta, last), 'utf8'))
     const current = await generateSQLiteDrizzleJson(schema, snapshot.id)
     expect(await generateSQLiteMigration(snapshot, current)).toEqual([])
+  })
+})
+
+describe('migration des associations', () => {
+  it('donne la même lecture qu’un nouvel import, sans réimporter', async () => {
+    const server = await startTestServer({ dataDir: folder })
+    const [a, b] = [await server.createTree('A'), await server.createTree('B')]
+    await server.importFile(a, file(...witnesses))
+    await server.importFile(b, file(...witnesses))
+    const read = (client: Database.Database) => client.prepare('SELECT * FROM associations ORDER BY 1, 2, 3').all()
+    const imported = read(server.db.$client)
+    expect(imported).toHaveLength(6)
+    // Retour à la base du lot 3.
+    server.db.$client.exec(`DROP TABLE associations; DROP INDEX records_tree_xref; DELETE FROM __drizzle_migrations WHERE created_at > (SELECT min(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.close()
+    const updated = openDatabase(folder)
+    expect(read(updated.$client)).toEqual(imported)
+    updated.$client.close()
   })
 })
 

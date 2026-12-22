@@ -9,7 +9,7 @@ import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/tre
  * reprennent : une ligne ne peut pas viser celle d'un autre arbre.
  *
  * `records` garde chaque enregistrement GEDCOM complet, tags inconnus compris.
- * Les tables `individuals`, `names`, `events`, `family_members` et `media_files`
+ * Les tables `individuals`, `names`, `events`, `family_members`, `associations` et `media_files`
  * en sont une lecture, faite par core/gedcom/project.ts.
  */
 
@@ -77,6 +77,7 @@ export const records = sqliteTable(
   },
   (table) => [
     unique('records_tree_id').on(table.treeId, table.id),
+    index('records_tree_xref').on(table.treeId, table.xref),
     index('records_tree_kind').on(table.treeId, table.kind, table.position),
     check('records_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
     check('records_status', sql`${table.status} in ('official', 'draft')`),
@@ -129,6 +130,24 @@ export const familyMembers = sqliteTable(
     primaryKey({ columns: [table.treeId, table.familyId, table.role, table.individualId] }),
     index('family_members_individual').on(table.treeId, table.individualId),
     foreignKey({ columns: [table.treeId, table.familyId], foreignColumns: [records.treeId, records.id] }).onDelete('cascade'),
+    foreignKey({
+      columns: [table.treeId, table.individualId],
+      foreignColumns: [individuals.treeId, individuals.id],
+    }).onDelete('cascade'),
+  ],
+)
+
+/** Personnes citées par la fiche d'une autre personne ou d'une famille : témoins, parrains, voisins… */
+export const associations = sqliteTable(
+  'associations',
+  {
+    treeId: treeId(),
+    recordId: integer('record_id').notNull(),
+    individualId: integer('individual_id').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.individualId, table.recordId] }),
+    foreignKey({ columns: [table.treeId, table.recordId], foreignColumns: [records.treeId, records.id] }).onDelete('cascade'),
     foreignKey({
       columns: [table.treeId, table.individualId],
       foreignColumns: [individuals.treeId, individuals.id],

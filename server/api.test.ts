@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { family, fictionalArchive, file } from '../tests/support/family.ts'
+import { family, fictionalArchive, file, person, tinyPng, witnesses } from '../tests/support/family.ts'
+import type { GlobalSearchResults } from '../core/trees.ts'
 import { dumpTree, startTestServer, type TestServer } from '../tests/support/server.ts'
 import { buildZip } from '../tests/support/zip.ts'
 
@@ -122,21 +123,133 @@ describe('import', () => {
   })
 })
 
+describe('fiches', () => {
+  it('envoie une version légère de l’arbre', async () => {
+    const id = await server.createTree()
+    expect((await server.call('GET', `/trees/${id}/compact`)).body).toBeNull()
+    await server.importFile(id, file(
+      ...family, '1 MARR', '2 DATE ABT 1800', ...person('I4', 'Zoé /Modèle/'), '1 SEX F', '1 NAME Zoé /Témoin/', '1 DEAT', '2 DATE 1850', '1 FAMC @F1@', '2 PEDI ADOPTED',
+    ))
+    const { people, families, importedAt } = await server.compact(id)
+    expect(importedAt).toBe((await server.tree(id)).import!.importedAt)
+    const [pierre, anne, jean, zoe] = people
+    expect(jean).toEqual({ id: expect.any(Number), given: 'Jean', surname: 'Témoin', life: '° 1802' })
+    expect(zoe).toMatchObject({ sex: 'F', life: '† 1850', otherNames: ['Zoé Témoin'] })
+    expect(families).toEqual([{
+      id: expect.any(Number), partners: [pierre!.id, anne!.id], children: [jean!.id, zoe!.id], pedigrees: { [zoe!.id]: 'ADOPTED' }, married: 'vers 1800',
+    }])
+  })
+
+  it('donne les détails d’une personne, avec ses témoins dans les deux sens', async () => {
+    const id = await server.createTree()
+    await server.importFile(id, file(...witnesses))
+    const [jean, rose, pierre, anne] = await Promise.all(['jean', 'rose', 'pierre', 'anne'].map(async (name) => (await server.people(id, name))[0]!.id))
+    expect((await server.details(id, jean!)).events).toMatchObject([{ label: 'Naissance', date: '12 MAR 1802', associates: [{ personId: rose, role: 'Marraine' }] }])
+    expect((await server.details(id, jean!)).appearances).toEqual([{ personIds: [rose], role: 'Ami ou amie' }, { personIds: [rose], role: 'Voisin ou voisine' }])
+    expect((await server.details(id, rose!)).appearances).toEqual([
+      { personIds: [jean], role: 'Marraine', event: 'Naissance', date: '12 MAR 1802' },
+      { personIds: [pierre, anne], role: 'Témoin', event: 'Mariage', date: '1800' },
+    ])
+    expect((await server.details(id, anne!)).events.map(({ label }) => label)).toEqual(['Naissance', 'Mariage'])
+  })
+
+  it('refuse une personne d’un autre arbre ou un numéro invalide', async () => {
+    const [a, b] = [await server.createTree(), await server.createTree()]
+    await server.importFile(a, file(...family))
+    await server.importFile(b, file(...family))
+    const [stranger] = await server.people(b)
+    for (const personId of [stranger!.id, 0, 'x', '1e3']) {
+      expect((await server.call('GET', `/trees/${a}/people/${personId}`)).status).toBe(404)
+    }
+  })
+})
+
+describe('images', () => {
+  const media = (treeId: number, recordId: number, position: number, headers = {}) =>
+    server.app.request(`/api/trees/${treeId}/media/${recordId}/${position}`, { headers })
+
+  it('sert l’image d’une fiche, sans jamais exécuter un autre type de fichier', async () => {
+    const id = await server.createTree()
+    await server.importFile(id, buildZip([
+      { name: 'gedcom.ged', content: file(...person('I1', 'Jean /Témoin/'), '1 OBJE @O1@', '0 @O1@ OBJE', '1 FILE actes/né.png', '1 FILE page.html', '1 FILE absente.jpg', '1 FILE https://exemple.test/a.jpg') },
+      { name: 'actes/né.png', content: tinyPng },
+      { name: 'page.html', content: '<script>alert(1)</script>' },
+    ]))
+    const [jean] = await server.people(id)
+    const { about } = await server.details(id, jean!.id)
+    expect(about.media.map(({ state, kind }) => [state, kind])).toEqual([['stored', 'image'], ['stored', 'other'], ['missing', 'image'], ['external', 'image']])
+    const { recordId } = about.media[0]!
+
+    const image = await media(id, recordId, 0)
+    expect(Buffer.from(await image.arrayBuffer())).toEqual(tinyPng)
+    expect(Object.fromEntries(image.headers)).toMatchObject({
+      'content-type': 'image/png', 'cache-control': 'private, no-cache', 'x-content-type-options': 'nosniff',
+      'content-disposition': `inline; filename*=UTF-8''n%C3%A9.png`,
+    })
+    expect((await media(id, recordId, 0, { 'if-none-match': image.headers.get('etag')! })).status).toBe(304)
+    const page = await media(id, recordId, 1)
+    expect(page.headers.get('content-type')).toBe('application/octet-stream')
+    expect(page.headers.get('content-disposition')).toMatch(/^attachment/)
+    for (const position of [2, 3, 4]) expect((await media(id, recordId, position)).status).toBe(404)
+
+    const other = await server.createTree()
+    expect((await media(other, recordId, 0)).status).toBe(404)
+  })
+
+  it('rattache chaque image d’un GDZ à la bonne fiche', async () => {
+    const id = await server.createTree()
+    await server.importFile(id, fictionalArchive(300, 4).archive)
+    let checked = 0
+    for (const { id: personId } of (await server.compact(id)).people.slice(0, 40)) {
+      const { events } = await server.details(id, personId)
+      for (const { title, media: files } of events.flatMap(({ citations }) => citations)) {
+        const number = /\d+/.exec(title)![0]
+        expect(files).toHaveLength(1)
+        const response = await media(id, files[0]!.recordId, files[0]!.position)
+        expect(await response.text()).toBe(`image de actes/registre-${number}.jpg, arbre 4`)
+        checked++
+      }
+    }
+    expect(checked).toBeGreaterThan(10)
+  })
+})
+
+describe('recherche dans tous les arbres', () => {
+  it('suit les imports et les suppressions', async () => {
+    const [a, b] = [await server.createTree('A'), await server.createTree('B')]
+    const find = async (query: string) => (await server.call('GET', `/search?q=${encodeURIComponent(query)}`)).body as GlobalSearchResults
+    await server.importFile(a, file(...family))
+    expect(await find('temoin')).toMatchObject({ total: 2, results: [{ treeId: a }, { treeId: a }] })
+    await server.importFile(b, file(...person('I1', 'Jean /Temoing/', '1700'), ...person('I2', 'Zoé /Témoin/')))
+    const { results } = await find('temoin')
+    expect(results.map(({ treeId, name, isClose }) => [treeId, name, isClose])).toEqual([
+      [a, 'Jean Témoin', false], [a, 'Pierre Témoin', false], [b, 'Zoé Témoin', false], [b, 'Jean Temoing', false],
+    ])
+    await server.importFile(a, file(...person('I1', 'Rose /Modèle/')))
+    await server.confirm(a)
+    expect((await find('temoin')).total).toBe(2)
+    await server.call('DELETE', `/trees/${b}`)
+    expect(await find('temoin')).toEqual({ results: [], total: 0 })
+  })
+})
+
 describe('droits', () => {
   it('l’arbre d’un autre propriétaire n’existe pas, sur toutes les routes', async () => {
     const id = await server.createTree()
     await server.importFile(id, file(...family))
+    const [jean] = await server.people(id, 'jean')
     server.db.$client.exec(`INSERT INTO users VALUES ('autre', 'Autre', 0); UPDATE trees SET owner_id = 'autre'`)
     const before = dumpTree(server.db, id)
     const routes = server.app.routes.filter(({ path }) => path.includes(':treeId'))
     const targets = new Set(routes.filter(({ method, path }) => method !== 'ALL' && !path.endsWith('*')).map(({ method, path }) => `${method} ${path}`))
-    expect(targets.size).toBeGreaterThanOrEqual(8)
+    expect(targets.size).toBeGreaterThanOrEqual(10)
     for (const target of targets) {
       const [method = '', path = ''] = target.split(' ')
-      const response = await server.app.request(path.replace(':treeId', String(id)), { method, ...(method !== 'GET' && { body: '{}' }) })
+      const response = await server.app.request(path.replace(':treeId', String(id)).replace(':personId', String(jean!.id)).replace(':recordId', '1').replace(':position', '0'), { method, ...(method !== 'GET' && { body: '{}' }) })
       expect(response.status, target).toBe(404)
     }
     expect((await server.call('GET', '/trees')).body).toEqual([])
+    expect((await server.call('GET', '/search?q=jean')).body).toEqual({ results: [], total: 0 })
     expect(dumpTree(server.db, id)).toEqual(before)
   })
 

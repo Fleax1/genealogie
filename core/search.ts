@@ -1,0 +1,114 @@
+import type { CompactPerson } from './compact.ts'
+import { keepCedilla, phoneticKey } from './phonetic.ts'
+import { searchKey } from './text.ts'
+
+export type SearchablePerson = Pick<CompactPerson, 'id' | 'given' | 'surname' | 'life' | 'otherNames'>
+
+/** Chaque mot différent n'est rangé qu'une fois : un arbre a bien moins de mots que de personnes. */
+interface Word {
+  text: string
+  sound: string
+  /** Rangs des personnes qui portent ce mot. */
+  people: number[]
+}
+
+export interface SearchIndex {
+  people: readonly SearchablePerson[]
+  words: readonly Word[]
+  /** Place de chaque personne dans l'ordre alphabétique. */
+  order: Uint32Array
+}
+
+export interface SearchResult {
+  person: SearchablePerson
+  /** Vrai si un mot n'est trouvé que par sa prononciation. */
+  isClose: boolean
+  /** Écart avec les mots cherchés : plus il est petit, plus le nom est proche. */
+  gap: number
+}
+
+/** Écart entre un mot cherché et un mot du nom, du meilleur au moins bon. */
+const EXACT = 1
+const START = 2
+const INSIDE = 3
+const SOUND = 4
+const SOUND_PENALTY = 1e6
+/** En dessous, un mot cherché donne trop de rapprochements au hasard. */
+const MIN_LOOSE_LENGTH = 3
+
+export function buildSearchIndex(people: readonly SearchablePerson[]): SearchIndex {
+  const words = new Map<string, Word>()
+  const keys = people.map(({ given, surname, otherNames = [] }, rank) => {
+    const add = (text: string, sound: string) => {
+      const known = words.get(text)
+      if (!known) words.set(text, { text, sound: phoneticKey(sound), people: [rank] })
+      else if (known.people.at(-1) !== rank) known.people.push(rank)
+    }
+    const addAll = (text: string) => {
+      const texts = searchKey(text).split(' ')
+      const sounds = searchKey(keepCedilla(text)).split(' ')
+      texts.forEach((word, position) => word && add(word, sounds[position] ?? word))
+      return [texts, sounds] as const
+    }
+    addAll(given)
+    otherNames.forEach(addAll)
+    // « Le Fèvre » se trouve aussi en cherchant « Lefèvre ».
+    const [texts, sounds] = addAll(surname)
+    if (texts.length > 1) add(texts.join(''), sounds.join(''))
+    return `${texts.join(' ') || '\uffff'} ${searchKey(given)}`
+  })
+  const sorted = Uint32Array.from(keys.keys()).sort((a, b) => (keys[a]! < keys[b]! ? -1 : keys[a]! > keys[b]! ? 1 : a - b))
+  const order = new Uint32Array(people.length)
+  sorted.forEach((rank, place) => {
+    order[rank] = place
+  })
+  return { people, words: [...words.values()], order }
+}
+
+function gap(word: Word, query: string, sound: string): number {
+  if (word.text === query) return EXACT
+  if (word.text.startsWith(query)) return START
+  if (query.length < MIN_LOOSE_LENGTH) return 0
+  if (word.text.includes(query)) return INSIDE
+  return word.sound === sound ? SOUND : 0
+}
+
+/** Personnes dont le nom contient tous les mots cherchés, de la plus proche à la plus lointaine. */
+export function searchPeople(
+  { people, words, order }: SearchIndex,
+  query: string,
+  limit: number,
+): { results: SearchResult[]; total: number } {
+  const queries = searchKey(query).split(' ').filter(Boolean)
+  if (queries.length === 0) {
+    return { results: people.slice(0, limit).map((person) => ({ person, isClose: false, gap: 0 })), total: people.length }
+  }
+  const sounds = searchKey(keepCedilla(query)).split(' ').filter(Boolean)
+  // Pour chaque personne : somme des écarts, 0 si un mot manque.
+  const sums = new Uint16Array(people.length).fill(1)
+  const close = new Uint8Array(people.length)
+  queries.forEach((text, position) => {
+    const sound = phoneticKey(sounds[position] ?? text)
+    const best = new Uint8Array(people.length)
+    for (const word of words) {
+      const found = gap(word, text, sound)
+      if (found === 0) continue
+      for (const rank of word.people) if (best[rank] === 0 || best[rank]! > found) best[rank] = found
+    }
+    for (let rank = 0; rank < best.length; rank++) {
+      sums[rank] = best[rank] === 0 || sums[rank] === 0 ? 0 : sums[rank]! + best[rank]!
+      if (best[rank] === SOUND) close[rank] = 1
+    }
+  })
+  // Un rapprochement par le son passe après tous les autres.
+  const gapOf = (rank: number) => sums[rank]! + close[rank]! * SOUND_PENALTY
+  const matches: number[] = []
+  sums.forEach((sum, rank) => {
+    if (sum > 0) matches.push(rank)
+  })
+  matches.sort((a, b) => gapOf(a) - gapOf(b) || order[a]! - order[b]!)
+  return {
+    results: matches.slice(0, limit).map((rank) => ({ person: people[rank]!, isClose: close[rank] === 1, gap: gapOf(rank) })),
+    total: matches.length,
+  }
+}

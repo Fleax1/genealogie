@@ -3,6 +3,10 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import type { CompactTree } from '../../core/compact.ts'
+import { displayName } from '../../core/names.ts'
+import type { PersonDetails } from '../../core/person-details.ts'
+import { buildSearchIndex, searchPeople } from '../../core/search.ts'
 import type { ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import { createApp } from '../../server/app.ts'
 import type { AppDatabase, ConnectOptions } from '../../server/db/database.ts'
@@ -12,7 +16,7 @@ export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
 /** Tables qui portent des données d'arbre, avec leur colonne d'identifiant d'arbre. */
 export const TREE_TABLES = [
-  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'media_files', 'unreadable_lines',
+  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'media_files', 'unreadable_lines',
 ] as const
 
 /** L'application complète, sans réseau, dans un dossier provisoire. */
@@ -55,11 +59,17 @@ export async function startTestServer(options: ConnectOptions & { dataDir?: stri
     await call('POST', `/trees/${id}/import/confirm`, { answers })
     return settle(id)
   }
-  const people = async (id: number, search = '') =>
-    (await call('GET', `/trees/${id}/people?q=${encodeURIComponent(search)}`)).body as PersonSummary[]
+  const compact = async (id: number) => (await call('GET', `/trees/${id}/compact`)).body as CompactTree
+  /** Recherche dans un arbre, comme le fait le navigateur. */
+  const people = async (id: number, search = ''): Promise<PersonSummary[]> =>
+    searchPeople(buildSearchIndex((await compact(id)).people), search, 20).results.map(({ person }) => ({
+      id: person.id, name: displayName(person), life: person.life ?? '',
+    }))
+  const details = async (id: number, personId: number) =>
+    (await call('GET', `/trees/${id}/people/${personId}`)).body as PersonDetails
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, app, call, createTree, tree, people, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, app, call, createTree, tree, compact, people, details, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })
@@ -77,7 +87,7 @@ export function dumpTree(db: AppDatabase, treeId: number) {
   return { ...rows, trees: db.$client.prepare('SELECT * FROM trees WHERE id = ?').all(treeId) }
 }
 
-/** Empreinte de chaque fichier d'un dossier. */
+/** Empreinte de chaque fichier d'un dossier. Les chemins s'écrivent avec « / », Windows compris. */
 export function hashFiles(folder: string): Record<string, string> {
   if (!existsSync(folder)) return {}
   const files = readdirSync(folder, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
@@ -85,7 +95,7 @@ export function hashFiles(folder: string): Record<string, string> {
     files
       .map((entry) => join(entry.parentPath, entry.name))
       .sort()
-      .map((path) => [path.slice(folder.length), createHash('sha256').update(readFileSync(path)).digest('hex')]),
+      .map((path) => [path.slice(folder.length).replaceAll('\\', '/'), createHash('sha256').update(readFileSync(path)).digest('hex')]),
   )
 }
 

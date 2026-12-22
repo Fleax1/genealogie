@@ -1,5 +1,5 @@
 import { mkdir, readdir, rm } from 'node:fs/promises'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 
 /** Imports d'un arbre dont le fichier d'origine est gardé. Les images ne le sont que pour le dernier. */
 export const KEPT_SOURCE_FILES = 3
@@ -14,6 +14,16 @@ export const dataPaths = (dataDir: string) => ({
   tree: (treeId: number) => join(dataDir, 'trees', String(treeId)),
   import: (treeId: number, folder: string) => join(dataDir, 'trees', String(treeId), folder),
 })
+
+/**
+ * Types affichés dans le navigateur. Tout autre fichier est seulement téléchargé :
+ * un SVG ou une page HTML pourrait exécuter du code avec les droits de l'appli.
+ */
+const DISPLAYED_TYPES: Record<string, string> = {
+  '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp',
+  '.bmp': 'image/bmp', '.avif': 'image/avif', '.pdf': 'application/pdf',
+}
+export const displayedType = (fileName: string): string | undefined => DISPLAYED_TYPES[extname(fileName).toLowerCase()]
 
 /** Contenu d'un dossier d'import. */
 export const SOURCE_FILE = 'source'

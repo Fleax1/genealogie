@@ -69,8 +69,9 @@ describe('import refusé ou interrompu', () => {
         if (step === 'saving' && done >= 2000) process.kill(process.pid, 'SIGKILL')
       })`
     const child = spawn(process.execPath, ['--input-type=module', '-e', script], { cwd: join(import.meta.dirname, '../..') })
-    const signal = await new Promise((resolve) => child.once('exit', (_code, by) => resolve(by)))
-    expect(signal).toBe('SIGKILL')
+    const end = await new Promise((resolve) => child.once('exit', (code, signal) => resolve([code, signal])))
+    // Windows arrête aussi le processus net, mais n'a pas de signaux : il rend le code 1.
+    expect(end).toEqual(process.platform === 'win32' ? [1, null] : [null, 'SIGKILL'])
     expect(readdirSync(join(server.dataDir, 'trees', String(id)))).toContain(folder)
 
     server.db.$client.close()

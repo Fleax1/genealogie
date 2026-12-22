@@ -1,14 +1,11 @@
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, inArray } from 'drizzle-orm'
 import { lifespan } from '../../core/lifespan.ts'
+import { displayName } from '../../core/names.ts'
 import type { MatchableRecord, MatchableTree } from '../../core/reimport.ts'
-import { searchKey } from '../../core/text.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { events, familyMembers, imports, individuals, names, records, trees } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
-
-export const UNNAMED = 'Sans nom'
-const SEARCH_LIMIT = 20
 
 export function readCounts(db: AppDatabase, { treeId }: TreeScope): ImportPreview['before'] {
   const rows = db
@@ -20,10 +17,6 @@ export function readCounts(db: AppDatabase, { treeId }: TreeScope): ImportPrevie
   const of = (kind: string) => rows.find((row) => row.kind === kind)?.total ?? 0
   return { individuals: of('INDI'), families: of('FAM'), sources: of('SOUR'), media: of('OBJE') }
 }
-
-/** Nom affiché, dans l'ordre d'usage. */
-export const displayName = (name: { given: string; surname: string } | undefined) =>
-  name ? `${name.given} ${name.surname}`.trim() || UNNAMED : UNNAMED
 
 function readPeople(db: AppDatabase, { treeId }: TreeScope, ids: readonly number[]): PersonSummary[] {
   if (ids.length === 0) return []
@@ -51,34 +44,8 @@ export function hasIndividual(db: Pick<AppDatabase, 'select'>, { treeId }: TreeS
   return db.select({ id: individuals.id }).from(individuals).where(and(eq(individuals.treeId, treeId), eq(individuals.id, id))).get() !== undefined
 }
 
-/** Premières personnes, dans l'ordre du fichier, dont le nom contient tous les mots cherchés. */
-export function findPeople(db: AppDatabase, scope: TreeScope, search: string): PersonSummary[] {
-  const words = searchKey(search).split(' ').filter(Boolean)
-  const rows = db
-    .select({ id: individuals.id })
-    .from(individuals)
-    .innerJoin(records, and(eq(records.treeId, individuals.treeId), eq(records.id, individuals.id)))
-    .where(
-      and(
-        eq(individuals.treeId, scope.treeId),
-        ...(words.length === 0
-          ? []
-          : [
-              sql`exists (select 1 from ${names} where ${names.treeId} = ${scope.treeId} and ${names.individualId} = ${individuals.id} and ${and(
-                // searchKey ne laisse que des lettres, des chiffres et des espaces : aucun joker possible.
-                ...words.map((word) => sql`${names.key} like ${`%${word}%`}`),
-              )})`,
-            ]),
-      ),
-    )
-    .orderBy(asc(records.position))
-    .limit(SEARCH_LIMIT)
-    .all()
-  return readPeople(db, scope, rows.map(({ id }) => id))
-}
-
 /** Le dernier import, celui en place. */
-export function readCurrentImport(db: AppDatabase, { treeId }: TreeScope) {
+export function readCurrentImport(db: Pick<AppDatabase, 'select'>, { treeId }: TreeScope) {
   return db.select().from(imports).where(eq(imports.treeId, treeId)).orderBy(desc(imports.id)).limit(1).get()
 }
 

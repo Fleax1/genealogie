@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import { computed, provide, reactive, ref, watch } from 'vue'
+import { formatDate } from '../../../core/date-format.ts'
+import type { Attachments, Media, PersonDetails } from '../../../core/person-details.ts'
+import { GALLERY, mediaKey } from '../media-viewer.ts'
+import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
+import AttachmentList from './AttachmentList.vue'
+import EventItem from './EventItem.vue'
+import MediaViewer from './MediaViewer.vue'
+import PersonFamily from './PersonFamily.vue'
+import PersonLink from './PersonLink.vue'
+
+/** Contenu d'une fiche. La famille vient de l'arbre déjà chargé ; le reste arrive juste après. */
+const props = defineProps<{ tree: LoadedTree; personId: number }>()
+const { details, error, retry } = usePersonDetails(() => props.tree, () => props.personId)
+
+const partnersOf = (familyId: number | undefined) =>
+  (props.tree.unions.get(props.personId) ?? []).find(({ id }) => id === familyId)?.partners.filter((id) => id !== props.personId) ?? []
+
+/** Noms qui apportent quelque chose de plus que le titre de la fiche. */
+const names = computed(
+  () => details.value?.names.filter((name, position) => position > 0 || name.nickname || name.label || size(name) > 0) ?? [],
+)
+const size = ({ notes, citations, media }: Attachments) => notes.length + citations.length + media.length
+const hasAbout = computed(() => details.value && size(details.value.about) > 0)
+const isEmpty = computed(() => {
+  const one = details.value
+  return one && one.events.length + one.associates.length + one.appearances.length + one.unions.length + names.value.length === 0 && !hasAbout.value
+})
+
+const broken = reactive(new Set<string>())
+function imagesOf(one: PersonDetails): Media[] {
+  // Dans l'ordre de la page.
+  const parts = [...one.names, ...one.events, ...one.unions, one.about]
+  const all = parts.flatMap(({ media, citations, notes }) => [
+    ...notes.flatMap((note) => note.citations.flatMap((citation) => citation.media)),
+    ...media,
+    ...citations.flatMap((citation) => citation.media),
+  ])
+  // Une même image est souvent citée par plusieurs informations.
+  const unique = new Map(all.map((media) => [mediaKey(media), media]))
+  return [...unique].flatMap(([key, media]) => (media.state === 'stored' && media.kind === 'image' && !broken.has(key) ? [media] : []))
+}
+const images = computed(() => (details.value ? imagesOf(details.value) : []))
+const shown = ref<Media>()
+provide(GALLERY, {
+  open: (media) => {
+    shown.value = media
+  },
+  broken,
+})
+watch([() => props.tree, () => props.personId], () => {
+  broken.clear()
+  shown.value = undefined
+})
+</script>
+
+<template>
+  <div class="grid gap-x-10 gap-y-8 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <aside class="lg:order-last" aria-label="Famille">
+      <PersonFamily :tree="tree" :person-id="personId" class="rounded-xl p-5 ring ring-default" />
+    </aside>
+
+    <div class="min-w-0 space-y-8">
+      <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]" />
+      <div v-else-if="!details" class="appear-late space-y-4" aria-label="Chargement des détails" role="status">
+        <USkeleton v-for="width in ['w-1/2', 'w-2/3', 'w-1/3']" :key="width" class="h-5" :class="width" />
+      </div>
+      <template v-else>
+        <p v-if="isEmpty" class="text-muted">Cette fiche ne contient aucune autre information.</p>
+
+        <section v-if="names.length > 0" aria-label="Noms" class="space-y-3">
+          <div v-for="(name, position) in names" :key="position" class="space-y-2">
+            <p class="text-default">
+              <span class="text-muted">{{ name.label ?? 'Nom' }} : </span>{{ name.text }}<span v-if="name.nickname">, dit « {{ name.nickname }} »</span>
+            </p>
+            <AttachmentList :tree-id="tree.treeId" :content="name" />
+          </div>
+        </section>
+
+        <section v-if="details.events.length > 0">
+          <h3 class="mb-4 text-lg font-semibold text-highlighted">Événements</h3>
+          <ol>
+            <EventItem v-for="(event, position) in details.events" :key="position" :tree="tree" :event="event" :partner-ids="partnersOf(event.familyId)" />
+          </ol>
+        </section>
+
+        <section v-for="union in details.unions" :key="union.familyId">
+          <h3 class="mb-3 text-lg font-semibold text-highlighted">
+            Union<template v-for="id in partnersOf(union.familyId)" :key="id"> avec <PersonLink :tree="tree" :person-id="id" /></template>
+          </h3>
+          <AttachmentList :tree-id="tree.treeId" :content="union" />
+        </section>
+
+        <section v-if="details.associates.length + details.appearances.length > 0">
+          <h3 class="mb-3 text-lg font-semibold text-highlighted">Autres personnes liées</h3>
+          <ul class="space-y-1.5 text-default">
+            <li v-for="(associate, position) in details.associates" :key="position">
+              <span class="text-muted">{{ associate.role }} : </span>
+              <PersonLink v-if="associate.personId !== undefined" :tree="tree" :person-id="associate.personId" />
+              <span v-if="associate.name"> {{ associate.name }}</span>
+            </li>
+            <li v-for="(appearance, position) in details.appearances" :key="`c${position}`">
+              Citation dans la fiche de
+              <template v-for="(id, rank) in appearance.personIds" :key="id"><template v-if="rank > 0"> et </template><PersonLink :tree="tree" :person-id="id" /></template>
+              <span class="text-muted">
+                ({{ appearance.role.toLowerCase() }}<template v-if="appearance.event">, {{ appearance.event.toLowerCase() }}</template><template v-if="appearance.date">, {{ formatDate(appearance.date) }}</template>)
+              </span>
+            </li>
+          </ul>
+        </section>
+
+        <section v-if="hasAbout">
+          <h3 class="mb-3 text-lg font-semibold text-highlighted">Notes et sources</h3>
+          <AttachmentList :tree-id="tree.treeId" :content="details.about" />
+        </section>
+      </template>
+    </div>
+    <MediaViewer v-model:current="shown" :tree-id="tree.treeId" :images="images" />
+  </div>
+</template>

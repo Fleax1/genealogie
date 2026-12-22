@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest'
+import type { CompactPerson } from './compact.ts'
+import { buildSearchIndex, searchPeople } from './search.ts'
+
+const names: [string, string, Partial<CompactPerson>?][] = [
+  ['Jean', 'Témoin'], ['Jeanne', 'Témoin'], ['Étienne', 'Lefèvre'], ['Anne', 'Lefebvre'], ['Zoé', 'Modèle', { otherNames: ['Zoé Lefèvre'] }],
+  ['Rose', 'Le Fèvre'], ['Marie-Jeanne', 'Beaujean'], ['', ''], ['François', 'Fictif'],
+]
+const people = names.map(([given, surname, rest], index) => ({ id: index + 1, given, surname, ...rest }))
+const index = buildSearchIndex(people)
+const find = (query: string, limit = 20) => searchPeople(index, query, limit)
+const found = (query: string) => find(query).results.map(({ person }) => `${person.given} ${person.surname}`.trim())
+
+describe('searchPeople', () => {
+  it('ignore les accents, la casse et l’ordre des mots', () => {
+    expect(found('TEMOIN jean')).toEqual(['Jean Témoin', 'Jeanne Témoin'])
+    expect(found('etienne')).toEqual(['Étienne Lefèvre'])
+  })
+
+  it('cherche pendant la frappe, du plus proche au plus lointain', () => {
+    expect(found('jean')).toEqual(['Jean Témoin', 'Marie-Jeanne Beaujean', 'Jeanne Témoin'])
+    expect(found('modè')).toEqual(['Zoé Modèle'])
+  })
+
+  it('trouve une orthographe voisine et le signale', () => {
+    const results = find('lefevre').results
+    expect(results.map(({ person, isClose }) => [person.id, isClose])).toEqual([[6, false], [3, false], [5, false], [4, true]])
+    expect(found('Fransois')).toEqual(['François Fictif'])
+  })
+
+  it('rapproche un nom écrit en un ou deux mots', () => {
+    expect(found('le fevre')).toContain('Étienne Lefèvre')
+    expect(found('lefevre')).toContain('Rose Le Fèvre')
+  })
+
+  it('trouve par un autre nom, un nom d’épouse par exemple', () => {
+    expect(found('zoe lefevre')).toEqual(['Zoé Modèle'])
+  })
+
+  it('demande que chaque mot corresponde', () => {
+    expect(found('jean lefevre')).toEqual([])
+    expect(found('%')).toHaveLength(people.length)
+  })
+
+  it('sans mot, rend les personnes dans l’ordre du fichier, avec le total', () => {
+    const { results, total } = find('', 2)
+    expect(results.map(({ person }) => person.id)).toEqual([1, 2])
+    expect(total).toBe(people.length)
+    expect(find('temoin', 1)).toMatchObject({ total: 2, results: [{ person: { id: 1 } }] })
+  })
+})

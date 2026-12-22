@@ -60,6 +60,12 @@ export interface ProjectedLink {
   pedigree?: string
 }
 
+/** Personne citée par une fiche : témoin, parrain, voisin… */
+export interface ProjectedAssociation {
+  record: string
+  individual: string
+}
+
 export interface ProjectedMedia {
   record: string
   position: number
@@ -75,6 +81,7 @@ export interface ProjectedTree {
   families: ProjectedFamily[]
   links: ProjectedLink[]
   media: ProjectedMedia[]
+  associations: ProjectedAssociation[]
 }
 
 /** Événements et attributs : les sous-structures qui portent une date et un lieu, sacrements mormons exclus. */
@@ -86,10 +93,10 @@ function eventTags(parentType: string): ReadonlySet<string> {
   })
   return new Set(tags)
 }
-const INDIVIDUAL_EVENTS = eventTags('record-INDI')
-const FAMILY_EVENTS = eventTags('record-FAM')
+export const INDIVIDUAL_EVENTS = eventTags('record-INDI')
+export const FAMILY_EVENTS = eventTags('record-FAM')
 
-function readName(structure: GedcomStructure): PersonName {
+export function readName(structure: GedcomStructure): PersonName {
   const raw = structure.payload ?? ''
   const type = childOf(structure, 'TYPE')?.payload
   const [before = '', between = ''] = raw.split('/')
@@ -122,7 +129,7 @@ function readEvent(structure: GedcomStructure): PersonEvent {
 
 /** Lit un GEDCOM en version 7 et en sort ce que la base range. */
 export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
-  const tree: ProjectedTree = { records: [], individuals: [], families: [], links: [], media: [] }
+  const tree: ProjectedTree = { records: [], individuals: [], families: [], links: [], media: [], associations: [] }
   const seen = new Map<string, number>()
 
   for (const structure of source) {
@@ -151,8 +158,9 @@ export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
     }
   }
 
+  const { byId } = indexRecords(source)
   // Un lien vise toujours le premier enregistrement qui porte l'identifiant.
-  for (const { family, individual, role, side, pedigree } of familyLinks(indexRecords(source).byId)) {
+  for (const { family, individual, role, side, pedigree } of familyLinks(byId)) {
     tree.links.push({
       family: `${family}#0`,
       individual: `${individual}#0`,
@@ -161,5 +169,20 @@ export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
       ...(pedigree && { pedigree }),
     })
   }
+  // Les associations d'une personne ou d'une famille, à tout niveau, une fois par personne citée.
+  for (const { key, kind, structure } of tree.records) {
+    if (kind !== 'INDI' && kind !== 'FAM') continue
+    for (const xref of associatesOf(structure)) {
+      if (byId.get(xref)?.tag === 'INDI') tree.associations.push({ record: key, individual: `${xref}#0` })
+    }
+  }
   return tree
+}
+
+function associatesOf(structure: GedcomStructure, found = new Set<string>()): Set<string> {
+  for (const child of structure.children) {
+    if (child.tag === 'ASSO' && child.pointer !== undefined) found.add(child.pointer)
+    associatesOf(child, found)
+  }
+  return found
 }

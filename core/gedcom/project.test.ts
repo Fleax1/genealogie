@@ -72,6 +72,14 @@ describe('projectTree', () => {
     expect(links).toMatchObject([{ family: keyOf('FAM'), individual: keyOf('INDI'), role: 'child' }])
   })
 
+  it('liste les personnes citées par une fiche, une fois chacune', () => {
+    const { associations, records } = project(
+      '0 @I1@ INDI', '1 ASSO @I2@', '1 BIRT', '2 ASSO @I2@', '2 ASSO @VOID@', '2 ASSO @I9@', '0 @I2@ INDI', '0 @F1@ FAM', '1 MARR', '2 ASSO @I2@',
+    )
+    const [first, second, family] = records.filter(({ kind }) => kind !== 'HEAD').map(({ key }) => key)
+    expect(associations).toEqual([{ record: first, individual: second }, { record: family, individual: second }])
+  })
+
   it('compte juste sur un arbre fictif', () => {
     const { gedcom, expected } = generateTree({ individuals: 800 })
     const tree = projectTree(parseGedcom(encode(gedcom)))

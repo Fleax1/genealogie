@@ -2,9 +2,11 @@
 
 Appli web de généalogie multi-arbres. Référence fonctionnelle : [docs/cahier-des-charges.md](docs/cahier-des-charges.md). Avancement : [docs/avancement.md](docs/avancement.md).
 
-## Lancer l'appli sur son Mac
+## Lancer l'appli sur son ordinateur
 
-Il faut [Node.js](https://nodejs.org) 26. Docker n'est pas nécessaire. Vérifie la version avec `node -v`.
+Sur Mac ou Windows, il faut [Node.js](https://nodejs.org) 26. Docker n'est pas nécessaire. Vérifie la version avec `node -v`.
+
+Avec nvm, pour garder une autre version à côté : `nvm install 26` une fois, puis `nvm use 26` avant de lancer l'appli, et `nvm use 24` par exemple pour revenir à la version d'un autre projet. Sous Windows, ce choix vaut pour toutes les fenêtres à la fois. Si PowerShell refuse `npm`, utilise l'« Invite de commandes ».
 
 Dans le dossier du projet, installe les dépendances, une première fois puis après chaque mise à jour du code :
 

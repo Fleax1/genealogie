@@ -1,6 +1,10 @@
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { Hono, type Context } from 'hono'
+import { compress } from 'hono/compress'
 import {
   isTreeColor,
   isTreeStatus,
@@ -11,8 +15,10 @@ import {
 import { whenFree, type AppDatabase } from './db/database.ts'
 import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
-import { tidyTreeFiles } from './files.ts'
-import { findPeople, readReport, readTree } from './trees/queries.ts'
+import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
+import { readCompactTree, readMediaFile, readPersonDetails } from './trees/person-queries.ts'
+import { readReport, readTree } from './trees/queries.ts'
+import { TreeSearch } from './trees/search.ts'
 import { createTree, deleteTree, updateTree, type TreeChange } from './trees/writer.ts'
 
 export interface ApiOptions {
@@ -24,6 +30,13 @@ export interface ApiOptions {
 }
 
 const FILE_NAME_MAX = 200
+const QUERY_MAX = 200
+
+const readId = (text: string): number | undefined => (/^\d{1,15}$/.test(text) ? Number(text) : undefined)
+
+/** Nom d'origine, sans son dossier, pour l'en-tête Content-Disposition. */
+const encodeFileName = (path: string) =>
+  encodeURIComponent((path.split(/[\\/]/).at(-1) ?? 'fichier').toWellFormed()).replace(/['()*]/g, (one) => `%${one.charCodeAt(0).toString(16)}`)
 
 async function readJson(c: Context): Promise<Record<string, unknown>> {
   const body: unknown = await c.req.json().catch(() => undefined)
@@ -62,6 +75,7 @@ function readAnswers(value: unknown): ImportAnswers | undefined {
 
 export function createApi({ db, dataDir, jobs, userOf }: ApiOptions) {
   const api = new Hono<{ Variables: { userId: string; scope: TreeScope } }>()
+  const search = new TreeSearch(db)
   const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope), job: jobs.get(scope) })
 
   // Une page d'un autre site ne doit pas pouvoir agir sur l'application ouverte dans le navigateur.
@@ -119,7 +133,38 @@ export function createApi({ db, dataDir, jobs, userOf }: ApiOptions) {
     return c.body(null, 204)
   })
 
-  api.get('/trees/:treeId/people', (c) => c.json(findPeople(db, c.get('scope'), c.req.query('q') ?? '')))
+  // Tout l'arbre d'un coup : la réponse est compressée, elle pèse plusieurs mégaoctets sur un grand arbre.
+  api.get('/trees/:treeId/compact', compress(), (c) => c.json(readCompactTree(db, c.get('scope')) ?? null))
+
+  api.get('/trees/:treeId/people/:personId', (c) => {
+    const id = readId(c.req.param('personId'))
+    const details = id === undefined ? undefined : readPersonDetails(db, c.get('scope'), id)
+    return details ? c.json(details) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 404)
+  })
+
+  api.get('/trees/:treeId/media/:recordId/:position', async (c) => {
+    const [recordId, position] = [readId(c.req.param('recordId')), readId(c.req.param('position'))]
+    const scope = c.get('scope')
+    const file = recordId === undefined || position === undefined ? undefined : readMediaFile(db, scope, recordId, position)
+    const path = file && join(dataPaths(dataDir).import(scope.treeId, file.folder), MEDIA_FOLDER, file.storedName)
+    const size = path && (await stat(path).catch(() => undefined))?.size
+    if (!file || !path || size === undefined) return c.json({ error: 'Ce fichier n’est pas dans l’arbre.' }, 404)
+
+    // Le navigateur garde l'image, mais redemande à chaque fois : les droits sont donc toujours vérifiés.
+    const tag = `"${file.folder}-${file.storedName}"`
+    c.header('Cache-Control', 'private, no-cache')
+    c.header('ETag', tag)
+    c.header('X-Content-Type-Options', 'nosniff')
+    if (c.req.header('if-none-match') === tag) return c.body(null, 304)
+    const type = displayedType(file.storedName)
+    c.header('Content-Type', type ?? 'application/octet-stream')
+    c.header('Content-Length', String(size))
+    c.header('Content-Disposition', `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeFileName(file.path)}`)
+    return c.body(Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>)
+  })
+
+  // Recherche dans tous les arbres de l'utilisateur. Celle de l'arbre actif se fait dans le navigateur.
+  api.get('/search', (c) => c.json(search.find(openAllTrees(db, c.get('userId')), (c.req.query('q') ?? '').slice(0, QUERY_MAX))))
 
   api.get('/trees/:treeId/report', (c) => c.json(readReport(db, c.get('scope')) ?? null))
 

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { family, fictionalArchive, file } from '../../tests/support/family.ts'
+import { family, fictionalArchive, file, witnesses } from '../../tests/support/family.ts'
 import { schemaTables } from '../../tests/support/schema.ts'
 import { snapshot, startTestServer, TREE_TABLES, type TestServer } from '../../tests/support/server.ts'
 import { runImport } from '../imports/run-import.ts'
@@ -63,17 +63,21 @@ describe('étanchéité', () => {
     for (const folder of ['premier', 'second']) {
       const staged = join(dataDir, 'staging', folder)
       mkdirSync(staged)
-      writeFileSync(join(staged, 'source'), file(...family, 'une ligne illisible'))
+      writeFileSync(join(staged, 'source'), file(...witnesses, '0 @O1@ OBJE', '1 FILE a.jpg', 'une ligne illisible'))
       const request = { dataDir, treeId: id, userId: 'local', folder, fileName: 'a', fileHash: 'a', fileSize: 1, isConfirmed: true, answers: {} }
       expect(await runImport(server.db, request)).toEqual({ state: 'done' })
       await server.call('PATCH', `/trees/${id}`, { rootId: (await server.people(id, 'jean'))[0]!.id })
     }
     await server.call('GET', '/trees')
     await server.report(id)
+    await server.details(id, (await server.people(id, 'rose'))[0]!.id)
+    await server.call('GET', '/search?q=jean')
+    const { id: media } = server.db.$client.prepare(`SELECT id FROM records WHERE kind = 'OBJE'`).get() as { id: number }
+    await server.call('GET', `/trees/${id}/media/${media}/0`)
     await server.call('DELETE', `/trees/${id}`)
 
     const touching = queries.filter((query) => TREE_TABLES.some((table) => query.includes(`"${table}"`)))
-    for (const table of TREE_TABLES.filter((name) => name !== 'media_files')) {
+    for (const table of TREE_TABLES) {
       expect(touching.some((query) => query.includes(`"${table}"`)), table).toBe(true)
     }
     expect(touching.filter((query) => !/"tree_id" = \?|^insert into "\w+" \([^)]*"tree_id"/.test(query))).toEqual([])

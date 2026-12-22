@@ -4,6 +4,7 @@ import type { ProjectedTree } from '../../core/gedcom/project.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import {
+  associations,
   events,
   familyMembers,
   imports,
@@ -171,6 +172,9 @@ export function replaceTreeContent(
       tree.links.forEach(({ family, individual, role, side = null, pedigree = null }, position) =>
         insertMember.run({ familyId: idOf(family), individualId: idOf(individual), role, position, side, pedigree }),
       )
+      for (const { record, individual } of tree.associations) {
+        tx.insert(associations).values({ treeId, recordId: idOf(record), individualId: idOf(individual) }).run()
+      }
       for (const { record, position, path, archivePath } of tree.media) {
         const stored = archivePath === undefined ? undefined : media.get(archivePath)
         const state = archivePath === undefined ? 'external' : stored ? 'stored' : 'missing'

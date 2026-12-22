@@ -17,6 +17,12 @@ export interface PersonSummary {
   life: string
 }
 
+export interface GlobalSearchResults {
+  results: (PersonSummary & { treeId: number; isClose: boolean })[]
+  /** Nombre de personnes trouvées, y compris celles qui ne sont pas renvoyées. */
+  total: number
+}
+
 export interface ImportSummary {
   fileName: string
   importedAt: number

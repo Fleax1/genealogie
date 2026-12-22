@@ -1,0 +1,43 @@
+/** Mots français des valeurs GEDCOM affichées. Une valeur inconnue s'affiche telle quelle. */
+
+const EVENTS: Record<string, string> = {
+  ADOP: 'Adoption', ANUL: 'Annulation du mariage', BAPM: 'Baptême', BARM: 'Bar-mitsva', BASM: 'Bat-mitsva', BIRT: 'Naissance',
+  BLES: 'Bénédiction', BURI: 'Inhumation', CAST: 'Caste', CENS: 'Recensement', CHR: 'Baptême', CHRA: 'Baptême à l’âge adulte',
+  CONF: 'Confirmation', CREM: 'Crémation', DEAT: 'Décès', DIV: 'Divorce', DIVF: 'Demande de divorce', DSCR: 'Description physique',
+  EDUC: 'Études', EMIG: 'Émigration', ENGA: 'Fiançailles', EVEN: 'Événement', FACT: 'Information', FCOM: 'Première communion',
+  GRAD: 'Diplôme', IDNO: 'Numéro d’identité', IMMI: 'Immigration', MARB: 'Publication des bans', MARC: 'Contrat de mariage',
+  MARL: 'Autorisation de mariage', MARR: 'Mariage', MARS: 'Convention matrimoniale', NATI: 'Nationalité ou origine',
+  NATU: 'Naturalisation', NCHI: 'Nombre d’enfants', NMR: 'Nombre de mariages', OCCU: 'Profession', ORDN: 'Ordination',
+  PROB: 'Homologation du testament', PROP: 'Biens', RELI: 'Religion', RESI: 'Résidence', RETI: 'Retraite',
+  SSN: 'Numéro de sécurité sociale', TITL: 'Titre', WILL: 'Testament',
+}
+export const eventLabel = (tag: string) => EVENTS[tag] ?? tag
+
+const ROLES: Record<string, string> = {
+  CHIL: 'Enfant', CLERGY: 'Prêtre ou pasteur', FATH: 'Père', FRIEND: 'Ami ou amie', GODP: 'Parrain ou marraine', HUSB: 'Époux',
+  MOTH: 'Mère', MULTIPLE: 'Plusieurs rôles', NGHBR: 'Voisin ou voisine', OFFICIATOR: 'Officiant', OTHER: 'Autre rôle', PARENT: 'Parent',
+  SPOU: 'Conjoint', WIFE: 'Épouse', WITN: 'Témoin',
+}
+/** Le mot du fichier, « marraine » par exemple, est plus précis que le rôle de la norme. */
+export function roleLabel(role: string, phrase?: string): string {
+  if (phrase) return phrase.charAt(0).toUpperCase() + phrase.slice(1)
+  return ROLES[role] ?? role
+}
+
+const NAME_TYPES: Record<string, string> = {
+  AKA: 'Dit', BIRTH: 'Nom de naissance', IMMIGRANT: 'Nom d’immigration', MAIDEN: 'Nom de jeune fille', MARRIED: 'Nom marital',
+  PROFESSIONAL: 'Nom de métier', OTHER: 'Autre nom',
+}
+export const nameTypeLabel = (type: string | undefined) => (type === undefined ? 'Autre nom' : (NAME_TYPES[type] ?? type))
+
+const QUALITIES: Record<string, string> = {
+  0: 'Preuve peu fiable', 1: 'Preuve douteuse', 2: 'Preuve indirecte', 3: 'Preuve directe',
+}
+export const qualityLabel = (quality: string): string | undefined => QUALITIES[quality]
+
+const PEDIGREES: Record<string, string> = {
+  ADOPTED: 'par adoption', FOSTER: 'famille d’accueil', SEALING: 'par scellement', OTHER: 'autre filiation',
+}
+/** Rien pour BIRTH : la norme précise qu'il ne garantit pas un lien biologique. */
+export const pedigreeLabel = (pedigree: string | undefined): string | undefined =>
+  pedigree === undefined || pedigree === 'BIRTH' ? undefined : (PEDIGREES[pedigree] ?? pedigree)

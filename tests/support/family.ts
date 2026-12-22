@@ -16,6 +16,20 @@ export const family = [
   '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I3@',
 ]
 
+/** La même famille, avec Rose, marraine de Jean et témoin du mariage. Elle cite Jean en retour. */
+export const witnesses = [
+  ...family.slice(0, -4),
+  '2 ASSO @I4@', '3 ROLE GODP', '4 PHRASE marraine', '1 ASSO @I9@', '2 ROLE WITN',
+  ...person('I4', 'Rose /Modèle/', '1780'), '1 ASSO @I3@', '2 ROLE FRIEND', '1 ASSO @I3@', '2 ROLE NGHBR',
+  ...family.slice(-4), '1 MARR', '2 DATE 1800', '2 ASSO @I4@', '3 ROLE WITN',
+]
+
+/** Un pixel, dans un PNG valide. */
+export const tinyPng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64',
+)
+
 /** Un GDZ fictif, dont chaque image a un contenu reconnaissable. */
 export function fictionalArchive(individuals: number, seed: number) {
   const { gedcom: content, mediaFiles, expected } = generateTree({ individuals, seed })

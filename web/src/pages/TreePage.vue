@@ -2,14 +2,16 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { TREE_STATUSES, type ImportReport as Report, type PersonSummary, type TreeStatus } from '../../../core/trees.ts'
+import { TREE_STATUSES, type ImportReport as Report, type TreeStatus } from '../../../core/trees.ts'
 import { api } from '../api.ts'
 import ImportReport from '../components/ImportReport.vue'
 import JobProgress from '../components/JobProgress.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonPicker from '../components/PersonPicker.vue'
+import PersonSheet from '../components/PersonSheet.vue'
 import TreeDot from '../components/TreeDot.vue'
 import TreeForm from '../components/TreeForm.vue'
+import { useTreeData } from '../tree-data.ts'
 import { formatDate, formatNumber, messageOf, STATUS_LABELS, useTrees } from '../trees.ts'
 
 const { trees, put, remove } = useTrees()
@@ -17,6 +19,8 @@ const router = useRouter()
 const toast = useToast()
 const treeId = Number(useRoute().params.treeId)
 const tree = computed(() => trees.value.find(({ id }) => id === treeId))
+
+const { tree: treeData, error: dataError, reload } = useTreeData(() => treeId)
 
 const report = ref<Report | null>()
 const isEditing = ref(false)
@@ -55,7 +59,7 @@ async function changeStatus(status: TreeStatus) {
   }
 }
 
-async function chooseRoot(person: PersonSummary) {
+async function chooseRoot(person: { id: number }) {
   try {
     put(await api.updateTree(treeId, { rootId: person.id }))
     isPickingRoot.value = false
@@ -109,13 +113,19 @@ async function removeTree() {
     </section>
 
     <template v-if="tree.import">
+      <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div v-for="counter in counters" :key="counter.label" class="flex flex-col-reverse rounded-xl p-5 ring ring-default">
+          <dt class="text-sm text-muted">{{ counter.label }}</dt>
+          <dd class="text-3xl font-semibold tracking-tight text-highlighted tabular-nums">{{ formatNumber(counter.value) }}</dd>
+        </div>
+      </dl>
+
       <section aria-labelledby="root-title" class="rounded-xl p-5 ring" :class="tree.root ? 'ring-default' : 'bg-primary/5 ring-primary/40'">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 id="root-title" class="text-sm text-muted">Individu racine (Sosa 1)</h2>
             <p v-if="tree.root" class="text-lg font-semibold text-highlighted">
-              {{ tree.root.name }}
-              <span class="ml-1 text-base font-normal text-muted tabular-nums">{{ tree.root.life }}</span>
+              <RouterLink :to="{ name: 'person', params: { treeId, personId: tree.root.id } }" class="rounded-sm hover:text-primary hover:underline">{{ tree.root.name }}</RouterLink> <span class="ml-1 text-base font-normal text-muted tabular-nums">{{ tree.root.life }}</span>
             </p>
             <p v-else class="max-w-prose text-default">
               Choisis la personne dont tu remontes l’ascendance, toi par exemple. Tu pourras en changer.
@@ -126,14 +136,9 @@ async function removeTree() {
           </UButton>
         </div>
         <PersonPicker v-if="!tree.root || isPickingRoot" :key="tree.import.importedAt" class="mt-4" :tree-id="treeId" @choose="chooseRoot" />
+        <UAlert v-if="dataError && !treeData" class="mt-4" color="error" variant="subtle" :description="dataError" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
+        <PersonSheet v-else-if="tree.root && treeData?.personOf.has(tree.root.id)" class="mt-6 border-t border-default pt-6" :tree="treeData" :person-id="tree.root.id" />
       </section>
-
-      <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div v-for="counter in counters" :key="counter.label" class="flex flex-col-reverse rounded-xl p-5 ring ring-default">
-          <dt class="text-sm text-muted">{{ counter.label }}</dt>
-          <dd class="text-3xl font-semibold tracking-tight text-highlighted tabular-nums">{{ formatNumber(counter.value) }}</dd>
-        </div>
-      </dl>
 
       <section aria-labelledby="report-title" class="space-y-5 rounded-xl p-5 ring ring-default">
         <div class="flex flex-wrap items-center justify-between gap-4">

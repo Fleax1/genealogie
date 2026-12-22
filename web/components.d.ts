@@ -11,12 +11,23 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AttachmentList: typeof import('./src/components/AttachmentList.vue')['default']
+    CitationItem: typeof import('./src/components/CitationItem.vue')['default']
+    EventItem: typeof import('./src/components/EventItem.vue')['default']
     ImportReport: typeof import('./src/components/ImportReport.vue')['default']
     JobProgress: typeof import('./src/components/JobProgress.vue')['default']
+    MediaList: typeof import('./src/components/MediaList.vue')['default']
+    MediaViewer: typeof import('./src/components/MediaViewer.vue')['default']
     MissingTree: typeof import('./src/components/MissingTree.vue')['default']
+    NoteText: typeof import('./src/components/NoteText.vue')['default']
+    PersonFamily: typeof import('./src/components/PersonFamily.vue')['default']
+    PersonLink: typeof import('./src/components/PersonLink.vue')['default']
     PersonPicker: typeof import('./src/components/PersonPicker.vue')['default']
+    PersonSheet: typeof import('./src/components/PersonSheet.vue')['default']
+    RelativeList: typeof import('./src/components/RelativeList.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
+    SearchDialog: typeof import('./src/components/SearchDialog.vue')['default']
     ServerStatus: typeof import('./src/components/ServerStatus.vue')['default']
     TreeDot: typeof import('./src/components/TreeDot.vue')['default']
     TreeForm: typeof import('./src/components/TreeForm.vue')['default']
@@ -31,9 +42,12 @@ declare module 'vue' {
     UFormField: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/FormField.vue')['default']
     UIcon: typeof import('./../node_modules/@nuxt/ui/dist/runtime/vue/components/Icon.vue')['default']
     UInput: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Input.vue')['default']
+    UKbd: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Kbd.vue')['default']
     UModal: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Modal.vue')['default']
     UProgress: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Progress.vue')['default']
     URadioGroup: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/RadioGroup.vue')['default']
     USelect: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Select.vue')['default']
+    USkeleton: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Skeleton.vue')['default']
+    USwitch: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Switch.vue')['default']
   }
 }

@@ -4,14 +4,14 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Prochain lot : lot 4.**
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lot 4 à tester, puis lot 5.**
 
 | Lot | État |
 | --- | --- |
 | 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
 | 2. Lecture des GEDCOM et GDZ, compteurs | Fait, compteurs validés le 21 décembre 2026 |
 | 3. Base, arbres multiples, écran d'import | Fait, validé le 21 décembre 2026 |
-| 4. Fiches et recherche | À faire |
+| 4. Fiches et recherche | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 5. Ascendance, Sosa, filtre « Ancêtres directs » | À faire |
 | 6. Informations manquantes | À faire |
 | 7. Connexion Google, sauvegardes, mise en ligne | À faire |
@@ -200,11 +200,18 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 - **Fichiers gardés** (lot 3) : le fichier d'origine des 3 derniers imports, les images du dernier, et 10 copies de la base. Une copie garde les données d'un arbre supprimé jusqu'à son remplacement.
 - **Image abîmée dans un GDZ** (lot 3) : le fichier entier est refusé, comme pour un `gedcom.ged` abîmé.
 
+- **Version compacte** (lot 4) : `core/compact.ts` décrit ce que le navigateur reçoit d'un coup, `web/src/tree-data.ts` le garde en mémoire et le recharge après chaque import. Une donnée nécessaire à un calcul de tout l'arbre s'ajoute là. Le reste passe par les détails d'une fiche, `core/person-details.ts`.
+- **Recherche** (lot 4) : `core/search.ts` est la seule règle, dans le navigateur pour l'arbre actif et sur le serveur pour « tous les arbres ». Les orthographes voisines viennent de `core/phonetic.ts`, des règles maison pour les noms français : aucune bibliothèque stable ne les couvre avec la cédille et les « s » muets anciens.
+- **Témoins** (lot 4) : la table `associations` donne les fiches qui citent une personne. La migration la remplit pour les arbres déjà importés, sans réimport.
+- **Images** (lot 4) : seuls les formats d'image courants et le PDF s'ouvrent dans le navigateur, les autres fichiers se téléchargent. Il n'y a pas de miniatures : chaque vignette charge l'image d'origine.
+- **Rapidité mesurée** (lot 4), en local avec 50 000 individus : premier chargement 1 s, fiche 28 ms, détails 45 ms, recherche 13 ms par frappe. Le test Playwright refuse un dépassement des objectifs, avec une marge de 4 sur les machines de GitHub.
+- **Windows** (lot 4) : GitHub Actions installe, démarre et teste aussi l'appli sous Windows.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
 - Ces fichiers servent seulement à tester. Ils ne sont ni dans le dépôt, ni dans les jeux de test.
-- Ils utilisent des sources avec image sur chaque événement, des notes qui citent une source et une même image citée plusieurs fois. À couvrir au lot 4.
+- Ils utilisent des sources avec image sur chaque événement, des notes qui citent une source et une même image citée plusieurs fois. Couvert au lot 4. L'un contient aussi des PDF. Aucun ne contient de témoin (`ASSO`) : ce cas n'est testé que sur des arbres fictifs.
 
 ## À prévoir dans un lot suivant
 
@@ -217,4 +224,6 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 
 ## Idées hors lot
 
-Aucune pour l'instant.
+- Miniatures des images, si l'ouverture d'une fiche très illustrée paraît lente une fois en ligne.
+- Liens web cliquables dans les notes.
+- `ALIA` (« peut-être la même personne ») n'est pas affiché sur la fiche.

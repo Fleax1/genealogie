@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { fr } from '@nuxt/ui/locale'
+import { defineShortcuts } from '@nuxt/ui/composables'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../core/app.ts'
 import type { TreeSummary } from '../../core/trees.ts'
+import SearchDialog from './components/SearchDialog.vue'
 import TreeForm from './components/TreeForm.vue'
 import TreeSwitcher from './components/TreeSwitcher.vue'
 import { useTrees } from './trees.ts'
@@ -12,6 +14,12 @@ const { trees, lastTreeId, refresh, remember } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const isCreating = ref(false)
+const isSearching = ref(false)
+
+defineShortcuts({
+  meta_k: { usingInput: true, handler: () => (isSearching.value = true) },
+  '/': () => (isSearching.value = true),
+})
 
 const routeTreeId = computed(() => Number(route.params.treeId) || 0)
 const active = computed(() => trees.value.find(({ id }) => id === (routeTreeId.value || lastTreeId.value)))
@@ -19,8 +27,9 @@ const active = computed(() => trees.value.find(({ id }) => id === (routeTreeId.v
 watch(routeTreeId, (id) => {
   if (id) remember(id)
 }, { immediate: true })
-watch(active, (tree) => {
-  document.title = tree && routeTreeId.value ? `${tree.name} · ${APP_NAME}` : APP_NAME
+// Une fiche met le nom de la personne à la place.
+watch([active, () => route.fullPath], ([tree]) => {
+  if (route.name !== 'person') document.title = tree && routeTreeId.value ? `${tree.name} · ${APP_NAME}` : APP_NAME
 })
 onMounted(refresh)
 
@@ -37,10 +46,23 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
             <span class="font-semibold tracking-tight text-highlighted max-sm:sr-only">{{ APP_NAME }}</span>
           </RouterLink>
           <TreeSwitcher v-if="trees.length > 0" :active="active" @create="isCreating = true" />
+          <UButton
+            v-if="trees.some((tree) => tree.import)"
+            color="neutral"
+            variant="outline"
+            icon="i-lucide-search"
+            class="ml-auto shrink-0"
+            aria-label="Rechercher"
+            @click="isSearching = true"
+          >
+            <span class="pr-6 text-muted max-sm:hidden">Rechercher</span>
+            <span class="flex gap-0.5 max-sm:hidden" aria-hidden="true"><UKbd value="meta" /><UKbd value="K" /></span>
+          </UButton>
         </UContainer>
       </header>
       <RouterView :key="String(route.params.treeId ?? '')" @create="isCreating = true" />
     </div>
     <TreeForm v-model:open="isCreating" @saved="openImport" />
+    <SearchDialog v-model:open="isSearching" :active="active" />
   </UApp>
 </template>
