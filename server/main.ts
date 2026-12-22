@@ -25,6 +25,7 @@ const app = createApp({
   webDir: join(import.meta.dirname, '../dist/web'),
   api,
   isSecure: access.mode === 'google' && access.publicUrl.startsWith('https:'),
+  version: process.env.APP_VERSION,
 })
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {

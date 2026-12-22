@@ -22,6 +22,9 @@ COPY package.json ./
 COPY core ./core
 COPY server ./server
 COPY --from=build /app/dist ./dist
+# En dernier : la version change à chaque commit et ne doit pas refaire les étapes d'avant.
+ARG APP_VERSION=
+ENV APP_VERSION=$APP_VERSION
 USER node
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s \

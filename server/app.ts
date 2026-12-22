@@ -13,6 +13,8 @@ export interface AppOptions {
   api?: ReturnType<typeof createApi>
   /** Vrai si le site est en https : le navigateur refuse alors de revenir à http. */
   isSecure?: boolean
+  /** Commit dont l'image est issue, lu par le déploiement automatique. */
+  version?: string | undefined
 }
 
 const pageHeaders = (isSecure: boolean) =>
@@ -32,7 +34,7 @@ const pageHeaders = (isSecure: boolean) =>
     referrerPolicy: 'same-origin',
   })
 
-export function createApp({ dataDir, webDir, api, isSecure = false }: AppOptions): Hono {
+export function createApp({ dataDir, webDir, api, isSecure = false, version }: AppOptions): Hono {
   const app = new Hono()
 
   // Les en-têtes de page ne concernent pas l'API : ils gêneraient l'affichage d'un PDF.
@@ -46,9 +48,8 @@ export function createApp({ dataDir, webDir, api, isSecure = false }: AppOptions
 
   app.get('/api/health', async (c) => {
     const writable = await isStorageWritable(dataDir)
-    const report: HealthReport = writable
-      ? { status: 'ok', storage: 'ok' }
-      : { status: 'error', storage: 'error' }
+    const state = writable ? 'ok' : 'error'
+    const report: HealthReport = { status: state, storage: state, ...(version && { version }) }
     return c.json(report, writable ? 200 : 503)
   })
   if (api) app.route('/api', api)

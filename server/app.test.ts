@@ -28,6 +28,11 @@ describe('/api/health', () => {
     expect(await readdir(dataDir)).toEqual([])
   })
 
+  it('donne la version de l’image, pour savoir laquelle est en ligne', async () => {
+    const response = await createApp({ dataDir, webDir, version: 'abc123' }).request('/api/health')
+    expect(await response.json()).toEqual({ status: 'ok', storage: 'ok', version: 'abc123' })
+  })
+
   it('répond 503 quand le dossier de données est inutilisable', async () => {
     await writeFile(dataDir, 'un fichier à la place du dossier')
     const response = await createApp({ dataDir, webDir }).request('/api/health')
