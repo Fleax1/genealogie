@@ -31,7 +31,7 @@ const HEADS = ['Non placés', 'Approximatifs', 'Placés']
 const sections = computed(() => HEADS.map((title, rank) => ({ title, total: found.value.filter((row) => row.rank === rank).length, rows: found.value.slice(0, shown.value).filter((row) => row.rank === rank) })).filter(({ total }) => total > 0))
 const noteOf = (located: Located | undefined) => {
   if (!located) return 'Nom non reconnu.'
-  if (located.source) return located.source === 'manual' ? 'Placé à la main.' : 'Coordonnées données par le fichier.'
+  if (located.source && !isApproximate(located)) return located.source === 'manual' ? 'Placé à la main.' : 'Coordonnées données par le fichier.'
   return doubtOf(located) ?? located.name
 }
 </script>

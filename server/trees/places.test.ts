@@ -37,6 +37,15 @@ describe('position des lieux', () => {
     expect((await positions(id))['Testigny, France']).toBeUndefined()
   })
 
+  it('retient si une position choisie à la main est approximative', async () => {
+    const id = await server.createTree()
+    await server.importFile(id, file(...located))
+    await server.locate(id, 'Testigny, France', [10, 20], true)
+    await server.locate(id, 'Ailleurs', [10, 20], false)
+    expect(await positions(id)).toMatchObject({ 'Testigny, France': { isApproximate: true }, Ailleurs: { isApproximate: false } })
+    expect((await server.locate(id, 'Ailleurs', [10, 20], 'oui')).status).toBe(400)
+  })
+
   it('donne le lieu d’une résidence ou d’un recensement daté', async () => {
     const id = await server.createTree()
     await server.importFile(id, file(...person('I1', 'Jean /Témoin/', '1802'), '1 RESI', '2 DATE 1830', '2 PLAC Testigny'))

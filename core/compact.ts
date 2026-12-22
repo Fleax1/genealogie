@@ -1,4 +1,4 @@
-import type { Position } from './gazetteer.ts'
+import type { PlaceMark } from './gazetteer.ts'
 import type { MissingField } from './missing.ts'
 import type { ImportSummary } from './trees.ts'
 
@@ -17,10 +17,6 @@ export interface CompactTree {
   marks?: Marks
 }
 
-export interface PlaceMark {
-  at: Position
-  source: 'file' | 'manual'
-}
 export type PlaceMarks = Readonly<Record<number, PlaceMark>>
 
 export type Marks = Readonly<Record<number, readonly MissingField[]>>

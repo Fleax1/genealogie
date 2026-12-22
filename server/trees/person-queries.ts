@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactSign, CompactTree, PlaceMark } from '../../core/compact.ts'
+import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactSign, CompactTree } from '../../core/compact.ts'
+import type { PlaceMark } from '../../core/gazetteer.ts'
 import { LIFE_TAGS, presencesIn } from '../../core/life-signs.ts'
 import { lifespan, yearLabel } from '../../core/lifespan.ts'
 import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core/missing.ts'
@@ -84,7 +85,7 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     const rank = places.get(place) ?? places.size
     if (rank === places.size) places.set(place, rank)
     const own = manual.get(place)
-    if (own) positions[rank] = { at: [own.latitude, own.longitude], source: 'manual' }
+    if (own) positions[rank] = { at: [own.latitude, own.longitude], source: 'manual', ...(own.isApproximate !== null && { isApproximate: own.isApproximate }) }
     // Un même lieu avec deux positions dans le fichier : la première compte.
     else if (latitude !== null && longitude !== null) positions[rank] ??= { at: [latitude, longitude], source: 'file' }
     return rank

@@ -82,7 +82,7 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
   const mark = (id: number, personId: number, field: string, isMarked = true) =>
     call(isMarked ? 'PUT' : 'DELETE', `/trees/${id}/people/${personId}/exemptions/${field}`)
   const markMany = (id: number, body: unknown) => call('POST', `/trees/${id}/exemptions`, body)
-  const locate = (id: number, place: string, position: unknown) => call('PUT', `/trees/${id}/places`, { place, position })
+  const locate = (id: number, place: string, position: unknown, isApproximate?: unknown) => call('PUT', `/trees/${id}/places`, { place, position, isApproximate })
   /** Modifie une personne, ou l'une de ses unions, comme le fait sa fiche. */
   const edit = async (id: number, personId: number, change: RecordEdit, rank = 0) => {
     const { recordId, revision } = (await details(id, personId)).editable![rank]!

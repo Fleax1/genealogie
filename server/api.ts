@@ -365,11 +365,11 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
 
   // Position d'un lieu choisie sur la carte. `position` à null rend la position automatique.
   api.put('/trees/:treeId/places', async (c) => {
-    const [scope, { place, position }] = [c.get('scope'), await readJson(c)]
-    if (typeof place !== 'string' || (position !== null && !isPosition(position))) return c.json({ error: 'Cette position n’est pas valide.' }, 400)
+    const [scope, { place, position, isApproximate = null }] = [c.get('scope'), await readJson(c)]
+    if (typeof place !== 'string' || (position !== null && !isPosition(position)) || (isApproximate !== null && typeof isApproximate !== 'boolean')) return c.json({ error: 'Cette position n’est pas valide.' }, 400)
     // Un lieu que seule une personne masquée habite n'existe pas pour cet invité.
     const isKnown = scope.seesLiving || readCompactTree(db, scope, shields)?.places?.includes(place) === true
-    const isDone = isKnown && (await whenFree(() => placeOnMap(db, scope, place, position)))
+    const isDone = isKnown && (await whenFree(() => placeOnMap(db, scope, place, position, isApproximate)))
     return isDone ? c.body(null, 204) : c.json({ error: 'Ce lieu n’est pas dans l’arbre.' }, 404)
   })
 

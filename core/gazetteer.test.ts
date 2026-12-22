@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { countryNeeded, distanceKm, findTowns, indexCountry, isApproximate, isPosition, locate, placeKey, type CountryFile, type Gazetteer } from './gazetteer.ts'
+import { countryNeeded, distanceKm, findTowns, fromMark, indexCountry, isApproximate, isPosition, locate, placeKey, type CountryFile, type Gazetteer } from './gazetteer.ts'
 
 const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, '../web/public/carte/lieux', `${name}.json`), 'utf8'))
 const countries = new Map(['FR', 'BE', 'GB', 'DE', 'NC', 'PL'].map((code) => [code, indexCountry(code, read(code) as CountryFile)]))
@@ -60,6 +60,28 @@ describe('position d’un lieu', () => {
   it('place « près de Rouen » à Rouen, avec un doute', () => {
     expect(find('près de Rouen, Seine-Maritime')).toBe('town Rouen, Seine-Maritime ?')
     expect(find('Environs de Rouen, Seine-Maritime')).toBe('town Rouen, Seine-Maritime ?')
+  })
+
+  it('situe les anciennes régions d’origine, sans accent ni article', () => {
+    for (const place of ['Cote Malaise', 'Côte malaise', 'CÔTES MALAISES', 'à la côte malaise', 'Côte Malaise, Malaisie', 'Côte Malaise, Asie']) expect(find(place), place).toBe('zone Côte malaise')
+    for (const place of ['Côte de Malabar', 'Cote Malabar', 'Côte du Malabar, Inde']) expect(find(place), place).toBe('zone Côte de Malabar')
+    expect(['Côte de Guinée', 'Cote des Esclaves', 'Côte de Mozambique', 'Côte de Coromandel', 'Malabar', 'Angole', 'Malacca'].map(find)).toEqual(['zone Côte de Guinée', 'zone Côte des Esclaves', 'zone Côte du Mozambique', 'zone Côte de Coromandel', 'zone Malabar', 'zone Angole', 'zone Malacca'])
+    const { at } = locate('Cote Malaise', gazetteer)!
+    expect(distanceKm(at, [3.14, 101.69])).toBeLessThan(200)
+    // Un nom douteux n'est pas placé. Un pays ou un département garde le sien.
+    expect(find('Côte Fictive')).toBeUndefined()
+    expect(find('Côte d’Ivoire')).toBe('country Côte d’Ivoire')
+    for (const place of ['Côte-d’Or', 'Côte d’Or, France', 'Cote d Or']) expect(find(place), place).toBe('area Côte-d\'Or')
+    expect(find('Pays de Caux')).toMatch(/Pays de Caux|Seine-Maritime/)
+  })
+
+  it('garde approximative une position choisie à la main pour un lieu vague, sauf avis contraire', () => {
+    const at = [4, 102] as const
+    const rough = (place: string, mark: object = {}) => isApproximate(fromMark(place, place, { at, source: 'manual', ...mark }, gazetteer))
+    expect(['Cote Malaise', 'Afrique', 'Bretagne, France', 'Villefictive', 'Rouen (76)'].map((place) => rough(place))).toEqual([true, true, true, false, false])
+    expect([rough('Cote Malaise', { isApproximate: false }), rough('Villefictive', { isApproximate: true })]).toEqual([false, true])
+    // Des coordonnées écrites dans le fichier sont prises telles quelles.
+    expect(rough('Afrique', { source: 'file' })).toBe(false)
   })
 
   it('trouve l’étranger, sous son nom français aussi', () => {

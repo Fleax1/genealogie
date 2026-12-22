@@ -19,7 +19,8 @@ export const shownKinds = stored<MapKind[]>('carte.sortes', [...MAP_KINDS], (val
 export const stepLabel = ({ tag, kind, text, childId }: PathStep) => (childId !== undefined ? 'Naissance d’un enfant' : kind === 'job' && text ? `Métier : ${text}` : eventLabel(tag))
 
 /** Pourquoi un point est approximatif. undefined s'il est sûr. */
-export function doubtOf({ level, isUnsure, name }: Located): string | undefined {
+export function doubtOf({ level, isUnsure, name, source }: Located): string | undefined {
+  if (isUnsure && source) return 'Position approximative, choisie à la main.'
   if (level === 'zone') return `Origine vague, « ${name} ». Le point est au milieu de cette région du monde.`
   if (level === 'country') return `${isUnsure ? 'Ancien pays, situé dans le pays actuel' : 'Seul le pays est connu'} (${name}). Le point est en son milieu.`
   if (level === 'region' || level === 'area') return `Seule la région est connue (${name}). Le point est en son milieu.`

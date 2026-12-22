@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
-import { countryLabel, countryNeeded, findTowns, type Position } from '../../../core/gazetteer.ts'
+import { countryLabel, countryNeeded, findTowns, isVaguePlace, type Position } from '../../../core/gazetteer.ts'
 import { api } from '../api.ts'
 import { readCountry, usePlaces } from '../places.ts'
 import { replacePosition, type LoadedTree } from '../tree-data.ts'
@@ -14,8 +14,15 @@ const emit = defineEmits<{ close: []; show: [at: Position] }>()
 const toast = useToast()
 
 const text = computed(() => props.tree.places[props.place] ?? '')
-const isManual = computed(() => props.tree.positions[props.place]?.source === 'manual')
+const mark = computed(() => props.tree.positions[props.place])
+const isManual = computed(() => mark.value?.source === 'manual')
 const { gazetteer } = usePlaces(() => props.tree)
+/** Choix fait ici. Sinon le dernier enregistré, puis ce que dit le texte : « Afrique » reste vague où que soit le point. */
+const chosen = ref<boolean>()
+const isRough = computed({
+  get: () => chosen.value ?? mark.value?.isApproximate ?? (gazetteer.value !== undefined && isVaguePlace(text.value, gazetteer.value)),
+  set: (value) => (chosen.value = value),
+})
 const search = ref('')
 const country = ref('FR')
 /** Une nouvelle liste est prête : la recherche recommence. */
@@ -23,6 +30,7 @@ const ready = ref(0)
 const isSaving = ref(false)
 watch(() => props.place, () => {
   search.value = ''
+  chosen.value = undefined
   country.value = countryNeeded(text.value)
 }, { immediate: true })
 watch(country, async (code) => {
@@ -47,9 +55,10 @@ function pick(at: Position) {
 
 async function save(position: Position | null) {
   isSaving.value = true
+  const isApproximate = isRough.value
   try {
-    await api.placeOnMap(props.tree.treeId, text.value, position)
-    replacePosition(props.tree.treeId, props.place, position ? { at: position, source: 'manual' } : undefined)
+    await api.placeOnMap(props.tree.treeId, text.value, position, position ? isApproximate : undefined)
+    replacePosition(props.tree.treeId, props.place, position ? { at: position, source: 'manual', isApproximate } : undefined)
     toast.add({ title: position ? 'Lieu placé' : 'Position automatique rétablie', icon: 'i-lucide-map-pin' })
     emit('close')
   } catch (error) {
@@ -76,6 +85,7 @@ async function save(position: Position | null) {
       </li>
     </ul>
     <p v-else-if="search.trim().length > 1" class="mt-2 text-sm text-muted">Aucune commune de ce nom. Touche la carte à l’endroit voulu.</p>
+    <USwitch v-model="isRough" class="mt-4" label="Position approximative" description="Le point est signalé comme tel et ne compte pas dans les distances." />
     <div class="mt-4 flex flex-wrap gap-2">
       <UButton size="lg" icon="i-lucide-check" :disabled="!draft" :loading="isSaving" @click="save(draft!)">Enregistrer</UButton>
       <UButton v-if="isManual" size="lg" color="neutral" variant="subtle" icon="i-lucide-rotate-ccw" :disabled="isSaving" @click="save(null)">Position automatique</UButton>

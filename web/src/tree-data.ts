@@ -1,5 +1,6 @@
 import { computed, shallowReactive, shallowRef, watch, type ShallowRef } from 'vue'
-import { indexTree, type Marks, type PlaceMark, type TreeIndex } from '../../core/compact.ts'
+import { indexTree, type Marks, type TreeIndex } from '../../core/compact.ts'
+import type { PlaceMark } from '../../core/gazetteer.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
 import { buildSearchIndex, type SearchIndex } from '../../core/search.ts'
 import { api } from './api.ts'

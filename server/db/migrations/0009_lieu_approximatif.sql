@@ -1,0 +1,1 @@
+ALTER TABLE `place_positions` ADD `is_approximate` integer;

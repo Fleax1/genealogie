@@ -98,7 +98,7 @@ describe('migration de la connexion', () => {
     const before = dumpTree(server.db, id)
     // Retour à la base du lot 6.
     server.db.$client.exec(`${BEFORE_SIGN_IN}
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 6)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 7)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(dumpTree(updated, id)).toEqual(before)
@@ -117,7 +117,7 @@ describe('migration du partage', () => {
     // Retour à la base en ligne avant le partage.
     server.db.$client.exec(`${BEFORE_HISTORY} DROP TABLE shares; DROP TABLE settings; DROP INDEX accounts_guest; ALTER TABLE accounts DROP COLUMN email;
       CREATE UNIQUE INDEX accounts_user ON accounts (user_id, provider_id); UPDATE sessions SET ip_address = '203.0.113.7';
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 5)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 6)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     ensureOwners(updated, [ownerProfile.email])
@@ -160,7 +160,7 @@ describe('migration des informations manquantes', () => {
     expect(new Set(imported.map(({ has_proof }) => has_proof))).toEqual(new Set([0, 1]))
     // Retour à la base du lot 5.
     server.db.$client.exec(`${BEFORE_SIGN_IN} DROP TABLE exemptions; DELETE FROM events WHERE tag = 'NO'; ALTER TABLE events DROP COLUMN has_proof;
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 7)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 8)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(read(updated.$client)).toEqual(imported)
@@ -175,7 +175,7 @@ describe('migration de l’historique', () => {
     const id = await server.createTree('A')
     await server.importFile(id, file(...witnesses))
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_HISTORY} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 4)`)
+    server.db.$client.exec(`${BEFORE_HISTORY} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 5)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(dumpTree(updated, id)).toEqual(before)
@@ -194,7 +194,7 @@ describe('migration des liens de famille', () => {
     const { body } = await server.edit(id, jean, { kind: 'delete-event', at: 1 })
     const before = dumpTree(server.db, id)
     server.db.$client.exec(`${BEFORE_PORTRAITS} ALTER TABLE change_records DROP COLUMN kept;
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 3)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 4)`)
     server.db.$client.close()
     const updated = await startTestServer({ dataDir: folder })
     expect(dumpTree(updated.db, id)).toEqual(before)
@@ -212,7 +212,7 @@ describe('migration des portraits', () => {
     const jean = (await server.people(id, 'jean'))[0]!.id
     await server.edit(id, jean, { kind: 'delete-event', at: 1 })
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_PORTRAITS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 2)`)
+    server.db.$client.exec(`${BEFORE_PORTRAITS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 3)`)
     server.db.$client.close()
     const updated = await startTestServer({ dataDir: folder })
     expect(dumpTree(updated.db, id)).toEqual(before)
@@ -231,7 +231,7 @@ describe('migration de la carte', () => {
     const before = [a, b].map((id) => dumpTree(server.db, id))
     const read = () => server.db.$client.prepare('SELECT latitude, longitude FROM events WHERE latitude IS NOT NULL ORDER BY record_id, position').all()
     expect(read()).toEqual([{ latitude: 49.44, longitude: 1.1 }, { latitude: -20.88, longitude: -55.45 }])
-    server.db.$client.exec(`${BEFORE_MAP} DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.exec(`${BEFORE_MAP} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 2)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect([a, b].map((id) => dumpTree(updated, id))).toEqual(before)
@@ -268,5 +268,22 @@ describe('whenFree', () => {
     expect(ticks).toBeGreaterThan(5)
     other.$client.close()
     db.$client.close()
+  })
+})
+
+describe('migration des positions approximatives', () => {
+  it('garde les lieux déjà placés à la main, sans décider pour eux, après une copie de la base', async () => {
+    const server = await startTestServer({ dataDir: folder })
+    const id = await server.createTree('A')
+    await server.importFile(id, file(...located))
+    await server.locate(id, 'Testigny, France', [10, 20])
+    const before = dumpTree(server.db, id)
+    server.db.$client.exec('ALTER TABLE place_positions DROP COLUMN is_approximate; DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)')
+    server.db.$client.close()
+    const updated = openDatabase(folder)
+    expect(dumpTree(updated, id)).toEqual(before)
+    expect(updated.$client.prepare('SELECT place, latitude, longitude, is_approximate FROM place_positions').all()).toEqual([{ place: 'Testigny, France', latitude: 10, longitude: 20, is_approximate: null }])
+    updated.$client.close()
+    expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
   })
 })

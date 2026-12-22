@@ -335,14 +335,14 @@ export function markField(db: AppDatabase, scope: TreeScope, individualIds: read
 }
 
 /** Place un lieu sur la carte. Sans position, il revient à celle que l'appli déduit de son nom. Faux si l'arbre ne cite pas ce lieu. */
-export function placeOnMap(db: AppDatabase, { treeId, userId }: TreeScope, place: string, position: Position | null): boolean {
+export function placeOnMap(db: AppDatabase, { treeId, userId }: TreeScope, place: string, position: Position | null, isApproximate: boolean | null = null): boolean {
   return db.transaction(
     (tx) => {
       if (!tx.select({ id: events.recordId }).from(events).where(and(eq(events.treeId, treeId), eq(events.place, place))).limit(1).get()) return false
       tx.delete(placePositions).where(and(eq(placePositions.treeId, treeId), eq(placePositions.place, place))).run()
       if (position) {
         const [latitude, longitude] = position
-        tx.insert(placePositions).values({ treeId, place, latitude, longitude, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() }).run()
+        tx.insert(placePositions).values({ treeId, place, latitude, longitude, isApproximate, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() }).run()
       }
       return true
     },

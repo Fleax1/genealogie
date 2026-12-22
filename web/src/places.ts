@@ -1,5 +1,5 @@
 import { computed, shallowRef, triggerRef, watch } from 'vue'
-import { countryNeeded, indexCountry, locate, type CountryFile, type CountryIndex, type Gazetteer, type Located, type WorldFile } from '../../core/gazetteer.ts'
+import { countryNeeded, fromMark, indexCountry, locate, type CountryFile, type CountryIndex, type Gazetteer, type Located, type WorldFile } from '../../core/gazetteer.ts'
 import { communeOf } from '../../core/statistics.ts'
 import type { LoadedTree } from './tree-data.ts'
 
@@ -47,7 +47,7 @@ function locatorOf(tree: LoadedTree, current: Gazetteer) {
     if (!known.has(place)) {
       const text = tree.places[place] ?? ''
       const mark = tree.positions[place]
-      known.set(place, mark ? { at: mark.at, level: 'town', name: communeOf(text) || text, source: mark.source } : locate(text, current))
+      known.set(place, mark ? fromMark(text, communeOf(text) || text, mark, current) : locate(text, current))
     }
     return known.get(place)
   }

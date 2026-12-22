@@ -117,13 +117,23 @@ const ZONES: [name: string, latitude: number, longitude: number][] = [
   ['Sénégambie', 14, -14.5], ['Côte des Esclaves', 6.6, 2.2], ['Côte de Guinée', 6, -1], ['Congo', -3, 17], ['Côte d’Afrique', 5, 0], ['Mozambique', -17.3, 35.5], ['Zanguebar', -5, 38.5], ['Cafrerie', -29, 28], ['Malabar', 11, 76],
   ['Coromandel', 12.5, 79.8], ['Bengale', 23.5, 88.5], ['Antilles', 17, -65], ['Caraïbes', 17, -70], ['Europe', 50, 12], ['Asie', 34, 95], ['Amérique', 15, -85], ['Amérique du Nord', 44, -98], ['Amérique du Sud', -14, -58],
   ['Amérique centrale', 13.5, -86], ['Acadie', 45.5, -64.5], ['Louisiane', 30.9, -92], ['Nouvelle-France', 47, -71], ['Moyen-Orient', 30, 43], ['Proche-Orient', 33, 37], ['Océanie', -22, 145], ['Indochine', 16, 106], ['Inde', 22, 79], ['Indes', 22, 79],
+  // Origines anciennes, courantes dans les actes sur l'esclavage. Un nom dont le sens est douteux n'y est pas : il reste non placé.
+  ['Côte malaise', 4.5, 101.5], ['Presqu’île malaise', 4.5, 101.5], ['Péninsule malaise', 4.5, 101.5], ['Côte de Malabar', 11, 75.8], ['Côte de Coromandel', 12.5, 79.8], ['Côte du Mozambique', -15.5, 40], ['Côte de Zanguebar', -5, 38.9],
+  ['Côte occidentale d’Afrique', 5, 0], ['Côte orientale d’Afrique', -8, 39.3], ['Côte des Graines', 5.5, -9.5], ['Côte de Loango', -4.6, 11.8], ['Côte d’Angole', -9, 13.3], ['Angole', -11, 17], ['Malacca', 2.2, 102.3],
   ['Empire ottoman', 39, 33], ['Scandinavie', 62, 15], ['Océan Indien', -15, 60], ['Mascareignes', -20.6, 57], ['Savoie', 45.5, 6.4], ['Flandres', 50.9, 3], ['Catalogne', 41.8, 1.6], ['Piémont', 45, 8], ['Bavière', 48.9, 11.5], ['Palatinat', 49.5, 7.8],
 ]
-const zones = new Map(ZONES.map(([name, ...at]) => [searchKey(name), { name, at: at as Position }]))
+/** « Côte Malabar », « côtes du Malabar » et « à la côte de Malabar » désignent la même région. */
+const zoneKey = (text: string) => searchKey(text).replace(/\b(?:a|au|aux|de|du|des|d|la|le|les|l)\b/g, ' ').replace(/\bcotes\b/g, 'cote').replace(/\bmalaises\b/g, 'malaise').replace(/\s+/g, ' ').trim()
+const zones = new Map(ZONES.map(([name, ...at]) => [zoneKey(name), { name, at: at as Position }]))
+/** Plus précis que le pays qui l'accompagne : « Côte de Malabar, Inde ». */
+const isCoast = (text: string) => /^(?:cote|presqu ile|peninsule) /.test(zoneKey(text))
 
 const VAGUE = /^(?:(?:pr[eè]s|environs|r[eé]gion|alentours|pays|vers|c[oô]tes?)(?: d(?:e|es|u)\b| d['’]| )|vers )\s*(?:la |les? |l['’])?/i
 const REGIONS = new Map(Object.entries(FRENCH_REGIONS).map(([name, codes]) => [searchKey(name), { name, codes: codes.split(' ') }]))
 const DEPARTMENTS = new Map(Object.entries(FORMER_DEPARTMENTS).map(([name, codes]) => [searchKey(name), codes.split(' ')]))
+
+/** Ces noms sont entiers : « Côte des Esclaves », « Pays de Caux » ou « Côte d’Or » ne veulent pas dire « près de ». */
+const isWholeName = (text: string) => zones.has(zoneKey(text)) || REGIONS.has(searchKey(text)) || DEPARTMENTS.has(searchKey(text)) || ['cote d or', 'cotes d armor'].includes(searchKey(text))
 
 /** Un code entre parenthèses ou entre virgules, « (76) », « 76000 » ou « 2A004 », donne le département. */
 function departmentIn(text: string): string | undefined {
@@ -161,7 +171,7 @@ function read(place: string): Reading {
     country = landCode
     texts.splice(land, 1)
   }
-  const isVague = texts[0] !== undefined && VAGUE.test(texts[0]) && texts[0].replace(VAGUE, '') !== ''
+  const isVague = texts[0] !== undefined && !isWholeName(texts[0]) && VAGUE.test(texts[0]) && texts[0].replace(VAGUE, '') !== ''
   return { parts: isVague ? [texts[0]!.replace(VAGUE, ''), ...texts.slice(1)] : texts, country, isFormer, departments, isVague }
 }
 const OVERSEAS = ['GP', 'MQ', 'GF', 'RE', 'YT']
@@ -228,10 +238,13 @@ export function locate(place: string, { world, countries }: Gazetteer): Located 
   const reading = read(place)
   const { parts, country, isFormer } = reading
   const [first = ''] = parts
+  const zone = parts.map((part) => zones.get(zoneKey(part))).find((one) => one !== undefined)
   if (country) {
     const index = countries.get(country)
     const found = index && inCountry(index, reading)
     if (found) return found
+    const coast = isCoast(first) ? zones.get(zoneKey(first)) : undefined
+    if (coast) return { at: coast.at, level: 'zone', name: coast.name }
     const at = world.countries[country]
     if (at) return { at, level: 'country', name: countryLabel(country), country, ...(isFormer && { isUnsure: true as const }) }
     return undefined
@@ -244,13 +257,29 @@ export function locate(place: string, { world, countries }: Gazetteer): Located 
     const [town] = foreign.byName.get(abroad.key) ?? []
     if (town) return { at: town.at, level: 'town', name: [frenchName(foreign.code, town.name), countryLabel(foreign.code)].join(', '), country: foreign.code }
   }
-  const zone = parts.map((part) => zones.get(searchKey(part))).find((one) => one !== undefined)
-  if (zone && !isPlaced && zones.has(searchKey(first))) return { at: zone.at, level: 'zone', name: zone.name }
+  if (zone && !isPlaced && zones.has(zoneKey(first))) return { at: zone.at, level: 'zone', name: zone.name }
   const found = france && inCountry(france, reading)
   if (found) return found
   const city = world.cities.find(([name]) => placeKey(name) === placeKey(first))
   if (city) return { at: [city[2], city[3]], level: 'town', name: [frenchName(city[1], city[0]), countryLabel(city[1])].join(', '), country: city[1], isUnsure: true }
   return zone && { at: zone.at, level: 'zone', name: zone.name }
+}
+
+export interface PlaceMark {
+  at: Position
+  source: 'file' | 'manual'
+  /** Choisi en plaçant le lieu à la main. Absent des positions enregistrées avant ce choix. */
+  isApproximate?: boolean
+}
+/** Le texte ne désigne qu'une région, un pays ou une partie du monde : une position choisie à la main reste approximative, sauf avis contraire. */
+export function isVaguePlace(place: string, gazetteer: Gazetteer): boolean {
+  const located = locate(place, gazetteer)
+  return located !== undefined && located.level !== 'town'
+}
+/** Position donnée par le fichier ou choisie à la main. `name` est le nom affiché. */
+export function fromMark(place: string, name: string, { at, source, isApproximate: isChosen }: PlaceMark, gazetteer: Gazetteer): Located {
+  const isUnsure = source === 'manual' && (isChosen ?? isVaguePlace(place, gazetteer))
+  return { at, level: 'town', name, source, ...(isUnsure && { isUnsure }) }
 }
 
 /** Communes dont le nom commence par ce texte, les plus peuplées d'abord. */

@@ -318,6 +318,8 @@ export const placePositions = sqliteTable(
     place: text().notNull(),
     latitude: real().notNull(),
     longitude: real().notNull(),
+    /** Vide pour les positions enregistrées avant ce choix : le texte du lieu décide. */
+    isApproximate: integer('is_approximate', { mode: 'boolean' }),
     authorId: text('author_id').notNull().references(() => users.id),
     origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
     status: text({ enum: ['official', 'draft'] }).notNull(),

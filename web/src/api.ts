@@ -93,7 +93,7 @@ export const api = {
   markField: (treeId: number, personIds: readonly number[], field: MissingField, isMarked: boolean) =>
     call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
   /** Position d'un lieu, choisie sur la carte. null rend la position automatique. */
-  placeOnMap: (treeId: number, place: string, position: Position | null) => call<void>('PUT', `/trees/${treeId}/places`, { place, position }),
+  placeOnMap: (treeId: number, place: string, position: Position | null, isApproximate?: boolean) => call<void>('PUT', `/trees/${treeId}/places`, { place, position, isApproximate }),
   editRecord: (treeId: number, recordId: number, revision: string, edit: RecordEdit) =>
     call<EditAnswer>('POST', `/trees/${treeId}/records/${recordId}/edits`, { revision, edit }),
   /** `version` : l'arbre que l'utilisateur a sous les yeux. */
