@@ -163,17 +163,19 @@ La connexion se fait avec Google, et le partage se règle arbre par arbre. Un co
 | Télécharger le GEDCOM | Oui, désactivable | Oui, désactivable | Oui, désactivable | Oui |
 | Proposer un changement | Non | Oui | Oui | Oui |
 | Modifier et valider | Non | Non | Oui | Oui |
-| Voir les personnes vivantes | Non, activable | Non, activable | Oui | Oui |
+| Voir les personnes vivantes | Oui, désactivable | Oui, désactivable | Oui, désactivable | Oui |
 | Inviter, changer les droits, supprimer | Non | Non | Non | Oui |
 
-- **Invitation** par adresse e-mail, en lecteur sauf choix contraire, avec expiration et retrait immédiat de l’accès.
-- **Pas d’inscription libre** : seules les adresses invitées peuvent créer un compte. En phase 1, la liste des adresses autorisées est une variable d’environnement qui ne contient que celle du propriétaire.
-- **Aucun invité avant le masquage des personnes vivantes** (phase 4). Les invitations arrivent en phase 5.
+- **Invitation** par adresse e-mail, en lecteur sauf choix contraire, avec expiration après 30 jours sans connexion et retrait immédiat de l’accès.
+- **Pas d’inscription libre** : seules les adresses invitées peuvent se connecter. Un invité ne crée pas d’arbre.
+- **Personnes vivantes** : le propriétaire choisit pour chaque invité si elles sont visibles. Elles le sont par défaut, car il partage surtout avec sa famille. Masquées, elles gardent seulement leur place dans l’arbre. Notes, sources, images et témoins qui parlent d’elles sont retirés aussi, et dans le doute l’information est retirée.
+- **Avancé au 22 décembre 2026** : masquage, invitations, lecture et modification arrivent avant la suite de la phase 2. Le contributeur attend la validation des changements (phase 4). Tant que la modification des fiches n’existe pas (phase 3), un éditeur choisit seulement la racine et marque « sans objet ». Importer, renommer, supprimer et partager restent au propriétaire.
+- **Pages publiques** : un accueil qui décrit l’appli et une politique de confidentialité, sans aucune donnée d’arbre. Le nom et l’adresse du responsable n’y figurent que si le propriétaire les saisit.
 - **Contributeurs** : leurs changements suivent le même circuit de validation que ceux de Claude.
 - **Partage d’une branche** : possible à partir d’un individu, sans ouvrir le reste de l’arbre.
 - **Liens entre arbres** : visibles seulement par les personnes ayant accès aux deux.
 - **Contrôle des droits côté serveur**, sur chaque requête. Masquer un bouton ne suffit pas. Ce contrôle existe dès les premières données, avec un propriétaire local tant que la connexion Google n’est pas en place. D’ici là, aucune vraie donnée n’est mise en ligne.
-- **Compte Google** : reconnu par son identifiant stable, pas par son adresse e-mail. Un accès de secours existe pour le propriétaire de l’appli : un lien à usage unique, créé par une commande sur le serveur.
+- **Compte Google** : reconnu par son identifiant stable, pas par son adresse e-mail. Un accès de secours existe pour le propriétaire de l’appli : un lien à usage unique, créé par une commande sur le serveur. Il change de compte Google dans l’appli : il relie le nouveau, puis retire l’ancien, et le dernier ne se retire pas.
 
 ### Téléchargement par les invités
 
@@ -308,7 +310,7 @@ Le navigateur reçoit une version compacte de l’arbre actif et calcule sur pla
 - **Calculs longs** : dans un web worker, pour ne pas figer l’écran.
 - **Même moteur côté serveur** : pour Claude, les exports et les PDF.
 
-Ce que Claude lit quitte le serveur et part chez Anthropic. Les personnes présumées vivantes lui sont donc masquées par défaut, avec un réglage par arbre. Est présumée vivante toute personne sans décès connu, née il y a moins de 100 ans ou impossible à dater. Ce masquage est livré en phase 4, avant la connexion de Claude et avant tout invité.
+Ce que Claude lit quitte le serveur et part chez Anthropic. Les personnes présumées vivantes lui sont donc masquées par défaut, avec un réglage par arbre. Est présumée vivante toute personne sans décès connu, née il y a moins de 100 ans ou impossible à dater. Pour les invités, le choix se fait personne par personne (voir « Comptes et partage »). Le masquage existe depuis le 22 décembre 2026 et servira aussi à Claude en phase 4.
 
 ## Rapidité, fiabilité et confort
 
@@ -342,9 +344,10 @@ L’ordre suit trois règles : l’utile au quotidien d’abord, chaque phase ut
 | --- | --- | --- |
 | 1. Consulter | Connexion Google, arbres multiples, import, fiches, recherche, vue famille, ascendance avec Sosa, filtre « Ancêtres directs », informations manquantes, sauvegardes et mise en ligne. Images et sources importées en lecture seule | Rend les 5 arbres consultables sans Filae, où se font encore les corrections |
 | 2. Analyser | Statistiques, métiers normalisés, lien de parenté, roue, descendance, période probable | Fonctionne sur les données importées, sans attendre la saisie |
+| Avancé. Partager | Masquage des personnes vivantes, invitations et droits par arbre, accueil public, politique de confidentialité | Demandé par le propriétaire dès la mise en ligne, et réalisé pendant la phase 2 |
 | 3. Travailler | Modification complète, historique, photos des personnes, actes et images, citations, transcriptions, export GEDCOM, réimport avec comparaison | L’appli devient l’endroit où les arbres sont tenus à jour |
-| 4. Claude en brouillon | Masquage des personnes vivantes, puis serveur MCP, brouillons dans l’arbre, validation | S’appuie sur la saisie, les sources et l’historique de la phase 3 |
-| 5. Montrer | PDF lisibles, invitations, rôles, téléchargement du GEDCOM | Les arbres sont assez propres pour être partagés |
+| 4. Claude en brouillon | Serveur MCP avec personnes vivantes masquées, brouillons dans l’arbre, validation | S’appuie sur la saisie, les sources et l’historique de la phase 3 |
+| 5. Montrer | PDF lisibles, contributeurs, téléchargement du GEDCOM | Les arbres sont assez propres pour être partagés |
 | 6. Enquêter | Front de recherche, dossiers d’énigme, journal, feuille de route, contrôles, doublons et fusion | Approfondit ce que les informations manquantes couvrent déjà |
 | 7. Compléter | Carte animée, livre de branche, partage d’une branche, copie et liens entre arbres | Agréable, mais rien n’en dépend |
 
@@ -371,6 +374,6 @@ Le choix par défaut s’applique tant que rien d’autre n’est décidé.
 | --- | --- |
 | Depuis où Claude se connecte-t-il ? | Claude Code avec un jeton personnel, puis claude.ai dans un second temps |
 | Claude voit-il les personnes vivantes ? | Non |
-| Les invités voient-ils les personnes vivantes ? | Non, activable par personne |
+| Les invités voient-ils les personnes vivantes ? | Oui, désactivable pour chaque invité (décidé le 22 décembre 2026) |
 | Combien d’individus dans le plus gros des 5 arbres ? | Dimensionné pour 20 arbres et 100 000 individus au total, dont 50 000 dans un seul arbre |
 | Quel nom de domaine ? | Décidé au lot 7 de la phase 1 |

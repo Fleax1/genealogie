@@ -12,7 +12,7 @@ Chez l'hébergeur du domaine, ajoute un enregistrement `A` pour `genealogie.anto
 
 Sur <https://console.cloud.google.com/auth/clients>, avec un projet nouveau ou existant :
 
-1. Premier passage seulement : « Get started », nom de l'appli « Généalogie », ton adresse, audience « External ». Laisse l'appli en mode test et ajoute ton adresse dans « Audience », « Test users ».
+1. Premier passage seulement : « Get started », nom de l'appli « Généalogie », ton adresse, audience « External ». Laisse l'appli en mode test : voir l'étape 10.
 2. « Clients », « Create client », type « Web application ».
 3. « Authorized redirect URIs » : `https://genealogie.antoineratieuville.fr/api/auth/callback/google`, exactement.
 4. Garde l'identifiant et le secret pour l'étape 5. Google ne montre le secret qu'une fois.
@@ -51,7 +51,7 @@ L'image est construite par GitHub Actions, quand tous les contrôles sont au ver
 | Variable | Valeur |
 | --- | --- |
 | `PUBLIC_URL` | `https://genealogie.antoineratieuville.fr` |
-| `OWNER_EMAIL` | l'adresse de ton compte Google |
+| `OWNER_EMAIL` | l'adresse de ton premier compte Google. Ensuite, tu en changes dans l'appli (étape 10) |
 | `GOOGLE_CLIENT_ID` | étape 2 |
 | `GOOGLE_CLIENT_SECRET` | étape 2 |
 | `BACKUP_PUBLIC_KEY` | étape 3, elle commence par `age1` |
@@ -103,7 +103,7 @@ Le VPS garde seulement les 2 dernières archives. Il en crée une à son premier
 
 ## 7. Vérifications avant les vrais fichiers
 
-1. Ouvre `https://genealogie.antoineratieuville.fr` : seule la page de connexion s'affiche.
+1. Ouvre `https://genealogie.antoineratieuville.fr` : seul l'accueil public s'affiche, sans aucune donnée d'arbre.
 2. Connecte-toi avec ton compte, puis essaie un autre compte Google en navigation privée : il est refusé.
 3. Accès de secours : dans Coolify, « Terminal » du service `app`, lance `node server/auth/emergency-link.ts` et ouvre le lien affiché.
 4. « Mon compte » : déconnecte un autre appareil, puis constate qu'il a perdu l'accès.
@@ -160,3 +160,21 @@ Sans l'appli, une archive se lit aussi avec les outils courants : `age -d -i cle
 - **Google est inaccessible, ou ton compte est perdu** : lien de secours, étape 7, point 3. Il dure 15 minutes et sert une fois.
 - **Changer de compte Google** : modifie `OWNER_EMAIL` et redéploie. L'ancien compte et tous les appareils perdent l'accès.
 - **Un appareil perdu** : « Mon compte », « Déconnecter ». Une session dure 30 jours au plus.
+
+## 10. Changer de compte Google et inviter
+
+**Changer de compte.** Connecté avec l'ancien compte, ouvre « Mon compte », « Ajouter un compte Google », et choisis le nouveau. Déconnecte-toi, reconnecte-toi avec lui, puis retire l'ancien. Rien à changer dans Coolify : `OWNER_EMAIL` garde l'ancienne adresse et n'est relu que si tu la modifies. En dernier recours, le lien de secours de l'étape 7 ouvre toujours ton compte.
+
+**Inviter.** Dans un arbre, « Partager » : saisis l'adresse exacte du compte Google de la personne, puis envoie-lui le message affiché. L'appli n'envoie pas d'e-mail.
+
+**Côté Google**, d'après sa documentation, lue le 22 décembre 2026 :
+
+| | Mode « Testing » (actuel) | Mode « In production » |
+| --- | --- | --- |
+| Qui peut se connecter | Tout compte Google, car l'appli ne demande que nom, adresse et profil. À confirmer avec un vrai invité | Tout compte Google |
+| Accueil public et politique de confidentialité | Conseillés | Obligatoires, sur un domaine vérifié |
+| Logo | Facultatif | Facultatif, mais il déclenche une vérification par Google |
+
+Sources : [audience](https://support.google.com/cloud/answer/15549945), [informations de l'appli](https://support.google.com/cloud/answer/15549049), [vérification](https://support.google.com/cloud/answer/13464323). Si un invité est refusé par Google avant de revenir sur l'appli, ajoute son adresse dans « Audience », « Test users ». Dans les deux modes, c'est l'appli qui décide qui entre.
+
+Adresses à donner à Google si tu publies l'appli : `https://genealogie.antoineratieuville.fr/` et `https://genealogie.antoineratieuville.fr/confidentialite`.

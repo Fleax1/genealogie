@@ -186,6 +186,13 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await guest.getByRole('link', { name: 'Famille', exact: true }).click()
   await expect(guest.getByRole('button', { name: /^Personne vivante/ })).toBeVisible()
   await checkBothSizes(guest, 'invite-famille-masque')
+  for (const [path, name] of [['descendance', 'descendance'], ['roue', 'roue']] as const) {
+    await guest.goto(`${treeUrl}/${path}`)
+    await expect(guest.getByRole('button', { name: /^Paul Témoin/ }).first()).toBeVisible()
+    await expect(guest.getByRole('button', { name: 'Changer de racine' })).toHaveCount(0)
+    await checkBothSizes(guest, `invite-${name}-masque`)
+  }
+  await guest.goto(treeUrl)
   await guest.getByRole('link', { name: 'Personnes', exact: true }).click()
   await expect(guest.getByText('2 personnes')).toBeVisible()
   await guest.goto(treeUrl)

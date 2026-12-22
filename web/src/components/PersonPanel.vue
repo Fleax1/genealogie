@@ -4,7 +4,7 @@ import { displayName } from '../../../core/names.ts'
 import PersonDisc from './PersonDisc.vue'
 
 /** Personne choisie dans un arbre : à droite sur ordinateur, en bas sur téléphone. */
-defineProps<{ treeId: number; person: CompactPerson; relation?: string | undefined; sosa?: string | undefined; gaps?: string[]; color?: string | undefined; canLink?: boolean }>()
+defineProps<{ treeId: number; person: CompactPerson; relation?: string | undefined; sosa?: string | undefined; gaps?: string[]; color?: string | undefined; canLink?: boolean; number?: string | undefined; hasDescent?: boolean }>()
 defineEmits<{ close: []; link: [] }>()
 </script>
 
@@ -18,6 +18,7 @@ defineEmits<{ close: []; link: [] }>()
         </p>
         <h2 class="text-lg leading-tight font-semibold break-words text-highlighted">{{ displayName(person) }}</h2>
         <p v-if="person.life" class="text-sm text-muted tabular-nums">{{ person.life }}</p>
+        <p v-if="number" class="mt-1 text-sm font-medium break-words text-primary tabular-nums">{{ number }}</p>
         <p v-if="sosa" class="mt-1 text-sm font-medium text-primary tabular-nums">{{ sosa }}</p>
       </div>
     </div>
@@ -27,7 +28,10 @@ defineEmits<{ close: []; link: [] }>()
       <UButton class="flex-1 justify-center whitespace-nowrap" size="lg" icon="i-lucide-user-round" :to="{ name: 'person', params: { treeId, personId: person.id } }">Ouvrir la fiche</UButton>
       <slot name="action" />
     </div>
-    <UButton v-if="canLink" class="mt-2 w-full justify-center" size="lg" color="neutral" variant="ghost" icon="i-lucide-waypoints" @click="$emit('link')">Lien avec…</UButton>
+    <div v-if="canLink || hasDescent" class="mt-2 flex gap-2">
+      <UButton v-if="canLink" class="flex-1 justify-center whitespace-nowrap" size="lg" color="neutral" variant="ghost" icon="i-lucide-waypoints" @click="$emit('link')">Lien avec…</UButton>
+      <UButton v-if="hasDescent" class="flex-1 justify-center whitespace-nowrap" size="lg" color="neutral" variant="ghost" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId: person.id } }">Sa descendance</UButton>
+    </div>
     <UButton class="absolute top-2 right-2" color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Fermer" @click="$emit('close')" />
   </aside>
 </template>

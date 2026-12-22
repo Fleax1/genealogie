@@ -2,6 +2,7 @@
 import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
+import { hasChildren } from '../../../core/compact.ts'
 import { displayName } from '../../../core/names.ts'
 import { canEdit } from '../../../core/sharing.ts'
 import MissingTree from '../components/MissingTree.vue'
@@ -37,6 +38,8 @@ const previous = computed(() => {
   if (name === 'missing') return 'Retour aux informations manquantes'
   if (name === 'family') return 'Retour à la vue famille'
   if (name === 'ascent') return 'Retour à l’ascendance'
+  if (name === 'wheel') return 'Retour à la roue'
+  if (name === 'descent') return 'Retour à la descendance'
   if (name === 'link') return 'Retour au lien de parenté'
   const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined
   return from && `Retour à ${displayName(from)}`
@@ -64,6 +67,7 @@ watchEffect(() => {
         <RootLink v-if="summary.root && !isRoot" :tree="tree" :person-id="personId" :root-id="summary.root.id" />
         <div class="mt-4 flex flex-wrap gap-2">
           <UButton icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Voir sa famille en arbre</UButton>
+          <UButton v-if="hasChildren(tree, personId)" color="neutral" variant="subtle" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId } }">Voir sa descendance</UButton>
           <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
         </div>

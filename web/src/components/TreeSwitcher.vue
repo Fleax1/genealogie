@@ -9,6 +9,7 @@ import TreeDot from './TreeDot.vue'
 const props = defineProps<{ active: TreeSummary | undefined }>()
 const emit = defineEmits<{ create: [] }>()
 
+const KEPT_SCREENS = ['import', 'people', 'family', 'ascent', 'wheel', 'descent']
 const { trees, remember } = useTrees()
 const { isOwner } = useSession()
 const route = useRoute()
@@ -17,7 +18,7 @@ const router = useRouter()
 /** Reste sur le même écran, s'il existe pour l'autre arbre. Une personne n'existe que dans son arbre : l'autre s'ouvre sur son accueil. */
 function choose(tree: TreeSummary) {
   remember(tree.id)
-  const name = route.name === 'import' || route.name === 'people' || route.name === 'family' || route.name === 'ascent' ? route.name : 'tree'
+  const name = KEPT_SCREENS.find((one) => one === route.name) ?? 'tree'
   return router.push({ name, params: { treeId: tree.id } })
 }
 

@@ -10,7 +10,7 @@ const isLeaving = ref(false)
 const failure = ref('')
 
 const FEATURES = [
-  { icon: 'i-lucide-network', title: 'Voir la famille en arbre', text: 'Parents, enfants, ascendance et liens de parenté se parcourent à la souris ou au doigt.' },
+  { icon: 'i-lucide-network', title: 'Voir la famille en arbre', text: 'Ascendance, descendance, roue et liens de parenté se parcourent à la souris ou au doigt.' },
   { icon: 'i-lucide-scroll-text', title: 'Lire chaque fiche', text: 'Dates, lieux, métiers, notes, sources et photos viennent d’un fichier GEDCOM, le format commun des logiciels de généalogie.' },
   { icon: 'i-lucide-users-round', title: 'Partager avec ses proches', text: 'Le propriétaire invite chaque personne, arbre par arbre, et choisit si les personnes vivantes sont visibles.' },
 ]

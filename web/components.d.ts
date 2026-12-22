@@ -12,6 +12,7 @@ export {}
 declare module 'vue' {
   export interface GlobalComponents {
     AscentCard: typeof import('./src/components/AscentCard.vue')['default']
+    AscentSwitch: typeof import('./src/components/AscentSwitch.vue')['default']
     AttachmentList: typeof import('./src/components/AttachmentList.vue')['default']
     BranchLegend: typeof import('./src/components/BranchLegend.vue')['default']
     CitationItem: typeof import('./src/components/CitationItem.vue')['default']
@@ -68,5 +69,8 @@ declare module 'vue' {
     USkeleton: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Skeleton.vue')['default']
     USwitch: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Switch.vue')['default']
     WelcomeLayout: typeof import('./src/components/WelcomeLayout.vue')['default']
+    WheelCard: typeof import('./src/components/WheelCard.vue')['default']
+    WheelDrawing: typeof import('./src/components/WheelDrawing.vue')['default']
+    WheelMap: typeof import('./src/components/WheelMap.vue')['default']
   }
 }
