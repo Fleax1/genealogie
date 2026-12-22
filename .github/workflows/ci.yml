@@ -2,6 +2,8 @@ name: Contrôles
 
 on:
   push:
+  # Lance la série complète à la main.
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -11,8 +13,34 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Série complète, sauf preuve qu'il ne s'agit que de retouches : voir scripts/ci-scope.ts.
+  scope:
+    name: Choisir les contrôles
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      level: ${{ steps.scope.outputs.level }}
+      specs: ${{ steps.scope.outputs.specs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci-scope.ts
+
+  # Toujours lancés : lint, typage, tous les tests Vitest, puis import, accès et partage à l'écran.
   check:
-    name: Lint, typage et tests
+    name: Lint, typage, tests et écrans indispensables
+    needs: scope
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -22,9 +50,18 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run check
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      # La série complète lance déjà tous les écrans, dans la tâche « screens ».
+      - if: needs.scope.outputs.level == 'rapide'
+        env:
+          SPECS: ${{ needs.scope.outputs.specs }}
+        run: |
+          npx playwright install chromium
+          npx playwright test e2e/home.spec.ts e2e/import.spec.ts e2e/sign-in.spec.ts $SPECS
 
+  # Toujours lancé : démarrage, import, redémarrage, sauvegarde et restauration dans l'image.
   container:
     name: Conteneur linux/amd64
     runs-on: ubuntu-latest
@@ -39,9 +76,11 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:container
-      # L'image envoyée est exactement celle qui vient d'être testée.
+      - run: npx playwright install chromium
+      - run: npm run test:container -- e2e/home.spec.ts e2e/import.spec.ts --project=ordinateur
+        env:
+          DOCKER_BUILD_ARGS: --build-arg APP_VERSION=${{ github.sha }}
+      # L'image envoyée est exactement celle qui vient de passer ces tests.
       - name: Envoyer l'image testée
         if: github.ref == 'refs/heads/main'
         env:
@@ -51,8 +90,51 @@ jobs:
           docker tag genealogie:test "ghcr.io/fleax1/genealogie:$GITHUB_SHA"
           docker push "ghcr.io/fleax1/genealogie:$GITHUB_SHA"
 
+  # Série complète. « != rapide » : si le choix est illisible, tout est lancé.
+  screens:
+    name: Écrans (${{ matrix.shard }})
+    needs: scope
+    if: needs.scope.outputs.level != 'rapide'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}
+
+  container-screens:
+    name: Écrans dans le conteneur (${{ matrix.shard }})
+    needs: scope
+    if: needs.scope.outputs.level != 'rapide'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/2, 2/2]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - run: npm run test:container -- --shard=${{ matrix.shard }}
+
   windows:
     name: Installation et tests sous Windows
+    needs: scope
+    if: needs.scope.outputs.level != 'rapide'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -62,17 +144,37 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - run: npx playwright install chromium
       - run: npm run test
+
+  windows-screens:
+    name: Écrans sous Windows (${{ matrix.shard }})
+    needs: scope
+    if: needs.scope.outputs.level != 'rapide'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1/3, 2/3, 3/3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
       # Playwright lance l'appli avec « npm start », comme sur un PC.
-      - run: npm run test:e2e
-        if: ${{ !cancelled() }}
+      - run: npm run test:e2e -- --shard=${{ matrix.shard }}
 
   publish:
     name: Publier la version à déployer
-    if: github.ref == 'refs/heads/main'
-    # Tous les contrôles doivent être au vert, Windows compris.
-    needs: [check, container, windows]
+    needs: [scope, check, container, screens, container-screens, windows, windows-screens]
+    # Tout doit être au vert. Une tâche sautée n'est admise que pour une retouche.
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/main'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+      && (needs.scope.outputs.level == 'rapide' || !contains(needs.*.result, 'skipped'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -83,3 +185,18 @@ jobs:
         run: |
           docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
           docker buildx imagetools create --tag ghcr.io/fleax1/genealogie:latest "ghcr.io/fleax1/genealogie:$GITHUB_SHA"
+
+  deploy:
+    name: Mettre le site à jour
+    needs: publish
+    # Une retouche saute des tâches en amont : sans cette condition, celle-ci serait sautée aussi.
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - env:
+          COOLIFY_TOKEN: ${{ secrets.COOLIFY_TOKEN }}
+        run: bash scripts/deploy.sh

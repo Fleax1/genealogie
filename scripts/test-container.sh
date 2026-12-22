@@ -2,6 +2,7 @@
 # Construit l'image, la démarre, teste la page, puis vérifie qu'un fichier du
 # volume survit à un redémarrage et au remplacement du conteneur. Vérifie aussi
 # le refus de démarrer sans connexion et une restauration dans un volume vide.
+# Les arguments vont à Playwright, par exemple « --shard=1/2 ». Sans argument, tous les écrans.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -74,7 +75,7 @@ start
 wait_ready
 [ "$(curl -s --noproxy '*' -o /dev/null -w '%{http_code}' "$url/api/trees")" = 401 ]
 echo "✓ Aucune donnée sans connexion"
-BASE_URL="$url" LOGIN_LINK="$(emergency_link)" npm run test:e2e
+BASE_URL="$url" LOGIN_LINK="$(emergency_link)" npm run test:e2e -- "$@"
 docker exec "$name" sh -c 'echo témoin > /data/temoin.txt'
 
 docker restart "$name" >/dev/null
