@@ -57,6 +57,13 @@
       "when": 1797965249838,
       "tag": "0007_photos",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1797967940646,
+      "tag": "0008_carte",
+      "breakpoints": true
     }
   ]
 }

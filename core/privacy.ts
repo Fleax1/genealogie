@@ -61,7 +61,7 @@ export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRev
     const firstJob = shownJobs ? shownJobs[0]?.text : job && !isRevealing(job) ? job : undefined
     return {
       id, ...rest, ...(sex && { sex }), ...(birth && { birth: readEvent(birth) }), ...(death && { death: readEvent(death) }),
-      ...(shownSigns?.length && { signs: shownSigns }),
+      ...(shownSigns?.length && { signs: shownSigns.map(({ tag, date, role, of, place }) => ({ tag, date, ...(role !== undefined && { role }), ...(of !== undefined && { of }), ...readEvent({ ...(place !== undefined && { place }) }) })) }),
       ...(firstJob && { job: firstJob }),
       ...(shownJobs?.length && { jobs: shownJobs.map(({ text, ...where }) => ({ text, ...readEvent(where) })) }),
     }
@@ -87,5 +87,6 @@ export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRev
     }]
   })
   const marks = Object.fromEntries(Object.entries(tree.marks ?? {}).filter(([id]) => !living.has(Number(id))))
-  return { importedAt: tree.importedAt, people, families, places, marks }
+  const positions = Object.fromEntries([...ranks].flatMap(([before, after]) => (tree.positions?.[before] ? [[after, tree.positions[before]]] : [])))
+  return { importedAt: tree.importedAt, people, families, places, marks, ...(tree.positions && { positions }) }
 }

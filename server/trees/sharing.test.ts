@@ -54,6 +54,7 @@ async function newGuest(profile = guestProfile): Promise<Browser> {
 /** Identifiants des personnes et des images, dans l'ordre du fichier. */
 const idsOf = (treeId: number, kind: string) =>
   (server.db.$client.prepare('SELECT id FROM records WHERE tree_id = ? AND kind = ? ORDER BY position').all(treeId, kind) as { id: number }[]).map(({ id }) => id)
+const placeOf = (treeId: number) => (server.db.$client.prepare('SELECT place FROM events WHERE tree_id = ? AND place IS NOT NULL ORDER BY record_id LIMIT 1').get(treeId) as { place: string }).place
 
 describe('invitation', () => {
   it('ouvre à l’invité l’arbre partagé, et aucun autre', async () => {
@@ -192,7 +193,7 @@ describe('droits d’un invité', () => {
   /** Ce qu'un invité peut demander. Toute autre route d'arbre lui est refusée, même ajoutée plus tard. */
   const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/people/:personId/portrait', 'GET /trees/:treeId/media/:recordId/:position']
   const MODIFY = ['POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits']
-  const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions']
+  const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions', 'PUT /trees/:treeId/places']
 
   it.each([
     ['reader', true, READ], ['reader', false, READ], ['editor', true, [...EDIT, ...MODIFY]], ['editor', false, EDIT],
@@ -220,7 +221,8 @@ describe('droits d’un invité', () => {
         continue
       }
       const url = path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(':recordId', String(recordId)).replace(':position', '0').replace(':field', 'job')
-      expect([route, await statusOf(guest, method, url, method === 'PATCH' ? { rootId: personId } : undefined)]).toEqual([route, expect.toBeOneOf([200, 204])])
+      const body = method === 'PATCH' ? { rootId: personId } : path.endsWith('/places') ? { place: placeOf(id), position: [49, 1] } : undefined
+      expect([route, await statusOf(guest, method, url, body)]).toEqual([route, expect.toBeOneOf([200, 204])])
     }
   })
 
@@ -309,6 +311,19 @@ describe('personnes vivantes masquées', () => {
     expect(await statusOf(guest, 'POST', `/trees/${id}/exemptions`, { field: 'job', isMarked: true, personIds: [paul, lea] })).toBe(404)
     expect(await statusOf(guest, 'PATCH', `/trees/${id}`, { rootId: paul })).toBe(200)
     expect(rows('exemptions')).toEqual([])
+  })
+
+  it('leurs lieux ne se devinent pas, même avec une position choisie à la main', async () => {
+    const places = async (one: Browser) => (await get<CompactTree>(one, `/trees/${id}/compact`)).places!
+    const [shown, all] = [await places(guest), await places(owner)]
+    const secret = all.filter((place) => !shown.includes(place))
+    expect(secret.length).toBeGreaterThan(0)
+    for (const place of all) expect(await statusOf(owner, 'PUT', `/trees/${id}/places`, { place, position: [49, 1] })).toBe(204)
+    const tree = await get<CompactTree>(guest, `/trees/${id}/compact`)
+    expect(Object.keys(tree.positions!)).toEqual(shown.map((_, rank) => String(rank)))
+    for (const place of [...secret, 'Lieu absent']) expect(await statusOf(guest, 'PUT', `/trees/${id}/places`, { place, position: [1, 1] })).toBe(404)
+    expect(await statusOf(guest, 'PUT', `/trees/${id}/places`, { place: shown[0], position: null })).toBe(204)
+    expect((await get<CompactTree>(guest, `/trees/${id}/compact`)).positions![0]).toBeUndefined()
   })
 
   it('un nouvel import refait le masquage', async () => {

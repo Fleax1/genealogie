@@ -16,6 +16,7 @@ import StatView from '../components/StatView.vue'
 import { today, useMissing } from '../missing.ts'
 import { jobFigures, readList, THEME_VIEWS, WIDE_VIEWS, type ViewId } from '../stat-views.ts'
 import { comparisonOf, factsIn, includesVague, settingsOf, siblingSelection, type ListKey, type PeopleList, type Source, type Theme } from '../statistics.ts'
+import { usePlaces } from '../places.ts'
 import { useTreeData } from '../tree-data.ts'
 import { plural, useTrees } from '../trees.ts'
 
@@ -34,6 +35,7 @@ const comparison = comparisonOf(treeId)
 const compare = (change: Partial<typeof comparison.value>) => (comparison.value = { ...comparison.value, ...change })
 const facts = computed(() => tree.value && factsIn(tree.value))
 const axis = ref<JobAxis>('century')
+const { placeOf, error: placesError, retry } = usePlaces(() => tree.value, () => settings.value.theme === 'places')
 
 const themes: { value: Theme; label: string; icon: string }[] = [
   { value: 'jobs', label: 'Métiers', icon: 'i-lucide-hammer' }, { value: 'ages', label: 'Âges', icon: 'i-lucide-hourglass' }, { value: 'families', label: 'Familles', icon: 'i-lucide-baby' },
@@ -44,7 +46,7 @@ const hasHidden = computed(() => tree.value?.people.some((person) => person.isHi
 
 const first = computed((): Source | undefined => tree.value && facts.value && statusesOf.value && {
   tree: tree.value, selection: selectPeople(facts.value, settings.value, isKept.value), filter: settings.value, ancestors: ancestors.value, side: isOn.value ? ancestorSettings.value.side : undefined,
-  isAncestorsOnly: isOn.value, statusesOf: statusesOf.value, today: today(), axis: axis.value,
+  isAncestorsOnly: isOn.value, statusesOf: statusesOf.value, today: today(), axis: axis.value, placeOf: placeOf.value,
 })
 /** Seconde sélection. Sans racine, seul « Tout l'arbre » a un sens. */
 const second = computed((): Source | undefined => {
@@ -118,6 +120,10 @@ const close = () => router.replace({ query: {} })
         </p>
       </div>
 
+      <UAlert
+        v-if="settings.theme === 'places' && placesError" color="error" variant="subtle" icon="i-lucide-triangle-alert" description="La liste des communes n’a pas pu être lue : les distances en kilomètres manquent."
+        :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]"
+      />
       <ComparisonCard v-if="second" :theme="settings.theme" :first="first" :second="second" />
       <div v-if="tiles.length > 0" class="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatTile v-for="{ label, value, detail, cell } in tiles" :key="label" :label="label" :value="value" :detail="detail" :is-link="Boolean(cell?.count)" @open="open('', ['figure', cell!.key])" />

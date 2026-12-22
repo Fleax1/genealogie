@@ -81,7 +81,7 @@ La méthode de travail est ascendante : partir d’un ancêtre et remonter, acte
 - Numérotation Sosa-Stradonitz avec choix de l’individu racine, et d’Aboville pour les descendances.
 - Complétude par génération, implexe, consanguinité et ancêtres communs.
 - Calcul de tous les chemins de parenté dans un arbre.
-- Carte animée des déplacements, par branche et par génération.
+- Carte des événements par lieu, et carte animée des déplacements, par branche et par génération. Un lieu vague est montré comme approximatif, et aucun lieu ne part vers un service extérieur.
 
 ### Lien de parenté entre deux individus
 
@@ -300,7 +300,7 @@ Un seul projet, un seul conteneur, aucun service payant obligatoire.
 | Graphiques | ECharts | 2 |
 | Connexion de Claude | SDK MCP officiel en TypeScript | 4 |
 | PDF | Typst, à confirmer par un essai sur un vrai arbre | 5 |
-| Carte | MapLibre | 7 |
+| Carte | MapLibre | Avancée, pendant la 3 |
 
 ### Calculs dans le navigateur
 
@@ -347,10 +347,11 @@ L’ordre suit trois règles : l’utile au quotidien d’abord, chaque phase ut
 | 2. Analyser | Statistiques, métiers normalisés, lien de parenté, roue, descendance, période probable | Fonctionne sur les données importées, sans attendre la saisie |
 | Avancé. Partager | Masquage des personnes vivantes, invitations et droits par arbre, accueil public, politique de confidentialité | Demandé par le propriétaire dès la mise en ligne, et réalisé pendant la phase 2 |
 | 3. Travailler | Modification complète, historique, photos des personnes, actes et images, citations, transcriptions, export GEDCOM, réimport avec comparaison | L’appli devient l’endroit où les arbres sont tenus à jour |
+| Avancé. Carte | Événements par lieu, déplacements animés par branche et par génération, distances en kilomètres | Demandé par le propriétaire pendant la phase 3 |
 | 4. Claude en brouillon | Serveur MCP avec personnes vivantes masquées, brouillons dans l’arbre, validation | S’appuie sur la saisie, les sources et l’historique de la phase 3 |
 | 5. Montrer | PDF lisibles, contributeurs, téléchargement du GEDCOM | Les arbres sont assez propres pour être partagés |
 | 6. Enquêter | Front de recherche, dossiers d’énigme, journal, feuille de route, contrôles, doublons et fusion | Approfondit ce que les informations manquantes couvrent déjà |
-| 7. Compléter | Carte animée, livre de branche, partage d’une branche, copie et liens entre arbres | Agréable, mais rien n’en dépend |
+| 7. Compléter | Livre de branche, partage d’une branche, copie et liens entre arbres | Agréable, mais rien n’en dépend |
 
 ### Critères d’acceptation de la phase 1
 

@@ -36,6 +36,9 @@ export interface PersonEvent {
   dateMax?: number
   placeRaw?: string
   place?: string
+  /** Coordonnées du fichier (`MAP`), en degrés. */
+  latitude?: number
+  longitude?: number
   /** Une source ou une image est citée, directement ou dans une note. */
   hasProof?: true
 }
@@ -116,6 +119,18 @@ const hasProof = (structure: GedcomStructure): boolean => structure.children.som
 /** « NO MARR » sans période : l'événement n'a jamais eu lieu. Avec une période, il a pu avoir lieu à un autre moment. */
 const isDenial = (structure: GedcomStructure) => structure.tag === 'NO' && Boolean(structure.payload) && !childOf(structure, 'DATE')
 
+/** « N18.150944 », « W1.5 ». undefined si l'une des deux coordonnées manque ou n'a pas de sens. */
+function readMap(place: GedcomStructure | undefined): { latitude: number; longitude: number } | undefined {
+  const map = place && childOf(place, 'MAP')
+  const degrees = (tag: 'LATI' | 'LONG', signs: string, limit: number) => {
+    const [, sign, text] = new RegExp(`^([${signs}])(\\d+(?:\\.\\d+)?)$`, 'i').exec((map && childOf(map, tag)?.payload?.trim()) ?? '') ?? []
+    const value = Number(text)
+    return text === undefined || value > limit ? undefined : sign!.toUpperCase() === signs[0] ? value : -value
+  }
+  const [latitude, longitude] = [degrees('LATI', 'NS', 90), degrees('LONG', 'EW', 180)]
+  return latitude === undefined || longitude === undefined ? undefined : { latitude, longitude }
+}
+
 function readEvent(structure: GedcomStructure): PersonEvent {
   const { tag, payload: value } = structure
   const type = childOf(structure, 'TYPE')?.payload
@@ -123,6 +138,7 @@ function readEvent(structure: GedcomStructure): PersonEvent {
   const phrase = date && childOf(date, 'PHRASE')?.payload
   const parsed = date?.payload ? parseDate(date.payload) : null
   const place = childOf(structure, 'PLAC')?.payload
+  const map = place ? readMap(childOf(structure, 'PLAC')) : undefined
   return {
     tag,
     ...(type && { type }),
@@ -134,6 +150,7 @@ function readEvent(structure: GedcomStructure): PersonEvent {
     ...(parsed && parsed.min !== null && { dateMin: parsed.min }),
     ...(parsed && parsed.max !== null && { dateMax: parsed.max }),
     ...(place && { placeRaw: place, place: cleanPlace(place) }),
+    ...map,
     ...(hasProof(structure) && { hasProof: true as const }),
   }
 }

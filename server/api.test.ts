@@ -298,7 +298,7 @@ describe('informations manquantes', () => {
     expect(places).toEqual(['Testigny'])
   })
 
-  it('envoie les actes où une personne est en vie, sans compter leurs lieux ni un métier', async () => {
+  it('envoie les actes où une personne est en vie, avec leur lieu pour la carte, sans compter un métier', async () => {
     const id = await server.createTree()
     await server.importFile(id, file(
       ...witnesses, '0 @I5@ INDI', '1 NAME Luc /Fictif/', '1 RESI', '2 DATE 1831', '2 PLAC Ailleurs', '1 CENS', '2 PLAC Testigny', '1 OCCU maçon', '2 DATE 1840',
@@ -306,9 +306,10 @@ describe('informations manquantes', () => {
     const { people, families, places } = await server.compact(id)
     const [, , jean, rose, luc] = people
     expect(rose!.signs).toEqual([{ tag: 'BIRT', date: '12 MAR 1802', role: 'GODP', of: jean!.id }, { tag: 'MARR', date: '1800', role: 'WITN', of: families[0]!.id }])
-    expect(luc!.signs).toEqual([{ tag: 'RESI', date: '1831' }])
+    expect(luc!.signs).toEqual([{ tag: 'RESI', date: '1831', place: 0 }])
     expect(jean!.signs).toBeUndefined()
-    expect(places).toEqual([])
+    // Le recensement sans date n'apporte rien : son lieu reste dehors.
+    expect(places).toEqual(['Ailleurs'])
   })
 
   it('marque et démarque une information, dans son arbre seulement', async () => {

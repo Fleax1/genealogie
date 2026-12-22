@@ -361,3 +361,23 @@
 .portrait-mask {
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5), inset 0 0 0 2px #fff;
 }
+
+/* Carte. MapLibre dessine hors du DOM : web/src/atlas.ts lit ces couleurs. */
+:root {
+  --map-sea: #dbe7ec;
+  --map-land: #fbfaf7;
+  --map-border: #a9a9b2;
+  --map-region: #d6d5d0;
+  --map-rough: #d97706;
+}
+.dark {
+  --map-sea: #0d161b;
+  --map-land: #26272b;
+  --map-border: #6b6b75;
+  --map-region: #3d3e45;
+  --map-rough: #fbbf24;
+}
+.atlas .maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--ui-primary);
+  outline-offset: -2px;
+}

@@ -1,5 +1,5 @@
 import { computed, shallowReactive, shallowRef, watch, type ShallowRef } from 'vue'
-import { indexTree, type Marks, type TreeIndex } from '../../core/compact.ts'
+import { indexTree, type Marks, type PlaceMark, type TreeIndex } from '../../core/compact.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
 import { buildSearchIndex, type SearchIndex } from '../../core/search.ts'
 import { api } from './api.ts'
@@ -61,6 +61,14 @@ async function read(treeId: number, version: string) {
 export function replaceMarks(treeId: number, change: (marks: Marks) => Marks) {
   const tree = loaded.get(treeId)
   if (tree) loaded.set(treeId, { ...tree, marks: change(tree.marks) })
+}
+
+/** Remplace la position d'un lieu dans un arbre chargé, sans le relire. */
+export function replacePosition(treeId: number, place: number, mark: PlaceMark | undefined) {
+  const tree = loaded.get(treeId)
+  if (!tree) return
+  const others = Object.fromEntries(Object.entries(tree.positions).filter(([rank]) => Number(rank) !== place))
+  loaded.set(treeId, { ...tree, positions: mark ? { ...others, [place]: mark } : others })
 }
 
 /** Charge l'arbre demandé et le recharge après chaque import ou modification. L'ancienne version reste affichée en attendant. */

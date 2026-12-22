@@ -1,3 +1,4 @@
+import type { Position } from './gazetteer.ts'
 import type { MissingField } from './missing.ts'
 import type { ImportSummary } from './trees.ts'
 
@@ -10,9 +11,17 @@ export interface CompactTree {
   families: CompactFamily[]
   /** Lieux nettoyés, chacun une fois. Les événements citent leur rang. */
   places?: string[]
+  /** Positions données par le fichier ou choisies à la main, par rang de lieu. Les autres se déduisent du texte : core/gazetteer.ts. */
+  positions?: PlaceMarks
   /** Informations ignorées à la main, par personne. */
   marks?: Marks
 }
+
+export interface PlaceMark {
+  at: Position
+  source: 'file' | 'manual'
+}
+export type PlaceMarks = Readonly<Record<number, PlaceMark>>
 
 export type Marks = Readonly<Record<number, readonly MissingField[]>>
 
@@ -40,6 +49,8 @@ export interface CompactSign {
   /** Événement. */
   tag: string
   date: string
+  /** Absent pour l'acte d'un autre. */
+  place?: number
   /** Rôle tenu dans l'événement d'un autre. */
   role?: string
   /** Personne ou famille dont c'est l'événement, si ce n'est pas le sien. */
@@ -93,10 +104,11 @@ export interface TreeIndex {
   /** Familles où la personne est conjoint. */
   unions: ReadonlyMap<number, readonly CompactFamily[]>
   places: readonly string[]
+  positions: PlaceMarks
   marks: Marks
 }
 
-export function indexTree({ importedAt, people, families, places = [], marks = {} }: CompactTree): TreeIndex {
+export function indexTree({ importedAt, people, families, places = [], positions = {}, marks = {} }: CompactTree): TreeIndex {
   const parentFamilies = new Map<number, CompactFamily[]>()
   const unions = new Map<number, CompactFamily[]>()
   const add = (map: Map<number, CompactFamily[]>, id: number, family: CompactFamily) => {
@@ -108,7 +120,7 @@ export function indexTree({ importedAt, people, families, places = [], marks = {
     for (const id of family.partners) add(unions, id, family)
     for (const id of family.children) add(parentFamilies, id, family)
   }
-  return { importedAt, people, personOf: new Map(people.map((person) => [person.id, person])), parentFamilies, unions, places, marks }
+  return { importedAt, people, personOf: new Map(people.map((person) => [person.id, person])), parentFamilies, unions, places, positions, marks }
 }
 
 export const jobsOf = ({ job, jobs }: CompactPerson): readonly CompactJob[] => jobs ?? (job ? [{ text: job }] : [])

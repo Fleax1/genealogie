@@ -1,6 +1,7 @@
 import type { Ref } from 'vue'
 import type { Ancestors, Side } from '../../core/ancestors.ts'
 import type { Statuses } from '../../core/missing.ts'
+import type { PlaceOf } from '../../core/place-statistics.ts'
 import {
   ageStatistics, AGE_MEASURES, OTHERS, readFacts, selectPeople, siblingsOf, UNKNOWN,
   type AgeMeasure, type AgeSample, type AgeStatistics, type Facts, type Handover, type JobAxis, type Selection, type Sex, type StatisticsFilter,
@@ -64,6 +65,8 @@ export interface Source {
   /** Jour julien. */
   today: number
   axis: JobAxis
+  /** Position d'un lieu. undefined tant que les listes de communes ne sont pas lues. */
+  placeOf?: PlaceOf | undefined
 }
 
 export const includesVague = stored<boolean>('statistiques.dates-imprecises', false, (value) => typeof value === 'boolean')

@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
+import { compress } from 'hono/compress'
 import { secureHeaders } from 'hono/secure-headers'
 import type { HealthReport } from '../core/app.ts'
 import type { createApi } from './api.ts'
@@ -55,9 +56,14 @@ export function createApp({ dataDir, webDir, api, isSecure = false, version }: A
   if (api) app.route('/api', api)
   app.all('/api/*', (c) => c.json({ error: 'Route inconnue' }, 404))
 
+  // Listes de lieux et contours de la carte : lourds, toujours les mêmes, et cinq fois plus petits compressés.
+  app.use('/carte/*', compress(), async (c, next) => {
+    await next()
+    if (c.res.ok) c.header('Cache-Control', 'public, max-age=86400')
+  })
   app.use('*', serveStatic({ root: webDir }))
   // Un fichier généré absent reste une erreur 404, pas la page d'accueil.
-  app.get('/assets/*', (c) => c.text('Fichier introuvable', 404))
+  for (const files of ['/assets/*', '/carte/*']) app.get(files, (c) => c.text('Fichier introuvable', 404))
   // Application monopage : toute autre adresse reçoit la page.
   app.get('*', serveStatic({ path: join(webDir, 'index.html') }))
 

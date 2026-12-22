@@ -1,0 +1,17 @@
+/** Départements par région, pour situer un lieu connu seulement par sa région. Régions d'avant et d'après 2016, provinces les plus citées. */
+export const FRENCH_REGIONS: Record<string, string> = {
+  Alsace: '67 68', Aquitaine: '24 33 40 47 64', Auvergne: '03 15 43 63', 'Basse-Normandie': '14 50 61', Bourgogne: '21 58 71 89', Bretagne: '22 29 35 56',
+  Centre: '18 28 36 37 41 45', 'Centre-Val de Loire': '18 28 36 37 41 45', 'Champagne-Ardenne': '08 10 51 52', Corse: '2A 2B', 'Franche-Comté': '25 39 70 90', 'Haute-Normandie': '27 76',
+  'Île-de-France': '75 77 78 91 92 93 94 95', 'Languedoc-Roussillon': '11 30 34 48 66', Limousin: '19 23 87', Lorraine: '54 55 57 88', 'Midi-Pyrénées': '09 12 31 32 46 65 81 82',
+  'Nord-Pas-de-Calais': '59 62', Picardie: '02 60 80', 'Poitou-Charentes': '16 17 79 86', 'Provence-Alpes-Côte d’Azur': '04 05 06 13 83 84', 'Rhône-Alpes': '01 07 26 38 42 69 73 74',
+  'Auvergne-Rhône-Alpes': '01 03 07 15 26 38 42 43 63 69 73 74', 'Bourgogne-Franche-Comté': '21 25 39 58 70 71 89 90', 'Grand Est': '08 10 51 52 54 55 57 67 68 88', 'Hauts-de-France': '02 59 60 62 80',
+  Normandie: '14 27 50 61 76', 'Nouvelle-Aquitaine': '16 17 19 23 24 33 40 47 64 79 86 87', Occitanie: '09 11 12 30 31 32 34 46 48 65 66 81 82', 'Pays de la Loire': '44 49 53 72 85',
+  Anjou: '49', Artois: '62', Béarn: '64', Berry: '18 36', Bourbonnais: '03', Champagne: '08 10 51 52', Dauphiné: '05 26 38', Flandre: '59', Gascogne: '32 40 65', Languedoc: '11 30 34 48', Maine: '53 72',
+  Perche: '28 61', Poitou: '79 85 86', Provence: '04 13 83 84', Roussillon: '66', Saintonge: '17', Touraine: '37', Velay: '43', Vivarais: '07', 'Pays basque': '64', 'Pays de Caux': '76',
+}
+
+/** Anciens noms et noms abrégés de départements. */
+export const FORMER_DEPARTMENTS: Record<string, string> = {
+  'Basses-Alpes': '04', 'Bouches du Rhône': '13', 'Charente-Inférieure': '17', 'Côtes-du-Nord': '22', 'Loire-Inférieure': '44', 'Basses-Pyrénées': '64', 'Bas-Rhin': '67', 'Haut-Rhin': '68', Réunion: '974',
+  'La Réunion': '974', 'Île Bourbon': '974', 'Île de La Réunion': '974', Bourbon: '974', 'Seine-Inférieure': '76', 'Seine-et-Oise': '78', Seine: '75', Meurthe: '54', Corse: '2A 2B', 'Corse-du-Sud': '2A', Guyane: '973', 'Guyane française': '973',
+}

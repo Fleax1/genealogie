@@ -57,6 +57,17 @@ describe('routes', () => {
     expect((await app.request('/assets/absent.js')).status).toBe(404)
   })
 
+  it('compresse les listes de la carte et les laisse au navigateur, qui les garde', async () => {
+    await mkdir(join(webDir, 'carte'))
+    await writeFile(join(webDir, 'carte', 'FR.json'), JSON.stringify({ places: 'Testigny'.repeat(500) }))
+    const app = createApp({ dataDir, webDir })
+    const response = await app.request('/carte/FR.json', { headers: { 'Accept-Encoding': 'gzip' } })
+    expect(response.headers.get('Content-Encoding')).toBe('gzip')
+    expect(response.headers.get('Cache-Control')).toBe('public, max-age=86400')
+    const absent = await app.request('/carte/XX.json')
+    expect([absent.status, absent.headers.get('Cache-Control')]).toEqual([404, null])
+  })
+
   it('répond 404 en JSON sur une route d’API inconnue', async () => {
     const response = await createApp({ dataDir, webDir }).request('/api/inconnue')
     expect(response.status).toBe(404)

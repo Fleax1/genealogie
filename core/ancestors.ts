@@ -128,14 +128,13 @@ export interface AncestorFilter {
   to?: number | undefined
 }
 
-/**
- * Personnes gardées par le filtre « Ancêtres directs ». Seule définition de l'appli : tous les écrans l'utilisent.
- * La racine n'est d'aucun côté : elle reste avec l'un comme avec l'autre.
- */
-export function directAncestors({ numbers }: Ancestors, { side, from = 1, to = Infinity }: AncestorFilter = {}): ReadonlySet<number> {
-  const isKept = (sosa: bigint) => {
-    const generation = generationOf(sosa)
-    return generation >= from && generation <= to && (!side || sosa === 1n || sideOf(sosa) === side)
-  }
-  return new Set([...numbers].flatMap(([id, list]) => (list.some(isKept) ? [id] : [])))
+/** Vrai si le filtre garde ce numéro. La racine n'est d'aucun côté : elle reste avec l'un comme avec l'autre. */
+export function keepsNumber(sosa: bigint, { side, from = 1, to = Infinity }: AncestorFilter = {}): boolean {
+  const generation = generationOf(sosa)
+  return generation >= from && generation <= to && (!side || sosa === 1n || sideOf(sosa) === side)
+}
+
+/** Personnes gardées par le filtre « Ancêtres directs ». Seule définition de l'appli : tous les écrans l'utilisent. */
+export function directAncestors({ numbers }: Ancestors, filter: AncestorFilter = {}): ReadonlySet<number> {
+  return new Set([...numbers].flatMap(([id, list]) => (list.some((sosa) => keepsNumber(sosa, filter)) ? [id] : [])))
 }

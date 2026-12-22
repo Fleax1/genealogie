@@ -8,6 +8,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
 import { EditError, readEdit, readLine } from '../core/edit.ts'
+import { isPosition } from '../core/gazetteer.ts'
 import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit } from '../core/photos.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
@@ -46,6 +47,7 @@ import {
   editRelatives,
   inviteGuest,
   markField,
+  placeOnMap,
   removeShare,
   revokeSessions,
   saveContact,
@@ -84,6 +86,7 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['PUT', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['DELETE', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['POST', /^\/exemptions$/, canEdit],
+  ['PUT', /^\/places$/, canEdit],
   ['POST', /^\/records\/\d+\/edits$/, canModify],
   ['POST', /^\/relatives$/, canModify],
   ['POST', /^\/people\/\d+\/(photos|photo-edits|portrait)$/, canModify],
@@ -358,6 +361,16 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     const ids = personIds as number[]
     const isDone = !ids.some((id) => isHidden(c.get('scope'), id)) && (await whenFree(() => markField(db, c.get('scope'), ids, field, isMarked)))
     return isDone ? c.body(null, 204) : c.json({ error: 'Une de ces personnes n’est pas dans l’arbre.' }, 404)
+  })
+
+  // Position d'un lieu choisie sur la carte. `position` à null rend la position automatique.
+  api.put('/trees/:treeId/places', async (c) => {
+    const [scope, { place, position }] = [c.get('scope'), await readJson(c)]
+    if (typeof place !== 'string' || (position !== null && !isPosition(position))) return c.json({ error: 'Cette position n’est pas valide.' }, 400)
+    // Un lieu que seule une personne masquée habite n'existe pas pour cet invité.
+    const isKnown = scope.seesLiving || readCompactTree(db, scope, shields)?.places?.includes(place) === true
+    const isDone = isKnown && (await whenFree(() => placeOnMap(db, scope, place, position)))
+    return isDone ? c.body(null, 204) : c.json({ error: 'Ce lieu n’est pas dans l’arbre.' }, 404)
   })
 
   /** Réponse à une modification ou à une annulation. */

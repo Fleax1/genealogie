@@ -33,6 +33,13 @@ export const proofs = [
   '0 @S1@ SOUR', '1 TITL Registre fictif', '0 @O1@ OBJE', '1 FILE acte.jpg', '2 FORM image/jpeg',
 ]
 
+const map = (latitude: string, longitude: string) => ['3 MAP', `4 LATI ${latitude}`, `4 LONG ${longitude}`]
+/** Des lieux avec leurs coordonnées, dont certaines ne veulent rien dire. */
+export const located = [
+  ...person('I1', 'Jean /Témoin/', '1802'), '2 PLAC Villefictive, France', ...map('N49.44', 'E1.1'), '1 OCCU fileur', '2 PLAC Testigny, France', '1 OCCU maire', '2 PLAC Ailleurs', ...map('N95', 'E1'),
+  '1 DEAT', '2 DATE 1850', '2 PLAC Bourg-Fictif', ...map('S20.88', 'W55.45'), '1 BURI', '2 PLAC Bourg-Fictif', ...map('nord', 'E1'),
+]
+
 /** Un pixel, dans un PNG valide. */
 export const tinyPng = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',

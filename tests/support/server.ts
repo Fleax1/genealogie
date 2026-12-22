@@ -21,7 +21,7 @@ export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
 /** Tables qui portent des données d'arbre, avec leur colonne d'identifiant d'arbre. */
 export const TREE_TABLES = [
-  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records',
+  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'place_positions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records',
 ] as const
 
 /** Formulaire d'envoi d'une photo, comme celui du navigateur. */
@@ -82,6 +82,7 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
   const mark = (id: number, personId: number, field: string, isMarked = true) =>
     call(isMarked ? 'PUT' : 'DELETE', `/trees/${id}/people/${personId}/exemptions/${field}`)
   const markMany = (id: number, body: unknown) => call('POST', `/trees/${id}/exemptions`, body)
+  const locate = (id: number, place: string, position: unknown) => call('PUT', `/trees/${id}/places`, { place, position })
   /** Modifie une personne, ou l'une de ses unions, comme le fait sa fiche. */
   const edit = async (id: number, personId: number, change: RecordEdit, rank = 0) => {
     const { recordId, revision } = (await details(id, personId)).editable![rank]!
@@ -108,7 +109,7 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
   const undo = (id: number, changeId: number) => call('POST', `/trees/${id}/changes/${changeId}/undo`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, history, undo, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, history, undo, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

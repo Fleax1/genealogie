@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { DateKind } from '../../core/dates.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
@@ -275,6 +275,9 @@ export const events = sqliteTable(
     dateMax: integer('date_max'),
     placeRaw: text('place_raw'),
     place: text(),
+    /** Coordonnées du fichier. */
+    latitude: real(),
+    longitude: real(),
     /** Une source ou une image est citée, directement ou dans une note. */
     hasProof: integer('has_proof', { mode: 'boolean' }).notNull().default(false),
   },
@@ -304,6 +307,26 @@ export const exemptions = sqliteTable(
     }).onDelete('cascade'),
     check('exemptions_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
     check('exemptions_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
+/** Position d'un lieu choisie à la main sur la carte, par texte de lieu nettoyé. Elle survit à un réimport. */
+export const placePositions = sqliteTable(
+  'place_positions',
+  {
+    treeId: treeId(),
+    place: text().notNull(),
+    latitude: real().notNull(),
+    longitude: real().notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.place] }),
+    check('place_positions_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('place_positions_status', sql`${table.status} in ('official', 'draft')`),
   ],
 )
 

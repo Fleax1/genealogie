@@ -8,7 +8,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 
 Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Tous les lots sont faits. Lots 8 à 12 à tester.**
 
-Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lots 13 et 14 à tester.**
+Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lots 13 à 15 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -30,6 +30,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 13. Modifier une fiche, historique | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 14. Ajouter et relier des proches | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 15. Photos et portrait | Fait le 22 décembre 2026, à vérifier à l'écran |
+| Carte. Événements, déplacements animés, distances | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 16. Actes, sources et transcriptions | À faire |
 | 17. Export GEDCOM 7, GDZ et 5.5.1 | À faire |
 | 18. Réimport avec comparaison | À faire |
@@ -429,6 +430,30 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Sur ton téléphone, ajoute une photo prise avec l'appareil.
 - Les trois points sur une photo : change la légende, retire-la, puis annule depuis le message.
 
+## Lot Carte. Événements, déplacements, distances
+
+Avancé de la phase 7 à la demande du propriétaire : « pas une première version simple, une version complète ».
+
+**Contenu**
+- Onglet « Carte » : naissances, mariages, décès, métiers et résidences par lieu, avec les personnes derrière chaque point. Filtre par sorte et par période.
+- « Déplacements » : de l'ancêtre le plus lointain à la racine, génération par génération, une couleur par branche. Lecture, pause, vitesse, avancée à la main.
+- « Voir sur la carte », depuis une fiche : le parcours d'une personne, étape par étape.
+- Lieux vagues montrés comme approximatifs. Tout lieu peut être placé à la main.
+- Statistiques, thème « Lieux » : distances en kilomètres entre conjoints et avec les parents.
+
+**Critères de fin**
+- Aucun lieu n'est envoyé hors de l'appli, et rien n'est payant.
+- Un invité qui ne voit pas les personnes vivantes ne reçoit ni leurs événements ni leurs lieux.
+- Un lieu non reconnu ou approximatif est toujours signalé, et n'entre dans aucune distance.
+- Une position choisie à la main survit à un réimport.
+
+**À vérifier par toi**
+- Ouvre l'onglet « Carte » et touche un point : ses événements s'affichent.
+- Bouton « Lieux » : regarde les non placés et les approximatifs, et places-en un.
+- « Déplacements », puis lecture. Éteins une branche dans la légende.
+- Depuis une fiche, « Voir sur la carte ».
+- Statistiques, thème « Lieux » : les deux cadres de distance.
+
 ## Lot 16. Actes, sources et transcriptions
 
 - Citer un acte pour chaque information : dépôt, cote, vue, lien, image, transcription, niveau de confiance.
@@ -551,7 +576,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Rapidité mesurée** (lot 10), en local avec 50 000 individus : écran ouvert en 0,3 s, passage aux âges en 0,4 s.
 - **ECharts** (lot 10) : 6.1.0, prévu au cahier des charges, en SVG. La page est chargée à la première ouverture de l'onglet (186 ko compressés) : le reste de l'appli ne s'alourdit pas. Si le site a été mis à jour entre-temps, la page se recharge d'elle-même (`web/src/router.ts`).
 - **Statistiques** (lot 11) : une règle par fichier de `core/` (`family-statistics`, `place-statistics`, `name-statistics`, `calendar-statistics`, `completeness`). `web/src/stat-views.ts` décrit chaque cadre, `StatView.vue` le dessine. Un nouveau cadre s'ajoute là, sans nouveau composant. Précisions choisies par défaut :
-  - pas de distance en kilomètres : le fichier ne donne pas de coordonnées, et l'appli n'a pas de liste des communes. Les lieux sont comparés en quatre niveaux : même commune, même département ou région, plus loin, autre pays ;
+  - les lieux sont comparés d'après leurs noms en quatre niveaux : même commune, même département ou région, plus loin, autre pays ;
   - la mobilité compare la naissance d'une personne à celle de son père ou de sa mère, le plus proche des deux ;
   - des naissances à moins de 30 jours sont des jumeaux, et un intervalle de 1 à 5 mois est signalé comme une erreur de date ;
   - une personne mariée, parent, ou présumée vivante et âgée de plus de 15 ans compte comme ayant atteint 15 ans, même sans décès daté ;
@@ -606,6 +631,21 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
   - après la première photo d'une personne, le cadrage du portrait s'ouvre. Il se ferme sans rien changer ;
   - pour un invité qui ne voit pas les personnes vivantes, une photo dont la légende nomme l'une d'elles est retirée, portrait compris. Une photo de groupe sans légende n'est pas reconnue ;
   - un invité « Modification » qui voit les personnes vivantes peut ajouter des photos.
+- **Carte** : MapLibre 6.23.1, prévu au cahier des charges, chargé à la première ouverture de l'onglet (305 ko compressés, plus un fichier de calcul). `web/src/atlas.ts` dessine, `web/src/pages/MapPage.vue` choisit quoi montrer. Règles dans `core/map-events.ts` (événements, points, parcours d'une personne) et `core/map-moves.ts` (déplacements de l'ascendance).
+- **Aucun lieu ne part vers un service extérieur.** `web/public/carte/` (15 Mo) contient les communes, les régions et les contours, servis par l'appli. Le navigateur ne lit que les pays de l'arbre (0,5 Mo compressé pour la France). `npm run map:data` refait ces fichiers. Sources : GeoNames (CC BY 4.0, mention obligatoire et affichée sur la carte), Etalab (Licence Ouverte), Natural Earth (domaine public).
+- **Reconnaître un lieu** : `core/gazetteer.ts` est la seule règle. Commune, sinon département ou région, sinon pays, sinon région du monde (« Afrique »). Ce qui n'est pas une commune sûre est « approximatif » : point orange, trait en tirets, et aucune distance en kilomètres. Un nom non reconnu n'est jamais deviné : il est listé sous « Non placés ».
+- **Base** (carte) : migration `0008_carte`, qui ajoute la table `place_positions` et deux colonnes à `events`. Les coordonnées (`MAP`) des fichiers déjà importés sont reprises.
+- Choix par défaut de la carte, à confirmer par le propriétaire :
+  - ordre des positions : placée à la main, sinon donnée par le fichier, sinon reconnue ;
+  - une position choisie à la main vaut pour un arbre et pour un texte exact. Elle reste après un réimport, mais n'est pas dans l'historique : « Position automatique » l'enlève. Le cahier des charges parle de lieux communs à tous les arbres : à revoir si le même placement revient souvent ;
+  - un invité « Modification » peut placer un lieu qu'il voit, même sans voir les personnes vivantes. Un lieu cité seulement par une personne masquée n'existe pas pour lui ;
+  - lieu d'un ancêtre pour les déplacements : sa naissance ou son baptême, sinon un mariage, sinon son décès. Un ancêtre sans lieu est enjambé ;
+  - les déplacements suivent l'individu racine et le filtre « Ancêtres directs ». Éteindre une branche dans la légende la retire de la carte ;
+  - avec une période réduite, « après 1820 » et les événements sans date sont comptés à part ;
+  - sans département, une commune homonyme est placée sur la plus peuplée et signalée, sauf pour les dix plus grandes villes du pays ;
+  - pas de vue satellite ni de rues : elles demanderaient un service extérieur.
+- **Distances** (statistiques, « Lieux ») : à vol d'oiseau, entre conjoints et avec les parents, d'après les mêmes positions que la carte.
+- **Rapidité mesurée** (carte) : en local avec 50 000 individus et 103 000 événements situés : carte affichée en 1,3 s, passage aux déplacements en 0,8 s, filtre en 0,2 s.
 
 ## Constats sur les fichiers du propriétaire
 
@@ -629,7 +669,8 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 - Ajouter un parent depuis « Père inconnu » dans l'ascendance et la roue, comme dans la vue famille.
 - À l'ajout d'une personne, signaler une fiche du même nom déjà dans l'arbre.
-- Distance en kilomètres entre les naissances des conjoints : demande une liste des communes avec leurs coordonnées. À faire avec la carte (phase 7).
+- Carte : événements que le navigateur ne reçoit pas encore, comme une résidence sans date, un divorce ou une inhumation à côté d'un décès connu.
+- Carte : communes disparues avant les listes actuelles, et contours historiques des pays.
 - Prévenir l'invité par e-mail : l'appli n'en envoie pas aujourd'hui, le propriétaire copie un message.
 - La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.
 - Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.

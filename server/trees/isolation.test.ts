@@ -23,6 +23,7 @@ describe('étanchéité', () => {
     await server.importFile(b, fictionalArchive(300, 2).archive)
     await server.call('PATCH', `/trees/${b}`, { rootId: (await server.people(b))[0]!.id })
     await server.mark(b, (await server.people(b))[0]!.id, 'job')
+    expect((await server.locate(b, (await server.compact(b)).places![0]!, [49, 1])).status).toBe(204)
     const before = snapshot(server, b)
     const isIntact = () => expect(snapshot(server, b)).toEqual(before)
 
@@ -69,7 +70,7 @@ describe('étanchéité', () => {
     for (const folder of ['premier', 'second']) {
       const staged = join(dataDir, 'staging', folder)
       mkdirSync(staged)
-      writeFileSync(join(staged, 'source'), file(...witnesses, ...person('I7', 'Léa /Témoin/'), '0 @O1@ OBJE', '1 FILE a.jpg', 'une ligne illisible'))
+      writeFileSync(join(staged, 'source'), file(...witnesses, '1 EVEN', '2 TYPE Fête', '2 PLAC Villefictive', ...person('I7', 'Léa /Témoin/'), '0 @O1@ OBJE', '1 FILE a.jpg', 'une ligne illisible'))
       const request = { dataDir, treeId: id, userId: 'local', folder, fileName: 'a', fileHash: 'a', fileSize: 1, isConfirmed: true, answers: {} }
       expect(await runImport(server.db, request)).toEqual({ state: 'done' })
       const { id: jean } = (await server.people(id, 'jean'))[0]!
@@ -79,6 +80,7 @@ describe('étanchéité', () => {
       await server.mark(id, jean, 'death', false)
     }
     await server.edit(id, (await server.people(id, 'jean'))[0]!.id, { kind: 'delete-event', at: 1 })
+    await server.locate(id, 'Villefictive', [49, 1])
     const [change] = (await server.history(id)).changes
     expect((await server.undo(id, change!.id)).status).toBe(200)
     const [anne, rose] = [(await server.people(id, 'anne'))[0]!.id, (await server.people(id, 'rose'))[0]!.id]

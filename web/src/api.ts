@@ -2,6 +2,7 @@ import type { AccountInfo, AuthorizedAccount, Contact, SessionInfo } from '../..
 import type { TreeHistory } from '../../core/changes.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
+import type { Position } from '../../core/gazetteer.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
@@ -91,6 +92,8 @@ export const api = {
   /** Ignore une information pour ces personnes, ou la signale de nouveau. */
   markField: (treeId: number, personIds: readonly number[], field: MissingField, isMarked: boolean) =>
     call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
+  /** Position d'un lieu, choisie sur la carte. null rend la position automatique. */
+  placeOnMap: (treeId: number, place: string, position: Position | null) => call<void>('PUT', `/trees/${treeId}/places`, { place, position }),
   editRecord: (treeId: number, recordId: number, revision: string, edit: RecordEdit) =>
     call<EditAnswer>('POST', `/trees/${treeId}/records/${recordId}/edits`, { revision, edit }),
   /** `version` : l'arbre que l'utilisateur a sous les yeux. */

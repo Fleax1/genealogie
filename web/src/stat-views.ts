@@ -3,9 +3,10 @@ import { COMPLETENESS_FIELDS, completenessByGeneration, provenFacts } from '../.
 import { birthIntervals, childrenStatistics, couplesOf, FATES, fateOf, unionStatistics, type Couple, type Fate } from '../../core/family-statistics.ts'
 import { FIELD_LABELS, STATE_LABELS } from '../../core/missing.ts'
 import { crossFirstNames, groupFirstNames, groupSurnames, NAMESAKES, namesakes, type Namesake } from '../../core/name-statistics.ts'
-import { birthplaces, coupleDistances, DISTANCES, parentDistances, type Distance, type Move } from '../../core/place-statistics.ts'
+import { birthplaces, coupleDistances, coupleTrips, DISTANCES, KM_CLASSES, parentDistances, parentTrips, type Distance, type Move, type Trips } from '../../core/place-statistics.ts'
 import { AGE_MEASURES, ageStatistics, crossJobs, groupJobs, HANDOVERS, jobHandovers, OTHERS, summarize, summarizeValues, type Handover, type JobGrid, type JobGroup } from '../../core/statistics.ts'
 import { centuryLabel, columnLabel, GRID_COLUMNS, GRID_ROWS, HANDOVER_LABELS, includesVague, MEASURES, readAgeList, SEX_LABELS, years, type PeopleList, type Source, type Theme } from './statistics.ts'
+import { formatKm } from './map.ts'
 import { formatNumber, plural } from './trees.ts'
 
 /**
@@ -314,6 +315,33 @@ function movesView(moves: readonly Move[], noun: Cell['noun'], nameOf: (period: 
 }
 const generationLabel = (generation: number | undefined) => (generation === undefined ? 'Hors ancêtres directs' : `Génération ${generation}`)
 
+const KM_LABELS = ['Même commune', 'Moins de 10 km', '10 à 50 km', '50 à 200 km', '200 km ou plus']
+const KM_SHORTS = ['Même', '< 10', '10–50', '50–200', '200+']
+/** Distances à vol d'oiseau. `trips` est absent tant que la liste des communes n'est pas lue. */
+function kilometersView(trips: Trips | undefined, noun: Cell['noun'], view: Pick<View, 'title' | 'help'>): View {
+  const { cells, cell } = sheet()
+  if (!trips) return { ...view, help: 'Lecture de la liste des communes…', cells, figures: [], excluded: [], body: { kind: 'bars', unit: noun, bars: [] } }
+  const list = trips.trips.toSorted((a, b) => b.km - a.km)
+  const summary = summarizeValues(list.map(({ km }) => km))
+  const listed = (some: Trips['trips']) => () => some.map(({ ids, km }) => ({ ids, note: formatKm(km) }))
+  const longest = list[0]
+  return {
+    ...view, cells,
+    figures: summary && longest ? [
+      { label: 'Médiane', value: formatKm(summary.median), count: summary.count, detail: plural(summary.count, noun), cell: cell('all', view.title, list.length, listed(list), noun) },
+      { label: 'Plus grande distance', value: formatKm(longest.km), count: summary.count, detail: '', cell: cell('longest', `${view.title} · la plus grande`, 1, listed([longest]), noun) },
+    ] : [],
+    body: { kind: 'bars', unit: noun, bars: summary ? KM_CLASSES.map((limit, rank) => {
+      const some = list.filter(({ km }) => km < limit && km >= (KM_CLASSES[rank - 1] ?? 0))
+      return { label: KM_LABELS[rank]!, short: KM_SHORTS[rank]!, cell: cell(`km-${rank}`, `${view.title} · ${KM_LABELS[rank]!.toLowerCase()}`, some.length, listed(some), noun) }
+    }) : [] },
+    excluded: [
+      cell('rough', 'Avec un lieu approximatif', trips.rough.length, all(trips.rough), noun),
+      cell('unknown', 'Avec un lieu absent ou non reconnu', trips.unknown.length, all(trips.unknown), noun),
+    ],
+  }
+}
+
 // Calendrier
 
 const MONTHS = ['Janvier', 'Février', 'Mars', 'Avril', 'Mai', 'Juin', 'Juillet', 'Août', 'Septembre', 'Octobre', 'Novembre', 'Décembre']
@@ -405,10 +433,16 @@ export const VIEWS = {
     ...ranking(birthplaces(selection), 'Commune', 'communes', () => (id) => tree.places[tree.personOf.get(id)!.birth!.place!]!),
   }),
   'couple-distance': ({ selection }: Source) => movesView(coupleDistances(selection), 'couple', periodLabel, {
-    title: 'Naissances des deux conjoints', help: 'Lieux de naissance des conjoints, par siècle de mariage. Le fichier ne donne pas de coordonnées : la distance n’est pas en kilomètres.',
+    title: 'Naissances des deux conjoints', help: 'Lieux de naissance des conjoints, par siècle de mariage, d’après les noms des lieux.',
   }),
   moves: ({ selection, ancestors }: Source) => movesView(parentDistances(selection, ancestors), 'personne', (generation) => (ancestors ? generationLabel(generation) : 'Tout l’arbre'), {
     title: 'Mobilité par génération', help: 'Lieu de naissance d’une personne, comparé à celui de son père ou de sa mère, le plus proche des deux.',
+  }),
+  'couple-km': ({ selection, placeOf }: Source) => kilometersView(placeOf && coupleTrips(selection, placeOf), 'couple', {
+    title: 'Distance entre les conjoints', help: 'À vol d’oiseau, entre leurs communes de naissance.',
+  }),
+  'moves-km': ({ selection, placeOf }: Source) => kilometersView(placeOf && parentTrips(selection, placeOf), 'personne', {
+    title: 'Distance avec les parents', help: 'À vol d’oiseau, entre la naissance d’une personne et celle de son père ou de sa mère, le plus proche des deux.',
   }),
   surnames: ({ selection }: Source): View => ({
     title: 'Noms de famille', help: 'Seuls les accents et les majuscules sont ignorés : deux orthographes sont deux noms.', ...ranking(groupSurnames(selection), 'Nom', 'noms'),
@@ -438,7 +472,7 @@ export const THEME_VIEWS: Record<Theme, readonly ViewId[]> = {
   jobs: ['jobs', 'job-grid', 'handovers'],
   ages: [],
   families: ['children', 'intervals', 'mortality', 'unions'],
-  places: ['birthplaces', 'couple-distance', 'moves'],
+  places: ['birthplaces', 'couple-distance', 'moves', 'couple-km', 'moves-km'],
   names: ['surnames', 'first-names', 'first-name-grid', 'namesakes'],
   calendar: ['birth-months', 'marriage-months', 'death-months'],
   research: ['completeness', 'sources'],

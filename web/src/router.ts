@@ -36,6 +36,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/informations-manquantes', name: 'missing', component: MissingPage, meta: { isCanvas: true } },
     // Chargé à part : les graphiques pèsent plus lourd que le reste de l'appli.
     { path: '/arbres/:treeId(\\d+)/statistiques', name: 'statistics', component: () => import('./pages/StatisticsPage.vue') },
+    // Chargée à part, pour la même raison.
+    { path: '/arbres/:treeId(\\d+)/carte', name: 'map', component: () => import('./pages/MapPage.vue'), meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/personnes', name: 'people', component: PeoplePage },
     { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)', name: 'person', component: PersonPage },
     { path: '/compte', name: 'account', component: AccountPage },

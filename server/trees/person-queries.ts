@@ -1,5 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactSign, CompactTree } from '../../core/compact.ts'
+import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactSign, CompactTree, PlaceMark } from '../../core/compact.ts'
 import { LIFE_TAGS, presencesIn } from '../../core/life-signs.ts'
 import { lifespan, yearLabel } from '../../core/lifespan.ts'
 import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core/missing.ts'
@@ -11,7 +11,7 @@ import { hideLiving } from '../../core/privacy.ts'
 import { canModify } from '../../core/sharing.ts'
 import { isPhotoName } from '../../core/photos.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { associations, events, exemptions, familyMembers, individuals, mediaFiles, names, records } from '../db/schema.ts'
+import { associations, events, exemptions, familyMembers, individuals, mediaFiles, names, placePositions, records } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { revisionOf } from './history.ts'
 import { readPortraits } from './photos.ts'
@@ -67,7 +67,7 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
   const rows = tx
     .select({
       id: events.recordId, tag: events.tag, value: events.value, date: events.dateRaw, phrase: events.datePhrase,
-      place: events.place, hasProof: events.hasProof,
+      place: events.place, latitude: events.latitude, longitude: events.longitude, hasProof: events.hasProof,
     })
     .from(events)
     .where(and(eq(events.treeId, treeId), inArray(events.tag, [...BIRTH_TAGS, ...DEATH_TAGS, ...LIFE_TAGS, 'MARR', 'OCCU', 'NO'])))
@@ -77,18 +77,30 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     const person = people.get(id)
     if (person) (person.signs ??= []).push(sign)
   }
-  for (const { id, tag, value, date, phrase, place, hasProof } of rows) {
+  const manual = new Map(tx.select().from(placePositions).where(eq(placePositions.treeId, treeId)).all().map((one) => [one.place, one]))
+  const positions: Record<number, PlaceMark> = {}
+  /** Rang d'un lieu, avec sa position si le fichier ou l'utilisateur la donne. */
+  const rankOf = (place: string, latitude: number | null, longitude: number | null) => {
+    const rank = places.get(place) ?? places.size
+    if (rank === places.size) places.set(place, rank)
+    const own = manual.get(place)
+    if (own) positions[rank] = { at: [own.latitude, own.longitude], source: 'manual' }
+    // Un même lieu avec deux positions dans le fichier : la première compte.
+    else if (latitude !== null && longitude !== null) positions[rank] ??= { at: [latitude, longitude], source: 'file' }
+    return rank
+  }
+  for (const { id, tag, value, date, phrase, place, latitude, longitude, hasProof } of rows) {
     if (LIFE_TAGS.includes(tag)) {
-      if (date) addSign(id, { tag, date })
+      if (date) addSign(id, { tag, date, ...(place && { place: rankOf(place, latitude, longitude) }) })
       continue
     }
     // La norme : une date, un lieu ou « Y » affirment qu'un événement a eu lieu. Sinon, le fichier en parle seulement.
     if (tag !== 'OCCU' && tag !== 'NO' && !date && !phrase && !place && value !== 'Y') continue
-    if (place && !places.has(place)) places.set(place, places.size)
+    const rank = place ? rankOf(place, latitude, longitude) : undefined
     const list = eventsOf.get(id) ?? []
     list.push({
       tag, value, isDated: Boolean(date),
-      ...(date && { date }), ...(!date && phrase && { phrase }), ...(place && { place: places.get(place)! }), ...(hasProof && { hasProof }),
+      ...(date && { date }), ...(!date && phrase && { phrase }), ...(rank !== undefined && { place: rank }), ...(hasProof && { hasProof }),
     })
     eventsOf.set(id, list)
   }
@@ -141,7 +153,7 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
   for (const { id, field } of tx.select({ id: exemptions.individualId, field: exemptions.field }).from(exemptions).where(eq(exemptions.treeId, treeId)).all()) {
     (marks[id] ??= []).push(field)
   }
-  return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()], places: [...places.keys()], marks }
+  return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()], places: [...places.keys()], ...(Object.keys(positions).length > 0 && { positions }), marks }
 }
 
 /** Témoins, parrains et officiants des événements datés, par personne. Seules les fiches qui citent quelqu'un sont lues. */

@@ -4,6 +4,7 @@ import type { Contact } from '../../core/account.ts'
 import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
+import type { Position } from '../../core/gazetteer.ts'
 import type { MissingField } from '../../core/missing.ts'
 import {
   addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, restoreAlbum, setCaption, setPortrait, type Crop, type PhotoEdit,
@@ -24,6 +25,7 @@ import {
   individuals,
   mediaFiles,
   names,
+  placePositions,
   records,
   sessions,
   settings,
@@ -332,11 +334,27 @@ export function markField(db: AppDatabase, scope: TreeScope, individualIds: read
   )
 }
 
+/** Place un lieu sur la carte. Sans position, il revient à celle que l'appli déduit de son nom. Faux si l'arbre ne cite pas ce lieu. */
+export function placeOnMap(db: AppDatabase, { treeId, userId }: TreeScope, place: string, position: Position | null): boolean {
+  return db.transaction(
+    (tx) => {
+      if (!tx.select({ id: events.recordId }).from(events).where(and(eq(events.treeId, treeId), eq(events.place, place))).limit(1).get()) return false
+      tx.delete(placePositions).where(and(eq(placePositions.treeId, treeId), eq(placePositions.place, place))).run()
+      if (position) {
+        const [latitude, longitude] = position
+        tx.insert(placePositions).values({ treeId, place, latitude, longitude, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() }).run()
+      }
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
 /** Ligne de la table `events` pour un événement lu dans une fiche. */
 const eventRow = (event: PersonEvent) => ({
   tag: event.tag, type: event.type ?? null, value: event.value ?? null, valueKey: event.valueKey ?? null,
   dateRaw: event.dateRaw ?? null, datePhrase: event.datePhrase ?? null, dateKind: event.dateKind ?? null,
-  dateMin: event.dateMin ?? null, dateMax: event.dateMax ?? null, placeRaw: event.placeRaw ?? null, place: event.place ?? null,
+  dateMin: event.dateMin ?? null, dateMax: event.dateMax ?? null, placeRaw: event.placeRaw ?? null, place: event.place ?? null, latitude: event.latitude ?? null, longitude: event.longitude ?? null,
   hasProof: event.hasProof ?? false,
 })
 
@@ -708,7 +726,7 @@ export function replaceTreeContent(
           treeId, recordId: value('recordId'), position: value('position'), tag: value('tag'), type: value('type'),
           value: value('value'), valueKey: value('valueKey'), dateRaw: value('dateRaw'), datePhrase: value('datePhrase'),
           dateKind: value('dateKind'), dateMin: value('dateMin'), dateMax: value('dateMax'),
-          placeRaw: value('placeRaw'), place: value('place'), hasProof: value('hasProof'),
+          placeRaw: value('placeRaw'), place: value('place'), latitude: value('latitude'), longitude: value('longitude'), hasProof: value('hasProof'),
         })
         .prepare()
       const insertMember = tx

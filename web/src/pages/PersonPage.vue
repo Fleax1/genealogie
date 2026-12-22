@@ -3,6 +3,7 @@ import { computed, ref, useTemplateRef, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
+import { lifePath } from '../../../core/map-events.ts'
 import { displayName } from '../../../core/names.ts'
 import { canEdit, canModify } from '../../../core/sharing.ts'
 import DeletePerson from '../components/DeletePerson.vue'
@@ -30,6 +31,7 @@ const { chooseRoot } = useRoot(treeId)
 const sheet = useTemplateRef('sheet')
 const isDeleting = ref(false)
 const mayModify = computed(() => summary.value && canModify(summary.value.access))
+const hasPlaces = computed(() => tree.value && lifePath(tree.value, personId.value).length > 0)
 const isRoot = computed(() => summary.value?.root?.id === personId.value)
 
 /** Écran d'où l'on vient, quand c'est une autre fiche ou la liste de cet arbre. */
@@ -47,6 +49,7 @@ const previous = computed(() => {
   if (name === 'wheel') return 'Retour à la roue'
   if (name === 'descent') return 'Retour à la descendance'
   if (name === 'link') return 'Retour au lien de parenté'
+  if (name === 'map') return 'Retour à la carte'
   if (name === 'history') return 'Retour à l’historique'
   const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined
   return from && `Retour à ${displayName(from)}`
@@ -81,6 +84,7 @@ watchEffect(() => {
           <UButton icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Voir sa famille en arbre</UButton>
           <UButton v-if="hasChildren(tree, personId)" color="neutral" variant="subtle" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId } }">Voir sa descendance</UButton>
           <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
+          <UButton v-if="hasPlaces" color="neutral" variant="subtle" icon="i-lucide-map" :to="{ name: 'map', params: { treeId }, query: { personne: personId } }">Voir sur la carte</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-image-plus" @click="sheet?.addPhoto()">Ajouter une photo</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
