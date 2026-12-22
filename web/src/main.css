@@ -295,7 +295,9 @@
   --chart-female: #e2695a;
   --chart-other: #71717a;
 }
+/* Quand la fenêtre rétrécit, l'ancien dessin dépasse un instant : il ne doit pas élargir la page. */
 .chart-box {
+  overflow: hidden;
   -webkit-tap-highlight-color: transparent;
 }
 .chart-tip-title {
