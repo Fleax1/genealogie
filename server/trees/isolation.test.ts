@@ -81,7 +81,11 @@ describe('étanchéité', () => {
     await server.edit(id, (await server.people(id, 'jean'))[0]!.id, { kind: 'delete-event', at: 1 })
     const [change] = (await server.history(id)).changes
     expect((await server.undo(id, change!.id)).status).toBe(200)
-    await server.history(id, (await server.people(id, 'anne'))[0]!.id)
+    const [anne, rose] = [(await server.people(id, 'anne'))[0]!.id, (await server.people(id, 'rose'))[0]!.id]
+    await server.relate(id, { kind: 'child', of: anne, familyId: null, pedigree: 'birth', who: { person: { given: 'Paul', surname: '', sex: '', birth: { date: '', place: '' }, isDead: false, death: { date: '', place: '' } } } })
+    const { body } = await server.relate(id, { kind: 'delete', personId: rose })
+    expect((await server.undo(id, body.changeId)).status).toBe(200)
+    await server.history(id, anne)
     await server.call('GET', '/trees')
     const scope = openTree(server.db, 'local', id)!
     inviteGuest(server.db, scope, 'cousine@example.com', { role: 'reader', seesLiving: false })

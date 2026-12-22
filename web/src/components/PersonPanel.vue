@@ -32,6 +32,7 @@ defineEmits<{ close: []; link: [] }>()
       <UButton v-if="canLink" class="flex-1 justify-center whitespace-nowrap" size="lg" color="neutral" variant="ghost" icon="i-lucide-waypoints" @click="$emit('link')">Lien avec…</UButton>
       <UButton v-if="hasDescent" class="flex-1 justify-center whitespace-nowrap" size="lg" color="neutral" variant="ghost" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId: person.id } }">Sa descendance</UButton>
     </div>
+    <div v-if="$slots.add" class="mt-2"><slot name="add" /></div>
     <UButton class="absolute top-2 right-2" color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Fermer" @click="$emit('close')" />
   </aside>
 </template>

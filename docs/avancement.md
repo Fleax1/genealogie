@@ -8,7 +8,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 
 Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Tous les lots sont faits. Lots 8 à 12 à tester.**
 
-Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lot 13 à tester.**
+Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lots 13 et 14 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -390,9 +390,25 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## Lot 14. Ajouter et relier des proches
 
-- Toucher « Père inconnu » ou « Mère inconnue » dans la vue famille ouvre la saisie de ce parent, déjà relié (demande du propriétaire).
-- Depuis une fiche : ajouter un parent, un conjoint, un enfant, un frère ou une sœur, nouveau ou déjà dans l'arbre.
-- Filiation de naissance, adoptive, reconnue ou incertaine. Délier deux personnes, supprimer une fiche, commencer un arbre sans fichier.
+**Contenu**
+- Vue famille : toucher « Père inconnu », « Mère inconnue » ou « Conjoint inconnu » ouvre la saisie de cette personne, déjà reliée (demande du propriétaire).
+- Depuis une fiche, ou depuis la personne choisie dans la vue famille : « Ajouter un proche » (père, mère, conjoint, enfant, frère ou sœur), nouveau ou déjà dans l'arbre.
+- Filiation de naissance, enfant reconnu, adoption ou incertaine. « Modifier les liens » change cette nature et détache deux personnes.
+- « Supprimer la fiche » sur la page d'une personne. « Commencer sans fichier » dans un arbre vide.
+- Tout passe par l'historique et s'annule, y compris une fiche ajoutée ou supprimée.
+
+**Critères de fin**
+- Un lien est écrit des deux côtés, comme le demande la norme, et se lit comme après un import du même contenu.
+- Annuler un ajout, un lien, un détachement ou une suppression redonne la base à l'identique, informations ignorées comprises.
+- Personne ne devient son propre ancêtre, et une famille n'a pas plus de deux parents.
+- Une personne supprimée reste citée en toutes lettres là où elle était témoin, sans révéler le nom d'une personne vivante.
+- Une personne d'un autre arbre ne peut pas être reliée. Un invité a les mêmes droits que pour modifier une fiche.
+
+**À vérifier par toi**
+- Dans la vue famille, touche « Père inconnu » : saisis-le, il prend sa place. Le message permet d'annuler.
+- Sur une fiche, ajoute un conjoint avec la date du mariage, puis un enfant de cette union.
+- « Modifier les liens » : change une filiation, détache quelqu'un, puis annule depuis « Historique ».
+- Crée un arbre d'essai et choisis « Commencer sans fichier ».
 
 ## Lot 15. Photos et portrait
 
@@ -553,6 +569,20 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
   - pas encore modifiables, mais conservés : adresses, âges, témoins, sources, notes mises en forme ou partagées. Une mention « n'a pas eu lieu » (`NO`) se supprime seulement ;
   - l'adresse d'un invité n'apparaît dans l'historique que pour le propriétaire.
 - **Rapidité mesurée** (lot 13), en local avec 50 000 individus : une modification est enregistrée et visible partout en 1,7 à 3,4 s, car le navigateur relit tout l'arbre. Sur un arbre de quelques centaines de personnes, c'est immédiat.
+- **Liens de famille** (lot 14) : `core/relatives.ts` prépare toutes les fiches touchées par un changement, `server/trees/writer.ts` les écrit d'un coup. `core/relative-choices.ts` décide de ce que le formulaire propose. Migration `0006_liens` : une colonne ajoutée à `change_records`, pour remettre une fiche supprimée à sa place avec ses informations ignorées.
+- **Filiation dans le GEDCOM** (vérifié sur gedcom.io, 7.0) : naissance `PEDI BIRTH`, adoption `PEDI ADOPTED`, enfant reconnu `PEDI OTHER` avec la phrase « Enfant reconnu », car la norme n'a pas de mot pour lui, incertaine `STAT CHALLENGED`. `STAT DISPROVEN` (« réfutée ») n'est pas distingué. Un arbre importé avant ce lot garde son ancienne lecture de ces deux derniers cas jusqu'à une modification ou un réimport.
+- **Arbre sans fichier** (lot 14) : il part d'un GEDCOM vide, importé comme les autres, au nom vide. Versions, sauvegardes et réimport n'ont rien de particulier à prévoir.
+- Choix par défaut du lot 14, à confirmer par le propriétaire :
+  - la racine ne se supprime pas tant qu'il reste quelqu'un d'autre. La première personne d'un arbre commencé sans fichier devient la racine ;
+  - des seconds parents sont proposés comme « incertains ». Une seule filiation incertaine garde ses numéros Sosa, avec un signalement ;
+  - le nom du père est proposé pour ses enfants et ses parents, celui de la personne pour ses frères et sœurs. Rien n'est supposé pour une mère ou un conjoint. « Décédé » n'est jamais coché d'avance ;
+  - s'il y a plusieurs unions, l'appli demande laquelle au lieu d'en choisir une ;
+  - un parent déjà dans l'arbre et marié : l'enfant rejoint son union au lieu d'en créer une seconde ;
+  - un enfant daté se range par naissance dans sa famille. Sans date, il va à la fin ;
+  - une famille qui ne relie plus personne et ne porte aucune information disparaît ;
+  - un changement de lien préparé sur un arbre qui a changé entre-temps est refusé, et l'écran se met à jour ;
+  - un nouveau message d'annulation remplace le précédent. Les changements plus anciens s'annulent depuis « Historique ».
+- **Rapidité mesurée** (lot 14), au serveur avec 50 000 individus : ajouter ou annuler prend 0,2 s, supprimer une fiche 1,5 s, car tout l'arbre est parcouru pour trouver où elle est citée. Le navigateur relit ensuite l'arbre, comme au lot 13.
 
 ## Constats sur les fichiers du propriétaire
 
@@ -574,6 +604,8 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## Idées hors lot
 
+- Ajouter un parent depuis « Père inconnu » dans l'ascendance et la roue, comme dans la vue famille.
+- À l'ajout d'une personne, signaler une fiche du même nom déjà dans l'arbre.
 - Distance en kilomètres entre les naissances des conjoints : demande une liste des communes avec leurs coordonnées. À faire avec la carte (phase 7).
 - Prévenir l'invité par e-mail : l'appli n'en envoie pas aujourd'hui, le propriétaire copie un message.
 - La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.

@@ -191,7 +191,7 @@ describe('invitation', () => {
 describe('droits d’un invité', () => {
   /** Ce qu'un invité peut demander. Toute autre route d'arbre lui est refusée, même ajoutée plus tard. */
   const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/media/:recordId/:position']
-  const MODIFY = ['POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo']
+  const MODIFY = ['POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives']
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions']
 
   it.each([
@@ -213,7 +213,7 @@ describe('droits d’un invité', () => {
     expect(dumpTree(server.db, id)).toEqual(before)
     for (const route of open) {
       const [method = '', path = ''] = route.split(' ')
-      // Ces deux-là demandent une vraie saisie : elles ont leur test dans history.test.ts. Ici, elles ne sont pas interdites.
+      // Celles-là demandent une vraie saisie : elles ont leur test dans history.test.ts et relatives.test.ts. Ici, elles ne sont pas interdites.
       if (method === 'POST') {
         expect([route, await statusOf(guest, method, path.replace(':treeId', String(id)).replace(/:\w+/g, '1'), {})]).toEqual([route, expect.toBeOneOf([400, 404])])
         continue

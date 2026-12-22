@@ -9,8 +9,8 @@ import { gapText } from '../missing.ts'
 import GapBadge from './GapBadge.vue'
 import PersonDisc from './PersonDisc.vue'
 
-const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean }>()
-defineEmits<{ choose: []; more: [] }>()
+const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean; /** Ce que ferait une carte inconnue si on la touchait. Absent : elle ne se touche pas. */ addLabel?: string | undefined }>()
+defineEmits<{ choose: []; more: []; add: [] }>()
 
 const { width, height } = FAMILY_CARD
 const middle = width / 2
@@ -71,9 +71,15 @@ const label = computed(() => (props.person ? [displayName(props.person), props.p
     </g>
     <GapBadge v-if="gaps?.length" :gaps="gaps" :x="width - 6" :y="6" />
   </g>
-  <g v-else class="tree-card is-unknown">
+  <g
+    v-else class="tree-card is-unknown" :role="addLabel && 'button'" :tabindex="addLabel ? 0 : undefined" :aria-label="addLabel"
+    @click="addLabel && $emit('add')" @keydown.enter.prevent="addLabel && $emit('add')" @keydown.space.prevent="addLabel && $emit('add')"
+  >
+    <title v-if="addLabel">{{ addLabel }}</title>
+    <rect v-if="addLabel" class="halo" x="-6" y="-6" :width="width + 12" :height="height + 12" rx="22" />
     <rect class="surface" x="0.75" y="0.75" :width="width - 1.5" :height="height - 1.5" rx="16" />
-    <PersonDisc :cx="middle" :cy="42" :r="29" />
+    <PersonDisc v-if="!addLabel" :cx="middle" :cy="42" :r="29" />
+    <g v-else class="add" :transform="`translate(${middle} 42)`"><circle r="29" /><path d="M-9 0H9M0 -9V9" /></g>
     <text class="life" :x="middle" y="95" text-anchor="middle">{{ unknown[0] }}</text>
     <text class="life" :x="middle" y="111" text-anchor="middle">{{ unknown[1] }}</text>
   </g>

@@ -71,7 +71,7 @@ export const hasText = (tag: string) => TEXT_EVENTS.has(tag)
 /** La norme exige qu'ils soient nommés. */
 export const needsType = (tag: string) => tag === 'EVEN' || tag === 'FACT' || tag === 'IDNO'
 
-const structure = (tag: string, payload?: string, children: GedcomStructure[] = []): GedcomStructure =>
+export const structure = (tag: string, payload?: string, children: GedcomStructure[] = []): GedcomStructure =>
   ({ tag, ...(payload !== undefined && { payload }), children, line: 0, lineCount: 0 })
 /** Texte d'une ligne, sans espaces autour. Le formulaire et le fichier se comparent sous cette forme. */
 const tidy = (text: string) => text.replace(/[\r\n]+/g, ' ').trim()
@@ -87,7 +87,7 @@ function withPayload(before: GedcomStructure, payload: string): GedcomStructure 
 }
 
 /** Remplace, retire (null) ou ajoute des lignes. Un ajout suit la dernière ligne du même tag : l'ordre dit la préférence. */
-function rebuild(parent: GedcomStructure, changes: ReadonlyMap<number, GedcomStructure | null>, added: readonly GedcomStructure[] = []): GedcomStructure {
+export function rebuild(parent: GedcomStructure, changes: ReadonlyMap<number, GedcomStructure | null>, added: readonly GedcomStructure[] = []): GedcomStructure {
   const children = parent.children.flatMap((child, at) => {
     const change = changes.get(at)
     return change === null ? [] : [change ?? child]
@@ -290,15 +290,15 @@ const TEXT_MAX = 200_000
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g
 
-type Fields = Record<string, unknown>
-const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
-const isRank = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
+export type Fields = Record<string, unknown>
+export const isFields = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value)
+export const isRank = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
 
-function readText(value: unknown, max = LINE_MAX): string | undefined {
+export function readText(value: unknown, max = LINE_MAX): string | undefined {
   if (typeof value !== 'string' || value.length > max) return undefined
   return value.replaceAll('\r\n', '\n').replace(CONTROL, '')
 }
-const readLine = (value: unknown) => {
+export const readLine = (value: unknown) => {
   const text = readText(value)
   return text === undefined ? undefined : tidy(text)
 }

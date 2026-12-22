@@ -1,4 +1,5 @@
 import type { CompactFamily, TreeIndex } from './compact.ts'
+import { NOT_BY_BLOOD } from './gedcom/family-links.ts'
 
 export interface Parentage {
   family: CompactFamily
@@ -6,13 +7,11 @@ export interface Parentage {
   mother: number | undefined
   /** Aucune autre filiation connue : elle s'affiche, mais ne donne pas de numéro Sosa. */
   isAdoptive: boolean
-  /** Plusieurs filiations possibles, sans que le fichier dise laquelle est celle de naissance. */
+  /** Filiation mise en doute, ou plusieurs possibles sans que l'on sache laquelle est celle de naissance. */
   isUncertain: boolean
 }
 
-const NOT_BY_BLOOD = ['ADOPTED', 'FOSTER', 'SEALING']
-
-/** Sûreté d'une filiation. « possible » : le fichier en donne plusieurs, sans dire que celle-ci est celle de naissance. */
+/** Sûreté d'une filiation. « possible » : elle est mise en doute, ou le fichier en donne plusieurs sans dire que celle-ci est celle de naissance. */
 export type FiliationKind = 'known' | 'possible' | 'adoptive'
 export interface Filiation {
   family: CompactFamily
@@ -26,10 +25,12 @@ export function filiationsOf({ parentFamilies }: TreeIndex, id: number): Filiati
   const isByBlood = (family: CompactFamily) => !NOT_BY_BLOOD.includes(pedigree(family))
   const byBlood = families.filter(isByBlood)
   const byBirth = byBlood.filter((family) => pedigree(family) === 'BIRTH')
-  const first = byBirth.length > 0 ? byBirth : byBlood
+  const sure = byBlood.filter((family) => pedigree(family) !== 'CHALLENGED')
+  const first = byBirth.length > 0 ? byBirth : sure.length > 0 ? sure : byBlood
   const kindOf = (family: CompactFamily): FiliationKind =>
-    !isByBlood(family) ? 'adoptive' : first.length === 1 && family === first[0] ? 'known' : 'possible'
-  return [...first, ...byBlood.filter((family) => !first.includes(family)), ...families.filter((family) => !isByBlood(family))]
+    !isByBlood(family) ? 'adoptive' : first.length === 1 && family === first[0] && pedigree(family) !== 'CHALLENGED' ? 'known' : 'possible'
+  const rest = byBlood.filter((family) => !first.includes(family))
+  return [...first, ...rest.filter((family) => sure.includes(family)), ...rest.filter((family) => !sure.includes(family)), ...families.filter((family) => !isByBlood(family))]
     .map((family) => ({ family, kind: kindOf(family) }))
 }
 

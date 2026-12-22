@@ -234,10 +234,11 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
     const proofs = events.map(({ field, label, event }) => ({ field, label, isKnown: event.hasProof === true }))
 
     const parentage = parentageOf(tree, id)
+    const isAlone = (tree.parentFamilies.get(id)?.length ?? 0) < 2
     const parent = (one: number | undefined): FieldStatus => {
       if (one === undefined) return { state: 'missing' }
       const text = displayName(tree.personOf.get(one))
-      const note = parentage?.isAdoptive ? 'Filiation adoptive seulement' : parentage?.isUncertain ? 'Plusieurs filiations possibles' : undefined
+      const note = parentage?.isAdoptive ? 'Filiation adoptive seulement' : parentage?.isUncertain ? (isAlone ? 'Filiation incertaine' : 'Plusieurs filiations possibles') : undefined
       return { state: note || text === UNNAMED ? 'vague' : 'complete', text, ...(note && { note }) }
     }
 

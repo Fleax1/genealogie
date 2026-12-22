@@ -36,7 +36,7 @@ const QUALITIES: Record<string, string> = {
 export const qualityLabel = (quality: string): string | undefined => QUALITIES[quality]
 
 const PEDIGREES: Record<string, string> = {
-  ADOPTED: 'par adoption', FOSTER: 'famille d’accueil', SEALING: 'par scellement', OTHER: 'autre filiation',
+  ADOPTED: 'par adoption', FOSTER: 'famille d’accueil', SEALING: 'par scellement', RECOGNIZED: 'filiation reconnue', CHALLENGED: 'filiation incertaine', OTHER: 'autre filiation',
 }
 /** Rien pour BIRTH : la norme précise qu'il ne garantit pas un lien biologique. */
 export const pedigreeLabel = (pedigree: string | undefined): string | undefined =>

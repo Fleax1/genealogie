@@ -96,6 +96,17 @@ describe('vue famille', () => {
     expect(ids(layout(treeOf([])).nodes)).toEqual([10])
   })
 
+  it('une place inconnue dit quel lien saisir', () => {
+    const missingOf = (tree: ReturnType<typeof treeOf>, options = {}) => layout(tree, { up: 2, ...options }).nodes.flatMap(({ missing }) => missing ?? [])
+    expect(missingOf(treeOf([{ id: 100, partners: [3], children: [10] }, { id: 101, partners: [10], children: [14] }]))).toEqual(expect.arrayContaining([
+      { kind: 'parent', of: 10, familyId: 100, sex: 'M' },
+      { kind: 'parent', of: 3, familyId: null, sex: 'M' },
+      { kind: 'parent', of: 3, familyId: null, sex: 'F' },
+      { kind: 'partner', of: 10, familyId: 101 },
+    ]))
+    expect(missingOf(treeOf([]), { isKept: (id: number) => id === 10 })).toEqual([])
+  })
+
   it('règle les générations et les collatéraux', () => {
     const shown = (options: Partial<FamilyOptions>) => ids(layout(treeOf(families), options).nodes)
     expect(shown({ up: 0, down: 0 })).toEqual([10, 11])

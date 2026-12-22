@@ -8,6 +8,7 @@ import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import { displayName } from '../../core/names.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
+import type { RelativeEdit } from '../../core/relatives.ts'
 import { buildSearchIndex, searchPeople } from '../../core/search.ts'
 import type { ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import { createApp } from '../../server/app.ts'
@@ -77,12 +78,15 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
     const { recordId, revision } = (await details(id, personId)).editable![rank]!
     return call('POST', `/trees/${id}/records/${recordId}/edits`, { revision, edit: change })
   }
+  /** Ajoute, relie, détache ou supprime une personne, comme le fait sa fiche. */
+  const relate = async (id: number, change: RelativeEdit) =>
+    call('POST', `/trees/${id}/relatives`, { version: (await tree(id)).version, edit: change })
   const history = async (id: number, personId?: number) =>
     (await call('GET', `/trees/${id}/changes${personId === undefined ? '' : `?person=${personId}`}`)).body as TreeHistory
   const undo = (id: number, changeId: number) => call('POST', `/trees/${id}/changes/${changeId}/undo`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, edit, history, undo, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, edit, relate, history, undo, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

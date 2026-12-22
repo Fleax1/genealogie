@@ -11,6 +11,8 @@ export const isSettings = (value: unknown): value is FilterSettings =>
   isRecord(value) && typeof value.isOn === 'boolean' && (value.side === undefined || value.side === 'paternal' || value.side === 'maternal') &&
   isGeneration(value.from) && isGeneration(value.to)
 
+export const UNCERTAIN_FILIATION = 'Filiation incertaine : les numéros Sosa suivent la plus probable, ou la première notée.'
+
 /** Un réglage par arbre, commun à tous les écrans. */
 const settings = new Map<number, Ref<FilterSettings>>()
 function settingsOf(treeId: number) {

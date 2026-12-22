@@ -33,7 +33,7 @@ const target = ({ id, job, access, import: current }: TreeSummary) => ({
       <p v-else-if="isLoaded && !isOwner" class="max-w-prose text-lg text-pretty text-muted">Aucun arbre n’est partagé avec toi pour l’instant.</p>
       <template v-else-if="isLoaded">
         <p class="max-w-prose text-lg text-pretty text-muted">
-          Crée ton premier arbre, puis importe un fichier GEDCOM ou GDZ.
+          Crée ton premier arbre, puis importe un fichier GEDCOM ou GDZ, ou commence par une personne.
         </p>
         <UButton size="xl" icon="i-lucide-plus" @click="emit('create')">Créer un arbre</UButton>
       </template>
@@ -68,10 +68,10 @@ const target = ({ id, job, access, import: current }: TreeSummary) => ({
             </p>
             <p class="text-sm text-muted">
               {{ tree.root ? `Racine : ${tree.root.name}` : 'Aucune racine choisie' }}<br>
-              Importé le {{ formatDate(tree.import.importedAt) }}
+              {{ ownsTree(tree.access) && tree.import.fileName === '' ? 'Commencé' : 'Importé' }} le {{ formatDate(tree.import.importedAt) }}
             </p>
           </template>
-          <p v-else class="text-sm text-muted">Aucun fichier importé.</p>
+          <p v-else class="text-sm text-muted">Arbre vide.</p>
           <div v-if="tree.job" class="mt-auto">
             <JobProgress v-if="tree.job.state === 'queued' || tree.job.state === 'running'" :job="tree.job" />
             <p v-else-if="tree.job.state === 'confirm'" class="text-sm font-medium text-warning">Import à confirmer</p>

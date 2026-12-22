@@ -10,6 +10,7 @@ import JobProgress from '../components/JobProgress.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import PersonSheet from '../components/PersonSheet.vue'
+import StartTree from '../components/StartTree.vue'
 import TreeDot from '../components/TreeDot.vue'
 import TreeForm from '../components/TreeForm.vue'
 import { useRoot } from '../root.ts'
@@ -42,6 +43,10 @@ watch(() => tree.value?.import?.importedAt, async (importedAt) => {
     fail(error)
   }
 }, { immediate: true })
+
+/** Rempli à la main depuis le début : il n'a pas de rapport d'import. */
+const isHandmade = computed(() => owns.value && tree.value?.import?.fileName === '')
+const isEmpty = computed(() => tree.value !== undefined && (!tree.value.import || tree.value.import.individuals === 0))
 
 const counters = computed(() => {
   const current = tree.value?.import
@@ -103,7 +108,7 @@ async function removeTree() {
 
     <p v-if="!owns" class="max-w-prose text-muted">
       Cet arbre est partagé avec toi.
-      <template v-if="canModify(tree.access)">Tu peux tout consulter, modifier les fiches, choisir l’individu racine et ignorer une information introuvable. Tes changements sont gardés dans l’<RouterLink :to="{ name: 'history', params: { treeId } }" class="text-primary underline underline-offset-4">historique</RouterLink>.</template>
+      <template v-if="canModify(tree.access)">Tu peux tout consulter, modifier les fiches, ajouter des proches, choisir l’individu racine et ignorer une information introuvable. Tes changements sont gardés dans l’<RouterLink :to="{ name: 'history', params: { treeId } }" class="text-primary underline underline-offset-4">historique</RouterLink>.</template>
       <template v-else-if="mayEdit">Tu peux tout consulter, choisir l’individu racine et ignorer une information introuvable.</template>
       <template v-else>Tu peux tout consulter, sans rien modifier.</template>
       <template v-if="!tree.access.seesLiving">Les informations des personnes vivantes sont masquées.</template>
@@ -117,13 +122,16 @@ async function removeTree() {
       <UButton color="neutral" variant="subtle" :to="{ name: 'import', params: { treeId } }">Voir l’import</UButton>
     </section>
 
-    <section v-if="!tree.import && !tree.job" class="rounded-xl p-8 text-center ring ring-default">
+    <section v-if="isEmpty && !tree.job" class="rounded-xl p-8 text-center ring ring-default">
       <h2 class="text-lg font-semibold text-highlighted">Cet arbre est vide</h2>
-      <p class="mt-1 text-muted">{{ owns ? 'Importe un fichier GEDCOM ou GDZ pour le remplir.' : 'Son propriétaire n’a pas encore importé de fichier.' }}</p>
-      <UButton v-if="owns" class="mt-5" size="lg" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">Importer un fichier</UButton>
+      <p class="mt-1 text-muted">{{ owns ? 'Importe un fichier GEDCOM ou GDZ, ou commence par une personne.' : 'Son propriétaire ne l’a pas encore rempli.' }}</p>
+      <div v-if="owns" class="mt-5 flex flex-wrap justify-center gap-2">
+        <UButton size="lg" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">Importer un fichier</UButton>
+        <StartTree :tree-id="treeId" />
+      </div>
     </section>
 
-    <template v-if="tree.import">
+    <template v-if="tree.import && !isEmpty">
       <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
         <div v-for="counter in counters" :key="counter.label" class="flex flex-col-reverse rounded-xl p-5 ring ring-default">
           <dt class="text-sm text-muted">{{ counter.label }}</dt>
@@ -159,14 +167,14 @@ async function removeTree() {
       <section v-if="owns" aria-labelledby="report-title" class="space-y-5 rounded-xl p-5 ring ring-default">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 id="report-title" class="text-lg font-semibold text-highlighted">Rapport d’import</h2>
+            <h2 id="report-title" class="text-lg font-semibold text-highlighted">{{ isHandmade ? 'Commencé dans l’appli' : 'Rapport d’import' }}</h2>
             <p class="text-sm text-muted">{{ formatDate(tree.import.importedAt) }}</p>
           </div>
           <UButton v-if="!tree.job" color="neutral" variant="subtle" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">
-            Remplacer par un nouveau fichier
+            {{ isHandmade ? 'Remplacer par un fichier' : 'Remplacer par un nouveau fichier' }}
           </UButton>
         </div>
-        <ImportReport v-if="report" :report="report" />
+        <ImportReport v-if="report && !isHandmade" :report="report" />
       </section>
     </template>
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ancestorsOf, branchOf, directAncestors, generationOf, parentageOf, type AncestorFilter } from './ancestors.ts'
+import { ancestorsOf, branchOf, directAncestors, filiationsOf, generationOf, parentageOf, type AncestorFilter } from './ancestors.ts'
 import { indexTree, type CompactFamily } from './compact.ts'
 
 /** Les identifiants pairs sont des hommes, sauf indication contraire. */
@@ -40,6 +40,18 @@ describe('filiation suivie', () => {
     expect(parentageOf(treeOf([adoption, couple(101, 4, 5, 1)]), 1)).toMatchObject({ father: 4, isAdoptive: false, isUncertain: false })
     expect(parentageOf(treeOf([adoption]), 1)).toMatchObject({ father: 2, isAdoptive: true })
     expect(numbers([adoption])).toEqual({ 1: [1] })
+  })
+})
+
+describe('filiation mise en doute', () => {
+  const doubtful = { ...couple(100, 2, 3, 1), pedigrees: { 1: 'CHALLENGED' } }
+  it('est signalée même seule, et garde son numéro Sosa', () => {
+    expect(parentageOf(treeOf([doubtful]), 1)).toMatchObject({ father: 2, isAdoptive: false, isUncertain: true })
+    expect(numbers([doubtful])).toMatchObject({ 2: [2] })
+  })
+  it('passe après une filiation sans doute, qui reste sûre', () => {
+    expect(parentageOf(treeOf([doubtful, couple(101, 4, 5, 1)]), 1)).toMatchObject({ father: 4, isUncertain: false })
+    expect(filiationsOf(treeOf([doubtful, couple(101, 4, 5, 1)]), 1).map(({ kind }) => kind)).toEqual(['known', 'possible'])
   })
 })
 

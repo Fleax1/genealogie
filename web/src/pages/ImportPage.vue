@@ -7,6 +7,7 @@ import type { ImportAnswers, ImportQuestion } from '../../../core/trees.ts'
 import { api, uploadTree } from '../api.ts'
 import JobProgress from '../components/JobProgress.vue'
 import MissingTree from '../components/MissingTree.vue'
+import StartTree from '../components/StartTree.vue'
 import TreeDot from '../components/TreeDot.vue'
 import { formatNumber, messageOf, plural, useTrees } from '../trees.ts'
 
@@ -46,7 +47,8 @@ watch(file, async (chosen) => {
 // L'import est fini quand la date de l'arbre en place change.
 watch(() => tree.value?.import?.importedAt, (now, before) => {
   if (now === undefined || !isReady.value) return
-  if (now !== before) {
+  // Un arbre commencé sans fichier ouvre déjà la vue famille.
+  if (now !== before && tree.value?.import?.fileName !== '') {
     toast.add({ title: 'Import terminé', icon: 'i-lucide-check', color: 'success' })
     router.push({ name: 'tree', params: { treeId } })
   }
@@ -218,6 +220,10 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
             ? 'Rien n’est remplacé sans ta confirmation. Les modifications faites dans l’appli sont remplacées par le fichier. La racine et les informations ignorées sont conservées.'
             : 'Le fichier reste dans l’appli. Il n’est envoyé à aucun service extérieur.' }}
         </p>
+        <div v-if="!tree.import" class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-6">
+          <p class="text-default">Pas de fichier ? Commence par une personne, puis ajoute ses proches.</p>
+          <StartTree :tree-id="treeId" />
+        </div>
       </template>
     </div>
   </UContainer>

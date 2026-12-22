@@ -2,7 +2,7 @@ import { sql } from 'drizzle-orm'
 import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { DateKind } from '../../core/dates.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
-import { MISSING_FIELDS } from '../../core/missing.ts'
+import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
 import { SHARE_ROLES } from '../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/trees.ts'
 
@@ -321,6 +321,16 @@ export const changes = sqliteTable(
   ],
 )
 
+/** Rang, origine et informations ignorées d'un enregistrement supprimé. */
+export interface KeptRecord {
+  position: number
+  authorId: string
+  origin: 'import' | 'manual' | 'claude'
+  status: 'official' | 'draft'
+  createdAt: number
+  marks: { field: MissingField; authorId: string; origin: 'import' | 'manual' | 'claude'; status: 'official' | 'draft'; createdAt: number }[]
+}
+
 /** Enregistrements touchés par un changement, avant et après. Sans lien vers `records` : l'historique survit à un réimport. */
 export const changeRecords = sqliteTable(
   'change_records',
@@ -332,6 +342,8 @@ export const changeRecords = sqliteTable(
     before: text({ mode: 'json' }).$type<GedcomStructure>(),
     /** null s'il n'existe plus après. */
     after: text({ mode: 'json' }).$type<GedcomStructure>(),
+    /** Pour un enregistrement supprimé : ce qu'il faut pour le remettre à sa place, et qui n'est pas dans sa structure. */
+    kept: text({ mode: 'json' }).$type<KeptRecord>(),
   },
   (table) => [
     primaryKey({ columns: [table.treeId, table.changeId, table.recordId] }),

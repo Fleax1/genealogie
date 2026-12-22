@@ -66,7 +66,7 @@ const warnings = computed(() => {
   const all = drawn.filter((one) => one !== undefined)
   return [
     ...(all.some(({ isHalf }) => isHalf) ? ['Demi-parenté : les deux lignées viennent d’unions différentes d’un même ancêtre.'] : []),
-    ...(all.some(({ kind }) => kind === 'possible') ? ['Lien à vérifier : le fichier donne plusieurs filiations possibles à une personne du chemin, en pointillés.'] : []),
+    ...(all.some(({ kind }) => kind === 'possible') ? ['Lien à vérifier : la filiation d’une personne du chemin est incertaine, en pointillés.'] : []),
     ...(all.some(({ kind }) => kind === 'adoptive') ? ['Le chemin passe par une adoption ou une famille d’accueil, en pointillés.'] : []),
   ]
 })

@@ -8,10 +8,26 @@ export interface FamilyLink {
   role: 'partner' | 'child'
   /** Rôle donné par la famille. Absent si seule la personne note le lien. */
   side?: 'HUSB' | 'WIFE'
-  /** Type de filiation donné par le fichier : BIRTH, ADOPTED, FOSTER… */
+  /** Type de filiation donné par le fichier, lu par `pedigreeOf`. */
   pedigree?: string
   inFamily: boolean
   inIndividual: boolean
+}
+
+/** Filiations qui ne sont pas du sang, selon la norme. */
+export const NOT_BY_BLOOD = ['ADOPTED', 'FOSTER', 'SEALING']
+
+/**
+ * Type de filiation d'un lien FAMC : celui de la norme (BIRTH, ADOPTED, FOSTER…), ou l'un de deux ajouts de l'appli.
+ * RECOGNIZED : enfant reconnu, que la norme n'exprime que par « OTHER » et une phrase.
+ * CHALLENGED : filiation mise en doute. Une adoption le reste, même contestée.
+ */
+export function pedigreeOf(link: GedcomStructure): string | undefined {
+  const type = childOf(link, 'PEDI')
+  const pedigree = type?.payload
+  if (pedigree && NOT_BY_BLOOD.includes(pedigree)) return pedigree
+  if (childOf(link, 'STAT')?.payload === 'CHALLENGED') return 'CHALLENGED'
+  return pedigree === 'OTHER' && /\breconnu/i.test(childOf(type!, 'PHRASE')?.payload ?? '') ? 'RECOGNIZED' : pedigree
 }
 
 /** Range les enregistrements par identifiant. En cas de doublon, le premier l'emporte. */
@@ -53,7 +69,7 @@ export function familyLinks(byId: ReadonlyMap<string, GedcomStructure>): FamilyL
       const key = keyOf(family, individual, role)
       const link = links.get(key) ?? { family, individual, role, inFamily: false, inIndividual: true }
       link.inIndividual = true
-      const pedigree = childOf(structure, 'PEDI')?.payload
+      const pedigree = pedigreeOf(structure)
       if (pedigree && role === 'child' && !link.pedigree) link.pedigree = pedigree
       links.set(key, link)
     }

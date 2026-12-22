@@ -1,4 +1,5 @@
 import type { Branch } from './ancestors.ts'
+import type { RelativeTarget } from './relative-choices.ts'
 import { boundsOf, type Box, type TreeLine } from './tree-drawing.ts'
 
 /** Cartes, couples et fratries posés étage par étage : commun à la vue famille et à la descendance. */
@@ -23,6 +24,8 @@ export interface FamilyNode {
   key: string
   /** Absent pour un parent ou un conjoint inconnu. */
   id?: number
+  /** Pour un inconnu : le lien qu'il aurait, prêt à être saisi. */
+  missing?: RelativeTarget
   relation: string
   /** 0 pour la personne centrale, 1 pour ses parents, -1 pour ses enfants. */
   level: number
@@ -110,7 +113,7 @@ export interface DrawnChild {
 
 export interface DrawnUnion {
   /** Sans identifiant : conjoint inconnu. Absent : conjoint masqué par le filtre. */
-  partner?: { id?: number; relation: string; sex?: string | undefined; branch?: Branch | undefined }
+  partner?: { id?: number; missing?: RelativeTarget; relation: string; sex?: string | undefined; branch?: Branch | undefined }
   /** Vers l'étage du dessous, dans l'ordre d'affichage. */
   children: readonly DrawnChild[]
   isDashed?: boolean

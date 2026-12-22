@@ -1,10 +1,11 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, isNotNull, lte, ne, notExists, notInArray, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, inArray, isNotNull, lte, max, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Contact } from '../../core/account.ts'
-import { applyEdit, type RecordEdit } from '../../core/edit.ts'
+import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { MissingField } from '../../core/missing.ts'
+import { applyRelativeEdit, type NewPerson, type RelativeEdit } from '../../core/relatives.ts'
 import { INVITATION_DAYS, type ShareInput } from '../../core/sharing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
@@ -28,10 +29,12 @@ import {
   unreadableLines,
   users,
   verifications,
+  type KeptRecord,
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { findChange, isUndoable, revisionOf } from './history.ts'
-import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, SETTINGS } from './queries.ts'
+import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, readVersion, SETTINGS } from './queries.ts'
+import { findRecord, findXref, linkPrint, memberRank, openRecordStore, readFamilyLinks } from './record-store.ts'
 
 const DAY = 24 * 3600 * 1000
 
@@ -40,7 +43,7 @@ const DAY = 24 * 3600 * 1000
  * la base, un test le vérifie. Il enregistre l'auteur, l'origine et le statut.
  */
 
-type Writer = Pick<AppDatabase, 'select' | 'insert' | 'update' | 'delete'>
+type Writer = Pick<AppDatabase, 'select' | 'insert' | 'update' | 'delete' | 'get'>
 
 const saveSetting = (tx: Writer, key: string, value: string) =>
   tx.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } }).run()
@@ -333,10 +336,11 @@ const eventRow = (event: PersonEvent) => ({
   hasProof: event.hasProof ?? false,
 })
 
-/** Remplace une fiche et refait sa lecture. Les liens de famille et les fichiers d'images ne changent pas ici. */
-function saveRecord(tx: Writer, { treeId }: TreeScope, recordId: number, structure: GedcomStructure): void {
+/** Remplace une fiche et refait sa lecture. Les liens de famille se refont à part, et les fichiers d'images ne changent pas ici. */
+function saveRecord(tx: Writer, scope: TreeScope, recordId: number, structure: GedcomStructure): void {
+  const { treeId } = scope
   const isRecord = and(eq(records.treeId, treeId), eq(records.id, recordId))
-  tx.update(records).set({ structure }).where(isRecord).run()
+  tx.update(records).set({ structure, xref: structure.xref ?? null }).where(isRecord).run()
   tx.delete(names).where(and(eq(names.treeId, treeId), eq(names.individualId, recordId))).run()
   tx.delete(events).where(and(eq(events.treeId, treeId), eq(events.recordId, recordId))).run()
   tx.delete(associations).where(and(eq(associations.treeId, treeId), eq(associations.recordId, recordId))).run()
@@ -350,17 +354,103 @@ function saveRecord(tx: Writer, { treeId }: TreeScope, recordId: number, structu
   }
   for (const [position, event] of reading.events.entries()) tx.insert(events).values({ treeId, recordId, position, ...eventRow(event) }).run()
   for (const xref of associatesOf(structure)) {
-    // Un identifiant en double désigne la première fiche, comme à l'import.
-    const target = tx.select({ id: records.id, kind: records.kind }).from(records)
-      .where(and(eq(records.treeId, treeId), eq(records.xref, xref))).orderBy(records.position).limit(1).get()
+    const target = findXref(tx, scope, xref)
     if (target?.kind === 'INDI') tx.insert(associations).values({ treeId, recordId, individualId: target.id }).run()
   }
 }
 
 interface RecordChange {
   recordId: number
-  before: GedcomStructure
-  after: GedcomStructure
+  /** null pour une fiche créée. */
+  before: GedcomStructure | null
+  /** null pour une fiche supprimée. */
+  after: GedcomStructure | null
+  /** Pour remettre à sa place une fiche supprimée plus tôt. */
+  kept?: KeptRecord | null
+}
+
+/** Ajoute une fiche, à la fin de l'arbre ou à la place qu'elle avait. */
+function insertRecord(tx: Writer, { treeId, userId }: TreeScope, recordId: number, structure: GedcomStructure, kept: KeptRecord | null | undefined): void {
+  const last = tx.select({ position: max(records.position) }).from(records).where(eq(records.treeId, treeId)).get()?.position ?? -1
+  const base = kept ?? { position: last + 1, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now(), marks: [] }
+  const known = new Map<string, boolean>()
+  /** Un invité parti sans laisser de trace ne peut plus être l'auteur. */
+  const authorOf = (id: string) => {
+    if (!known.has(id)) known.set(id, tx.select({ id: users.id }).from(users).where(eq(users.id, id)).get() !== undefined)
+    return known.get(id) ? id : userId
+  }
+  const { marks, authorId, ...row } = base
+  tx.insert(records).values({ ...row, id: recordId, treeId, kind: structure.tag, xref: structure.xref ?? null, structure, authorId: authorOf(authorId) }).run()
+  if (structure.tag !== 'INDI') return
+  tx.insert(individuals).values({ treeId, id: recordId }).run()
+  for (const mark of marks) tx.insert(exemptions).values({ ...mark, treeId, individualId: recordId, authorId: authorOf(mark.authorId) }).run()
+}
+
+/** Supprime une fiche, avec tout ce qui en est lu. Renvoie de quoi la remettre à sa place. */
+function removeRecord(tx: Writer, scope: TreeScope, recordId: number): KeptRecord {
+  const { treeId } = scope
+  const { position, authorId, origin, status, createdAt } = findRecord(tx, scope, recordId)!
+  const marks = tx.select({ field: exemptions.field, authorId: exemptions.authorId, origin: exemptions.origin, status: exemptions.status, createdAt: exemptions.createdAt })
+    .from(exemptions).where(and(eq(exemptions.treeId, treeId), eq(exemptions.individualId, recordId))).all()
+  tx.delete(records).where(and(eq(records.treeId, treeId), eq(records.id, recordId))).run()
+  return { position, authorId, origin, status, createdAt, marks }
+}
+
+/** Retire les liens d'une famille et referme leur place. Renvoie les personnes qu'elle reliait. */
+function clearMembers(tx: Writer, { treeId }: TreeScope, familyId: number): number[] {
+  const isMember = and(eq(familyMembers.treeId, treeId), eq(familyMembers.familyId, familyId))
+  const rows = tx.select({ id: familyMembers.individualId, position: familyMembers.position }).from(familyMembers).where(isMember).orderBy(asc(familyMembers.position)).all()
+  tx.delete(familyMembers).where(isMember).run()
+  // Des rangs qui se suivent se referment d'un coup.
+  const runs: { last: number; size: number }[] = []
+  for (const { position } of rows) {
+    const run = runs.at(-1)
+    if (run?.last === position - 1) Object.assign(run, { last: position, size: run.size + 1 })
+    else runs.push({ last: position, size: 1 })
+  }
+  for (const { last, size } of runs.reverse()) {
+    tx.update(familyMembers).set({ position: sql`${familyMembers.position} - ${size}` }).where(and(eq(familyMembers.treeId, treeId), gt(familyMembers.position, last))).run()
+  }
+  return [...new Set(rows.map(({ id }) => id))]
+}
+
+/** Relit les liens d'une famille et les range comme le ferait un import. */
+function saveMembers(tx: Writer, scope: TreeScope, familyId: number, before: readonly number[]): void {
+  const { treeId } = scope
+  const links = readFamilyLinks(tx, scope, familyId, before)
+  if (links.length === 0) return
+  const start = memberRank(tx, scope, familyId)
+  tx.update(familyMembers).set({ position: sql`${familyMembers.position} + ${links.length}` }).where(and(eq(familyMembers.treeId, treeId), gte(familyMembers.position, start))).run()
+  for (const [rank, { individualId, role, side = null, pedigree = null }] of links.entries()) {
+    tx.insert(familyMembers).values({ treeId, familyId, individualId, role, position: start + rank, side, pedigree }).run()
+  }
+}
+
+/** Familles dont les liens changent avec ces fiches. */
+function touchedFamilies(tx: Writer, scope: TreeScope, list: readonly RecordChange[]): Set<number> {
+  const found = new Set<number>()
+  for (const { recordId, before, after } of list) {
+    if (linkPrint(before) === linkPrint(after)) continue
+    if ((after ?? before)!.tag === 'FAM') found.add(recordId)
+    for (const { tag, pointer } of [...(before?.children ?? []), ...(after?.children ?? [])]) {
+      const family = (tag === 'FAMC' || tag === 'FAMS') && pointer !== undefined ? findXref(tx, scope, pointer) : undefined
+      if (family?.kind === 'FAM') found.add(family.id)
+    }
+  }
+  return found
+}
+
+/** La première personne d'un arbre vide en devient la racine. La racine ne se supprime pas tant qu'il reste quelqu'un d'autre. */
+function checkRoot(tx: Writer, { treeId }: TreeScope): void {
+  const rootId = tx.select({ rootId: trees.rootId }).from(trees).where(eq(trees.id, treeId)).get()!.rootId
+  const people = tx.select({ id: individuals.id }).from(individuals).where(eq(individuals.treeId, treeId)).limit(2).all()
+  if (rootId === null) {
+    if (people.length === 1) tx.update(trees).set({ rootId: people[0]!.id }).where(eq(trees.id, treeId)).run()
+    return
+  }
+  if (tx.select({ id: individuals.id }).from(individuals).where(and(eq(individuals.treeId, treeId), eq(individuals.id, rootId))).get()) return
+  if (people.length > 0) throw new EditError('Cette personne est l’individu racine de l’arbre. Choisis d’abord une autre racine.')
+  tx.update(trees).set({ rootId: null }).where(eq(trees.id, treeId)).run()
 }
 
 /** Applique un changement et le garde dans l'historique. Renvoie son numéro. */
@@ -370,15 +460,26 @@ function saveChange(tx: Writer, scope: TreeScope, importId: number, list: readon
   const { id } = tx.insert(changes)
     .values({ treeId, importId, undoes, authorId: userId, origin: 'manual', status: 'official', createdAt: now })
     .returning({ id: changes.id }).get()
+
+  const members = new Map([...touchedFamilies(tx, scope, list)].map((familyId) => [familyId, clearMembers(tx, scope, familyId)]))
+  const removed = new Map<number, KeptRecord>()
+  for (const { recordId, after } of list) if (after === null) removed.set(recordId, removeRecord(tx, scope, recordId))
+  for (const { recordId, before, after, kept } of list) if (before === null && after !== null) insertRecord(tx, scope, recordId, after, kept)
+  // Une fois toutes les fiches en place : l'une peut citer l'autre.
+  for (const { recordId, after } of list) if (after !== null) saveRecord(tx, scope, recordId, after)
+  const families = members.size === 0 ? [] : tx.select({ id: records.id }).from(records)
+    .where(and(eq(records.treeId, treeId), inArray(records.id, [...members.keys()]))).orderBy(asc(records.position)).all()
+  for (const family of families) saveMembers(tx, scope, family.id, members.get(family.id)!)
+  if (list.some(({ before, after }) => before === null || after === null)) checkRoot(tx, scope)
+
   for (const { recordId, before, after } of list) {
-    saveRecord(tx, scope, recordId, after)
-    tx.insert(changeRecords).values({ treeId, changeId: id, recordId, before, after }).run()
+    tx.insert(changeRecords).values({ treeId, changeId: id, recordId, before, after, kept: removed.get(recordId) ?? null }).run()
   }
   tx.update(trees).set({ updatedAt: now, updatedBy: userId }).where(eq(trees.id, treeId)).run()
   return id
 }
 
-export type EditOutcome = { state: 'missing' | 'stale' | 'unchanged' } | { state: 'done'; changeId: number }
+export type EditOutcome = { state: 'missing' | 'stale' | 'unchanged' } | { state: 'done'; changeId: number; personId?: number | null }
 
 /**
  * Modifie une personne ou une union. « stale » : la fiche a changé depuis sa lecture, rien n'est écrit.
@@ -387,14 +488,44 @@ export type EditOutcome = { state: 'missing' | 'stale' | 'unchanged' } | { state
 export function editRecord(db: AppDatabase, scope: TreeScope, recordId: number, revision: string, edit: RecordEdit): EditOutcome {
   return db.transaction(
     (tx) => {
-      const record = tx.select({ kind: records.kind, structure: records.structure }).from(records)
-        .where(and(eq(records.treeId, scope.treeId), eq(records.id, recordId))).get()
+      const record = findRecord(tx, scope, recordId)
       const importId = readCurrentImport(tx, scope)?.id
       if (importId === undefined || !record || (record.kind !== 'INDI' && record.kind !== 'FAM')) return { state: 'missing' }
       if (revisionOf(record.structure) !== revision) return { state: 'stale' }
       const after = applyEdit(record.structure, edit)
       if (after === record.structure) return { state: 'unchanged' }
       return { state: 'done', changeId: saveChange(tx, scope, importId, [{ recordId, before: record.structure, after }]) }
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/**
+ * Ajoute, relie, détache ou supprime une personne. `version` est celle de l'arbre que l'utilisateur a sous les yeux :
+ * « stale » s'il a changé depuis. Lève une EditError si le changement n'est pas possible.
+ */
+export function editRelatives(db: AppDatabase, scope: TreeScope, version: string, edit: RelativeEdit): EditOutcome {
+  return db.transaction(
+    (tx) => {
+      const importId = readCurrentImport(tx, scope)?.id
+      if (importId === undefined) return { state: 'missing' }
+      if (readVersion(tx, scope) !== version) return { state: 'stale' }
+      const { records: list, personId } = applyRelativeEdit(openRecordStore(tx, scope), edit)
+      return list.length === 0 ? { state: 'unchanged' } : { state: 'done', changeId: saveChange(tx, scope, importId, list), personId }
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Ajoute la première personne d'un arbre vide. « stale » s'il ne l'est plus. */
+export function addFirstPerson(db: AppDatabase, scope: TreeScope, person: NewPerson): EditOutcome {
+  return db.transaction(
+    (tx) => {
+      const importId = readCurrentImport(tx, scope)?.id
+      if (importId === undefined) return { state: 'missing' }
+      if (tx.select({ id: individuals.id }).from(individuals).where(eq(individuals.treeId, scope.treeId)).limit(1).get()) return { state: 'stale' }
+      const { records: list, personId } = applyRelativeEdit(openRecordStore(tx, scope), { kind: 'person', who: { person } })
+      return { state: 'done', changeId: saveChange(tx, scope, importId, list), personId }
     },
     { behavior: 'immediate' },
   )
@@ -408,7 +539,7 @@ export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number):
       const importId = readCurrentImport(tx, scope)?.id
       if (!change || importId === undefined) return { state: 'missing' }
       if (!isUndoable(tx, scope, change, importId)) return { state: 'stale' }
-      const list = change.records.flatMap(({ recordId, before, after }) => (before && after ? [{ recordId, before: after, after: before }] : []))
+      const list = change.records.map(({ recordId, before, after, kept }) => ({ recordId, before: after, after: before, kept }))
       return { state: 'done', changeId: saveChange(tx, scope, importId, list, changeId) }
     },
     { behavior: 'immediate' },

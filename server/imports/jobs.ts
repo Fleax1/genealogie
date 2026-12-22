@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { createWriteStream } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
 import { join } from 'node:path'
-import { Transform, type Readable } from 'node:stream'
+import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { Worker } from 'node:worker_threads'
 import { GedcomError } from '../../core/gedcom/model.ts'
@@ -10,7 +10,7 @@ import type { ImportAnswers, ImportJob } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { dataPaths, SOURCE_FILE, tidyTreeFiles } from '../files.ts'
 import type { TreeScope } from '../trees/access.ts'
-import { readImportFolders } from '../trees/queries.ts'
+import { readCurrentImport, readImportFolders } from '../trees/queries.ts'
 import { explainImportError } from './errors.ts'
 import type { ImportRequest } from './run-import.ts'
 import type { WorkerMessage } from './worker.ts'
@@ -19,6 +19,9 @@ import type { WorkerMessage } from './worker.ts'
 export const MAX_UPLOAD_SIZE = 2 * 1024 ** 3
 
 export class ImportConflict extends Error {}
+
+/** Fichier sans personne, d'où part un arbre commencé dans l'application. */
+const EMPTY_FILE = '0 HEAD\n1 GEDC\n2 VERS 7.0\n0 TRLR\n'
 
 interface Entry {
   scope: TreeScope
@@ -97,6 +100,21 @@ export class ImportJobs {
       delete entry.upload
       received.resolve()
     }
+  }
+
+  /**
+   * Prépare un arbre sans fichier : il part d'un GEDCOM vide, importé comme les autres. Versions, sauvegardes et réimport
+   * n'ont ainsi rien de particulier à prévoir. Sans effet si l'arbre a déjà un contenu.
+   */
+  async startEmpty(scope: TreeScope): Promise<void> {
+    if (readCurrentImport(this.#db, scope)) return
+    await this.start(scope, '', Readable.from([EMPTY_FILE]))
+    const entry = this.#entries.get(scope.treeId)
+    await entry?.finished
+    // Un import fini se retire de la liste. S'il y est encore, il a échoué, ou un autre fichier est arrivé avant lui.
+    if (entry === undefined || this.#entries.get(scope.treeId) !== entry) return
+    await this.cancel(scope)
+    throw new ImportConflict('L’arbre n’a pas pu être commencé. Réessaie.')
   }
 
   /** Confirme un remplacement. Il peut revenir à l'état « confirm » si une question reste sans réponse. */

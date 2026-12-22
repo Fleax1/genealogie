@@ -5,9 +5,12 @@ import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
 import { FAMILY_CARD, layoutFamily, type FamilyNode } from '../../../core/family-view.ts'
 import { displayName } from '../../../core/names.ts'
+import { relativeTitle, type RelativeTarget } from '../../../core/relative-choices.ts'
+import { canModify } from '../../../core/sharing.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
 import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
 import { useBranchColors } from '../branch-colors.ts'
+import AddRelativeMenu from '../components/AddRelativeMenu.vue'
 import BranchLegend from '../components/BranchLegend.vue'
 import FamilyCard from '../components/FamilyCard.vue'
 import MissingTree from '../components/MissingTree.vue'
@@ -15,6 +18,7 @@ import GapToggle from '../components/GapToggle.vue'
 import LinkPrompt from '../components/LinkPrompt.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
+import RelativeEditor from '../components/RelativeEditor.vue'
 import RootButton from '../components/RootButton.vue'
 import StepperField from '../components/StepperField.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
@@ -62,6 +66,11 @@ const chosenPerson = computed(() => tree.value?.personOf.get(chosenNode.value?.i
 watch(centerId, () => {
   chosen.value = undefined
 })
+const mayModify = computed(() => summary.value !== undefined && canModify(summary.value.access))
+/** Proche à ajouter, depuis une place inconnue ou depuis la personne choisie. */
+const adding = ref<RelativeTarget | 'first'>()
+const addLabel = ({ missing }: FamilyNode) =>
+  (mayModify.value && linkFrom.value === undefined && missing && tree.value ? relativeTitle(tree.value, missing) : undefined)
 const { first: linkFrom, take } = useLinkPick(treeId)
 const canvas = useTemplateRef('canvas')
 const open = (id: number) => router.push({ name: 'family', params: { treeId, personId: id } })
@@ -90,7 +99,7 @@ watchEffect(() => {
           <circle v-for="(dot, index) in layout.dots" :key="`union.${index}`" :cx="dot.x" :cy="dot.y" r="4" class="fill-(--ui-bg) stroke-(--tree-line)" stroke-width="1.75" />
           <template v-for="node in layout.nodes" :key="node.key">
             <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x - FAMILY_CARD.width / 2}px, ${node.y}px)` }">
-              <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)" :is-spotlit="isSpotlit" :is-selected="node.id !== undefined && node.id === chosenNode?.id" @choose="take(node.id) || (chosen = node.key)" />
+              <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)" :is-spotlit="isSpotlit" :is-selected="node.id !== undefined && node.id === chosenNode?.id" :add-label="addLabel(node)" @add="adding = node.missing" @choose="take(node.id) || (chosen = node.key)" />
             </g>
           </template>
         </template>
@@ -118,11 +127,13 @@ watchEffect(() => {
         <template v-if="!chosenNode.isCenter" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-locate-fixed" @click="open(chosenPerson.id)">Centrer</UButton>
         </template>
+        <template v-if="mayModify" #add><AddRelativeMenu :person-id="chosenPerson.id" block @pick="adding = $event" /></template>
       </PersonPanel>
+      <RelativeEditor v-if="mayModify" v-model:target="adding" :tree-id="treeId" :tree="tree" />
     </template>
     <UContainer v-else-if="tree && centerId !== undefined" class="py-12 text-center">
       <h2 class="text-2xl font-semibold text-highlighted">Cette personne n’est pas dans l’arbre</h2>
-      <p class="mt-2 text-muted">Elle a pu disparaître avec un nouvel import.</p>
+      <p class="mt-2 text-muted">Sa fiche a pu être supprimée, ou disparaître avec un nouvel import.</p>
     </UContainer>
     <UContainer v-else-if="tree" class="max-w-xl py-10">
       <h2 class="text-xl font-semibold text-highlighted">De qui veux-tu voir la famille ?</h2>

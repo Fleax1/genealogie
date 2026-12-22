@@ -172,7 +172,7 @@ watchEffect(() => {
     </template>
     <UContainer v-else-if="tree && centerId !== undefined" class="py-12 text-center">
       <h2 class="text-2xl font-semibold text-highlighted">Cette personne n’est pas dans l’arbre</h2>
-      <p class="mt-2 text-muted">Elle a pu disparaître avec un nouvel import.</p>
+      <p class="mt-2 text-muted">Sa fiche a pu être supprimée, ou disparaître avec un nouvel import.</p>
     </UContainer>
     <UContainer v-else-if="tree" class="max-w-xl py-10">
       <h2 class="text-xl font-semibold text-highlighted">De qui veux-tu voir les descendants ?</h2>

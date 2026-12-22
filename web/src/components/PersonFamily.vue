@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { relativesOf, type CompactPerson } from '../../../core/compact.ts'
 import { pedigreeLabel } from '../../../core/labels.ts'
+import type { RelativeTarget } from '../../../core/relative-choices.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { plural } from '../trees.ts'
+import AddRelativeMenu from './AddRelativeMenu.vue'
+import LinksEditor from './LinksEditor.vue'
 import PersonCard from './PersonCard.vue'
+import RelativeEditor from './RelativeEditor.vue'
 
-const props = defineProps<{ tree: LoadedTree; personId: number }>()
+const props = defineProps<{ tree: LoadedTree; personId: number; canModify?: boolean }>()
+const target = ref<RelativeTarget>()
+const isEditingLinks = ref(false)
+watch(() => props.personId, () => {
+  target.value = undefined
+  isEditingLinks.value = false
+})
 const relatives = computed(() => relativesOf(props.tree, props.personId))
 const hasSiblings = computed(() => relatives.value.siblings.length + relatives.value.halfSiblings.length > 0)
 const columns = computed(() => [relatives.value.parents.length > 0, relatives.value.unions.length > 0, hasSiblings.value].filter(Boolean).length)
@@ -21,9 +31,15 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
 
 <template>
   <section aria-labelledby="family-title">
-    <div class="mb-3 flex flex-wrap items-baseline gap-x-3">
-      <h3 id="family-title" class="text-lg font-semibold text-highlighted">Famille</h3>
-      <p v-if="columns > 0" class="text-sm text-muted">Clique sur une personne pour ouvrir sa fiche.</p>
+    <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div class="flex flex-wrap items-baseline gap-x-3">
+        <h3 id="family-title" class="text-lg font-semibold text-highlighted">Famille</h3>
+        <p v-if="columns > 0" class="text-sm text-muted">Clique sur une personne pour ouvrir sa fiche.</p>
+      </div>
+      <div v-if="canModify" class="flex flex-wrap gap-2">
+        <AddRelativeMenu :person-id="personId" @pick="target = $event" />
+        <UButton v-if="columns > 0" color="neutral" variant="ghost" icon="i-lucide-link" @click="isEditingLinks = true">Modifier les liens</UButton>
+      </div>
     </div>
     <p v-if="columns === 0" class="text-sm text-muted">Aucun proche connu dans cet arbre.</p>
     <div class="grid gap-x-6 gap-y-6" :class="{ 'md:grid-cols-2': columns === 2, 'md:grid-cols-2 lg:grid-cols-3': columns === 3 }">
@@ -64,5 +80,9 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
         </ul>
       </div>
     </div>
+    <template v-if="canModify">
+      <RelativeEditor v-model:target="target" :tree-id="tree.treeId" :tree="tree" />
+      <LinksEditor v-model:open="isEditingLinks" :tree="tree" :person-id="personId" />
+    </template>
   </section>
 </template>

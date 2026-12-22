@@ -4,6 +4,7 @@ import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
+import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { Share, ShareInput } from '../../core/sharing.ts'
 import type { EditAnswer, GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
 
@@ -83,6 +84,10 @@ export const api = {
     call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
   editRecord: (treeId: number, recordId: number, revision: string, edit: RecordEdit) =>
     call<EditAnswer>('POST', `/trees/${treeId}/records/${recordId}/edits`, { revision, edit }),
+  /** `version` : l'arbre que l'utilisateur a sous les yeux. */
+  editRelatives: (treeId: number, version: string, edit: RelativeEdit) =>
+    call<EditAnswer>('POST', `/trees/${treeId}/relatives`, { version, edit }),
+  startTree: (treeId: number, person: NewPerson) => call<EditAnswer>('POST', `/trees/${treeId}/start`, { person }),
   readHistory: (treeId: number, { person, before }: { person?: number | undefined; before?: number | undefined }) => {
     const query = new URLSearchParams({ ...(person !== undefined && { person: String(person) }), ...(before !== undefined && { before: String(before) }) })
     return call<TreeHistory>('GET', `/trees/${treeId}/changes?${query}`)

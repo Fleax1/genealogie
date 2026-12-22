@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm'
-import { describeChange, type TreeChange, type TreeHistory } from '../../core/changes.ts'
-import type { GedcomStructure } from '../../core/gedcom/model.ts'
+import { describeChange, type ChangedRecord, type TreeChange, type TreeHistory } from '../../core/changes.ts'
+import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
+import { readName } from '../../core/gedcom/project.ts'
+import { displayName } from '../../core/names.ts'
 import { isOwner } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { changeRecords, changes, familyMembers, records, trees, users } from '../db/schema.ts'
@@ -44,7 +46,7 @@ function structuresOf(db: Reader, { treeId }: TreeScope, ids: readonly number[])
 export function isUndoable(db: Reader, scope: TreeScope, change: StoredChange, importId: number): boolean {
   if (change.importId !== importId) return false
   const now = structuresOf(db, scope, change.records.map(({ recordId }) => recordId))
-  return change.records.every(({ recordId, before, after }) => before !== null && after !== null && isDeepStrictEqual(now.get(recordId), after))
+  return change.records.every(({ recordId, after }) => isDeepStrictEqual(now.get(recordId) ?? null, after))
 }
 
 /** Fiches modifiées depuis l'import en place, et différentes de ce qu'il contenait. */
@@ -57,6 +59,57 @@ export function countEdited(db: Reader, scope: TreeScope, importId: number): num
   if (first.size === 0) return 0
   const now = structuresOf(db, scope, [...first.keys()])
   return [...first].filter(([id, before]) => !isDeepStrictEqual(now.get(id) ?? null, before)).length
+}
+
+interface Cited {
+  id: number
+  name: string
+}
+const LINKS = ['HUSB', 'WIFE', 'CHIL']
+const nameOf = (person: GedcomStructure) => {
+  const name = childOf(person, 'NAME')
+  return displayName(name && readName(name))
+}
+
+/**
+ * Personnes que citent ces changements, par changement puis par identifiant. Une personne supprimée depuis garde le nom
+ * qu'elle avait : un lien de famille s'écrit des deux côtés, sa fiche est donc dans le même changement.
+ */
+function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly StoredChange[]): Map<number, Map<string, Cited>> {
+  const linksOf = (one: GedcomStructure | null) => (one?.tag === 'FAM' ? one.children.flatMap(({ tag, pointer }) => (LINKS.includes(tag) && pointer ? [pointer] : [])) : [])
+  const cited = [...new Set(page.flatMap((change) => change.records.flatMap(({ before, after }) => [...linksOf(before), ...linksOf(after)])))]
+  const present = new Map<string, Cited>()
+  // Par paquets : SQLite limite le nombre de valeurs d'une demande.
+  for (let from = 0; from < cited.length; from += 500) {
+    const rows = tx.select({ id: records.id, xref: records.xref, structure: records.structure }).from(records)
+      .where(and(eq(records.treeId, treeId), eq(records.kind, 'INDI'), inArray(records.xref, cited.slice(from, from + 500)))).orderBy(asc(records.position)).all()
+    for (const { id, xref, structure } of rows) if (!present.has(xref!)) present.set(xref!, { id, name: nameOf(structure) })
+  }
+  return new Map(page.map((change) => {
+    const own = new Map(present)
+    for (const { recordId, before, after } of change.records) {
+      const record = after ?? before
+      if (record?.tag === 'INDI' && record.xref && !own.has(record.xref)) own.set(record.xref, { id: recordId, name: nameOf(record) })
+    }
+    return [change.id, own]
+  }))
+}
+
+/** Une fiche touchée, en français. Rien si seul le lien vers une famille y a changé : la famille le dit déjà. */
+function describeRecord({ changeId, recordId, before, after }: StoredChange['records'][number], people: ReadonlyMap<number, ReadonlyMap<string, Cited>>): ChangedRecord[] {
+  const record = (after ?? before)!
+  const known = people.get(changeId)!
+  const isPerson = record.tag === 'INDI'
+  const fate = isPerson && !before ? 'added' : isPerson && !after ? 'removed' : undefined
+  const lines = fate === 'removed' ? [] : describeChange(before, after, (pointer) => known.get(pointer)?.name)
+  if (!fate && lines.length === 0) return []
+  const membersOf = (tags: readonly string[]) => record.children.flatMap(({ tag, pointer }) => (pointer && tags.includes(tag) ? (known.get(pointer) ?? []) : []))
+  const partners = membersOf(['HUSB', 'WIFE'])
+  const shown = isPerson ? [{ id: recordId, name: nameOf(record) }] : partners.length > 0 ? partners : membersOf(['CHIL'])
+  return [{
+    recordId, lines, personIds: [...new Set(shown.map(({ id }) => id))],
+    ...(fate && { fate }), names: Object.fromEntries(shown.map(({ id, name }) => [id, name])),
+  }]
 }
 
 /** Changements d'un arbre, du plus récent au plus ancien. `personId` limite à une personne et à ses unions. */
@@ -83,13 +136,7 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
     const ownerId = tx.select({ id: trees.ownerId }).from(trees).where(eq(trees.id, treeId)).get()?.id
     const authors = [...new Set(page.map(({ authorId }) => authorId))]
     const emails = new Map(authors.length === 0 ? [] : tx.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, authors)).all().map(({ id, email }) => [id, email]))
-    const recordIds = [...new Set(page.flatMap((change) => change.records.map(({ recordId }) => recordId)))]
-    const partners = Map.groupBy(
-      tx.select({ familyId: familyMembers.familyId, id: familyMembers.individualId }).from(familyMembers)
-        .where(and(eq(familyMembers.treeId, treeId), inArray(familyMembers.familyId, recordIds), eq(familyMembers.role, 'partner')))
-        .orderBy(asc(familyMembers.position)).all(),
-      ({ familyId }) => familyId,
-    )
+    const people = readCitedPeople(tx, scope, page)
 
     const stateOf = (change: StoredChange): TreeChange['state'] => {
       if (change.importId !== importId) return 'replaced'
@@ -107,11 +154,7 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
           author,
           // Un invité n'a pas à connaître l'adresse des autres.
           ...(author === 'guest' && email && isOwner(scope) && { email }),
-          records: change.records.map(({ recordId, before: old, after }) => ({
-            recordId,
-            personIds: (after ?? old)?.tag === 'FAM' ? (partners.get(recordId) ?? []).map(({ id }) => id) : [recordId],
-            lines: describeChange(old, after),
-          })),
+          records: change.records.flatMap((record) => describeRecord(record, people)),
           isUndo: change.undoes !== null,
           state: stateOf(change),
         }

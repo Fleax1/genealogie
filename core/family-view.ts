@@ -40,7 +40,7 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
         isDashed: draw.isDashed ?? false,
         ...(partner !== undefined
           ? { partner: { id: partner, relation: draw.partner(sexOf(partner)), sex: sexOf(partner) } }
-          : others.length === 0 && { partner: { relation: 'Conjoint inconnu' } }),
+          : others.length === 0 && { partner: { relation: 'Conjoint inconnu', missing: { kind: 'partner', of: id, familyId: family.id } } }),
       }]
     })
   }
@@ -75,8 +75,9 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
       const branch = own === undefined ? undefined : branchOf(own)
       if (parent !== undefined) return isKept(parent) ? { block: ancestor(parent, level + 1, side, own, isAdoptive), branch, id: parent } : undefined
       if (options.isKept) return undefined
+      const sex = side === 1 ? 'F' : 'M'
       const unknown = new Block()
-      unknown.add({ level: level + 1, relation: side === 1 ? 'Mère inconnue' : 'Père inconnu', x: 0, sex: side === 1 ? 'F' : 'M' })
+      unknown.add({ level: level + 1, relation: side === 1 ? 'Mère inconnue' : 'Père inconnu', x: 0, sex, missing: { kind: 'parent', of: id, familyId: parentage?.family.id ?? null, sex } })
       return { block: unknown, branch: undefined, id: undefined }
     }
     const father = slot(parentage?.father, -1)

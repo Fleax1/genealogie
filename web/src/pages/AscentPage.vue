@@ -8,7 +8,7 @@ import { displayName } from '../../../core/names.ts'
 import { canEdit } from '../../../core/sharing.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
 import { layoutWheel, MAX_WHEEL } from '../../../core/wheel-view.ts'
-import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
+import { formatSosa, UNCERTAIN_FILIATION, useAncestorFilter } from '../ancestor-filter.ts'
 import { useBranchColors } from '../branch-colors.ts'
 import AscentCard from '../components/AscentCard.vue'
 import AscentSwitch from '../components/AscentSwitch.vue'
@@ -126,7 +126,7 @@ watch(() => ancestors.value?.rootId, () => {
             <button type="button" class="cursor-pointer font-medium text-primary underline underline-offset-4" @click="showFirst(chosenNode!.firstSosa!)">aller au Sosa {{ formatNumber(chosenNode.firstSosa) }}</button>.
           </p>
           <p v-if="chosenSector?.isRepeated" class="mt-3 text-sm text-muted">Présent à plusieurs places de la roue, toutes entourées.</p>
-          <p v-if="ancestors?.uncertain.has(chosenPerson.id)" class="mt-3 text-sm text-muted">Plusieurs filiations possibles : la première du fichier est suivie.</p>
+          <p v-if="ancestors?.uncertain.has(chosenPerson.id)" class="mt-3 text-sm text-muted">{{ UNCERTAIN_FILIATION }}</p>
         </template>
         <template #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-network" :to="{ name: 'family', params: { treeId, personId: chosenPerson.id } }">Sa famille</UButton>

@@ -1,7 +1,8 @@
 import { formatDate } from './date-format.ts'
+import { pedigreeOf } from './gedcom/family-links.ts'
 import { childOf, type GedcomStructure } from './gedcom/model.ts'
 import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from './gedcom/project.ts'
-import { nameTypeLabel, sexLabel } from './labels.ts'
+import { nameTypeLabel, pedigreeLabel, sexLabel } from './labels.ts'
 import { displayName } from './names.ts'
 import { labelOf } from './person-details.ts'
 import { cleanPlace } from './text.ts'
@@ -15,6 +16,16 @@ export interface ChangeLine {
   after?: string
 }
 
+export interface ChangedRecord {
+  recordId: number
+  personIds: number[]
+  lines: ChangeLine[]
+  /** Fiche d'une personne ajoutée ou supprimée par ce changement. */
+  fate?: 'added' | 'removed'
+  /** Noms de ces personnes au moment du changement, pour celles qui ne sont plus dans l'arbre. */
+  names: Record<number, string>
+}
+
 /** Un changement de l'historique d'un arbre. */
 export interface TreeChange {
   id: number
@@ -24,7 +35,7 @@ export interface TreeChange {
   /** Adresse de l'invité, pour le propriétaire seulement. */
   email?: string
   /** Fiches touchées, avec les personnes concernées : elle-même, ou les conjoints d'une union. */
-  records: { recordId: number; personIds: number[]; lines: ChangeLine[] }[]
+  records: ChangedRecord[]
   /** Annulation d'un autre changement. */
   isUndo: boolean
   /** « undone » : annulé depuis. « replaced » : l'arbre a été réimporté depuis. */
@@ -36,6 +47,10 @@ export interface TreeHistory {
 }
 
 const EVENTS = new Set([...INDIVIDUAL_EVENTS, ...FAMILY_EVENTS])
+/** Nom de la personne que vise un lien. undefined si elle n'est plus connue. */
+type NameOf = (pointer: string) => string | undefined
+/** Liens de famille. Côté personne, seule la nature de la filiation se lit : la famille cite déjà ses membres. */
+const MEMBERS: Record<string, string> = { HUSB: 'Conjoint', WIFE: 'Conjoint', CHIL: 'Enfant' }
 const textOf = (parent: GedcomStructure, tag: string) => childOf(parent, tag)?.payload?.trim() ?? ''
 
 function dateText(structure: GedcomStructure): string {
@@ -43,8 +58,10 @@ function dateText(structure: GedcomStructure): string {
   return date?.payload ? formatDate(date.payload) : date ? textOf(date, 'PHRASE') : ''
 }
 
-function summaryOf(structure: GedcomStructure): string {
-  const { tag, payload = '' } = structure
+function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
+  const { tag, payload = '', pointer } = structure
+  if (tag in MEMBERS) return (pointer && nameFor(pointer)) ?? 'personne absente de l’arbre'
+  if (tag === 'FAMC') return pedigreeLabel(pedigreeOf(structure)) ?? 'de naissance'
   if (tag === 'NAME') {
     const [nickname, type] = [textOf(structure, 'NICK'), textOf(structure, 'TYPE')]
     return [displayName(readName(structure)), nickname && `dit « ${nickname} »`, type && nameTypeLabel(type).toLowerCase()].filter(Boolean).join(', ')
@@ -59,14 +76,20 @@ function nameOf(structure: GedcomStructure): string {
   if (structure.tag === 'NAME') return 'Nom'
   if (structure.tag === 'SEX') return 'Sexe'
   if (structure.tag === 'NOTE') return 'Note'
+  if (structure.tag === 'FAMC') return 'Filiation'
+  if (structure.tag in MEMBERS) return MEMBERS[structure.tag]!
   return EVENTS.has(structure.tag) || structure.tag === 'NO' ? labelOf(structure) : 'Autre information'
 }
 
 /** Compare deux versions d'une fiche. Une ligne identique des deux côtés n'est pas citée. */
-export const describeChange = (before: GedcomStructure | null, after: GedcomStructure | null): ChangeLine[] =>
-  compare(before?.children ?? [], after?.children ?? [])
+export function describeChange(before: GedcomStructure | null, after: GedcomStructure | null, nameFor: NameOf = () => undefined): ChangeLine[] {
+  const [old, next] = [before?.children ?? [], after?.children ?? []].map((list) => list.filter(({ tag }) => tag !== 'FAMS')) as [GedcomStructure[], GedcomStructure[]]
+  // Un lien de filiation ajouté ou retiré se lit dans la famille. Seul un changement de nature se lit ici.
+  const isKept = (list: readonly GedcomStructure[]) => (one: GedcomStructure) => one.tag !== 'FAMC' || list.some(({ tag, pointer }) => tag === 'FAMC' && pointer === one.pointer)
+  return compare(old.filter(isKept(next)), next.filter(isKept(old)), nameFor)
+}
 
-function compare(before: readonly GedcomStructure[], after: readonly GedcomStructure[], prefix = ''): ChangeLine[] {
+function compare(before: readonly GedcomStructure[], after: readonly GedcomStructure[], nameFor: NameOf, prefix = ''): ChangeLine[] {
   const same = new Map<string, number>()
   for (const one of before) {
     const key = JSON.stringify(one)
@@ -92,14 +115,14 @@ function compare(before: readonly GedcomStructure[], after: readonly GedcomStruc
     const index = added.findIndex(({ tag }) => tag === old.tag)
     const next = index < 0 ? undefined : added.splice(index, 1)[0]
     if (!next) {
-      lines.push({ label: label(old), before: summaryOf(old) })
+      lines.push({ label: label(old), before: summaryOf(old, nameFor) })
       continue
     }
-    const [from, to] = [summaryOf(old), summaryOf(next)]
+    const [from, to] = [summaryOf(old, nameFor), summaryOf(next, nameFor)]
     const isRenamed = nameOf(old) !== nameOf(next)
     if (from !== to || isRenamed) lines.push({ label: label(next), before: isRenamed ? `${nameOf(old)} : ${from}` : from, after: to })
     const notes = (one: GedcomStructure) => one.children.filter(({ tag }) => tag === 'NOTE')
-    lines.push(...(old.tag === 'NOTE' ? [] : compare(notes(old), notes(next), label(next))))
+    lines.push(...(old.tag === 'NOTE' ? [] : compare(notes(old), notes(next), nameFor, label(next))))
   }
-  return [...lines, ...added.map((one) => ({ label: label(one), after: summaryOf(one) }))]
+  return [...lines, ...added.map((one) => ({ label: label(one), after: summaryOf(one, nameFor) }))]
 }

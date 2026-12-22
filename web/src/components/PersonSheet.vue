@@ -6,8 +6,10 @@ import { FIELD_LABELS } from '../../../core/missing.ts'
 import { PERIOD_FIELDS } from '../../../core/periods.ts'
 import { GALLERY, mediaKey } from '../media-viewer.ts'
 import { useMissing } from '../missing.ts'
+import { canModify } from '../../../core/sharing.ts'
 import type { EditTarget } from '../editing.ts'
 import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
+import { useTrees } from '../trees.ts'
 import AttachmentList from './AttachmentList.vue'
 import EventItem from './EventItem.vue'
 import MediaViewer from './MediaViewer.vue'
@@ -20,6 +22,9 @@ import RecordEditor from './RecordEditor.vue'
 /** Contenu d'une fiche. La famille vient de l'arbre déjà chargé ; le reste arrive juste après. */
 const props = defineProps<{ tree: LoadedTree; personId: number }>()
 const { details, error, retry } = usePersonDetails(() => props.tree, () => props.personId)
+
+const { trees } = useTrees()
+const mayModify = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && canModify(access)))
 
 const { periodsOf } = useMissing(() => props.tree.treeId)
 const periods = computed(() => {
@@ -95,7 +100,7 @@ watch(() => props.personId, () => {
 
 <template>
   <div class="space-y-10">
-    <PersonFamily :tree="tree" :person-id="personId" />
+    <PersonFamily :tree="tree" :person-id="personId" :can-modify="mayModify" />
 
     <PersonGaps :tree="tree" :person-id="personId" />
 

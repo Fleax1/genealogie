@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { computed, useTemplateRef, watchEffect } from 'vue'
+import { computed, ref, useTemplateRef, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
 import { displayName } from '../../../core/names.ts'
 import { canEdit, canModify } from '../../../core/sharing.ts'
+import DeletePerson from '../components/DeletePerson.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import RootLink from '../components/RootLink.vue'
-import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
+import { formatSosa, UNCERTAIN_FILIATION, useAncestorFilter } from '../ancestor-filter.ts'
 import { useRoot } from '../root.ts'
 import { useTreeData } from '../tree-data.ts'
 import { useTrees } from '../trees.ts'
@@ -26,6 +27,7 @@ const { ancestors, kept } = useAncestorFilter(() => treeId)
 const sosa = computed(() => formatSosa(ancestors.value?.numbers.get(personId.value)))
 const { chooseRoot } = useRoot(treeId)
 const sheet = useTemplateRef('sheet')
+const isDeleting = ref(false)
 const mayModify = computed(() => summary.value && canModify(summary.value.access))
 const isRoot = computed(() => summary.value?.root?.id === personId.value)
 
@@ -67,7 +69,7 @@ watchEffect(() => {
         </div>
         <p v-if="person.life" class="mt-1 text-lg text-muted tabular-nums">{{ person.life }}</p>
         <p v-if="sosa" class="mt-1 font-medium text-primary tabular-nums">{{ sosa }}</p>
-        <p v-if="ancestors?.uncertain.has(personId)" class="mt-1 text-sm text-muted">Plusieurs filiations possibles : la première du fichier est suivie pour les numéros Sosa.</p>
+        <p v-if="ancestors?.uncertain.has(personId)" class="mt-1 text-sm text-muted">{{ UNCERTAIN_FILIATION }}</p>
         <RootLink v-if="summary.root && !isRoot" :tree="tree" :person-id="personId" :root-id="summary.root.id" />
         <div class="mt-4 flex flex-wrap gap-2">
           <UButton icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Voir sa famille en arbre</UButton>
@@ -76,14 +78,16 @@ watchEffect(() => {
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
+          <UButton v-if="mayModify" color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer la fiche</UButton>
         </div>
         <UAlert v-if="kept && !kept.has(personId)" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-list-filter" description="Cette personne est hors du filtre « Ancêtres directs ». Sa fiche reste consultable." />
       </header>
       <PersonSheet ref="sheet" :tree="tree" :person-id="personId" />
+      <DeletePerson v-if="mayModify" v-model:open="isDeleting" :tree="tree" :person-id="personId" :is-root="isRoot" />
     </template>
     <div v-else-if="tree || !summary.import" class="py-8 text-center">
       <h1 class="text-2xl font-semibold text-highlighted">Cette personne n’est pas dans l’arbre</h1>
-      <p class="mt-2 text-muted">Elle a pu disparaître avec un nouvel import.</p>
+      <p class="mt-2 text-muted">Sa fiche a pu être supprimée, ou disparaître avec un nouvel import.</p>
     </div>
     <p v-else class="appear-late py-8 text-center text-muted" role="status">Chargement de l’arbre…</p>
   </UContainer>

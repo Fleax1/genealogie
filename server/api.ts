@@ -8,6 +8,7 @@ import { compress } from 'hono/compress'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
 import { EditError, readEdit } from '../core/edit.ts'
 import { isMissingField } from '../core/missing.ts'
+import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
 import { canEdit, canModify, isOwner, isShareRole, readEmail, type ShareInput, type TreeAccess } from '../core/sharing.ts'
 import {
   isTreeColor,
@@ -30,12 +31,14 @@ import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readContact,
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
+  addFirstPerson,
   authorizeAccount,
   changeShare,
   createTree,
   deleteGuest,
   deleteTree,
   editRecord,
+  editRelatives,
   inviteGuest,
   markField,
   removeShare,
@@ -76,6 +79,7 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['DELETE', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['POST', /^\/exemptions$/, canEdit],
   ['POST', /^\/records\/\d+\/edits$/, canModify],
+  ['POST', /^\/relatives$/, canModify],
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
 ]
@@ -353,7 +357,11 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   const answerEdit = (c: Context<{ Variables: Variables }>, outcome: EditOutcome, stale: string) => {
     if (outcome.state === 'missing') return c.json({ error: 'Cette fiche n’est plus dans l’arbre.' }, 404)
     if (outcome.state === 'stale') return c.json({ error: stale }, 409)
-    return c.json<EditAnswer>({ tree: summary(c.get('scope')), changeId: outcome.state === 'done' ? outcome.changeId : null })
+    return c.json<EditAnswer>({
+      tree: summary(c.get('scope')),
+      changeId: outcome.state === 'done' ? outcome.changeId : null,
+      ...(outcome.state === 'done' && outcome.personId != null && { personId: outcome.personId }),
+    })
   }
   /** Un import remplace tout l'arbre : une saisie faite pendant qu'il se prépare serait perdue sans être annoncée. */
   const refuseDuringImport = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
@@ -370,6 +378,25 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     const { revision } = body
     const outcome: EditOutcome = id === undefined ? { state: 'missing' } : await whenFree(() => editRecord(db, c.get('scope'), id, revision, edit))
     return answerEdit(c, outcome, 'Cette fiche a changé entre-temps. Ferme la fenêtre, relis la fiche, puis recommence.')
+  })
+
+  // Ajoute, relie, détache ou supprime une personne.
+  api.post('/trees/:treeId/relatives', refuseDuringImport, async (c) => {
+    const body = await readJson(c)
+    const edit = readRelativeEdit(body.edit)
+    if (!edit || typeof body.version !== 'string') return c.json({ error: 'Ce changement n’est pas valide.' }, 400)
+    const { version } = body
+    const outcome = await whenFree(() => editRelatives(db, c.get('scope'), version, edit))
+    return answerEdit(c, outcome, 'L’arbre a changé entre-temps. Vérifie ses liens de famille, puis recommence.')
+  })
+
+  // Commence un arbre sans fichier, par une première personne.
+  api.post('/trees/:treeId/start', refuseDuringImport, async (c) => {
+    const [scope, person] = [c.get('scope'), readNewPerson((await readJson(c)).person)]
+    if (!person) return c.json({ error: 'Cette personne n’est pas valide.' }, 400)
+    if (person.given === '' && person.surname === '') return c.json({ error: 'Donne au moins un prénom ou un nom de famille.' }, 400)
+    await jobs.startEmpty(scope)
+    return answerEdit(c, await whenFree(() => addFirstPerson(db, scope, person)), 'Cet arbre contient déjà des personnes.')
   })
 
   api.get('/trees/:treeId/changes', (c) => {

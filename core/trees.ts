@@ -25,7 +25,7 @@ export interface GlobalSearchResults {
 }
 
 export interface ImportSummary {
-  /** Vide pour un invité : ce nom peut citer quelqu'un. */
+  /** Vide si l'arbre a été commencé dans l'application. Vide aussi pour un invité : ce nom peut citer quelqu'un. */
   fileName: string
   importedAt: number
   individuals: number
@@ -54,6 +54,8 @@ export interface TreeSummary {
 export interface EditAnswer {
   tree: TreeSummary
   changeId: number | null
+  /** Personne ajoutée ou reliée, le cas échéant. */
+  personId?: number
 }
 
 export interface TreeInput {

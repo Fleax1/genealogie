@@ -184,6 +184,18 @@
   stroke: var(--tree-line);
   stroke-dasharray: 5 5;
 }
+.tree-card.is-unknown[role='button']:hover .surface {
+  stroke: var(--ui-primary);
+}
+.tree-card .add circle {
+  fill: color-mix(in oklab, var(--ui-primary) 10%, transparent);
+}
+.tree-card .add path {
+  fill: none;
+  stroke: var(--ui-primary);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+}
 .tree-card .number rect {
   fill: var(--tree-card);
   stroke: var(--ui-border-accented);

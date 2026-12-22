@@ -53,7 +53,7 @@ async function save() {
   <UModal
     v-model:open="isOpen"
     :title="tree ? 'Modifier l’arbre' : 'Nouvel arbre'"
-    :description="tree ? 'Son nom et sa couleur sont affichés sur tous les écrans.' : 'Tu choisiras le fichier GEDCOM à l’étape suivante.'"
+    :description="tree ? 'Son nom et sa couleur sont affichés sur tous les écrans.' : 'À l’étape suivante, tu importeras un fichier GEDCOM ou tu commenceras par une personne.'"
   >
     <template #body>
       <form id="tree-form" class="space-y-6" @submit.prevent="save">
