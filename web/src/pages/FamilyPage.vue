@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, watchEffect } from 'vue'
+import { computed, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
 import { FAMILY_CARD, layoutFamily, type FamilyNode } from '../../../core/family-view.ts'
@@ -12,6 +12,7 @@ import FamilyCard from '../components/FamilyCard.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
+import RootButton from '../components/RootButton.vue'
 import StepperField from '../components/StepperField.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
 import { isRecord, stored } from '../stored.ts'
@@ -55,7 +56,14 @@ const chosenPerson = computed(() => tree.value?.personOf.get(chosenNode.value?.i
 watch(centerId, () => {
   chosen.value = undefined
 })
+const canvas = useTemplateRef('canvas')
 const open = (id: number) => router.push({ name: 'family', params: { treeId, personId: id } })
+
+/** Revient à l'individu racine. S'il est déjà au centre, l'arbre se replace seulement à l'écran. */
+function showRoot(id: number) {
+  if (id === centerId.value) canvas.value?.center()
+  else void open(id)
+}
 
 watchEffect(() => {
   if (route.name === 'family' && center.value) document.title = `Famille de ${displayName(center.value)} · ${APP_NAME}`
@@ -70,7 +78,7 @@ watchEffect(() => {
       <UAlert color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     </UContainer>
     <template v-else-if="tree && layout">
-      <TreeCanvas :name="name" :label="`Famille de ${displayName(center)}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="focus" @clear="chosen = undefined">
+      <TreeCanvas ref="canvas" :name="name" :label="`Famille de ${displayName(center)}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="focus" @clear="chosen = undefined">
         <template #default="{ isNear }">
           <circle v-for="(dot, index) in layout.dots" :key="`union.${index}`" :cx="dot.x" :cy="dot.y" r="4" class="fill-(--ui-bg) stroke-(--tree-line)" stroke-width="1.75" />
           <template v-for="node in layout.nodes" :key="node.key">
@@ -80,7 +88,7 @@ watchEffect(() => {
           </template>
         </template>
       </TreeCanvas>
-      <div class="pointer-events-none absolute top-3 left-3 flex items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4">
+      <div class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4" :class="chosenPerson && 'sm:right-100'">
         <BranchLegend />
         <UPopover :content="{ align: 'start' }">
           <div class="tree-float p-1"><UButton color="neutral" variant="ghost" icon="i-lucide-sliders-horizontal" size="lg" aria-label="Affichage" title="Affichage"><span class="max-sm:hidden">Affichage</span></UButton></div>
@@ -92,6 +100,7 @@ watchEffect(() => {
             </div>
           </template>
         </UPopover>
+        <RootButton v-if="summary.root" :name="summary.root.name" @show="showRoot(summary.root.id)" />
       </div>
       <PersonPanel
         v-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation" :color="colorOf(chosenNode.branch)"

@@ -11,6 +11,7 @@ import BranchLegend from '../components/BranchLegend.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
+import RootButton from '../components/RootButton.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
 import { useRoot } from '../root.ts'
 import { stored } from '../stored.ts'
@@ -79,12 +80,13 @@ watch(() => ancestors.value?.rootId, () => {
           </template>
         </template>
       </TreeCanvas>
-      <div class="pointer-events-none absolute top-3 left-3 flex flex-col items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4 sm:flex-row">
+      <div class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4" :class="chosenPerson && 'sm:right-100'">
         <BranchLegend />
         <div class="tree-float flex items-center gap-1 p-1">
           <USelect :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
-          <UButton color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" @click="isPickingRoot = true">Racine</UButton>
+          <UButton color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" aria-label="Changer de racine" title="Changer de racine" @click="isPickingRoot = true"><span class="max-sm:hidden">Changer de racine</span></UButton>
         </div>
+        <RootButton v-if="summary.root" :name="summary.root.name" @show="canvas?.center()" />
       </div>
       <PersonPanel
         v-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="relationOf(chosenNode)" :color="colorOf(chosenNode.branch)"

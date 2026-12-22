@@ -219,6 +219,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Dessin des arbres** (lot 5) : `core/family-view.ts` et `core/ascent-view.ts` calculent les places, `TreeCanvas.vue` déplace, zoome et ne dessine que ce qui est proche de l'écran. **d3-zoom** et **d3-selection**, prévus au cahier des charges, gèrent la souris et les doigts.
 - **Ascendance** (lot 5) : un ancêtre présent sur plusieurs branches n'est développé qu'une fois, avec un renvoi vers son premier numéro.
 - **Filtre et vue famille** (lot 5) : la personne centrale reste affichée même hors du filtre. La recherche dans « tous les arbres » n'est pas filtrée, chaque arbre ayant sa racine.
+- **Retour à la racine** (lot 5, à la demande du propriétaire) : bouton « Sosa 1 » au-dessus des deux arbres. Il ne change jamais la racine. Le rendu de la vue famille lui plaît (22 décembre 2026).
 - **Réglages d'affichage** (lot 5) : filtre par arbre, couleurs et générations sont gardés dans le navigateur (`web/src/stored.ts`), donc propres à chaque appareil.
 - **Rapidité mesurée** (lot 5), en local avec 50 000 individus : filtre 25 ms, dix générations complètes 75 ms.
 

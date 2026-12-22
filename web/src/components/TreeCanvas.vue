@@ -37,7 +37,7 @@ const START_SCALE = 0.9
 /** Bord de l'arbre qui reste toujours visible. */
 const HOLD = 90
 /** Place laissée autour de l'arbre, boutons compris. Sur téléphone, ils prennent plus de hauteur. */
-const marginsOf = (width: number) => (width < 640 ? { side: 12, top: 124, bottom: 84 } : { side: 28, top: 84, bottom: 24 })
+const marginsOf = (width: number) => (width < 640 ? { side: 12, top: 168, bottom: 84 } : { side: 28, top: 84, bottom: 24 })
 const DURATION = 420
 
 const { colorOf } = useBranchColors()

@@ -32,6 +32,7 @@ declare module 'vue' {
     PersonPanel: typeof import('./src/components/PersonPanel.vue')['default']
     PersonPicker: typeof import('./src/components/PersonPicker.vue')['default']
     PersonSheet: typeof import('./src/components/PersonSheet.vue')['default']
+    RootButton: typeof import('./src/components/RootButton.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SearchDialog: typeof import('./src/components/SearchDialog.vue')['default']

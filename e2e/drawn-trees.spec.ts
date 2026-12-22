@@ -85,6 +85,34 @@ test('vue famille : choisir, recentrer, ouvrir la fiche et revenir au même endr
   await expect(title(page)).toHaveText('Vue famille de Zoé Gabarit')
 })
 
+test('le bouton « Sosa 1 » ramène à la racine depuis la vue famille et l’ascendance', async ({ page }) => {
+  await openFamily(page, 'Sosa 1')
+  const root = page.getByRole('button', { name: 'Revenir au Sosa 1, Jean Témoin' })
+  await card(page, 'Pierre Témoin').click()
+  await panel(page).getByRole('button', { name: 'Centrer' }).click()
+  await expect(title(page)).toHaveText('Vue famille de Pierre Témoin')
+  // Reste accessible quand une personne est choisie.
+  await settled(page)
+  await card(page, 'Pierre Témoin').click()
+  await expect(panel(page)).toBeVisible()
+  await root.click()
+  await expect(title(page)).toHaveText('Vue famille de Jean Témoin')
+
+  // Déjà au centre, ou dans l'ascendance : l'arbre se replace à l'écran.
+  for (const screen of ['Famille', 'Ascendance']) {
+    await tab(page, screen).click()
+    await settled(page)
+    await root.click()
+    const centered = await settled(page)
+    await surface(page).focus()
+    for (let turn = 0; turn < 3; turn++) await page.keyboard.press('ArrowLeft')
+    expect((await transform(page)).x).toBeGreaterThan(centered.x + 100)
+    await root.click()
+    expect((await settled(page)).x).toBeCloseTo(centered.x, 0)
+  }
+  await expect(title(page)).toHaveText('Ascendance de Jean Témoin')
+})
+
 test('vue famille : couleurs de branche, générations et collatéraux', async ({ page }) => {
   await openFamily(page, 'Couleurs')
   await page.getByRole('button', { name: 'Tout voir' }).click()
@@ -200,7 +228,7 @@ test('ascendance : numéros, suite des générations et changement de racine', a
   await page.getByRole('button', { name: 'Afficher la génération suivante' }).first().click()
   await expect(cards).toHaveCount(7)
 
-  await page.getByRole('button', { name: 'Racine', exact: true }).click()
+  await page.getByRole('button', { name: 'Changer de racine' }).click()
   await page.getByLabel('Chercher une personne').fill('luc')
   await page.getByRole('button', { name: /Luc Témoin.*Choisir/ }).click()
   await expect(title(page)).toHaveText('Ascendance de Luc Témoin')
