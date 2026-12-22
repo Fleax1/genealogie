@@ -4,4 +4,6 @@ export const APP_NAME = 'Généalogie'
 export interface HealthReport {
   status: 'ok' | 'error'
   storage: 'ok' | 'error'
+  /** Commit dont l'image est issue. Absent hors de l'image publiée. */
+  version?: string
 }

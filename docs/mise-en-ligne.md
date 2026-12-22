@@ -60,7 +60,15 @@ Coolify crée lui-même le secret des sessions (`SERVICE_BASE64_64_SESSION`). Ne
 
 5. Déploie. S'il manque un réglage, l'appli refuse de démarrer et le journal dit lequel.
 
-Pour une mise à jour, attends que GitHub Actions soit au vert sur `main`, puis redéploie en demandant la dernière image. L'ancienne instance s'arrête avant la nouvelle : le site est coupé quelques instants. L'appli refuse aussi de démarrer si une autre instance utilise déjà les données.
+### Mises à jour automatiques
+
+Rien à faire : quand tous les contrôles d'une version de `main` sont au vert, GitHub Actions publie l'image, demande à Coolify de mettre à jour ce seul service, puis attend que le site réponde avec la nouvelle version. Le site est coupé quelques instants, et un import en cours est à relancer. Une version qui ne change que des documents n'est pas déployée.
+
+- **Mise en place, une fois** : dans Coolify, « Settings », « Advanced », active « API access ». Dans « Keys & Tokens », « API Tokens », crée un jeton avec la seule permission `deploy` (décoche `read`), limité à la ressource `genealogie`. Enregistre-le dans GitHub, « Settings », « Secrets and variables », « Actions », sous le nom `COOLIFY_TOKEN`. À refaire quand le jeton expire.
+- **Données** : si la base change de structure, l'appli en fait d'abord une copie dans `/data/backups`. Si la mise à jour de la base échoue, elle est annulée et l'appli refuse de démarrer.
+- **Si l'image ne se télécharge pas** : la tâche « Mettre le site à jour » échoue et GitHub prévient par e-mail.
+- **Si la nouvelle version ne démarre pas** : même alerte, et le site reste coupé. Il n'y a pas de retour automatique, car une ancienne version ne doit pas ouvrir une base déjà modifiée. Le journal du service, dans Coolify, dit la cause. Pour revenir en arrière quand la base n'a pas changé : « Edit Compose File », remplace `latest` par l'identifiant complet d'un commit précédent de `main`, puis déploie. Remets `latest` ensuite.
+- **À la main** : redéploie le service depuis Coolify en demandant la dernière image. L'appli refuse de démarrer si une autre instance utilise déjà les données.
 
 ### Ce que l'appli demande au serveur
 
