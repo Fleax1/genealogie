@@ -48,6 +48,13 @@ describe('searchPeople', () => {
     expect(total).toBe(people.length)
     expect(find('temoin', 1)).toMatchObject({ total: 2, results: [{ person: { id: 1 } }] })
   })
+
+  it('se limite aux personnes gardées par le filtre, total compris', () => {
+    const only = (id: number) => id !== 1
+    expect(searchPeople(index, 'temoin', 20, only)).toMatchObject({ total: 1 })
+    expect(searchPeople(index, '', 1, only)).toMatchObject({ total: people.length - 1, results: [{ person: { id: 2 } }] })
+    expect(listByName(index, (id) => id < 3).map(({ id }) => id).toSorted()).toEqual([1, 2])
+  })
 })
 
 describe('listByName', () => {

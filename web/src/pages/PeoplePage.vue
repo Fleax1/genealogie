@@ -10,6 +10,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { listByName, searchPeople, type SearchablePerson } from '../../../core/search.ts'
 import MissingTree from '../components/MissingTree.vue'
 import PersonCard from '../components/PersonCard.vue'
+import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
 import { useTreeData } from '../tree-data.ts'
 import { formatNumber, plural, useTrees } from '../trees.ts'
 
@@ -19,6 +20,9 @@ const router = useRouter()
 const treeId = Number(route.params.treeId)
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
 const { tree, error, reload } = useTreeData(() => treeId)
+
+const { ancestors, isKept } = useAncestorFilter(() => treeId)
+const sosaOf = (id: number) => ancestors.value?.numbers.get(id)
 
 // Le filtre est dans l'adresse : il survit à un aller-retour vers une fiche.
 const query = ref(String(route.query.q ?? ''))
@@ -30,18 +34,26 @@ watch(query, (q) => {
 watch(shown, (count) => shownCounts.set(treeId, count))
 
 const isFiltered = computed(() => query.value.trim() !== '')
-const everyone = computed(() => (tree.value ? listByName(tree.value.searchIndex()) : []))
+const everyone = computed(() => (tree.value ? listByName(tree.value.searchIndex(), isKept.value) : []))
 const found = computed(() => {
   if (!tree.value) return undefined
   if (!isFiltered.value) return { total: everyone.value.length, people: everyone.value.slice(0, shown.value) }
-  const { results, total } = searchPeople(tree.value.searchIndex(), query.value, shown.value)
+  const { results, total } = searchPeople(tree.value.searchIndex(), query.value, shown.value, isKept.value)
   return { total, people: results.map(({ person }) => person) }
+})
+
+/** Quand le filtre change, l'écran visible se dessine d'abord et la suite juste après : la réponse est immédiate. */
+const FIRST_SCREEN = 18
+const isFirstDrawn = ref(false)
+watch(isKept, () => {
+  isFirstDrawn.value = true
+  requestAnimationFrame(() => setTimeout(() => (isFirstDrawn.value = false)))
 })
 
 /** Un titre par nom de famille. Un filtre range par ressemblance, sans titre. */
 const groups = computed(() => {
   const list: { surname: string; people: SearchablePerson[] }[] = []
-  for (const person of found.value?.people ?? []) {
+  for (const person of found.value?.people.slice(0, isFirstDrawn.value ? FIRST_SCREEN : undefined) ?? []) {
     const surname = isFiltered.value ? '' : person.surname || 'Sans nom de famille'
     const last = list.at(-1)
     if (last?.surname === surname) last.people.push(person)
@@ -68,7 +80,7 @@ const groups = computed(() => {
       <section v-for="(group, position) in groups" :key="position">
         <h2 v-if="group.surname" class="mb-2 text-sm font-semibold text-highlighted">{{ group.surname }}</h2>
         <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          <li v-for="person in group.people" :key="person.id"><PersonCard :tree-id="treeId" :person="person" /></li>
+          <li v-for="person in group.people" :key="person.id"><PersonCard :tree-id="treeId" :person="person" :sosa="formatSosa(sosaOf(person.id))" /></li>
         </ul>
       </section>
       <div v-if="found.total > found.people.length" class="text-center">

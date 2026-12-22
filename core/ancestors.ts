@@ -1,0 +1,121 @@
+import type { CompactFamily, TreeIndex } from './compact.ts'
+
+export interface Parentage {
+  family: CompactFamily
+  father: number | undefined
+  mother: number | undefined
+  /** Aucune autre filiation connue : elle s'affiche, mais ne donne pas de numéro Sosa. */
+  isAdoptive: boolean
+  /** Plusieurs filiations possibles, sans que le fichier dise laquelle est celle de naissance. */
+  isUncertain: boolean
+}
+
+const NOT_BY_BLOOD = ['ADOPTED', 'FOSTER', 'SEALING']
+
+/** Filiation suivie par tous les écrans : celle de naissance, sinon la première du fichier, sinon une adoption. */
+export function parentageOf({ parentFamilies, personOf }: TreeIndex, id: number): Parentage | undefined {
+  const families = parentFamilies.get(id) ?? []
+  const pedigree = (family: CompactFamily) => family.pedigrees?.[id] ?? ''
+  const byBlood = families.filter((family) => !NOT_BY_BLOOD.includes(pedigree(family)))
+  const byBirth = byBlood.filter((family) => pedigree(family) === 'BIRTH')
+  const family = byBirth[0] ?? byBlood[0] ?? families[0]
+  if (!family) return undefined
+
+  const [first, second] = family.partners
+  const sexOf = (one: number | undefined) => (one === undefined ? undefined : personOf.get(one)?.sex)
+  const isReversed = sexOf(first) === 'F' && (second === undefined || sexOf(second) === 'M')
+  return {
+    family,
+    father: isReversed ? second : first,
+    mother: isReversed ? first : second,
+    isAdoptive: byBlood.length === 0,
+    isUncertain: byBirth.length === 0 ? byBlood.length > 1 : byBirth.length > 1,
+  }
+}
+
+export type Side = 'paternal' | 'maternal'
+
+/** Branche de l'un des quatre grands-parents : « father-mother » est la mère du père. */
+export const BRANCHES = ['father-father', 'father-mother', 'mother-father', 'mother-mother'] as const
+export type Branch = (typeof BRANCHES)[number]
+
+/** La racine est la génération 1. */
+export const generationOf = (sosa: bigint) => sosa.toString(2).length
+export const sideOf = (sosa: bigint): Side | undefined =>
+  sosa === 1n ? undefined : sosa.toString(2)[1] === '0' ? 'paternal' : 'maternal'
+/** Le père porte la branche de son père, la mère celle du sien. */
+export function branchOf(sosa: bigint): Branch | undefined {
+  const [, parent, grandparent = '0'] = sosa.toString(2)
+  return parent === undefined ? undefined : BRANCHES[Number(parent) * 2 + Number(grandparent)]
+}
+
+export interface Ancestors {
+  rootId: number
+  /** Numéros Sosa de la racine et de ses ancêtres, du plus petit au plus grand. */
+  numbers: ReadonlyMap<number, readonly bigint[]>
+  /** Personnes dont la filiation suivie est un choix par défaut. */
+  uncertain: ReadonlySet<number>
+}
+
+/** Au-delà, un ancêtre garde ses plus petits numéros : leur nombre peut doubler à chaque génération. */
+const MAX_NUMBERS_BY_SIDE = 64
+
+interface Step {
+  id: number
+  sosa: bigint
+  child: Step | undefined
+}
+
+/** Ascendance complète, génération par génération. Un chemin s'arrête à la première personne déjà rencontrée sur lui-même. */
+export function ancestorsOf(tree: TreeIndex, rootId: number): Ancestors {
+  const numbers = new Map<number, bigint[]>()
+  const uncertain = new Set<number>()
+  const counts = { paternal: new Map<number, number>(), maternal: new Map<number, number>() }
+  const isLoop = ({ id, child }: Step) => {
+    for (let step = child; step; step = step.child) if (step.id === id) return true
+    return false
+  }
+
+  const steps: Step[] = tree.personOf.has(rootId) ? [{ id: rootId, sosa: 1n, child: undefined }] : []
+  for (const step of steps) {
+    const { id, sosa } = step
+    const known = numbers.get(id)
+    // Une personne du chemin a forcément déjà un numéro.
+    if (known && isLoop(step)) continue
+    const side = sideOf(sosa)
+    if (side) {
+      const count = counts[side].get(id) ?? 0
+      if (count === MAX_NUMBERS_BY_SIDE) continue
+      counts[side].set(id, count + 1)
+    }
+    if (known) known.push(sosa)
+    else numbers.set(id, [sosa])
+
+    const parentage = parentageOf(tree, id)
+    if (!parentage || parentage.isAdoptive) continue
+    if (parentage.isUncertain) uncertain.add(id)
+    if (parentage.father !== undefined) steps.push({ id: parentage.father, sosa: sosa * 2n, child: step })
+    if (parentage.mother !== undefined) steps.push({ id: parentage.mother, sosa: sosa * 2n + 1n, child: step })
+  }
+  return { rootId, numbers, uncertain }
+}
+
+export interface AncestorFilter {
+  /** Absent : les deux côtés. */
+  side?: Side | undefined
+  /** Générations gardées, bornes comprises. */
+  from?: number | undefined
+  to?: number | undefined
+}
+
+/**
+ * Personnes gardées par le filtre « Ancêtres directs ». Seule définition de l'appli : tous les écrans l'utilisent.
+ * La racine n'est d'aucun côté : elle reste avec l'un comme avec l'autre.
+ */
+export function directAncestors({ numbers }: Ancestors, { side, from = 1, to = Infinity }: AncestorFilter = {}): ReadonlySet<number> {
+  const isKept = (sosa: bigint) => {
+    const generation = generationOf(sosa)
+    return generation >= from && generation <= to && (!side || sosa === 1n || sideOf(sosa) === side)
+  }
+  return new Set([...numbers].flatMap(([id, list]) => (list.some(isKept) ? [id] : [])))
+}

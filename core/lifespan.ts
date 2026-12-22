@@ -38,3 +38,6 @@ export function lifespan(birth: string | undefined, death: string | undefined): 
   if (born) return `° ${born}`
   return died ? `† ${died}` : ''
 }
+
+/** Même vie avec des signes, quand la place manque : « ~1802 – <1850 ». */
+export const shortLife = (life: string) => life.replaceAll('vers ', '~').replaceAll('avant ', '<').replaceAll('après ', '>')

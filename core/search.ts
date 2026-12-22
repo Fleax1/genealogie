@@ -66,12 +66,12 @@ export function buildSearchIndex(people: readonly SearchablePerson[]): SearchInd
 }
 
 /** Toutes les personnes, par nom puis par prénom. Celles qui n'ont pas de nom sont à la fin. */
-export function listByName({ people, order }: SearchIndex): SearchablePerson[] {
+export function listByName({ people, order }: SearchIndex, isKept?: (id: number) => boolean): SearchablePerson[] {
   const list = new Array<SearchablePerson>(people.length)
   people.forEach((person, rank) => {
     list[order[rank]!] = person
   })
-  return list
+  return isKept ? list.filter(({ id }) => isKept(id)) : list
 }
 
 function gap(word: Word, query: string, sound: string): number {
@@ -82,15 +82,17 @@ function gap(word: Word, query: string, sound: string): number {
   return word.sound === sound ? SOUND : 0
 }
 
-/** Personnes dont le nom contient tous les mots cherchés, de la plus proche à la plus lointaine. */
+/** Personnes dont le nom contient tous les mots cherchés, de la plus proche à la plus lointaine. `isKept` est le filtre actif. */
 export function searchPeople(
   { people, words, order }: SearchIndex,
   query: string,
   limit: number,
+  isKept?: (id: number) => boolean,
 ): { results: SearchResult[]; total: number } {
   const queries = searchKey(query).split(' ').filter(Boolean)
   if (queries.length === 0) {
-    return { results: people.slice(0, limit).map((person) => ({ person, isClose: false, gap: 0 })), total: people.length }
+    const kept = isKept ? people.filter(({ id }) => isKept(id)) : people
+    return { results: kept.slice(0, limit).map((person) => ({ person, isClose: false, gap: 0 })), total: kept.length }
   }
   const sounds = searchKey(keepCedilla(query)).split(' ').filter(Boolean)
   // Pour chaque personne : somme des écarts, 0 si un mot manque.
@@ -113,7 +115,7 @@ export function searchPeople(
   const gapOf = (rank: number) => sums[rank]! + close[rank]! * SOUND_PENALTY
   const matches: number[] = []
   sums.forEach((sum, rank) => {
-    if (sum > 0) matches.push(rank)
+    if (sum > 0 && (!isKept || isKept(people[rank]!.id))) matches.push(rank)
   })
   matches.sort((a, b) => gapOf(a) - gapOf(b) || order[a]! - order[b]!)
   return {

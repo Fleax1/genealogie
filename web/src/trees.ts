@@ -72,7 +72,7 @@ export const messageOf = (error: unknown) =>
 export const STATUS_LABELS: Record<TreeStatus, string> = { active: 'En cours', paused: 'En pause', archived: 'Archivé' }
 
 const number = new Intl.NumberFormat('fr-FR')
-export const formatNumber = (value: number) => number.format(value)
+export const formatNumber = (value: number | bigint) => number.format(value)
 export const plural = (value: number, one: string, many = `${one}s`) => `${formatNumber(value)} ${value < 2 ? one : many}`
 
 const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })

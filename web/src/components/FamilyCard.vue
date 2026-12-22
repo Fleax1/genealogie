@@ -1,0 +1,63 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import type { CompactPerson } from '../../../core/compact.ts'
+import { FAMILY_CARD, type FamilyNode } from '../../../core/family-view.ts'
+import { shortLife } from '../../../core/lifespan.ts'
+import { displayName, shortGiven } from '../../../core/names.ts'
+import { fitText } from '../fit-text.ts'
+import PersonDisc from './PersonDisc.vue'
+
+const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean }>()
+defineEmits<{ choose: [] }>()
+
+const { width, height } = FAMILY_CARD
+const middle = width / 2
+const room = width - 20
+const texts = computed(() => {
+  const { given = '', surname = '', life = '' } = props.person ?? {}
+  return {
+    given: fitText([given, shortGiven(given), given.split(' ')[0] ?? ''], room, '500 13px'),
+    surname: fitText([surname.toLocaleUpperCase('fr')], room, '700 12px'),
+    life: fitText([life, shortLife(life)], room, '400 12px'),
+  }
+})
+const unknown = computed(() => props.node.relation.split(' '))
+const label = computed(() => (props.person ? [displayName(props.person), props.person.life, props.node.relation].filter(Boolean).join(', ') : ''))
+</script>
+
+<template>
+  <g
+    v-if="person"
+    class="tree-card"
+    :class="{ 'is-center': node.isCenter, 'is-selected': isSelected }"
+    role="button"
+    tabindex="0"
+    :aria-label="label"
+    :aria-pressed="isSelected"
+    :data-person="person.id"
+    @click="$emit('choose')"
+    @keydown.enter.prevent="$emit('choose')"
+    @keydown.space.prevent="$emit('choose')"
+  >
+    <title>{{ displayName(person) }}</title>
+    <rect class="halo" x="-6" y="-6" :width="width + 12" :height="height + 12" rx="22" />
+    <rect class="shadow" x="1" y="5" :width="width - 2" :height="height" rx="16" />
+    <rect class="shadow" y="2" :width="width" :height="height" rx="16" />
+    <rect class="surface" :width="width" :height="height" rx="16" />
+    <rect v-if="color" class="band" :width="width" :height="height" rx="16" clip-path="url(#family-band)" :fill="color" />
+    <PersonDisc :person="person" :sex="node.sex" :cx="middle" :cy="42" :r="29" />
+    <g v-if="node.isRepeated" class="twin" :transform="`translate(${middle + 24} 64)`">
+      <title>Présent à plusieurs places</title>
+      <circle r="9" /><text text-anchor="middle" dominant-baseline="central" font-size="10">×2</text>
+    </g>
+    <text class="given" :x="middle" y="91" text-anchor="middle">{{ texts.given }}</text>
+    <text class="surname" :x="middle" y="107" text-anchor="middle">{{ texts.surname }}</text>
+    <text class="life" :x="middle" y="125" text-anchor="middle">{{ texts.life }}</text>
+  </g>
+  <g v-else class="tree-card is-unknown">
+    <rect class="surface" x="0.75" y="0.75" :width="width - 1.5" :height="height - 1.5" rx="16" />
+    <PersonDisc :cx="middle" :cy="42" :r="29" />
+    <text class="life" :x="middle" y="95" text-anchor="middle">{{ unknown[0] }}</text>
+    <text class="life" :x="middle" y="111" text-anchor="middle">{{ unknown[1] }}</text>
+  </g>
+</template>

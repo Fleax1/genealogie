@@ -11,6 +11,7 @@ import PersonPicker from '../components/PersonPicker.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import TreeDot from '../components/TreeDot.vue'
 import TreeForm from '../components/TreeForm.vue'
+import { useRoot } from '../root.ts'
 import { useTreeData } from '../tree-data.ts'
 import { formatDate, formatNumber, messageOf, STATUS_LABELS, useTrees } from '../trees.ts'
 
@@ -59,13 +60,9 @@ async function changeStatus(status: TreeStatus) {
   }
 }
 
+const { chooseRoot: saveRoot } = useRoot(treeId)
 async function chooseRoot(person: { id: number }) {
-  try {
-    put(await api.updateTree(treeId, { rootId: person.id }))
-    isPickingRoot.value = false
-  } catch (error) {
-    fail(error)
-  }
+  if (await saveRoot(person)) isPickingRoot.value = false
 }
 
 async function removeTree() {

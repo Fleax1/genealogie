@@ -5,6 +5,7 @@ import { displayName } from '../../../core/names.ts'
 import { searchPeople } from '../../../core/search.ts'
 import type { GlobalSearchResults, TreeSummary } from '../../../core/trees.ts'
 import { api } from '../api.ts'
+import { useAncestorFilter } from '../ancestor-filter.ts'
 import { useTreeData } from '../tree-data.ts'
 import { formatNumber, messageOf, plural, useTrees } from '../trees.ts'
 import TreeDot from './TreeDot.vue'
@@ -32,10 +33,13 @@ const isTyped = computed(() => query.value.trim() !== '')
 // L'arbre actif n'est chargé qu'à l'ouverture de la recherche ou par son propre écran.
 const { tree, error: treeError } = useTreeData(() => (open.value && canSearchActive.value ? props.active?.id : undefined))
 
+// Le filtre ne vaut que pour l'arbre actif : chaque arbre a sa propre racine.
+const { isKept } = useAncestorFilter(() => (open.value && canSearchActive.value ? props.active?.id : undefined))
+
 const local = computed((): GlobalSearchResults | undefined => {
   if (!tree.value || isAll.value || !isTyped.value) return undefined
   const { treeId } = tree.value
-  const { results, total } = searchPeople(tree.value.searchIndex(), query.value, RESULT_LIMIT)
+  const { results, total } = searchPeople(tree.value.searchIndex(), query.value, RESULT_LIMIT, isKept.value)
   return {
     total,
     results: results.map(({ person, isClose }) => ({ treeId, id: person.id, name: displayName(person), life: person.life ?? '', isClose })),
@@ -152,6 +156,9 @@ function choose(result = results.value[selected.value]) {
         </li>
       </ul>
       <p class="px-5 py-3 text-sm text-muted" :class="results.length > 0 && 'border-t border-default'" role="status">
+        <span v-if="isKept" class="mb-1 flex items-center gap-1.5 text-primary">
+          <UIcon name="i-lucide-list-filter" class="size-4" /> {{ isAll ? 'Le filtre « Ancêtres directs » ne s’applique pas à tous les arbres.' : 'Parmi les ancêtres directs seulement.' }}
+        </span>
         <template v-if="!isTyped">Les accents et les majuscules ne comptent pas. Une orthographe voisine est aussi trouvée.</template>
         <template v-else-if="!found">{{ error ? '' : 'Recherche…' }}</template>
         <template v-else-if="found.total === 0">Personne ne correspond à cette recherche.</template>

@@ -3,7 +3,7 @@ import { displayName } from '../../../core/names.ts'
 import type { SearchablePerson } from '../../../core/search.ts'
 
 /** Carte à cliquer pour ouvrir une fiche. */
-defineProps<{ treeId: number; person: SearchablePerson; role?: string }>()
+defineProps<{ treeId: number; person: SearchablePerson; role?: string; sosa?: string | undefined }>()
 </script>
 
 <template>
@@ -18,6 +18,7 @@ defineProps<{ treeId: number; person: SearchablePerson; role?: string }>()
       <span v-if="role" class="block text-xs text-muted">{{ role }}</span>
       <span class="font-medium break-words text-primary group-hover:underline">{{ displayName(person) }}</span>
       <span v-if="person.life" class="block text-sm text-muted tabular-nums">{{ person.life }}</span>
+      <span v-if="sosa" class="block text-xs font-medium text-muted tabular-nums">{{ sosa }}</span>
     </span>
     <UIcon name="i-lucide-arrow-right" class="size-4 shrink-0 text-dimmed group-hover:text-primary" />
   </RouterLink>

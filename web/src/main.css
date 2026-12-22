@@ -32,3 +32,185 @@
     opacity: 0;
   }
 }
+
+/* Arbres dessinés : vue famille et ascendance. */
+:root {
+  --branch-father-father: #38bdf8;
+  --branch-father-mother: #84cc16;
+  --branch-mother-father: #f472b6;
+  --branch-mother-mother: #fbbf24;
+  --disc-male: #cdeeee;
+  --disc-male-text: #0f5f66;
+  --disc-female: #ffdcd6;
+  --disc-female-text: #a23a2c;
+  --tree-dots: #dcdce1;
+  --tree-ground: #f6f7f8;
+  --tree-line: #b4b4bd;
+  --tree-card: var(--ui-bg);
+}
+.dark {
+  --disc-male: #164e53;
+  --disc-male-text: #b5f0f0;
+  --disc-female: #6b2f28;
+  --disc-female-text: #ffd5cd;
+  --tree-dots: #27272b;
+  --tree-ground: #101012;
+  --tree-line: #5b5b64;
+  --tree-card: #1e1e22;
+}
+
+.tree-float {
+  border-radius: 0.875rem;
+  background: color-mix(in oklab, var(--ui-bg) 92%, transparent);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    0 0 0 1px var(--ui-border),
+    0 8px 24px -8px rgb(0 0 0 / 0.18);
+}
+
+.tree-surface {
+  background: var(--tree-ground) radial-gradient(var(--tree-dots) 1.1px, transparent 1.1px) 0 0 / 24px 24px;
+  -webkit-tap-highlight-color: transparent;
+  outline: none;
+}
+.tree-surface:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ui-primary);
+}
+.tree-lines {
+  fill: none;
+  stroke: var(--tree-line);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.tree-place {
+  transition: transform 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.is-still .tree-place {
+  transition: none;
+}
+
+.disc circle {
+  fill: var(--ui-bg-accented);
+}
+.disc text {
+  fill: var(--ui-text-toned);
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.disc[data-sex='M'] circle {
+  fill: var(--disc-male);
+}
+.disc[data-sex='M'] text {
+  fill: var(--disc-male-text);
+}
+.disc[data-sex='F'] circle {
+  fill: var(--disc-female);
+}
+.disc[data-sex='F'] text {
+  fill: var(--disc-female-text);
+}
+.disc.is-unknown circle {
+  fill: none;
+  stroke: var(--tree-line);
+  stroke-dasharray: 3 4;
+}
+.disc.is-unknown text {
+  fill: var(--ui-text-dimmed);
+}
+
+.tree-card[role='button'] {
+  cursor: pointer;
+  outline: none;
+}
+.tree-card .surface {
+  fill: var(--tree-card);
+  stroke: var(--ui-border);
+  transition: stroke 150ms;
+}
+.tree-card .shadow {
+  fill: rgb(24 24 27 / 0.045);
+}
+.tree-card .halo {
+  fill: none;
+  stroke: transparent;
+  stroke-width: 3;
+}
+.tree-card:hover .surface {
+  stroke: var(--ui-primary);
+}
+.tree-card:focus-visible .halo,
+.tree-card.is-selected .halo {
+  stroke: var(--ui-primary);
+}
+.tree-card .given,
+.tree-card .surname,
+.tree-card .life,
+.tree-card .sosa {
+  fill: var(--ui-text-highlighted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.tree-card .given {
+  font-size: 13px;
+  font-weight: 500;
+}
+.tree-card .surname {
+  font-weight: 700;
+}
+.tree-card .life {
+  fill: var(--ui-text-muted);
+}
+.tree-card .sosa {
+  fill: var(--ui-primary);
+  font-size: 11px;
+  font-weight: 600;
+}
+.tree-card.is-center .surface {
+  fill: var(--ui-primary);
+  stroke: var(--ui-primary);
+}
+.tree-card.is-center text {
+  fill: var(--ui-bg);
+}
+.tree-card.is-center .disc circle {
+  fill: color-mix(in oklab, var(--ui-bg) 20%, transparent);
+}
+.tree-card.is-unknown .surface {
+  fill: var(--tree-ground);
+  stroke: var(--tree-line);
+  stroke-dasharray: 5 5;
+}
+.tree-card.is-outside {
+  opacity: 0.45;
+}
+.twin circle {
+  fill: var(--ui-bg);
+  stroke: var(--ui-border-accented);
+}
+.twin text {
+  fill: var(--ui-text-toned);
+  font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tree-place {
+    transition: none;
+  }
+}
+.tree-more {
+  cursor: pointer;
+  outline: none;
+}
+.tree-more circle {
+  fill: var(--ui-bg);
+  stroke: var(--ui-border-accented);
+}
+.tree-more path {
+  fill: none;
+  stroke: var(--ui-text-toned);
+  stroke-width: 1.75;
+  stroke-linecap: round;
+}
+.tree-more:hover circle,
+.tree-more:focus-visible circle {
+  stroke: var(--ui-primary);
+}

@@ -4,15 +4,15 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lot 4 à tester, puis lot 5.**
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lot 5 à tester, puis lot 6.**
 
 | Lot | État |
 | --- | --- |
 | 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
 | 2. Lecture des GEDCOM et GDZ, compteurs | Fait, compteurs validés le 21 décembre 2026 |
 | 3. Base, arbres multiples, écran d'import | Fait, validé le 21 décembre 2026 |
-| 4. Fiches et recherche | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | À faire |
+| 4. Fiches et recherche | Fait, navigation validée le 22 décembre 2026 |
+| 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 6. Informations manquantes | À faire |
 | 7. Connexion Google, sauvegardes, mise en ligne | À faire |
 
@@ -120,7 +120,7 @@ Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, u
 
 ## Lot 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs »
 
-Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et réalisée en premier. Maquette manipulable, famille fictive : https://claude.ai/artifact/XCtz9VeGbZpkyoUqrdkZvh. Son avis sur la maquette est à recueillir avant de coder.
+Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et réalisée en premier. Maquette manipulable, famille fictive : https://claude.ai/artifact/XCtz9VeGbZpkyoUqrdkZvh. Concept validé le 22 décembre 2026, à condition que ce soit plus joli une fois intégré.
 
 **Contenu**
 - Vue famille, onglet « Famille » : disposition, couleurs et gestes décrits au cahier des charges, « Arbres et analyse ». Générations affichées et collatéraux réglables, mini-carte, accès à la fiche, recentrage sur une autre personne.
@@ -215,6 +215,13 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Rapidité mesurée** (lot 4), en local avec 50 000 individus : premier chargement 1 s, fiche 28 ms, détails 45 ms, recherche 13 ms par frappe. Le test Playwright refuse un dépassement des objectifs, avec une marge de 4 sur les machines de GitHub.
 - **Windows** (lot 4) : GitHub Actions installe, démarre et teste aussi l'appli sous Windows.
 
+- **Filiation, Sosa et filtre** (lot 5) : `core/ancestors.ts` est la seule règle. Tous les écrans passent par `web/src/ancestor-filter.ts`. Un ancêtre garde au plus 64 numéros par côté, car leur nombre peut doubler à chaque génération. La racine est la génération 1 et reste affichée quel que soit le côté choisi.
+- **Dessin des arbres** (lot 5) : `core/family-view.ts` et `core/ascent-view.ts` calculent les places, `TreeCanvas.vue` déplace, zoome et ne dessine que ce qui est proche de l'écran. **d3-zoom** et **d3-selection**, prévus au cahier des charges, gèrent la souris et les doigts.
+- **Ascendance** (lot 5) : un ancêtre présent sur plusieurs branches n'est développé qu'une fois, avec un renvoi vers son premier numéro.
+- **Filtre et vue famille** (lot 5) : la personne centrale reste affichée même hors du filtre. La recherche dans « tous les arbres » n'est pas filtrée, chaque arbre ayant sa racine.
+- **Réglages d'affichage** (lot 5) : filtre par arbre, couleurs et générations sont gardés dans le navigateur (`web/src/stored.ts`), donc propres à chaque appareil.
+- **Rapidité mesurée** (lot 5), en local avec 50 000 individus : filtre 25 ms, dix générations complètes 75 ms.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -223,6 +230,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## À prévoir dans un lot suivant
 
+- **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
 - **Lot 6** : les marquages « sans objet » doivent entrer dans les personnes `anchored` de `server/imports/run-import.ts`, comme la racine, et survivre au remplacement.
 - **Lot 7** : brancher l'utilisateur connecté sur `userOf` dans `server/start.ts`, et rattacher les arbres du propriétaire local à son compte.
 

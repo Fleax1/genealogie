@@ -1,0 +1,303 @@
+import { mkdtemp, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { expect, test, type Page } from '@playwright/test'
+import { file, person } from '../tests/support/family.ts'
+import { gedcom } from '../tests/support/gedcom.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+
+test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
+
+const someone = (id: string, name: string, sex: string, birth?: string) => [...person(id, name, birth), `1 SEX ${sex}`]
+/** Jean, ses parents, ses quatre grands-parents, un oncle, un demi-frère, sa femme et son fils. */
+const wide = file(
+  ...someone('I1', 'Jean /Témoin/', 'M', '1900'), ...someone('I2', 'Pierre /Témoin/', 'M', '1870'), ...someone('I3', 'Anne /Fictif/', 'F', '1875'),
+  ...someone('I4', 'Louis /Témoin/', 'M', '1840'), ...someone('I5', 'Rose /Modèle/', 'F', '1845'), ...someone('I6', 'René /Fictif/', 'M', '1842'),
+  ...someone('I7', 'Zoé /Gabarit/', 'F', '1848'), ...someone('I8', 'Noël /Témoin/', 'M', '1872'), ...someone('I9', 'Marc /Prétexte/', 'M', '1868'),
+  ...someone('I10', 'Paul /Prétexte/', 'M', '1895'), ...someone('I11', 'Marie /Spécimen/', 'F', '1902'), ...someone('I12', 'Luc /Témoin/', 'M', '1930'),
+  '0 @F1@ FAM', '1 HUSB @I2@', '1 WIFE @I3@', '1 CHIL @I1@', '0 @F2@ FAM', '1 HUSB @I4@', '1 WIFE @I5@', '1 CHIL @I2@', '1 CHIL @I8@',
+  '0 @F3@ FAM', '1 HUSB @I6@', '1 WIFE @I7@', '1 CHIL @I3@', '0 @F4@ FAM', '1 HUSB @I9@', '1 WIFE @I3@', '1 CHIL @I10@',
+  '0 @F5@ FAM', '1 HUSB @I1@', '1 WIFE @I11@', '1 CHIL @I12@',
+)
+
+const title = (page: Page) => page.getByRole('heading', { level: 1 })
+const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name })
+const card = (page: Page, name: string) => page.getByRole('main').getByRole('button', { name: new RegExp(`^${name},`) })
+const panel = (page: Page) => page.getByRole('complementary', { name: 'Personne choisie' })
+const surface = (page: Page) => page.locator('.tree-surface')
+const transform = async (page: Page) => {
+  const [x, y, k] = (await page.locator('.tree-surface > g').getAttribute('transform'))!.match(/-?[\d.]+(?:e-?\d+)?/g)!.map(Number)
+  return { x: x!, y: y!, k: k! }
+}
+/** Attend la fin d'une animation. */
+async function settled(page: Page) {
+  let last = ''
+  await expect.poll(async () => {
+    const now = JSON.stringify(await transform(page))
+    const isStill = now === last
+    last = now
+    return isStill
+  }, { intervals: [120] }).toBe(true)
+  return transform(page)
+}
+const expectNoScroll = async (page: Page) =>
+  expect(await page.evaluate('[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]')).toEqual([0, 0])
+
+async function openFamily(page: Page, label: string) {
+  await createTree(page, treeName(label))
+  await chooseFile(page, wide)
+  await page.getByRole('button', { name: /Jean Témoin/ }).click()
+  await expect(page.getByText('Individu racine (Sosa 1)')).toBeVisible()
+  await tab(page, 'Famille').click()
+  await expect(card(page, 'Jean Témoin')).toBeVisible()
+  await settled(page)
+}
+
+test('vue famille : choisir, recentrer, ouvrir la fiche et revenir au même endroit', async ({ page }) => {
+  await openFamily(page, 'Vue famille')
+  await expectNoScroll(page)
+  await card(page, 'Pierre Témoin').click()
+  await expect(panel(page)).toContainText('Père')
+  await expect(panel(page)).toContainText('Sosa 2')
+  await panel(page).getByRole('button', { name: 'Centrer' }).click()
+  await expect(title(page)).toHaveText('Vue famille de Pierre Témoin')
+  await expect(panel(page)).toHaveCount(0)
+  await expect(card(page, 'Noël Témoin')).toHaveAttribute('aria-label', /Frère$/)
+  await settled(page)
+
+  await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  const before = await settled(page)
+  await card(page, 'Pierre Témoin').click()
+  await panel(page).getByRole('link', { name: 'Ouvrir la fiche' }).click()
+  await expect(title(page)).toHaveText('Pierre Témoin')
+  await page.getByRole('button', { name: 'Retour à la vue famille' }).click()
+  await expect(title(page)).toHaveText('Vue famille de Pierre Témoin')
+  const after = await settled(page)
+  expect(after.k).toBeCloseTo(before.k, 3)
+  expect(after.x).toBeCloseTo(before.x, 0)
+
+  // Le retour du navigateur rend la personne précédente, et une fiche mène à sa vue famille.
+  await page.goBack()
+  await page.goto(page.url())
+  await tab(page, 'Personnes').click()
+  await page.getByRole('main').getByRole('link', { name: /Zoé Gabarit/ }).click()
+  await page.getByRole('link', { name: 'Voir sa famille en arbre' }).click()
+  await expect(title(page)).toHaveText('Vue famille de Zoé Gabarit')
+})
+
+test('vue famille : couleurs de branche, générations et collatéraux', async ({ page }) => {
+  await openFamily(page, 'Couleurs')
+  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await settled(page)
+  const bands = page.locator('.tree-card .band')
+  await expect(bands).toHaveCount(6)
+  await page.getByRole('button', { name: 'Père du père' }).click()
+  await expect(bands).toHaveCount(4)
+  await page.reload()
+  await expect(card(page, 'Jean Témoin')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Père du père' })).toHaveAttribute('aria-pressed', 'false')
+  await page.getByRole('switch', { name: 'Couleurs des branches' }).click()
+  await expect(bands).toHaveCount(0)
+  await expect(page.getByRole('list', { name: 'Branches' })).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Affichage' }).click()
+  await page.getByRole('switch', { name: /Frères et sœurs/ }).click()
+  await expect(card(page, 'Paul Prétexte')).toHaveCount(0)
+  await page.getByRole('group', { name: 'Générations au-dessus' }).getByRole('button', { name: /moins/ }).click()
+  await expect(card(page, 'Louis Témoin')).toHaveCount(0)
+  await page.getByRole('group', { name: 'Générations en dessous' }).getByRole('button', { name: /moins/ }).click()
+  await expect(card(page, 'Luc Témoin')).toHaveCount(0)
+  await expect(card(page, 'Pierre Témoin')).toBeVisible()
+})
+
+test('vue famille : souris, molette, clavier et mini-carte', async ({ page }) => {
+  test.skip(test.info().project.name !== 'ordinateur', 'Gestes de la souris.')
+  await openFamily(page, 'Souris')
+  const start = await transform(page)
+  const box = (await card(page, 'Jean Témoin').boundingBox())!
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x + 60, y - 40, { steps: 5 })
+  await page.mouse.up()
+  const dragged = await transform(page)
+  expect(dragged.x - start.x).toBeCloseTo(60, 0)
+  expect(dragged.y - start.y).toBeCloseTo(-40, 0)
+  // Un glissement qui part d'une carte ne la choisit pas.
+  await expect(panel(page)).toHaveCount(0)
+
+  await page.mouse.wheel(0, -300)
+  await expect.poll(async () => (await transform(page)).k).toBeGreaterThan(start.k * 1.2)
+  await expectNoScroll(page)
+
+  // Impossible de perdre l'arbre hors de l'écran.
+  for (let turn = 0; turn < 4; turn++) {
+    await page.mouse.move(300, 500)
+    await page.mouse.down()
+    await page.mouse.move(1200, 500, { steps: 3 })
+    await page.mouse.up()
+  }
+  const edge = await page.locator('.tree-surface > g').boundingBox()
+  expect(edge!.x).toBeLessThan(page.viewportSize()!.width)
+
+  await page.getByRole('button', { name: 'Recentrer' }).click()
+  const centered = await settled(page)
+  await surface(page).focus()
+  await page.keyboard.press('ArrowLeft')
+  expect((await transform(page)).x).toBeGreaterThan(centered.x)
+  const map = (await page.getByTestId('mini-map').boundingBox())!
+  await page.mouse.click(map.x + 20, map.y + map.height / 2)
+  expect((await transform(page)).x).toBeGreaterThan(centered.x + 100)
+
+  await card(page, 'Jean Témoin').focus()
+  await page.keyboard.press('Enter')
+  await expect(panel(page)).toContainText('Jean Témoin')
+  await page.keyboard.press('Escape')
+  await expect(panel(page)).toHaveCount(0)
+})
+
+test('vue famille : glisser et pincer au doigt', async ({ page }) => {
+  test.skip(test.info().project.name !== 'téléphone', 'Gestes du doigt.')
+  await openFamily(page, 'Doigts')
+  const start = await transform(page)
+  const client = await page.context().newCDPSession(page)
+  const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) =>
+    client.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) })
+  await touch('touchStart', [200, 500])
+  await touch('touchMove', [180, 480])
+  await touch('touchMove', [140, 450])
+  await touch('touchEnd')
+  const moved = await transform(page)
+  expect(moved.x).toBeLessThan(start.x - 20)
+  expect(moved.y).toBeLessThan(start.y - 15)
+  await expect(panel(page)).toHaveCount(0)
+
+  await touch('touchStart', [180, 450], [230, 450])
+  await touch('touchMove', [150, 450], [260, 450])
+  await touch('touchMove', [120, 450], [290, 450])
+  await touch('touchEnd')
+  await expect.poll(async () => (await transform(page)).k).toBeGreaterThan(moved.k * 1.5)
+  await expectNoScroll(page)
+  await page.getByRole('button', { name: 'Recentrer' }).tap()
+  await settled(page)
+  await card(page, 'Jean Témoin').tap()
+  await expect(panel(page)).toContainText('Personne centrale')
+})
+
+test('ascendance : numéros, suite des générations et changement de racine', async ({ page }) => {
+  await openFamily(page, 'Ascendance')
+  await tab(page, 'Ascendance').click()
+  await expect(title(page)).toHaveText('Ascendance de Jean Témoin')
+  await page.getByRole('button', { name: 'Tout voir' }).click()
+  const cards = page.locator('[data-sosa]')
+  await expect(cards).toHaveCount(7)
+  await expect(page.locator('[data-sosa="7"]')).toHaveAttribute('aria-label', /^Zoé Gabarit,/)
+  await expectNoScroll(page)
+
+  await page.getByLabel('Générations affichées').click()
+  await page.getByRole('option', { name: '2 générations' }).click()
+  await expect(cards).toHaveCount(3)
+  await page.getByRole('button', { name: 'Afficher la génération suivante' }).first().click()
+  await expect(cards).toHaveCount(7)
+
+  await page.getByRole('button', { name: 'Racine', exact: true }).click()
+  await page.getByLabel('Chercher une personne').fill('luc')
+  await page.getByRole('button', { name: /Luc Témoin.*Choisir/ }).click()
+  await expect(title(page)).toHaveText('Ascendance de Luc Témoin')
+  await expect(page.locator('[data-sosa="2"]')).toHaveAttribute('aria-label', /^Jean Témoin,/)
+})
+
+test('filtre « Ancêtres directs » : même ensemble partout, gardé pour chaque arbre', async ({ page }) => {
+  await openFamily(page, 'Filtre')
+  const button = page.getByRole('button', { name: 'Ancêtres directs' })
+  const banner = page.getByRole('region', { name: 'Filtre actif' })
+  await expect(banner).toHaveCount(0)
+  await page.keyboard.press('a')
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await expect(banner).toContainText('Ancêtres directs : 7 personnes sur 12')
+  const drawn = page.locator('[data-person]')
+  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await expect(drawn).toHaveCount(7)
+
+  await tab(page, 'Personnes').click()
+  const people = page.getByRole('main').getByRole('link')
+  await expect(people).toHaveCount(7)
+  await banner.getByLabel('Côté').click()
+  await page.getByRole('option', { name: 'Côté maternel' }).click()
+  await expect(banner).toContainText('4 personnes sur 12')
+  await expect(people).toHaveText([/Anne Fictif/, /René Fictif/, /Zoé Gabarit/, /Jean Témoin/])
+  await tab(page, 'Ascendance').click()
+  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await expect(page.locator('[data-sosa]')).toHaveCount(4)
+
+  await page.getByRole('button', { name: 'Rechercher', exact: true }).click()
+  await page.getByLabel('Nom à trouver').fill('temoin')
+  await expect(page.getByRole('option')).toHaveText([/Jean Témoin/])
+  await page.getByRole('button', { name: 'Fermer la recherche' }).click()
+
+  await page.reload()
+  await expect(banner).toContainText('4 personnes sur 12')
+  await banner.getByLabel('Première génération').click()
+  await page.getByRole('option', { name: '3', exact: true }).click()
+  await expect(banner).toContainText('2 personnes sur 12')
+
+  // Une personne hors du filtre reste consultable, avec une mention.
+  await page.goto(page.url().replace(/ascendance.*/, 'personnes'))
+  await expect(people).toHaveCount(2)
+  const { people: everyone } = (await (await page.request.get(page.url().replace('/arbres/', '/api/trees/').replace('/personnes', '/compact'))).json()) as { people: { id: number; given: string }[] }
+  await page.goto(`${page.url()}/${everyone.find(({ given }) => given === 'Noël')!.id}`)
+  await expect(page.getByText('Cette personne est hors du filtre')).toBeVisible()
+
+  const second = treeName('Sans racine')
+  await createTree(page, second, 'Orange')
+  await chooseFile(page, wide)
+  await expect(counter(page, 'Individus')).toHaveText('12')
+  await expect(banner).toHaveCount(0)
+  await button.click()
+  await expect(page.getByText('Choisis d’abord l’individu racine', { exact: true })).toBeVisible()
+  await expect(banner).toHaveCount(0)
+})
+
+test('50 000 individus : filtre et dix générations dans les temps', async ({ page }) => {
+  test.skip(test.info().project.name !== 'ordinateur', 'Mesure faite une fois.')
+  test.setTimeout(120_000)
+  // Une ascendance complète sur onze générations, au milieu d'un grand arbre.
+  const lines: string[] = []
+  const known = 2 ** 11
+  for (let sosa = 1; sosa < 50_000 + 1; sosa++) lines.push(`0 @I${sosa}@ INDI`, `1 NAME Rose${sosa} /Fictif ${sosa % 500}/`, `1 SEX ${sosa % 2 ? 'F' : 'M'}`)
+  for (let sosa = 1; sosa < known / 2; sosa++) lines.push(`0 @F${sosa}@ FAM`, `1 HUSB @I${2 * sosa}@`, `1 WIFE @I${2 * sosa + 1}@`, `1 CHIL @I${sosa}@`)
+  const path = join(await mkdtemp(join(tmpdir(), 'genealogie-ascendance-')), 'grand.ged')
+  await writeFile(path, gedcom('7.0', lines.join('\n')))
+  await createTree(page, treeName('Grande ascendance'))
+  await page.locator('input[type=file]').setInputFiles(path)
+  await expect(counter(page, 'Individus')).toHaveText(/^50.000$/, { timeout: 90_000 })
+  await page.getByLabel('Chercher une personne').fill('rose1')
+  await page.getByRole('button', { name: /^Rose1 / }).click()
+  await tab(page, 'Personnes').click()
+  await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
+
+  // Du geste à l'image affichée.
+  const measure = (action: string, isDone: string) => page.evaluate(`new Promise((resolve) => {
+    const start = performance.now()
+    ;(${action})()
+    // Vérifié juste avant chaque image : si c'est prêt, elle est affichée dans la foulée.
+    const look = () => ((${isDone})() ? setTimeout(() => resolve(performance.now() - start)) : requestAnimationFrame(look))
+    requestAnimationFrame(look)
+  })`) as Promise<number>
+  const filter = await measure(
+    `() => document.querySelector('[aria-label="Ancêtres directs"]').click()`,
+    `() => /2.047 personnes/.test(document.querySelector('main [role=status]').textContent)`,
+  )
+  await page.evaluate(`localStorage.setItem('genealogie.ascendance.generations', '10')`)
+  await page.reload()
+  await expect(page.getByRole('main').getByText(/^2.047 personnes$/)).toBeVisible()
+  const ascent = await measure(
+    `() => document.querySelector('nav[aria-label="Écrans de l’arbre"] a[href$="/ascendance"]').click()`,
+    `() => document.querySelector('[data-sosa="1"]')`,
+  )
+  const whole = await measure(`() => document.querySelector('[aria-label="Tout voir"]').click()`, `() => document.querySelectorAll('.tree-place').length === 1023`)
+  console.log(`Filtre ${Math.round(filter)} ms, dix générations ${Math.round(ascent)} ms, vue d’ensemble ${Math.round(whole)} ms`)
+  const margin = process.env.CI ? 4 : 1
+  expect(filter).toBeLessThan(100 * margin)
+  expect(ascent).toBeLessThan(300 * margin)
+})

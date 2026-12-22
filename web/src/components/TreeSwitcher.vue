@@ -12,10 +12,10 @@ const { trees, remember } = useTrees()
 const route = useRoute()
 const router = useRouter()
 
-/** Reste sur le même écran, s'il existe pour l'autre arbre. Une fiche n'existe que dans son arbre : l'autre s'ouvre sur son accueil. */
+/** Reste sur le même écran, s'il existe pour l'autre arbre. Une personne n'existe que dans son arbre : l'autre s'ouvre sur son accueil. */
 function choose(tree: TreeSummary) {
   remember(tree.id)
-  const name = route.name === 'import' || route.name === 'people' ? route.name : 'tree'
+  const name = route.name === 'import' || route.name === 'people' || route.name === 'family' || route.name === 'ascent' ? route.name : 'tree'
   return router.push({ name, params: { treeId: tree.id } })
 }
 

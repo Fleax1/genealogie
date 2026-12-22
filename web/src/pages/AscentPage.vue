@@ -1,0 +1,116 @@
+<script setup lang="ts">
+import { computed, ref, useTemplateRef, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { ASCENT_CARD, layoutAscent, type AscentNode } from '../../../core/ascent-view.ts'
+import { ancestorLabel } from '../../../core/kinship.ts'
+import type { Box } from '../../../core/tree-drawing.ts'
+import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
+import { useBranchColors } from '../branch-colors.ts'
+import AscentCard from '../components/AscentCard.vue'
+import BranchLegend from '../components/BranchLegend.vue'
+import MissingTree from '../components/MissingTree.vue'
+import PersonPanel from '../components/PersonPanel.vue'
+import PersonPicker from '../components/PersonPicker.vue'
+import TreeCanvas from '../components/TreeCanvas.vue'
+import { useRoot } from '../root.ts'
+import { stored } from '../stored.ts'
+import { useTreeData } from '../tree-data.ts'
+import { formatNumber, plural, useTrees } from '../trees.ts'
+
+const LOWEST = 2
+/** Réglage gardé d'un arbre à l'autre, même s'il dépasse ce que celui-ci contient. */
+const wanted = stored<number>('ascendance.generations', 5, (value): value is number => Number.isInteger(value) && Number(value) >= LOWEST)
+
+const { trees } = useTrees()
+const treeId = Number(useRoute().params.treeId)
+const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const { tree, error, reload } = useTreeData(() => treeId)
+const { ancestors, kept, generations } = useAncestorFilter(() => treeId)
+const { colorOf } = useBranchColors()
+const { chooseRoot: saveRoot } = useRoot(treeId)
+
+const highest = computed(() => Math.max(LOWEST, generations.value))
+const shown = computed(() => Math.min(wanted.value, highest.value))
+const choices = computed(() => Array.from({ length: highest.value - LOWEST + 1 }, (_, index) => ({ value: index + LOWEST, label: plural(index + LOWEST, 'génération') })))
+
+const layout = computed(() => tree.value && ancestors.value && layoutAscent(tree.value, ancestors.value, { generations: shown.value, kept: kept.value }))
+const boxOf = ({ x, y }: AscentNode): Box => ({ x, y, ...ASCENT_CARD })
+const cards = computed(() => (layout.value?.nodes ?? []).map((node) => ({ ...boxOf(node), color: colorOf(node.branch), isMain: node.sosa === 1n })))
+const name = computed(() =>
+  ['ascendance', treeId, tree.value?.importedAt, ancestors.value?.rootId, shown.value, kept.value ? layout.value?.nodes.map(({ sosa }) => sosa).join() : ''].join('.'))
+
+const canvas = useTemplateRef('canvas')
+const chosen = ref<bigint>()
+const chosenNode = computed(() => layout.value?.nodes.find(({ sosa }) => sosa === chosen.value))
+const chosenPerson = computed(() => tree.value?.personOf.get(chosenNode.value?.id ?? 0))
+function showFirst(sosa: bigint) {
+  const node = layout.value?.nodes.find((one) => one.sosa === sosa)
+  if (!node) return
+  chosen.value = sosa
+  canvas.value?.center(boxOf(node))
+}
+const relationOf = ({ sosa, generation, sex }: AscentNode) => (sosa === 1n ? 'Individu racine' : ancestorLabel(generation - 1, sex))
+
+const isPickingRoot = ref(false)
+async function chooseRoot(person: { id: number }) {
+  if (await saveRoot(person)) isPickingRoot.value = false
+}
+watch(() => ancestors.value?.rootId, () => {
+  chosen.value = undefined
+})
+</script>
+
+<template>
+  <MissingTree v-if="!summary" />
+  <main v-else class="relative min-h-0 flex-1">
+    <h1 class="sr-only">Ascendance{{ summary.root ? ` de ${summary.root.name}` : '' }}</h1>
+    <UContainer v-if="error && !tree" class="py-8">
+      <UAlert color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
+    </UContainer>
+    <template v-else-if="tree && layout?.nodes.length">
+      <TreeCanvas ref="canvas" :name="name" :label="`Ascendance de ${summary.root?.name}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="boxOf(layout.nodes[0]!)" :anchor="0.3" @clear="chosen = undefined">
+        <template #default="{ isNear, scale }">
+          <template v-for="node in layout.nodes" :key="String(node.sosa)">
+            <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x}px, ${node.y}px)` }">
+              <!-- De très loin, un texte illisible ne ferait que ralentir. -->
+              <rect v-if="scale < 0.14" :width="ASCENT_CARD.width" :height="ASCENT_CARD.height" rx="14" :style="{ fill: colorOf(node.branch) ?? 'var(--tree-line)' }" />
+              <AscentCard v-else :node="node" :person="tree.personOf.get(node.id)!" :color="colorOf(node.branch)" :is-selected="node.id === chosenNode?.id" @choose="chosen = node.sosa" @more="wanted = shown + 1" />
+            </g>
+          </template>
+        </template>
+      </TreeCanvas>
+      <div class="pointer-events-none absolute top-3 left-3 flex flex-col items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4 sm:flex-row">
+        <BranchLegend />
+        <div class="tree-float flex items-center gap-1 p-1">
+          <USelect :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
+          <UButton color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" @click="isPickingRoot = true">Racine</UButton>
+        </div>
+      </div>
+      <PersonPanel
+        v-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="relationOf(chosenNode)" :color="colorOf(chosenNode.branch)"
+        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" @close="chosen = undefined"
+      >
+        <template v-if="chosenNode.firstSosa || ancestors?.uncertain.has(chosenPerson.id)" #note>
+          <p v-if="chosenNode.firstSosa" class="mt-3 text-sm text-muted">
+            Présent sur plusieurs branches. Son ascendance est dessinée une fois :
+            <button type="button" class="cursor-pointer font-medium text-primary underline underline-offset-4" @click="showFirst(chosenNode.firstSosa)">aller au Sosa {{ formatNumber(chosenNode.firstSosa) }}</button>.
+          </p>
+          <p v-if="ancestors?.uncertain.has(chosenPerson.id)" class="mt-3 text-sm text-muted">Plusieurs filiations possibles : la première du fichier est suivie.</p>
+        </template>
+        <template #action>
+          <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-network" :to="{ name: 'family', params: { treeId, personId: chosenPerson.id } }">Sa famille</UButton>
+        </template>
+      </PersonPanel>
+    </template>
+    <UContainer v-else-if="tree" class="max-w-xl py-10">
+      <h2 class="text-xl font-semibold text-highlighted">De qui veux-tu voir les ancêtres ?</h2>
+      <p class="mt-1 mb-4 text-muted">Cette personne devient l’individu racine, le Sosa 1. Tu pourras en changer.</p>
+      <PersonPicker :tree-id="treeId" @choose="chooseRoot" />
+    </UContainer>
+    <p v-else class="appear-late py-12 text-center text-muted" role="status">{{ summary.import ? 'Chargement de l’arbre…' : 'Cet arbre est vide.' }}</p>
+
+    <UModal v-model:open="isPickingRoot" title="Changer de racine" description="La numérotation, l’ascendance et le filtre partent de cette personne.">
+      <template #body><PersonPicker :tree-id="treeId" @choose="chooseRoot" /></template>
+    </UModal>
+  </main>
+</template>

@@ -51,6 +51,7 @@ Un seul bouton, au même endroit sur tous les écrans, limite l’affichage aux 
 - Variantes de patronymes et recherche phonétique adaptée au français.
 - Témoins, parrains et marraines reliés aux fiches, avec leur rôle dans l’acte.
 - Dates approximatives, intervalles et calendrier républicain.
+- Photos des personnes (phase 3) : l’utilisateur ajoute des photos à un membre de l’arbre et en choisit une comme portrait. Le portrait remplace les initiales dans les arbres.
 
 ### Sources et preuves
 
@@ -340,7 +341,7 @@ L’ordre suit trois règles : l’utile au quotidien d’abord, chaque phase ut
 | --- | --- | --- |
 | 1. Consulter | Connexion Google, arbres multiples, import, fiches, recherche, vue famille, ascendance avec Sosa, filtre « Ancêtres directs », informations manquantes, sauvegardes et mise en ligne. Images et sources importées en lecture seule | Rend les 5 arbres consultables sans Filae, où se font encore les corrections |
 | 2. Analyser | Statistiques, métiers normalisés, lien de parenté, roue, descendance, période probable | Fonctionne sur les données importées, sans attendre la saisie |
-| 3. Travailler | Modification complète, historique, actes et images, citations, transcriptions, export GEDCOM, réimport avec comparaison | L’appli devient l’endroit où les arbres sont tenus à jour |
+| 3. Travailler | Modification complète, historique, photos des personnes, actes et images, citations, transcriptions, export GEDCOM, réimport avec comparaison | L’appli devient l’endroit où les arbres sont tenus à jour |
 | 4. Claude en brouillon | Masquage des personnes vivantes, puis serveur MCP, brouillons dans l’arbre, validation | S’appuie sur la saisie, les sources et l’historique de la phase 3 |
 | 5. Montrer | PDF lisibles, invitations, rôles, téléchargement du GEDCOM | Les arbres sont assez propres pour être partagés |
 | 6. Enquêter | Front de recherche, dossiers d’énigme, journal, feuille de route, contrôles, doublons et fusion | Approfondit ce que les informations manquantes couvrent déjà |
