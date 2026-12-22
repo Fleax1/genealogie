@@ -24,7 +24,7 @@ async function openMissing(page: Page, label: string) {
   await createTree(page, treeName(label))
   await chooseFile(page, family)
   await page.getByRole('button', { name: /Jean Témoin/ }).click()
-  await expect(page.getByText('Individu racine (Sosa 1)')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
   await tab(page, 'Lacunes').click()
   await expect(names(page)).toHaveCount(5)
 }

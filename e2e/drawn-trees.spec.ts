@@ -273,6 +273,8 @@ test('50 000 individus : filtre et dix générations dans les temps', async ({ p
   await expect(counter(page, 'Individus')).toHaveText(/^50.000$/, { timeout: 90_000 })
   await page.getByLabel('Chercher une personne').fill('rose1')
   await page.getByRole('button', { name: /^Rose1 / }).click()
+  // La racine est enregistrée : sans elle, le filtre demanderait d'abord d'en choisir une.
+  await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
   await tab(page, 'Personnes').click()
   await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
 
