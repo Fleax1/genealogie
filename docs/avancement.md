@@ -358,6 +358,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Mode sans connexion** (lot 7) : il exige à la fois l'absence de `NODE_ENV=production`, aucun réglage de connexion et une écoute sur 127.0.0.1. Il refuse aussi toute demande relayée ou faite à un autre nom que localhost. Un réglage incomplet est une erreur, jamais un repli.
 - **Sessions** (lot 7) : 30 jours, sans prolongation, vérifiées en base à chaque demande. Les vérifier n'écrit rien, donc un import en cours ne gêne pas.
 - **Sauvegardes** (lot 7) : `tar.gz` chiffré au format **age**, avec **age-encryption**, la version TypeScript de l'auteur du format. Une archive se lit donc aussi sans l'appli. Elle contient la base sans ses sessions, les fichiers et un inventaire que la restauration compare. Elle est faite dans un processus à part. En ligne, elles sont obligatoires au démarrage.
+- **Restauration corrigée** (22 décembre 2026) : elle s'arrêtait parfois sans rien restaurer ni expliquer, quand `tar` finissait avant la fin de l'envoi. Les sauvegardes elles-mêmes étaient bonnes, il suffisait de relancer.
 - **Conservation** (lot 7) : 2 archives sur le VPS. Le NAS garde les 7 quotidiennes, 4 hebdomadaires et 12 mensuelles avec ses instantanés.
 - **Une seule instance** (lot 7) : Docker Compose arrête l'ancienne avant la nouvelle, et `server/lock.ts` réserve les données. Le système lève ce verrou même après un arrêt brutal.
 - **Image** (lot 7) : GitHub Actions construit l'image, la teste et la publie sur `ghcr.io`, privée. Le VPS du propriétaire a 2 cœurs et environ 1,3 Go de mémoire disponible : une construction y prendrait 600 Mo en pointe et gênerait ses autres sites. Plafond de 1 Go fixé dans `compose.yaml`, d'après les mesures de `docs/mise-en-ligne.md`.
@@ -412,7 +413,6 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 ## Idées hors lot
 
 - Prévenir l'invité par e-mail : l'appli n'en envoie pas aujourd'hui, le propriétaire copie un message.
-- Le test de restauration en ligne de commande (`server/backup/backup.test.ts`) a échoué une fois sur cinq lancements, machine chargée : la saisie de la clé n'a pas été lue. Constaté au lot Partage, cause non trouvée.
 - La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.
 - Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.
 - Garder les filtres enregistrés sur le serveur, pour les retrouver sur un autre appareil.

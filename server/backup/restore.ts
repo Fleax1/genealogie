@@ -41,7 +41,12 @@ async function extract(archive: string, folder: string, privateKey: string): Pro
   tar.stdin.on('error', () => {})
   const input = new Writable({
     write: (chunk: Buffer, _encoding, done) => void tar.stdin.write(chunk, () => done()),
-    final: (done) => void tar.stdin.end(() => done()),
+    // Si tar est déjà parti, « end » ne répondrait jamais : seule la fermeture est sûre d'arriver.
+    final: (done) => {
+      if (tar.stdin.closed) return done()
+      tar.stdin.once('close', () => done())
+      tar.stdin.end()
+    },
   })
   try {
     await pipeline(Readable.fromWeb(decrypted as ReadableStream<Uint8Array>), createGunzip(), input)
