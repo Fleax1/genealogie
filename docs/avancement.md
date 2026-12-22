@@ -287,6 +287,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Sauvegardes** (lot 7) : `tar.gz` chiffré au format **age**, avec **age-encryption**, la version TypeScript de l'auteur du format. Une archive se lit donc aussi sans l'appli. Elle contient la base sans ses sessions, les fichiers et un inventaire que la restauration compare. Elle est faite dans un processus à part. En ligne, elles sont obligatoires au démarrage.
 - **Conservation** (lot 7) : 2 archives sur le VPS. Le NAS garde les 7 quotidiennes, 4 hebdomadaires et 12 mensuelles avec ses instantanés.
 - **Une seule instance** (lot 7) : Docker Compose arrête l'ancienne avant la nouvelle, et `server/lock.ts` réserve les données. Le système lève ce verrou même après un arrêt brutal.
+- **Image** (lot 7) : GitHub Actions construit l'image, la teste et la publie sur `ghcr.io`, privée. Le VPS du propriétaire a 2 cœurs et environ 1,3 Go de mémoire disponible : une construction y prendrait 600 Mo en pointe et gênerait ses autres sites. Plafond de 1 Go fixé dans `compose.yaml`, d'après les mesures de `docs/mise-en-ligne.md`.
 - **Surveillance** (lot 7) : Uptime Kuma interroge `/api/health` et `/api/health/backup`. Le serveur n'a pas à joindre le NAS.
 
 - **Lien de parenté** (lot 8) : `core/relationship.ts` est la seule règle, `core/link-view.ts` place le schéma, les mots sont dans `core/kinship.ts`. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
@@ -310,7 +311,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## À décider
 
-- **Lot 7** : adresse exacte du site, sur le domaine du propriétaire.
+- Rien pour l'instant. Adresse du site choisie : `genealogie.antoineratieuville.fr`.
 
 ## Idées hors lot
 

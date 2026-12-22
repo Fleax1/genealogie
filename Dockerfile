@@ -11,6 +11,8 @@ COPY package.json package-lock.json .npmrc ./
 RUN npm ci --omit=dev
 
 FROM node:26-slim
+# Relie l'image à son dépôt privé, dont elle reprend les droits.
+LABEL org.opencontainers.image.source=https://github.com/Fleax1/genealogie
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATA_DIR=/data BACKUP_DIR=/backups
 # Un volume monté ici reprend ce propriétaire à sa création.

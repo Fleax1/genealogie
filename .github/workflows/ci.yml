@@ -29,6 +29,9 @@ jobs:
     name: Conteneur linux/amd64
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -38,6 +41,15 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:container
+      # L'image envoyée est exactement celle qui vient d'être testée.
+      - name: Envoyer l'image testée
+        if: github.ref == 'refs/heads/main'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          docker tag genealogie:test "ghcr.io/fleax1/genealogie:$GITHUB_SHA"
+          docker push "ghcr.io/fleax1/genealogie:$GITHUB_SHA"
 
   windows:
     name: Installation et tests sous Windows
@@ -55,3 +67,19 @@ jobs:
       # Playwright lance l'appli avec « npm start », comme sur un PC.
       - run: npm run test:e2e
         if: ${{ !cancelled() }}
+
+  publish:
+    name: Publier la version à déployer
+    if: github.ref == 'refs/heads/main'
+    # Tous les contrôles doivent être au vert, Windows compris.
+    needs: [check, container, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      packages: write
+    steps:
+      - env:
+          TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+          docker buildx imagetools create --tag ghcr.io/fleax1/genealogie:latest "ghcr.io/fleax1/genealogie:$GITHUB_SHA"

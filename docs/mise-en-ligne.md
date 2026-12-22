@@ -1,12 +1,12 @@
 # Mise en ligne
 
-Guide pas à pas, dans l'ordre. `ADRESSE` tient la place du nom complet du site, par exemple `genealogie.exemple.fr`.
+Guide pas à pas, dans l'ordre. Le site : <https://genealogie.antoineratieuville.fr>.
 
 **Règle :** aucun vrai fichier n'est importé en ligne avant la fin de l'étape 7. Aucun secret ne passe par Git ou par une conversation : ils se saisissent seulement là où ce guide le dit.
 
 ## 1. Nom de domaine
 
-Chez l'hébergeur du domaine, ajoute un enregistrement `A` pour `ADRESSE`, vers l'adresse IPv4 du VPS.
+Chez l'hébergeur du domaine, ajoute un enregistrement `A` pour `genealogie.antoineratieuville.fr`, vers l'adresse IPv4 du VPS. Pour vérifier : `nslookup genealogie.antoineratieuville.fr` doit donner la même adresse que `nslookup coolify.antoineratieuville.fr`.
 
 ## 2. Identifiants Google
 
@@ -14,7 +14,7 @@ Sur <https://console.cloud.google.com/auth/clients>, avec un projet nouveau ou e
 
 1. Premier passage seulement : « Get started », nom de l'appli « Généalogie », ton adresse, audience « External ». Laisse l'appli en mode test et ajoute ton adresse dans « Audience », « Test users ».
 2. « Clients », « Create client », type « Web application ».
-3. « Authorized redirect URIs » : `https://ADRESSE/api/auth/callback/google`, exactement.
+3. « Authorized redirect URIs » : `https://genealogie.antoineratieuville.fr/api/auth/callback/google`, exactement.
 4. Garde l'identifiant et le secret pour l'étape 5. Google ne montre le secret qu'une fois.
 
 ## 3. Clés des sauvegardes
@@ -39,14 +39,16 @@ sudo install -d -m 700 -o nas -g nas /home/nas/.ssh
 
 ## 5. Application dans Coolify
 
-1. Nouvelle ressource, dépôt privé par la GitHub App, dépôt `genealogie`, branche `main`.
-2. Build pack « Docker Compose », fichier `/compose.yaml`.
-3. Domaine du service `app` : `https://ADRESSE:3000`. Le `:3000` indique le port du conteneur ; le site s'ouvre sans lui.
+L'image est construite par GitHub Actions, quand tous les contrôles sont au vert. Le VPS la télécharge, il ne construit rien.
+
+1. Accès à l'image, qui est privée. Sur <https://github.com/settings/tokens>, crée un jeton « classic » avec le seul droit `read:packages`. Dans Coolify, menu « Registries », « Log in » : choisis le serveur, « GHCR », ton identifiant GitHub et ce jeton. Si ta version n'a pas ce menu, lance sur le VPS `docker login ghcr.io -u Fleax1` et colle le jeton quand il est demandé.
+2. Nouvelle ressource, « Docker Compose Empty ». Colle le contenu de [`compose.yaml`](../compose.yaml).
+3. Domaine du service `app` : `https://genealogie.antoineratieuville.fr:3000`. Le `:3000` indique le port du conteneur ; le site s'ouvre sans lui.
 4. « Environment Variables » :
 
 | Variable | Valeur |
 | --- | --- |
-| `PUBLIC_URL` | `https://ADRESSE` |
+| `PUBLIC_URL` | `https://genealogie.antoineratieuville.fr` |
 | `OWNER_EMAIL` | l'adresse de ton compte Google |
 | `GOOGLE_CLIENT_ID` | étape 2 |
 | `GOOGLE_CLIENT_SECRET` | étape 2 |
@@ -56,7 +58,19 @@ Coolify crée lui-même le secret des sessions (`SERVICE_BASE64_64_SESSION`). Ne
 
 5. Déploie. S'il manque un réglage, l'appli refuse de démarrer et le journal dit lequel.
 
-Une mise à jour arrête l'ancienne instance avant de lancer la nouvelle : le site est coupé quelques instants. L'appli refuse aussi de démarrer si une autre instance utilise déjà les données.
+Pour une mise à jour, attends que GitHub Actions soit au vert sur `main`, puis redéploie en demandant la dernière image. L'ancienne instance s'arrête avant la nouvelle : le site est coupé quelques instants. L'appli refuse aussi de démarrer si une autre instance utilise déjà les données.
+
+### Ce que l'appli demande au serveur
+
+Mesuré le 22 décembre 2026 hors du VPS, serveur et sauvegarde ensemble :
+
+| | Petit arbre, fichier de 50 Mo | 50 000 individus |
+| --- | --- | --- |
+| Mémoire au repos | 125 Mo | 250 Mo |
+| Mémoire en pointe (réimport, sauvegarde) | 230 Mo | 770 Mo |
+
+- **Mémoire** : `compose.yaml` fixe un plafond de 1 Go. S'il est trop bas, un gros réimport est refusé et l'arbre en place ne change pas.
+- **Disque** : compte environ 600 Mo par fichier de 50 Mo réimporté plusieurs fois, sauvegardes comprises. Garde au moins 5 Go libres.
 
 ## 6. NAS TrueNAS SCALE
 
@@ -85,7 +99,7 @@ Le VPS garde seulement les 2 dernières archives. Il en crée une à son premier
 
 ## 7. Vérifications avant les vrais fichiers
 
-1. Ouvre `https://ADRESSE` : seule la page de connexion s'affiche.
+1. Ouvre `https://genealogie.antoineratieuville.fr` : seule la page de connexion s'affiche.
 2. Connecte-toi avec ton compte, puis essaie un autre compte Google en navigation privée : il est refusé.
 3. Accès de secours : dans Coolify, « Terminal » du service `app`, lance `node server/auth/emergency-link.ts` et ouvre le lien affiché.
 4. « Mon compte » : déconnecte un autre appareil, puis constate qu'il a perdu l'accès.
@@ -97,12 +111,14 @@ Quand tout est bon, supprime l'arbre fictif et importe tes vrais fichiers. Le le
 
 ## 8. Surveillance avec Uptime Kuma
 
+Utilise un Uptime Kuma installé **sur le NAS**. Celui qui tourne sur le VPS s'arrête avec lui : il ne peut pas signaler sa panne.
+
 Deux sondes « HTTP(s) », avec une notification :
 
 | Adresse | Intervalle | Ce qu'elle signale |
 | --- | --- | --- |
-| `https://ADRESSE/api/health` | 60 secondes | L'appli ne répond plus ou ne peut plus écrire |
-| `https://ADRESSE/api/health/backup` | 15 minutes | La dernière sauvegarde a échoué ou a plus de 26 heures |
+| `https://genealogie.antoineratieuville.fr/api/health` | 60 secondes | L'appli ne répond plus ou ne peut plus écrire |
+| `https://genealogie.antoineratieuville.fr/api/health/backup` | 15 minutes | La dernière sauvegarde a échoué ou a plus de 26 heures |
 
 Ces deux adresses sont publiques. Elles ne donnent qu'un état et une date.
 
@@ -120,16 +136,15 @@ Sur un serveur neuf, refais les étapes 1 à 5 sans importer de fichier, arrête
 
 ```sh
 sudo docker volume ls | grep genealogie-data     # nom exact du volume
-sudo docker images                               # nom de l'image construite par Coolify
-sudo docker run --rm -v NOM_DU_VOLUME:/data -u root IMAGE sh -c 'mkdir -p /data/ancien && find /data -mindepth 1 -maxdepth 1 ! -name ancien -exec mv {} /data/ancien/ \;'
+sudo docker run --rm -v NOM_DU_VOLUME:/data -u root ghcr.io/fleax1/genealogie:latest sh -c 'mkdir -p /data/ancien && find /data -mindepth 1 -maxdepth 1 ! -name ancien -exec mv {} /data/ancien/ \;'
 ```
 
 Cette dernière commande met de côté les données en place, sans rien effacer. Comme la restauration demande un dossier vide, elle se fait à côté, puis prend la place :
 
 ```sh
-sudo docker run --rm -it -v NOM_DU_VOLUME:/data -v /chemin/de/l/archive:/archive:ro IMAGE \
+sudo docker run --rm -it -v NOM_DU_VOLUME:/data -v /chemin/de/l/archive:/archive:ro ghcr.io/fleax1/genealogie:latest \
   node server/backup/restore-backup.ts /archive/genealogie-….tar.gz.age /data/restauration
-sudo docker run --rm -v NOM_DU_VOLUME:/data IMAGE sh -c 'mv /data/restauration/* /data/ && rmdir /data/restauration'
+sudo docker run --rm -v NOM_DU_VOLUME:/data ghcr.io/fleax1/genealogie:latest sh -c 'mv /data/restauration/* /data/ && rmdir /data/restauration'
 ```
 
 Relance l'application, compare les nombres, puis efface `/data/ancien` quand tout est vérifié. Une restauration ferme toutes les sessions : il faut se reconnecter.
