@@ -41,11 +41,11 @@ async function extract(archive: string, folder: string, privateKey: string): Pro
   tar.stdin.on('error', () => {})
   const input = new Writable({
     write: (chunk: Buffer, _encoding, done) => void tar.stdin.write(chunk, () => done()),
-    // Si tar est déjà parti, « end » ne répondrait jamais : seule la fermeture est sûre d'arriver.
+    // Sans attendre tar.stdin : si tar s'est déjà arrêté, Node n'annonce jamais cette fin,
+    // et la restauration restait bloquée. C'est « finished » qui dit quand tar a tout écrit.
     final: (done) => {
-      if (tar.stdin.closed) return done()
-      tar.stdin.once('close', () => done())
       tar.stdin.end()
+      done()
     },
   })
   try {
@@ -53,6 +53,8 @@ async function extract(archive: string, folder: string, privateKey: string): Pro
     if ((await finished) !== 0) throw new Error('tar')
   } catch {
     tar.kill()
+    // Sous Windows, le dossier ne peut pas être effacé tant que tar y est encore.
+    await finished.catch(() => {})
     throw new RestoreError('Cette sauvegarde est incomplète ou abîmée.')
   }
 }

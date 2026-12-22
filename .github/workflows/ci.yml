@@ -37,10 +37,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci-scope.ts
 
-  # Toujours lancés : lint, typage, tous les tests Vitest, puis import, accès et partage à l'écran.
+  # Toujours lancés : lint, typage et tous les tests Vitest ; import, accès et partage à l'écran.
   check:
-    name: Lint, typage, tests et écrans indispensables
-    needs: scope
+    name: Lint, typage et tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -53,13 +52,23 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test
-      # La série complète lance déjà tous les écrans, dans la tâche « screens ».
-      - if: needs.scope.outputs.level == 'rapide'
-        env:
+
+  essentials:
+    name: Écrans indispensables
+    needs: scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - env:
           SPECS: ${{ needs.scope.outputs.specs }}
-        run: |
-          npx playwright install chromium
-          npx playwright test e2e/home.spec.ts e2e/import.spec.ts e2e/sign-in.spec.ts $SPECS
+        run: npx playwright test e2e/home.spec.ts e2e/import.spec.ts e2e/sign-in.spec.ts $SPECS
 
   # Toujours lancé : démarrage, import, redémarrage, sauvegarde et restauration dans l'image.
   container:
@@ -169,7 +178,7 @@ jobs:
 
   publish:
     name: Publier la version à déployer
-    needs: [scope, check, container, screens, container-screens, windows, windows-screens]
+    needs: [scope, check, essentials, container, screens, container-screens, windows, windows-screens]
     # Tout doit être au vert. Une tâche sautée n'est admise que pour une retouche.
     if: >-
       !cancelled() && github.ref == 'refs/heads/main'
