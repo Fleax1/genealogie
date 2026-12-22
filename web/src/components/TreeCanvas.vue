@@ -27,6 +27,8 @@ const props = defineProps<{
   focus: Box
   /** Place de cet endroit dans la largeur de l'écran : 0,5 au milieu. */
   anchor?: number
+  /** Petit dessin, montré en entier dès que possible, sans bouton par-dessus le haut ni mini-carte. */
+  isBare?: boolean
 }>()
 const emit = defineEmits<{ clear: [] }>()
 
@@ -37,7 +39,8 @@ const START_SCALE = 0.9
 /** Bord de l'arbre qui reste toujours visible. */
 const HOLD = 90
 /** Place laissée autour de l'arbre, boutons compris. Sur téléphone, ils prennent plus de hauteur. */
-const marginsOf = (width: number) => (width < 640 ? { side: 12, top: 168, bottom: 84 } : { side: 28, top: 84, bottom: 24 })
+const marginsOf = (width: number) =>
+  props.isBare ? { side: 20, top: 24, bottom: 76 } : width < 640 ? { side: 12, top: 168, bottom: 84 } : { side: 28, top: 84, bottom: 24 }
 const DURATION = 420
 
 const { colorOf } = useBranchColors()
@@ -161,7 +164,7 @@ function center(box = props.focus, isAnimated = true) {
 function restart(isAnimated: boolean) {
   behavior.scaleExtent([smallest(), MAX_SCALE])
   aim = restart
-  if (fitScale() >= READABLE_SCALE) show(middleOf(props.bounds), fitScale(), isAnimated, freeMiddle())
+  if (fitScale() >= (props.isBare ? 0.3 : READABLE_SCALE)) show(middleOf(props.bounds), fitScale(), isAnimated, freeMiddle())
   else show(middleOf(props.focus), START_SCALE, isAnimated, spotOf(props.focus))
 }
 const zoomBy = (factor: number) => {
@@ -276,6 +279,7 @@ defineExpose({ center })
     </div>
 
     <svg
+      v-if="!isBare"
       ref="map"
       class="tree-float absolute right-4 bottom-4 hidden h-28 w-52 cursor-pointer touch-none p-2 md:block"
       :viewBox="`${bounds.x} ${bounds.y} ${bounds.width || 1} ${bounds.height || 1}`"

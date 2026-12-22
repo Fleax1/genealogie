@@ -6,6 +6,8 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester. Lot 7 : l'appli est en ligne, les vérifications avec le propriétaire restent à faire.**
 
+Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lot 8 à tester. Lot 9 pas commencé.**
+
 | Lot | État |
 | --- | --- |
 | 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
@@ -15,6 +17,11 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 | 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 6. Informations manquantes | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 7. Connexion Google, sauvegardes, mise en ligne | En ligne le 22 décembre 2026, sans vrais arbres. Vérifications à faire (`docs/mise-en-ligne.md`, étape 7) |
+| 8. Lien de parenté | Fait le 22 décembre 2026, à vérifier à l'écran |
+| 9. Descendance et roue | À faire |
+| 10. Métiers normalisés et premières statistiques | À faire |
+| 11. Toutes les statistiques, comparaison | À faire |
+| 12. Période probable | À faire |
 
 ## Règles Git
 
@@ -195,6 +202,33 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Faire une vraie restauration depuis le NAS avec la clé privée.
 - Cocher les critères d'acceptation de la phase 1.
 
+## Lot 8. Lien de parenté
+
+**Contenu**
+- Calcul dans `core/` : tous les chemins de sang entre deux personnes, du plus proche au plus lointain, avec demi-parenté, degré civil et degré canonique.
+- À défaut de lien de sang, lien par un seul mariage, annoncé comme tel.
+- Phrase en français, avec les ancêtres communs. Filiations possibles et adoptions signalées.
+- Page « Lien de parenté » avec le schéma des deux lignées. Bouton « Lien avec… » sur chaque fiche et dans les deux arbres, où l'on touche une seconde personne.
+- Lien avec la racine affiché d'office sur chaque fiche.
+- L'export du schéma en PDF attend la phase 5, avec les autres PDF. Les brouillons n'existent qu'en phase 4.
+
+**Critères de fin**
+- Termes, degrés, liens multiples, demi-parenté, adoption, alliance, implexe et boucle ont leurs tests.
+- Le résultat est le même avec ou sans le filtre « Ancêtres directs ».
+- Sur 50 000 individus, une fiche reste sous 100 ms avec son lien à la racine.
+
+**À vérifier par toi**
+- Ouvre la fiche d'un cousin, d'un oncle et d'un ancêtre : le lien avec la racine est juste.
+- Depuis la vue famille, choisis quelqu'un, « Lien avec… », puis une autre personne.
+- Essaie un beau-frère, et deux personnes liées de plusieurs façons si tu en connais.
+
+## Lots suivants de la phase 2
+
+- **Lot 9. Descendance et roue** : arbre de descendance numéroté (d'Aboville), roue d'ascendance, arbre mixte s'il apporte plus que la vue famille.
+- **Lot 10. Métiers normalisés et premières statistiques** : regroupement des métiers avec texte d'origine conservé, écran de statistiques avec ECharts, métiers et âges, filtres, effectifs, clic vers les fiches.
+- **Lot 11. Toutes les statistiques** : familles, lieux, noms, calendrier, complétude, comparaison de deux sélections, biais de longévité. La part de faits prouvés et les actes trouvés par mois dépendent des phases 3 et 6.
+- **Lot 12. Période probable** : bornes déduites des actes des proches, dans le tableau des lacunes et sur la fiche.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -255,6 +289,15 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Image** (lot 7) : GitHub Actions construit l'image, la teste et la publie sur `ghcr.io`, privée. Le VPS du propriétaire a 2 cœurs et environ 1,3 Go de mémoire disponible : une construction y prendrait 600 Mo en pointe et gênerait ses autres sites. Plafond de 1 Go fixé dans `compose.yaml`, d'après les mesures de `docs/mise-en-ligne.md`.
 - **Surveillance** (lot 7) : Uptime Kuma interroge `/api/health` et `/api/health/backup`. Le serveur n'a pas à joindre le NAS.
 
+- **Lien de parenté** (lot 8) : `core/relationship.ts` est la seule règle, `core/link-view.ts` place le schéma, les mots sont dans `core/kinship.ts`. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - « petit-cousin » est évité, car il change de sens selon les auteurs. L'enfant d'un cousin germain est un « neveu à la mode de Bretagne », et au-delà de « issu d'issu de germain » le terme est « cousin éloigné », avec les degrés à côté ;
+  - toutes les filiations du fichier sont suivies, adoptions comprises, alors que les numéros Sosa n'en suivent qu'une. Une adoption est dite dans la phrase, une filiation possible est signalée ;
+  - deux enfants de la même union ne sont jamais dits « demi », même si un parent est inconnu ;
+  - le degré canonique est celui de l'ancien droit, utilisé dans les dispenses ;
+  - un lien par alliance passe par un seul mariage, ou une seule union sans mariage connu.
+- **Rapidité mesurée** (lot 8), en local avec 50 000 individus et une racine : fiche 30 ms, lien compris dans la foulée.
+- **Limites du calcul** (lot 8) : 50 liens affichés, 32 chemins par ancêtre. Le plus proche est toujours trouvé, et l'écran dit quand d'autres peuvent exister.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -271,6 +314,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## Idées hors lot
 
+- Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.
 - Garder les filtres enregistrés sur le serveur, pour les retrouver sur un autre appareil.
 - Miniatures des images, si l'ouverture d'une fiche très illustrée paraît lente une fois en ligne.
 - Liens web cliquables dans les notes.

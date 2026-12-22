@@ -35,7 +35,7 @@ watch(routeTreeId, (id) => {
 }, { immediate: true })
 // Une fiche met le nom de la personne à la place.
 watch([active, () => route.fullPath], ([tree]) => {
-  if (route.name !== 'person') document.title = tree && routeTreeId.value ? `${tree.name} · ${APP_NAME}` : APP_NAME
+  if (route.name !== 'person' && route.name !== 'link') document.title = tree && routeTreeId.value ? `${tree.name} · ${APP_NAME}` : APP_NAME
 })
 onMounted(async () => {
   await load()

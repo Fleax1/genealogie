@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { shortLife } from './lifespan.ts'
-import { initials, shortGiven } from './names.ts'
+import { initials, shortGiven, ofPerson } from './names.ts'
 
 describe('noms sur une petite carte', () => {
   it('raccourcit les prénoms suivants', () => {
@@ -14,5 +14,13 @@ describe('noms sur une petite carte', () => {
 
   it('raccourcit les années approchées', () => {
     expect(shortLife('vers 1802 – après 1850')).toBe('~1802 – >1850')
+  })
+})
+
+describe('« de » devant un nom', () => {
+  it('s’élide devant une voyelle ou un « h »', () => {
+    expect(['Marie Fictif', 'Anne Fictif', 'Étienne', 'Hélène', 'Yves', 'Yann', 'Sans nom'].map(ofPerson)).toEqual([
+      'de Marie Fictif', 'd’Anne Fictif', 'd’Étienne', 'd’Hélène', 'd’Yves', 'de Yann', 'd’une personne sans nom',
+    ])
   })
 })

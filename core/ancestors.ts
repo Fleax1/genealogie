@@ -12,14 +12,33 @@ export interface Parentage {
 
 const NOT_BY_BLOOD = ['ADOPTED', 'FOSTER', 'SEALING']
 
-/** Filiation suivie par tous les écrans : celle de naissance, sinon la première du fichier, sinon une adoption. */
-export function parentageOf({ parentFamilies, personOf }: TreeIndex, id: number): Parentage | undefined {
+/** Sûreté d'une filiation. « possible » : le fichier en donne plusieurs, sans dire que celle-ci est celle de naissance. */
+export type FiliationKind = 'known' | 'possible' | 'adoptive'
+export interface Filiation {
+  family: CompactFamily
+  kind: FiliationKind
+}
+
+/** Toutes les filiations d'une personne, la plus sûre d'abord, puis dans l'ordre du fichier. */
+export function filiationsOf({ parentFamilies }: TreeIndex, id: number): Filiation[] {
   const families = parentFamilies.get(id) ?? []
   const pedigree = (family: CompactFamily) => family.pedigrees?.[id] ?? ''
-  const byBlood = families.filter((family) => !NOT_BY_BLOOD.includes(pedigree(family)))
+  const isByBlood = (family: CompactFamily) => !NOT_BY_BLOOD.includes(pedigree(family))
+  const byBlood = families.filter(isByBlood)
   const byBirth = byBlood.filter((family) => pedigree(family) === 'BIRTH')
-  const family = byBirth[0] ?? byBlood[0] ?? families[0]
-  if (!family) return undefined
+  const first = byBirth.length > 0 ? byBirth : byBlood
+  const kindOf = (family: CompactFamily): FiliationKind =>
+    !isByBlood(family) ? 'adoptive' : first.length === 1 && family === first[0] ? 'known' : 'possible'
+  return [...first, ...byBlood.filter((family) => !first.includes(family)), ...families.filter((family) => !isByBlood(family))]
+    .map((family) => ({ family, kind: kindOf(family) }))
+}
+
+/** Filiation suivie par les numéros Sosa et les arbres : celle de naissance, sinon la première du fichier, sinon une adoption. */
+export function parentageOf(tree: TreeIndex, id: number): Parentage | undefined {
+  const filiation = filiationsOf(tree, id)[0]
+  if (!filiation) return undefined
+  const { family, kind } = filiation
+  const { personOf } = tree
 
   const [first, second] = family.partners
   const sexOf = (one: number | undefined) => (one === undefined ? undefined : personOf.get(one)?.sex)
@@ -28,8 +47,8 @@ export function parentageOf({ parentFamilies, personOf }: TreeIndex, id: number)
     family,
     father: isReversed ? second : first,
     mother: isReversed ? first : second,
-    isAdoptive: byBlood.length === 0,
-    isUncertain: byBirth.length === 0 ? byBlood.length > 1 : byBirth.length > 1,
+    isAdoptive: kind === 'adoptive',
+    isUncertain: kind === 'possible',
   }
 }
 

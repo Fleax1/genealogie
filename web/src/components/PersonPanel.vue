@@ -4,8 +4,8 @@ import { displayName } from '../../../core/names.ts'
 import PersonDisc from './PersonDisc.vue'
 
 /** Personne choisie dans un arbre : à droite sur ordinateur, en bas sur téléphone. */
-defineProps<{ treeId: number; person: CompactPerson; relation?: string | undefined; sosa?: string | undefined; gaps?: string[]; color?: string | undefined }>()
-defineEmits<{ close: [] }>()
+defineProps<{ treeId: number; person: CompactPerson; relation?: string | undefined; sosa?: string | undefined; gaps?: string[]; color?: string | undefined; canLink?: boolean }>()
+defineEmits<{ close: []; link: [] }>()
 </script>
 
 <template>
@@ -27,6 +27,7 @@ defineEmits<{ close: [] }>()
       <UButton class="flex-1 justify-center whitespace-nowrap" size="lg" icon="i-lucide-user-round" :to="{ name: 'person', params: { treeId, personId: person.id } }">Ouvrir la fiche</UButton>
       <slot name="action" />
     </div>
+    <UButton v-if="canLink" class="mt-2 w-full justify-center" size="lg" color="neutral" variant="ghost" icon="i-lucide-waypoints" @click="$emit('link')">Lien avec…</UButton>
     <UButton class="absolute top-2 right-2" color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Fermer" @click="$emit('close')" />
   </aside>
 </template>
