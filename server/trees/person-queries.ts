@@ -7,7 +7,7 @@ import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core
 import { readEditable } from '../../core/edit.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
-import { describePerson, type PersonDetails, type RecordReader, type StoredRecord } from '../../core/person-details.ts'
+import { describePerson, type PersonDetails, type StoredRecord } from '../../core/person-details.ts'
 import { hideLiving } from '../../core/privacy.ts'
 import { canModify } from '../../core/sharing.ts'
 import { isPhotoName } from '../../core/photos.ts'
@@ -17,6 +17,7 @@ import type { TreeScope } from './access.ts'
 import { revisionOf } from './history.ts'
 import { readPortraits } from './photos.ts'
 import { readCurrentImport } from './queries.ts'
+import { openRecordReader } from './record-reader.ts'
 import type { Shields } from './shields.ts'
 
 /** L'arbre que cet utilisateur a le droit de voir. undefined tant qu'aucun fichier n'a été importé. */
@@ -74,9 +75,9 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     .where(and(eq(events.treeId, treeId), inArray(events.tag, [...BIRTH_TAGS, ...DEATH_TAGS, ...LIFE_TAGS, 'MARR', 'OCCU', 'NO'])))
     .orderBy(asc(events.recordId), asc(events.position))
     .all()
-  const addSign = (id: number, sign: CompactSign) => {
+  const addSign = (id: number, sign: CompactSign, isDead = false) => {
     const person = people.get(id)
-    if (person) (person.signs ??= []).push(sign)
+    if (person) (person[isDead ? 'deathSigns' : 'signs'] ??= []).push(sign)
   }
   const manual = new Map(tx.select().from(placePositions).where(eq(placePositions.treeId, treeId)).all().map((one) => [one.place, one]))
   const positions: Record<number, PlaceMark> = {}
@@ -105,7 +106,7 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     })
     eventsOf.set(id, list)
   }
-  for (const { personId, sign } of readPresences(tx, scope)) addSign(personId, sign)
+  for (const { personId, sign, isDead } of readPresences(tx, scope)) addSign(personId, sign, isDead)
   /** La première date de chaque sorte l'emporte, comme partout : c'est celle que le fichier préfère. */
   const firstDate = (id: number, tag: string) => eventsOf.get(id)?.find((event) => event.tag === tag && event.isDated)?.date
   const denies = (id: number, tag: string) => eventsOf.get(id)?.some((event) => event.tag === 'NO' && event.value === tag) ?? false
@@ -157,8 +158,8 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
   return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()], places: [...places.keys()], ...(Object.keys(positions).length > 0 && { positions }), marks }
 }
 
-/** Témoins, parrains et officiants des événements datés, par personne. Seules les fiches qui citent quelqu'un sont lues. */
-function readPresences(tx: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): { personId: number; sign: CompactSign }[] {
+/** Témoins, parrains, officiants et parents cités des événements datés, par personne. Seules les fiches qui citent quelqu'un sont lues. */
+function readPresences(tx: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): { personId: number; sign: CompactSign; isDead?: true }[] {
   const hosts = tx
     .select({ id: records.id, structure: records.structure })
     .from(records)
@@ -171,7 +172,7 @@ function readPresences(tx: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): 
   const known = tx.select({ id: records.id, xref: records.xref }).from(records).where(and(eq(records.treeId, treeId), eq(records.kind, 'INDI'))).orderBy(asc(records.position)).all()
   // Un identifiant en double désigne la première fiche, comme partout.
   for (const { id, xref } of known) if (xref !== null && !ids.has(xref)) ids.set(xref, id)
-  return presences.flatMap(({ xref, sign }) => (ids.has(xref) ? [{ personId: ids.get(xref)!, sign }] : []))
+  return presences.flatMap(({ xref, ...found }) => (ids.has(xref) ? [{ personId: ids.get(xref)!, ...found }] : []))
 }
 
 /** Familles où une personne est conjoint, dans l'ordre du fichier. */
@@ -227,31 +228,7 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number,
       .all()
       .map(({ kind, ...record }) => ({ ...record, personIds: kind === 'FAM' ? partnersOf(record.id) : [record.id] }))
 
-    // Une même source est citée par plusieurs événements : chaque enregistrement n'est lu qu'une fois.
-    const known = new Map<string, StoredRecord | undefined>()
-    const reader: RecordReader = {
-      find(xref) {
-        if (!known.has(xref)) {
-          const record = tx
-            .select({ id: records.id, structure: records.structure })
-            .from(records)
-            .where(and(eq(records.treeId, treeId), eq(records.xref, xref)))
-            .orderBy(asc(records.position))
-            .limit(1)
-            .get()
-          known.set(xref, record ? { ...record, structure: clean(record.structure) } : undefined)
-        }
-        return known.get(xref)
-      },
-      filesOf: (recordId) =>
-        tx
-          .select({ position: mediaFiles.position, path: mediaFiles.path, state: mediaFiles.state, storedName: mediaFiles.storedName })
-          .from(mediaFiles)
-          .where(and(eq(mediaFiles.treeId, treeId), eq(mediaFiles.recordId, recordId)))
-          .orderBy(asc(mediaFiles.position))
-          .all()
-          .map(({ storedName, ...file }) => ({ ...file, ...(storedName !== null && isPhotoName(storedName) && { isPhoto: true }) })),
-    }
+    const reader = openRecordReader(tx, scope, clean)
     const unions = unionsOf(tx, scope, id)
     const isEditable = canModify(scope)
     const details = describePerson(

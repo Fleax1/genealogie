@@ -1,59 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { parse, toLines } from '../tests/support/gedcom.ts'
+import { MemoryTree as Tree } from '../tests/support/memory-tree.ts'
 import { family, person } from '../tests/support/family.ts'
-import { familyLinks, indexRecords, pedigreeOf } from './gedcom/family-links.ts'
-import type { GedcomStructure } from './gedcom/model.ts'
-import { applyRelativeEdit, readRelativeEdit, type NewPerson, type RecordStore, type RelativeEdit } from './relatives.ts'
-
-/** Un arbre en mémoire. Les fiches portent leur rang : I1 est la fiche 1, et ainsi de suite dans l'ordre du fichier. */
-class Tree {
-  records: Map<number, GedcomStructure>
-  #next = 100
-  living = new Set<number>()
-  photos = new Map<string, number>()
-  /** Fiches écrites par un changement : les autres restent comme dans le fichier, qui peut ne noter un lien que d'un côté. */
-  #written = new Set<string | undefined>()
-  constructor(...lines: string[]) {
-    this.records = new Map(parse('7.0', ...lines).records.filter(({ tag }) => tag !== 'HEAD' && tag !== 'TRLR').map((one, at) => [at + 1, one]))
-  }
-  idOf = (xref: string) => [...this.records].find(([, one]) => one.xref === xref)?.[0]
-  links() {
-    return familyLinks(indexRecords([...this.records.values()]).byId).map(({ family: familyXref, individual, role }) => ({ family: this.idOf(familyXref)!, individual: this.idOf(individual)!, role }))
-  }
-  store(): RecordStore {
-    const text = (one: GedcomStructure) => JSON.stringify(one)
-    return {
-      read: (id) => this.records.get(id),
-      idOf: this.idOf,
-      reserve: (kind) => ({ id: ++this.#next, xref: `@N${kind[0]}${this.#next}@` }),
-      freeXref: (kind, id) => `@X${kind[0]}${id}@`,
-      members: (id) => this.links().filter((one) => one.family === id).map(({ individual, role }) => ({ id: individual, role })),
-      familiesOf: (id) => this.links().filter((one) => one.individual === id).map(({ family: own, role }) => ({ id: own, role })),
-      citing: (xref) => [...this.records].filter(([, one]) => text(one).includes(`"pointer":"${xref}"`)).map(([id]) => id),
-      photoOf: (xref) => this.photos.get(xref),
-      isLiving: (id) => this.living.has(id),
-    }
-  }
-  apply(edit: RelativeEdit) {
-    const change = applyRelativeEdit(this.store(), edit)
-    for (const { recordId, before, after } of change.records) {
-      expect(this.records.get(recordId) ?? null).toBe(before)
-      this.#written.add(after?.xref)
-      if (after) this.records.set(recordId, after)
-      else this.records.delete(recordId)
-    }
-    return change
-  }
-  lines = (id: number) => toLines([this.records.get(id)!])
-  /** Chaque lien d'une famille modifiée est noté des deux côtés, et aucun ne vise une fiche absente. */
-  expectSound() {
-    const known = new Set([...this.records.values()].map(({ xref }) => xref))
-    const pointers = (one: GedcomStructure): string[] => one.children.flatMap((child) => [...(child.pointer ? [child.pointer] : []), ...pointers(child)])
-    for (const one of this.records.values()) for (const pointer of pointers(one)) expect(pointer === '@VOID@' || known.has(pointer)).toBe(true)
-    const links = familyLinks(indexRecords([...this.records.values()]).byId)
-    expect(links.filter(({ family: own, inFamily, inIndividual }) => this.#written.has(own) && !(inFamily && inIndividual))).toEqual([])
-  }
-}
+import { pedigreeOf } from './gedcom/family-links.ts'
+import { readRelativeEdit, type NewPerson } from './relatives.ts'
 
 const blank = { date: '', place: '' }
 const someone = (given: string, change: Partial<NewPerson> = {}): { person: NewPerson } =>

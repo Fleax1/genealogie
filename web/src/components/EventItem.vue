@@ -3,11 +3,12 @@ import { computed } from 'vue'
 import { formatAge, formatDate } from '../../../core/date-format.ts'
 import type { EventDetails } from '../../../core/person-details.ts'
 import type { LoadedTree } from '../tree-data.ts'
+import { confidenceLabel, lifeLabel } from '../../../core/labels.ts'
 import AttachmentList from './AttachmentList.vue'
 import PersonLink from './PersonLink.vue'
 
-const props = defineProps<{ tree: LoadedTree; event: EventDetails; partnerIds: number[]; canEdit?: boolean }>()
-defineEmits<{ edit: [] }>()
+const props = defineProps<{ tree: LoadedTree; event: EventDetails; partnerIds: number[]; canEdit?: boolean; /** Ses sources se modifient. */ canCite?: boolean }>()
+defineEmits<{ edit: []; cite: []; prefer: [] }>()
 const date = computed(() => (props.event.date ? formatDate(props.event.date) : props.event.datePhrase))
 </script>
 
@@ -15,9 +16,14 @@ const date = computed(() => (props.event.date ? formatDate(props.event.date) : p
   <li class="relative pb-7 pl-6 last:pb-0">
     <span class="absolute top-2 left-0 size-2.5 rounded-full bg-primary ring-4 ring-(--ui-bg)" aria-hidden="true" />
     <span class="absolute top-6 -bottom-1 left-[4.5px] w-px bg-accented in-[li:last-child]:hidden" aria-hidden="true" />
-    <UButton v-if="canEdit" class="absolute -top-1.5 right-0" color="neutral" variant="ghost" icon="i-lucide-pencil" :aria-label="`Modifier : ${event.label}`" title="Modifier" @click="$emit('edit')" />
-    <h4 class="font-semibold text-highlighted" :class="canEdit && 'pr-10'">
+    <div v-if="canEdit" class="absolute -top-1.5 right-0 flex">
+      <UButton v-if="canCite" color="neutral" variant="ghost" icon="i-lucide-book-open-text" :aria-label="`Sources : ${event.label}`" title="Citer un acte" @click="$emit('cite')" />
+      <UButton color="neutral" variant="ghost" icon="i-lucide-pencil" :aria-label="`Modifier : ${event.label}`" title="Modifier" @click="$emit('edit')" />
+    </div>
+    <h4 class="font-semibold text-highlighted" :class="canEdit && 'pr-20'">
       {{ event.label }}<template v-if="event.value">&nbsp;: <span class="font-normal break-words whitespace-pre-line">{{ event.value }}</span></template>
+      <UBadge v-if="event.quality" class="ml-1.5 align-text-bottom" size="sm" variant="subtle" :color="event.quality === '3' ? 'success' : event.quality === '2' ? 'info' : 'warning'" title="Niveau de confiance de la meilleure source">{{ confidenceLabel(event.quality) }}</UBadge>
+      <UBadge v-if="event.isOther" class="ml-1.5 align-text-bottom" size="sm" variant="outline" color="neutral">Autre version</UBadge>
     </h4>
     <p v-if="date" class="text-default" :title="event.date && event.date !== date ? `Dans le fichier : ${event.date}` : undefined">
       {{ date.charAt(0).toUpperCase() + date.slice(1) }}<span v-if="event.date && event.datePhrase" class="text-muted"> ({{ event.datePhrase }})</span>
@@ -37,8 +43,10 @@ const date = computed(() => (props.event.date ? formatDate(props.event.date) : p
         <span class="text-muted">{{ associate.role }} : </span>
         <PersonLink v-if="associate.personId !== undefined" :tree="tree" :person-id="associate.personId" />
         <span v-if="associate.name" class="text-default"> {{ associate.name }}</span>
+        <span v-if="associate.life" class="text-muted">, {{ associate.life === 'dead' && tree.personOf.get(associate.personId ?? 0)?.sex === 'F' ? 'décédée' : lifeLabel(associate.life) }}</span>
       </li>
     </ul>
+    <UButton v-if="event.isOther && canEdit" class="mt-1 -ml-2.5" color="neutral" variant="ghost" size="sm" icon="i-lucide-arrow-up-to-line" @click="$emit('prefer')">Préférer cette version</UButton>
     <AttachmentList :tree-id="tree.treeId" :content="event" class="mt-3" />
   </li>
 </template>

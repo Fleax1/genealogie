@@ -156,3 +156,37 @@ describe('describeChange', () => {
     expect(describeChange(jean, jean)).toEqual([])
   })
 })
+
+describe('actes cités', () => {
+  const cited = ['0 @I1@ INDI', '1 BIRT', '2 DATE 1802', '2 SOUR @S1@', '3 PAGE vue 4', '3 NOTE Relu', '3 QUAY 2', '1 DEAT', '2 DATE 1850', '1 BIRT', '2 DATE 1803']
+  const record = () => parse('7.0', ...cited).records.find(({ xref }) => xref === '@I1@')!
+  const known = { at: 1, source: '@S1@', page: 'vue 4', quality: '2' }
+
+  it('se lisent, et ne changent rien si rien ne change', () => {
+    const one = record()
+    expect(readEditable(one).events[0]!.citations).toEqual([known])
+    expect(applyEdit(one, { kind: 'citations', at: 0, citations: [known] })).toBe(one)
+  })
+  it('se corrigent, s’ajoutent et se retirent, sans perdre leurs notes', () => {
+    const next = applyEdit(record(), { kind: 'citations', at: 0, citations: [{ ...known, quality: '3' }, { at: null, source: '@S2@', page: '', quality: '' }] })
+    expect(toLines([next]).slice(1, 9)).toEqual(['1 BIRT', '2 DATE 1802', '2 SOUR @S1@', '3 PAGE vue 4', '3 NOTE Relu', '3 QUAY 3', '2 SOUR @S2@', '1 DEAT'])
+    expect(toLines([applyEdit(record(), { kind: 'citations', at: 0, citations: [] })]).slice(1, 4)).toEqual(['1 BIRT', '2 DATE 1802', '1 DEAT'])
+    expect(toLines([applyEdit(record(), { kind: 'citations', at: null, citations: [{ at: null, source: '@S2@', page: '', quality: '0' }] })]).slice(-2)).toEqual(['1 SOUR @S2@', '2 QUAY 0'])
+  })
+  it('refusent un autre acte à la même place, et un niveau inconnu', () => {
+    expect(() => applyEdit(record(), { kind: 'citations', at: 0, citations: [{ ...known, source: '@S9@' }] })).toThrow('plus citée')
+    expect(() => applyEdit(record(), { kind: 'citations', at: 0, citations: [{ ...known, quality: '7' }] })).toThrow('confiance')
+    expect(() => applyEdit(record(), { kind: 'citations', at: 9, citations: [] })).toThrow('n’existe plus')
+  })
+  it('une version préférée passe devant les autres', () => {
+    const next = applyEdit(record(), { kind: 'prefer-event', at: 2 })
+    expect(toLines([next]).filter((line) => /^. (BIRT|DATE|DEAT)/.test(line))).toEqual(['1 BIRT', '2 DATE 1803', '1 BIRT', '2 DATE 1802', '1 DEAT', '2 DATE 1850'])
+    const one = record()
+    expect(applyEdit(one, { kind: 'prefer-event', at: 0 })).toBe(one)
+  })
+  it('se lisent dans une demande', () => {
+    expect(readEdit({ kind: 'citations', at: 0, citations: [known] })).toEqual({ kind: 'citations', at: 0, citations: [known] })
+    expect(readEdit({ kind: 'citations', at: 0, citations: [{ ...known, source: '' }] })).toBeUndefined()
+    expect(readEdit({ kind: 'prefer-event', at: -1 })).toBeUndefined()
+  })
+})

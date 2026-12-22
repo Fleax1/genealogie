@@ -1,9 +1,10 @@
 import { and, asc, eq, gt, inArray, max, sql } from 'drizzle-orm'
 import { indexTree } from '../../core/compact.ts'
 import { familyLinks, pedigreeOf, type FamilyLink } from '../../core/gedcom/family-links.ts'
-import type { GedcomStructure } from '../../core/gedcom/model.ts'
+import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { livingPeople } from '../../core/privacy.ts'
-import type { RecordStore } from '../../core/relatives.ts'
+import type { ActStore } from '../../core/act-entry.ts'
+import type { RecordKind } from '../../core/relatives.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { familyMembers, records } from '../db/schema.ts'
 import { findPhoto } from './photos.ts'
@@ -23,11 +24,17 @@ export const findXref = (tx: Reader, { treeId }: TreeScope, xref: string) =>
   tx.select({ id: records.id, kind: records.kind }).from(records)
     .where(and(eq(records.treeId, treeId), eq(records.xref, xref))).orderBy(asc(records.position)).limit(1).get()
 
-export function openRecordStore(tx: Reader, scope: TreeScope): RecordStore {
+/** Dépôts d'archives de l'arbre. */
+export const readRepositories = (tx: Pick<AppDatabase, 'select'>, { treeId }: TreeScope) =>
+  tx.select({ xref: records.xref, structure: records.structure }).from(records)
+    .where(and(eq(records.treeId, treeId), eq(records.kind, 'REPO'))).orderBy(asc(records.position)).all()
+    .flatMap(({ xref, structure }) => (xref === null ? [] : [{ xref, name: childOf(structure, 'NAME')?.payload?.trim() ?? '' }]))
+
+export function openRecordStore(tx: Reader, scope: TreeScope): ActStore {
   const { treeId } = scope
   const idOf = (xref: string) => findXref(tx, scope, xref)?.id
   /** « N » pour les fiches nées dans l'appli : le logiciel d'origine ne donnera pas le même identifiant à quelqu'un d'autre. */
-  const freeXref = (kind: 'INDI' | 'FAM' | 'OBJE', id: number) => {
+  const freeXref = (kind: RecordKind, id: number) => {
     const base = `N${kind[0]}${id}`
     for (let rank = 1; ; rank++) {
       const xref = `@${rank === 1 ? base : `${base}X${rank}`}@`
@@ -56,6 +63,7 @@ export function openRecordStore(tx: Reader, scope: TreeScope): RecordStore {
       tx.select({ id: records.id }).from(records)
         .where(and(eq(records.treeId, treeId), sql`instr(${records.structure}, ${`"pointer":${JSON.stringify(xref)}`}) > 0`))
         .orderBy(asc(records.position)).all().map(({ id }) => id),
+    repositories: () => readRepositories(tx, scope),
     photoOf: (xref) => findPhoto(tx, scope, xref),
     isLiving(personId) {
       living ??= livingPeople(indexTree(readFullTree(tx, scope)!), today())

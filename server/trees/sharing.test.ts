@@ -192,17 +192,18 @@ describe('invitation', () => {
 describe('droits d’un invité', () => {
   /** Ce qu'un invité peut demander. Toute autre route d'arbre lui est refusée, même ajoutée plus tard. */
   const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/people/:personId/portrait', 'GET /trees/:treeId/media/:recordId/:position']
-  const MODIFY = ['POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits']
+  const ACTS = ['GET /trees/:treeId/acts', 'GET /trees/:treeId/acts/:actId']
+  const MODIFY = [...ACTS, 'POST /trees/:treeId/acts', 'POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits']
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions', 'PUT /trees/:treeId/places']
 
   it.each([
-    ['reader', true, READ], ['reader', false, READ], ['editor', true, [...EDIT, ...MODIFY]], ['editor', false, EDIT],
+    ['reader', true, [...READ, ...ACTS]], ['reader', false, READ], ['editor', true, [...EDIT, ...MODIFY]], ['editor', false, EDIT],
   ] as const)('%s, personnes vivantes visibles : %s. Chaque route de l’arbre est ouverte ou fermée comme prévu', async (role, seesLiving, open) => {
     const id = await newTree()
     await invite(id, role, seesLiving)
     const guest = await newGuest()
     const before = dumpTree(server.db, id)
-    const [personId, recordId] = [idsOf(id, 'INDI')[0], idsOf(id, 'OBJE')[0]]
+    const [personId, recordId, actId] = [idsOf(id, 'INDI')[0], idsOf(id, 'OBJE')[0], idsOf(id, 'SOUR')[0]]
     const routes = server.api.routes.filter(({ method, path }) => method !== 'ALL' && path.startsWith('/trees/:treeId'))
     expect(routes.length).toBeGreaterThan(14)
     // Les refus d'abord : aucun ne doit rien changer.
@@ -220,7 +221,7 @@ describe('droits d’un invité', () => {
         expect([route, await statusOf(guest, method, path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(/:\w+/g, '1'), method === 'POST' ? {} : undefined)]).toEqual([route, expect.toBeOneOf([400, 404])])
         continue
       }
-      const url = path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(':recordId', String(recordId)).replace(':position', '0').replace(':field', 'job')
+      const url = path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(':recordId', String(recordId)).replace(':actId', String(actId)).replace(':position', '0').replace(':field', 'job')
       const body = method === 'PATCH' ? { rootId: personId } : path.endsWith('/places') ? { place: placeOf(id), position: [49, 1] } : undefined
       expect([route, await statusOf(guest, method, url, body)]).toEqual([route, expect.toBeOneOf([200, 204])])
     }

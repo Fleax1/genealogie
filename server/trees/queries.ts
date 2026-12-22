@@ -8,6 +8,7 @@ import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '..
 import type { AppDatabase } from '../db/database.ts'
 import { accounts, changes, events, exemptions, familyMembers, imports, individuals, names, records, sessions, settings, shares, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
+import { readKeptActs } from './kept-acts.ts'
 import { readPhotoXrefs } from './photos.ts'
 import type { Shields } from './shields.ts'
 
@@ -111,8 +112,8 @@ export const readMarkedIds = (db: AppDatabase, { treeId }: TreeScope): number[] 
 /** L'arbre en place, sous la forme que compare core/reimport.ts. Les clés sont les identifiants internes. */
 export function readMatchable(db: AppDatabase, scope: TreeScope): { tree: MatchableTree; records: MatchableRecord[] } {
   const { treeId } = scope
-  // Les photos ajoutées ne viennent pas du fichier : elles se remettent en place à part.
-  const photos = readPhotoXrefs(db, scope)
+  // Les photos et les actes ajoutés ne viennent pas du fichier : ils se remettent en place à part.
+  const [photos, acts] = [readPhotoXrefs(db, scope), readKeptActs(db, scope)]
   const allRecords = db
     .select({ id: records.id, kind: records.kind, xref: records.xref })
     .from(records)
@@ -165,7 +166,7 @@ export function readMatchable(db: AppDatabase, scope: TreeScope): { tree: Matcha
       })),
     },
     records: allRecords
-      .filter(({ kind, xref }) => kind !== 'INDI' && !(kind === 'OBJE' && xref !== null && photos.has(xref)))
+      .filter(({ id, kind, xref }) => kind !== 'INDI' && !acts.has(id) && !(kind === 'OBJE' && xref !== null && photos.has(xref)))
       .map(({ id, kind, xref }) => {
         const family = membersOf.get(id) ?? []
         const withRole = (role: string) => family.filter((one) => one.role === role).map((one) => String(one.individualId))

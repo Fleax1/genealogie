@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToast } from '@nuxt/ui/composables'
 import { computed, provide, reactive, ref, useTemplateRef, watch } from 'vue'
 import { formatDate } from '../../../core/date-format.ts'
 import type { Attachments, Media, PersonDetails } from '../../../core/person-details.ts'
@@ -7,10 +8,11 @@ import { PERIOD_FIELDS } from '../../../core/periods.ts'
 import { GALLERY, mediaKey } from '../media-viewer.ts'
 import { useMissing } from '../missing.ts'
 import { canModify } from '../../../core/sharing.ts'
-import type { EditTarget } from '../editing.ts'
+import { useEditing, type EditTarget } from '../editing.ts'
 import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
-import { useTrees } from '../trees.ts'
+import { messageOf, useTrees } from '../trees.ts'
 import AttachmentList from './AttachmentList.vue'
+import CitationsEditor, { type CitationsTarget } from './CitationsEditor.vue'
 import EventItem from './EventItem.vue'
 import MediaViewer from './MediaViewer.vue'
 import PeriodClues from './PeriodClues.vue'
@@ -71,6 +73,26 @@ const editNotes = () => {
 const addEvent = () => {
   if (details.value?.editable) target.value = { kind: 'new-event', records: details.value.editable }
 }
+const sources = ref<CitationsTarget>()
+const { save } = useEditing(() => props.tree.treeId)
+const toast = useToast()
+const inputOf = ({ familyId, at }: PersonDetails['events'][number]) => recordOf(familyId)?.events.find((one) => one.at === at)
+function citeEvent(event: PersonDetails['events'][number]) {
+  const [record, found] = [recordOf(event.familyId), inputOf(event)]
+  if (record && found) sources.value = { record, at: found.at, citations: found.citations, label: event.label }
+}
+function citePerson() {
+  if (person.value) sources.value = { record: person.value, at: null, citations: person.value.citations, label: 'Cette personne' }
+}
+async function prefer({ familyId, at }: PersonDetails['events'][number]) {
+  const record = recordOf(familyId)
+  if (!record || at === undefined) return
+  try {
+    await save(record, { kind: 'prefer-event', at })
+  } catch (cause) {
+    toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+  }
+}
 const gallery = useTemplateRef('gallery')
 defineExpose({ editIdentity, addPhoto: () => gallery.value?.add() })
 
@@ -100,7 +122,7 @@ watch([() => props.tree, () => props.personId], () => {
   shown.value = undefined
 })
 watch(() => props.personId, () => {
-  target.value = undefined
+  target.value = sources.value = undefined
 })
 </script>
 
@@ -152,7 +174,7 @@ watch(() => props.personId, () => {
             <UButton v-if="person" color="neutral" variant="subtle" icon="i-lucide-plus" @click="addEvent">Ajouter un événement</UButton>
           </div>
           <ol>
-            <EventItem v-for="(event, position) in details.events" :key="position" :tree="tree" :event="event" :partner-ids="partnersOf(event.familyId)" :can-edit="event.at !== undefined" @edit="editEvent(event)" />
+            <EventItem v-for="(event, position) in details.events" :key="position" :tree="tree" :event="event" :partner-ids="partnersOf(event.familyId)" :can-edit="event.at !== undefined" :can-cite="inputOf(event) !== undefined" @edit="editEvent(event)" @cite="citeEvent(event)" @prefer="prefer(event)" />
           </ol>
         </section>
 
@@ -184,12 +206,16 @@ watch(() => props.personId, () => {
         <section v-if="hasAbout || person">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <h3 class="text-lg font-semibold text-highlighted">Notes et sources</h3>
-            <UButton v-if="person" color="neutral" variant="subtle" :icon="person.notes.length > 0 ? 'i-lucide-pencil' : 'i-lucide-plus'" @click="editNotes">{{ person.notes.length > 0 ? 'Modifier les notes' : 'Ajouter une note' }}</UButton>
+            <div v-if="person" class="flex flex-wrap gap-2">
+              <UButton color="neutral" variant="subtle" :icon="person.notes.length > 0 ? 'i-lucide-pencil' : 'i-lucide-plus'" @click="editNotes">{{ person.notes.length > 0 ? 'Modifier les notes' : 'Ajouter une note' }}</UButton>
+              <UButton color="neutral" variant="subtle" icon="i-lucide-book-open-text" @click="citePerson">{{ person.citations.length > 0 ? 'Modifier les sources' : 'Citer un acte' }}</UButton>
+            </div>
           </div>
           <AttachmentList v-if="about" :tree-id="tree.treeId" :content="about" />
         </section>
       </template>
     </div>
+    <CitationsEditor v-model:target="sources" :tree="tree" :person-id="personId" />
     <RecordEditor v-model:target="target" :tree="tree" :partners-of="partnersOf" />
     <MediaViewer v-model:current="shown" :tree-id="tree.treeId" :images="images" />
   </div>

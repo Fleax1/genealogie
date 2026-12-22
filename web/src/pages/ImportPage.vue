@@ -141,7 +141,7 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
         <UAlert
           v-if="preview.edited > 0" color="warning" variant="subtle" icon="i-lucide-triangle-alert"
           :title="`${plural(preview.edited, 'fiche modifiée', 'fiches modifiées')} dans l’appli`"
-          description="Le contenu du fichier remplacera ces modifications. Elles resteront lisibles dans l’historique, mais ne pourront plus être reprises d’un clic."
+          description="Le contenu du fichier remplacera ces modifications. Elles resteront lisibles dans l’historique, mais ne pourront plus être reprises d’un clic. Les actes saisis restent, à rattacher de nouveau."
         />
 
         <table class="w-full text-sm">
@@ -217,7 +217,7 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
         />
         <p class="text-sm text-muted">
           {{ tree.import
-            ? 'Rien n’est remplacé sans ta confirmation. Les modifications faites dans l’appli sont remplacées par le fichier. La racine et les informations ignorées sont conservées.'
+            ? 'Rien n’est remplacé sans ta confirmation. Les modifications faites dans l’appli sont remplacées par le fichier. Les actes saisis restent dans « Actes et sources », à rattacher de nouveau. La racine et les informations ignorées sont conservées.'
             : 'Le fichier reste dans l’appli. Il n’est envoyé à aucun service extérieur.' }}
         </p>
         <div v-if="!tree.import" class="flex flex-wrap items-center justify-between gap-3 border-t border-default pt-6">

@@ -29,6 +29,16 @@ describe('décès', () => {
     })
   })
 
+  it('s’arrête au premier acte qui dit la personne décédée', () => {
+    // Père « en vie » au mariage de l'un, « décédé » à celui de l'autre.
+    const families = [parents([1], [2, 3]), { id: 91, partners: [2, 4], children: [], marriage: { date: '3 FEB 1812' } }]
+    const signs = [{ tag: 'MARR', date: '3 FEB 1812', role: 'FATH', of: 91 }]
+    const deathSigns = [{ tag: 'BURI', date: '1830', role: 'FATH', of: 3 }, { tag: 'DEAT', date: '5 MAY 1820', role: 'FATH', of: 3 }]
+    expect(periodOf('death', [{ ...father, signs, deathSigns }, { id: 2 }, { id: 3 }, { id: 4 }], families)).toEqual({
+      text: 'entre 1812 et 1820', from: 'Père : mariage de P2 Fictif et P4 Fictif, 3 février 1812', to: 'Déjà décédé : décès de P3 Fictif, 5 mai 1820',
+    })
+  })
+
   it('suit la naissance d’un enfant : la mère était en vie, le père a pu mourir avant', () => {
     const list = (one: Someone) => [{ ...one, death: { date: 'BEF 1820' } }, born(2, '3 FEB 1812', { sex: 'F' })]
     expect(periodOf('death', list(mother), [parents([1], [2])])).toMatchObject({ text: 'entre 1812 et 1820', from: 'Naissance de sa fille P2 Fictif, 3 février 1812' })

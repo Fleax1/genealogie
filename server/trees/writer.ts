@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, gt, gte, inArray, isNotNull, lte, max, ne, notExists, notInArray, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Contact } from '../../core/account.ts'
-import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
-import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
+import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
+import { applyEdit, EditError, rebuild, type RecordEdit } from '../../core/edit.ts'
+import { childOf, type GedcomStructure, type UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { Position } from '../../core/gazetteer.ts'
 import type { MissingField } from '../../core/missing.ts'
@@ -11,6 +12,7 @@ import {
 } from '../../core/photos.ts'
 import { applyRelativeEdit, type NewPerson, type RelativeEdit } from '../../core/relatives.ts'
 import { INVITATION_DAYS, type ShareInput } from '../../core/sharing.ts'
+import { searchKey } from '../../core/text.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import {
@@ -38,6 +40,7 @@ import {
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { findChange, isUndoable, revisionOf } from './history.ts'
+import { readKeptActRecords } from './kept-acts.ts'
 import { findPhoto, readAlbums, readImagePath, readPhotoRecords } from './photos.ts'
 import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, readVersion, SETTINGS } from './queries.ts'
 import { findRecord, findXref, linkPrint, memberRank, openRecordStore, readFamilyLinks } from './record-store.ts'
@@ -510,7 +513,7 @@ function saveChange(tx: Writer, scope: TreeScope, importId: number, list: readon
   return id
 }
 
-export type EditOutcome = { state: 'missing' | 'stale' | 'unchanged' } | { state: 'done'; changeId: number; personId?: number | null }
+export type EditOutcome = { state: 'missing' | 'stale' | 'unchanged' } | { state: 'done'; changeId: number; personId?: number | null; actId?: number }
 
 /**
  * Modifie une personne ou une union. « stale » : la fiche a changé depuis sa lecture, rien n'est écrit.
@@ -525,6 +528,8 @@ export function editRecord(db: AppDatabase, scope: TreeScope, recordId: number, 
       if (revisionOf(record.structure) !== revision) return { state: 'stale' }
       const after = applyEdit(record.structure, edit)
       if (after === record.structure) return { state: 'unchanged' }
+      const isKnown = (xref: string) => findXref(tx, scope, xref)?.kind === 'SOUR'
+      if (edit.kind === 'citations' && !edit.citations.every(({ at, source }) => at !== null || isKnown(source))) throw new EditError('Cet acte n’est plus dans l’arbre.')
       return { state: 'done', changeId: saveChange(tx, scope, importId, [{ recordId, before: record.structure, after }]) }
     },
     { behavior: 'immediate' },
@@ -543,6 +548,23 @@ export function editRelatives(db: AppDatabase, scope: TreeScope, version: string
       if (readVersion(tx, scope) !== version) return { state: 'stale' }
       const { records: list, personId } = applyRelativeEdit(openRecordStore(tx, scope), edit)
       return list.length === 0 ? { state: 'unchanged' } : { state: 'done', changeId: saveChange(tx, scope, importId, list), personId }
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/**
+ * Ajoute, complète ou supprime un acte, avec ce qu'il dit des personnes. `images` : fichiers déjà dans le dossier des photos.
+ * « stale » si l'arbre a changé depuis `version`. Un simple dépôt d'images ne touche personne : il passe toujours.
+ */
+export function editActs(db: AppDatabase, scope: TreeScope, version: string, edit: ActEdit, images: readonly string[]): EditOutcome {
+  return db.transaction(
+    (tx) => {
+      const importId = readCurrentImport(tx, scope)?.id
+      if (importId === undefined) return { state: 'missing' }
+      if (edit.kind !== 'deposit' && readVersion(tx, scope) !== version) return { state: 'stale' }
+      const { records: list, actId } = applyActEdit(openRecordStore(tx, scope), edit, images)
+      return list.length === 0 ? { state: 'unchanged' } : { state: 'done', changeId: saveChange(tx, scope, importId, list), actId }
     },
     { behavior: 'immediate' },
   )
@@ -614,6 +636,36 @@ export function editPhotos(db: AppDatabase, scope: TreeScope, personId: number, 
   )
 }
 
+/** Identifiants que cite une fiche, à tout niveau. */
+const pointersOf = (structure: GedcomStructure | null): string[] => (structure?.children ?? []).flatMap((child) => [...(child.pointer === undefined ? [] : [child.pointer]), ...pointersOf(child)])
+
+/**
+ * Une annulation ne laisse aucune fiche citer un acte absent : celui qu'un autre changement a cité depuis, ou supprimé.
+ * Un dépôt qui sert encore à d'autres actes reste en place.
+ */
+function checkUndo(tx: Writer, scope: TreeScope, list: readonly RecordChange[]): readonly RecordChange[] {
+  const store = openRecordStore(tx, scope)
+  const touched = new Set(list.map(({ recordId }) => recordId))
+  const kept = list.filter(({ before, after }) => {
+    if (after !== null || before?.xref === undefined || (before.tag !== 'SOUR' && before.tag !== 'REPO')) return true
+    if (store.citing(before.xref).every((id) => touched.has(id))) return true
+    if (before.tag === 'REPO') return false
+    throw new EditError('Cet acte est cité par une autre fiche depuis. Annule d’abord ce changement, ou supprime l’acte.')
+  })
+  const restored = new Set(list.flatMap(({ after }) => after?.xref ?? []))
+  for (const { before, after } of list) {
+    const known = new Set(pointersOf(before))
+    for (const xref of new Set(pointersOf(after))) {
+      if (known.has(xref) || restored.has(xref) || findXref(tx, scope, xref)) continue
+      // Un lien vers une fiche absente du fichier importé n'empêche rien. Une fiche supprimée ici, si.
+      const isRemoved = tx.select({ id: changeRecords.recordId }).from(changeRecords)
+        .where(and(eq(changeRecords.treeId, scope.treeId), isNull(changeRecords.after), sql`json_extract(${changeRecords.before}, '$.xref') = ${xref}`)).limit(1).get()
+      if (isRemoved) throw new EditError('Cette version cite une fiche ou un acte supprimé depuis. Annule d’abord sa suppression.')
+    }
+  }
+  return kept
+}
+
 /** Remet les fiches comme avant un changement. « stale » si l'une d'elles a changé depuis : rien n'est écrit. */
 export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number): EditOutcome {
   return db.transaction(
@@ -623,7 +675,7 @@ export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number):
       if (!change || importId === undefined) return { state: 'missing' }
       if (!isUndoable(tx, scope, change, importId)) return { state: 'stale' }
       const list = change.records.map(({ recordId, before, after, kept }) => ({ recordId, before: after, after: before, kept }))
-      return { state: 'done', changeId: saveChange(tx, scope, importId, list, changeId) }
+      return { state: 'done', changeId: saveChange(tx, scope, importId, checkUndo(tx, scope, list), changeId) }
     },
     { behavior: 'immediate' },
   )
@@ -645,22 +697,28 @@ export interface TreeContent {
   import: { folder: string; fileName: string; fileHash: string; report: ImportReport }
 }
 
-/** Photos et portraits d'un arbre, lus avant qu'un import efface ses fiches. */
-function takePhotos(tx: Writer, scope: TreeScope) {
+/** Actes, photos et portraits d'un arbre, lus avant qu'un import efface ses fiches. */
+function takeAdditions(tx: Writer, scope: TreeScope) {
   const albums = readAlbums(tx, scope)
   const photos = readPhotoRecords(tx, scope)
   const own = new Set(photos.map(({ xref }) => xref))
   // Une image importée se retrouve par son nom de fichier : son identifiant peut changer d'un export à l'autre.
   const sources = albums.flatMap(({ album }) => album.portrait?.source ?? []).filter((xref) => !own.has(xref))
-  return { albums, photos, paths: new Map(sources.map((xref) => [xref, readImagePath(tx, scope, xref)])) }
+  return { acts: readKeptActRecords(tx, scope), albums, photos, paths: new Map(sources.map((xref) => [xref, readImagePath(tx, scope, xref)])) }
 }
 
-/** Remet les photos et les portraits sur les personnes retrouvées, une fois les nouvelles fiches en place. */
-function restorePhotos(tx: Writer, scope: TreeScope, { albums, photos, paths }: ReturnType<typeof takePhotos>, people: ReadonlySet<number>): void {
+/**
+ * Remet les photos et les portraits sur les personnes retrouvées, une fois les nouvelles fiches en place. Les actes reviennent
+ * avec leur dépôt et leurs images, mais ce qu'ils appuyaient est remplacé par le fichier : ils sont de nouveau à rattacher.
+ */
+function restoreAdditions(tx: Writer, scope: TreeScope, { acts, albums, photos, paths }: ReturnType<typeof takeAdditions>, people: ReadonlySet<number>): void {
   const { treeId } = scope
   const store = openRecordStore(tx, scope)
   const kept = albums.filter(({ personId }) => people.has(personId))
-  const cited = new Set(kept.flatMap(({ album }) => album.links.map(({ pointer }) => pointer)))
+  const cited = new Set([
+    ...kept.flatMap(({ album }) => album.links.map(({ pointer }) => pointer)),
+    ...acts.flatMap(({ act }) => act.structure.children.flatMap(({ tag, pointer }) => (tag === 'OBJE' ? [pointer] : []))),
+  ])
   const renamed = new Map<string, string>()
   let position = tx.select({ last: max(records.position) }).from(records).where(eq(records.treeId, treeId)).get()?.last ?? -1
   for (const photo of photos) {
@@ -671,6 +729,30 @@ function restorePhotos(tx: Writer, scope: TreeScope, { albums, photos, paths }: 
     const structure = { ...photo.structure, xref }
     tx.insert(records).values({ ...photo, xref, structure, position: ++position }).run()
     saveRecord(tx, scope, photo.id, structure)
+  }
+  const freshXref = (kind: 'SOUR' | 'REPO', { id, xref }: { id: number; xref: string | null }) =>
+    (xref !== null && store.idOf(xref) === undefined ? xref : store.freeXref(kind, id))
+  const insert = (row: (typeof acts)[number]['act'], structure: GedcomStructure) =>
+    tx.insert(records).values({ ...row, xref: structure.xref!, structure, position: ++position }).run()
+  /** Dépôt de même nom dans le nouveau fichier. Sinon, l'ancien revient. */
+  const repositoryFor = (row: NonNullable<(typeof acts)[number]['repository']>): string => {
+    const key = searchKey(childOf(row.structure, 'NAME')?.payload ?? '')
+    const known = store.repositories().find(({ name }) => searchKey(name) === key)
+    if (known) return known.xref
+    const xref = freshXref('REPO', row)
+    insert(findRecord(tx, scope, row.id) ? { ...row, id: store.reserve('REPO').id } : row, { ...row.structure, xref })
+    return xref
+  }
+  for (const { act, repository } of acts) {
+    // Le nouveau fichier contient déjà cet acte.
+    if (findRecord(tx, scope, act.id)) continue
+    const links = act.structure.children.flatMap((child, at): [number, GedcomStructure | null][] => {
+      if (child.tag === 'REPO') return repository ? [[at, { ...child, pointer: repositoryFor(repository) }]] : []
+      if (child.tag !== 'OBJE') return []
+      const image = child.pointer === undefined ? undefined : renamed.get(child.pointer)
+      return [[at, image === undefined ? null : { ...child, pointer: image }]]
+    })
+    insert(act, { ...rebuild(act.structure, new Map(links)), xref: freshXref('SOUR', act) })
   }
   for (const { personId, album } of kept) {
     const { structure } = findRecord(tx, scope, personId)!
@@ -700,7 +782,7 @@ export function replaceTreeContent(
     (tx) => {
       // Effacées avec les anciennes fiches, elles reviennent sur les personnes retrouvées.
       const marks = tx.select().from(exemptions).where(eq(exemptions.treeId, treeId)).all()
-      const photos = takePhotos(tx, scope)
+      const additions = takeAdditions(tx, scope)
       tx.delete(records).where(eq(records.treeId, treeId)).run()
       tx.delete(unreadableLines).where(eq(unreadableLines.treeId, treeId)).run()
 
@@ -782,7 +864,7 @@ export function replaceTreeContent(
         const state = archivePath === undefined ? 'external' : stored ? 'stored' : 'missing'
         tx.insert(mediaFiles).values({ treeId, recordId: idOf(record), position, path, state, ...stored }).run()
       }
-      restorePhotos(tx, scope, photos, people)
+      restoreAdditions(tx, scope, additions, people)
       for (const { line, text } of content.unreadable) tx.insert(unreadableLines).values({ treeId, line, text }).run()
 
       tx.insert(imports).values({ treeId, ...content.import, authorId: userId, createdAt: content.import.report.importedAt }).run()

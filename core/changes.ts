@@ -1,8 +1,10 @@
 import { formatDate } from './date-format.ts'
 import { pedigreeOf } from './gedcom/family-links.ts'
+import { readAct, type ActFields } from './acts.ts'
 import { childOf, type GedcomStructure } from './gedcom/model.ts'
 import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from './gedcom/project.ts'
-import { nameTypeLabel, pedigreeLabel, sexLabel } from './labels.ts'
+import { confidenceLabel, lifeLabel, nameTypeLabel, pedigreeLabel, roleLabel, sexLabel } from './labels.ts'
+import { readLife } from './life-signs.ts'
 import { displayName } from './names.ts'
 import { labelOf } from './person-details.ts'
 import { PORTRAIT_TAG } from './photos.ts'
@@ -21,7 +23,9 @@ export interface ChangedRecord {
   recordId: number
   personIds: number[]
   lines: ChangeLine[]
-  /** Fiche d'une personne ajoutée ou supprimée par ce changement. */
+  /** Titre de l'acte, quand la fiche touchée est un acte et non une personne. */
+  act?: string
+  /** Fiche d'une personne ou d'un acte ajoutée ou supprimée par ce changement. */
   fate?: 'added' | 'removed'
   /** Noms de ces personnes au moment du changement, pour celles qui ne sont plus dans l'arbre. */
   names: Record<number, string>
@@ -48,7 +52,7 @@ export interface TreeHistory {
 }
 
 const EVENTS = new Set([...INDIVIDUAL_EVENTS, ...FAMILY_EVENTS])
-/** Nom de la personne que vise un lien. undefined si elle n'est plus connue. */
+/** Nom de la personne ou titre de l'acte que vise un lien. undefined si elle n'est plus connue. */
 type NameOf = (pointer: string) => string | undefined
 /** Liens de famille. Côté personne, seule la nature de la filiation se lit : la famille cite déjà ses membres. */
 const MEMBERS: Record<string, string> = { HUSB: 'Conjoint', WIFE: 'Conjoint', CHIL: 'Enfant' }
@@ -70,6 +74,12 @@ function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
   if (tag === 'SEX') return sexLabel(payload)
   if (tag === 'OBJE') return textOf(structure, 'TITL') ? `« ${textOf(structure, 'TITL')} »` : 'sans légende'
   if (tag === PORTRAIT_TAG) return 'image choisie'
+  if (tag === 'SOUR') return [(pointer && nameFor(pointer)) ?? 'sans titre', textOf(structure, 'PAGE'), confidenceLabel(textOf(structure, 'QUAY'))?.toLowerCase()].filter(Boolean).join(', ')
+  if (tag === 'ASSO') {
+    const [role, life] = [childOf(structure, 'ROLE'), readLife(structure)]
+    const name = (pointer && nameFor(pointer)) ?? (textOf(structure, 'PHRASE') || 'personne absente de l’arbre')
+    return [name, roleLabel(role?.payload ?? 'OTHER', role && textOf(role, 'PHRASE')).toLowerCase(), life && lifeLabel(life)].filter(Boolean).join(', ')
+  }
   if (!EVENTS.has(tag)) return payload.trim()
   const parts = [payload === 'Y' ? '' : payload.trim(), dateText(structure), cleanPlace(textOf(structure, 'PLAC')), textOf(structure, 'CAUS')]
   return parts.filter(Boolean).join(', ') || 'sans date ni lieu'
@@ -82,8 +92,35 @@ function nameOf(structure: GedcomStructure): string {
   if (structure.tag === 'OBJE') return 'Photo'
   if (structure.tag === PORTRAIT_TAG) return 'Portrait'
   if (structure.tag === 'FAMC') return 'Filiation'
+  if (structure.tag === 'SOUR') return 'Source'
+  if (structure.tag === 'ASSO') return 'Personne citée'
   if (structure.tag in MEMBERS) return MEMBERS[structure.tag]!
   return EVENTS.has(structure.tag) || structure.tag === 'NO' ? labelOf(structure) : 'Autre information'
+}
+
+const ACT_FIELDS: Record<keyof ActFields, string> = {
+  title: 'Titre', repository: 'Dépôt', callNumber: 'Cote', register: 'Registre', view: 'Vue', link: 'Lien', transcription: 'Transcription',
+}
+const EXCERPT = 120
+
+/** Compare deux versions d'un acte. */
+export function describeActChange(before: GedcomStructure | null, after: GedcomStructure | null, nameFor: NameOf = () => undefined): ChangeLine[] {
+  const [old, next] = [before, after].map((one) => (one ? readAct(one, nameFor) : undefined))
+  const images = (one: GedcomStructure | null) => {
+    const count = one?.children.filter(({ tag }) => tag === 'OBJE').length ?? 0
+    return count === 0 ? '' : count === 1 ? '1 image' : `${count} images`
+  }
+  const line = (label: string, from: string, to: string): ChangeLine[] => {
+    if (from === to) return []
+    const [was, is] = [from, to].map((text) => (text.length > EXCERPT ? `${text.slice(0, EXCERPT).trimEnd()}…` : text))
+    // Deux longs textes peuvent ne différer qu'après l'extrait.
+    if (was === is) return [{ label, before: 'ancien texte', after: 'nouveau texte' }]
+    return [{ label, ...(was && { before: was }), ...(is && { after: is }) }]
+  }
+  return [
+    ...(Object.keys(ACT_FIELDS) as (keyof ActFields)[]).flatMap((field) => line(ACT_FIELDS[field], old?.[field] ?? '', next?.[field] ?? '')),
+    ...line('Images', images(before), images(after)),
+  ]
 }
 
 /** Compare deux versions d'une fiche. Une ligne identique des deux côtés n'est pas citée. */
@@ -93,6 +130,9 @@ export function describeChange(before: GedcomStructure | null, after: GedcomStru
   const isKept = (list: readonly GedcomStructure[]) => (one: GedcomStructure) => one.tag !== 'FAMC' || list.some(({ tag, pointer }) => tag === 'FAMC' && pointer === one.pointer)
   return compare(old.filter(isKept(next)), next.filter(isKept(old)), nameFor)
 }
+
+/** Ce qui se lit à part de l'événement : ses notes, ses sources et les personnes qu'il cite. */
+const partsOf = ({ tag, children }: GedcomStructure) => (EVENTS.has(tag) || tag === 'NAME' ? children.filter((child) => ['NOTE', 'SOUR', 'ASSO'].includes(child.tag)) : [])
 
 function compare(before: readonly GedcomStructure[], after: readonly GedcomStructure[], nameFor: NameOf, prefix = ''): ChangeLine[] {
   const same = new Map<string, number>()
@@ -130,8 +170,7 @@ function compare(before: readonly GedcomStructure[], after: readonly GedcomStruc
     const [from, to] = [summaryOf(old, nameFor), summaryOf(next, nameFor)]
     const isRenamed = nameOf(old) !== nameOf(next)
     if (from !== to || isRenamed) lines.push({ label: label(next), before: isRenamed ? `${nameOf(old)} : ${from}` : from, after: to })
-    const notes = (one: GedcomStructure) => one.children.filter(({ tag }) => tag === 'NOTE')
-    lines.push(...(old.tag === 'NOTE' ? [] : compare(notes(old), notes(next), nameFor, label(next))))
+    lines.push(...compare(partsOf(old), partsOf(next), nameFor, label(next)))
   }
   return [...lines, ...added.map((one) => ({ label: label(one), after: summaryOf(one, nameFor) }))]
 }

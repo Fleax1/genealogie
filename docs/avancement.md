@@ -8,7 +8,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 
 Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Tous les lots sont faits. Lots 8 à 12 à tester.**
 
-Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lots 13 à 15 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
+Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lots 13 à 16 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -31,7 +31,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 14. Ajouter et relier des proches | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 15. Photos et portrait | Fait le 22 décembre 2026, à vérifier à l'écran |
 | Carte. Événements, déplacements animés, distances | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 16. Actes, sources et transcriptions | À faire |
+| 16. Actes, sources et transcriptions | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 17. Export GEDCOM 7, GDZ et 5.5.1 | À faire |
 | 18. Réimport avec comparaison | À faire |
 
@@ -456,9 +456,25 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 
 ## Lot 16. Actes, sources et transcriptions
 
-- Citer un acte pour chaque information : dépôt, cote, vue, lien, image, transcription, niveau de confiance.
-- Saisir un acte sur un seul écran, avec les personnes citées, reliées ou créées, et « vivant » ou « décédé » pour chaque parent cité.
+**Contenu**
+- Citer un acte pour chaque information : dépôt, cote, registre, vue, lien, images, transcription, niveau de confiance.
+- Saisir un acte sur un seul écran, l'image à côté, avec les personnes citées, reliées à une fiche, créées ou seulement nommées, et « vivant » ou « décédé » pour chaque parent cité. La période probable s'en sert.
 - Déposer plusieurs images d'actes à la fois, à rattacher ensuite.
+- Deux dates qui se contredisent restent côte à côte, avec leurs sources. On choisit celle que l'on préfère.
+
+**Critères de fin**
+- Un acte de décès avec ses parents et un témoin se saisit sans souris.
+- Un parent cité « décédé » borne son décès dans les périodes probables, sans que son décès soit inventé.
+- Une saisie entière s'annule d'un coup, personnes créées et images comprises.
+- Un invité qui ne voit pas les personnes vivantes ne reçoit ni les actes, ni les images, ni les noms cités.
+- Un réimport ne perd aucun acte saisi dans l'appli.
+
+**À vérifier par toi**
+- Accueil de l'arbre, « Actes et sources » : dépose deux images d'un coup.
+- Ouvre l'une d'elles, « Saisir ce qu'il contient » : choisis la personne, dis si chaque parent est vivant ou décédé, puis enregistre.
+- Ouvre la fiche du parent décédé : sa période probable a changé.
+- Saisis une date différente de celle de la fiche : les deux restent, « Préférer cette version » choisit.
+- Refais une saisie sur ton téléphone.
 
 ## Lot 17. Export GEDCOM
 
@@ -649,6 +665,20 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 - **Distances** (statistiques, « Lieux ») : à vol d'oiseau, entre conjoints et avec les parents, d'après les mêmes positions que la carte.
 - **Rapidité mesurée** (carte) : en local avec 50 000 individus et 103 000 événements situés : carte affichée en 1,3 s, passage aux déplacements en 0,8 s, filtre en 0,2 s.
 
+- **Actes** (lot 16) : un acte est une source `SOUR` de l'arbre, avec son dépôt (`REPO`), sa cote (`CALN`), sa transcription (`TEXT`) et ses images (`OBJE`). Les faits le citent, avec un niveau de confiance (`QUAY`). Les personnes citées sont des `ASSO` de l'événement. La norme n'a pas de place pour le registre, la vue et le lien d'une source, ni pour « vivant » ou « décédé » : lignes `_REGISTER`, `_VIEW`, `_LINK` et `_LIFE`, propres à l'appli. Aucune migration.
+- Règles dans `core/acts.ts` (l'acte), `core/act-entry.ts` (une saisie et toutes les fiches qu'elle touche) et `core/act-form.ts` (ce que l'écran propose). Écriture par `server/trees/writer.ts`, comme le reste.
+- Choix par défaut du lot 16, à confirmer par le propriétaire :
+  - niveaux de confiance : prouvé, déduction, douteux, hypothèse (`QUAY` 3 à 0). Une saisie part de « prouvé » ;
+  - aucun parent n'est marqué comme cité d'avance. Un déclarant est noté vivant, puisqu'il s'est présenté ;
+  - une date de l'acte plus précise complète celle de la fiche. Une date contradictoire s'ajoute à côté, sauf choix contraire ;
+  - le métier d'un défunt cité est ajouté sans date, car l'acte ne dit pas quand il l'exerçait ;
+  - images réduites à 3 000 pixels, 6 par envoi à la saisie, 8 Mo chacune, dans les mêmes 500 Mo par arbre que les photos ;
+  - supprimer un acte garde les dates et les liens qu'il a apportés ;
+  - après un réimport, les actes saisis ici restent, mais sont à rattacher de nouveau : le fichier a remplacé les fiches ;
+  - les actes ne sont pas montrés à un invité qui ne voit pas les personnes vivantes, car une transcription peut les nommer ;
+  - les dépôts sont propres à chaque arbre. Pas de neuvième onglet : les actes s'ouvrent depuis l'accueil de l'arbre et les fiches ;
+  - l'âge donné par un acte ne se saisit pas encore.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -658,9 +688,10 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 ## À prévoir dans un lot suivant
 
 - **Lot 17** : l'export doit traduire `_PORTRAIT` et renommer les fichiers `photos/…`, propres à l'appli. Sans cela, réimporter son propre export mélangerait les photos ajoutées et celles du fichier.
+- **Lot 17** : l'export doit aussi traduire `_REGISTER`, `_VIEW`, `_LINK` et `_LIFE` (en `PAGE`, `NOTE` ou texte), sinon un autre logiciel les ignorera.
+- **Lot 18** : les actes gardés après un réimport (`takeAdditions`, `restoreAdditions`) seraient en double si le fichier vient de l'export de l'appli.
 - **Lot 18** : la comparaison doit traiter à part les photos ajoutées et le portrait, qui sont déjà remis après un réimport (`restoreAlbum`).
 - **Photos** : relier une même photo de groupe à plusieurs personnes, et préparer des vignettes sur le serveur. Aujourd'hui, la fiche charge les photos entières.
-- **Phase 3** : à la saisie d'un acte, noter pour chaque parent cité « vivant » ou « décédé ». La période probable s'en servirait directement (`core/life-signs.ts`), alors que cette information est aujourd'hui dans le texte des notes.
 - **Contrôles de cohérence** : signaler les dates qui se contredisent, que `core/periods.ts` écarte aujourd'hui sans rien dire.
 
 ## À décider

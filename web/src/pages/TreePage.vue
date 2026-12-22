@@ -139,6 +139,17 @@ async function removeTree() {
         </div>
       </dl>
 
+      <section v-if="tree.access.seesLiving" aria-labelledby="acts-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default">
+        <div class="min-w-0 flex-1 basis-64">
+          <h2 id="acts-title" class="text-lg font-semibold text-highlighted">Actes et sources</h2>
+          <p class="text-muted">{{ canModify(tree.access) ? 'Saisis un acte, ou dépose des images à rattacher plus tard.' : 'Les actes de cet arbre, leurs images et leurs transcriptions.' }}</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <UButton icon="i-lucide-book-open-text" :to="{ name: 'acts', params: { treeId } }">Voir les actes</UButton>
+          <UButton v-if="canModify(tree.access)" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId } }">Saisir un acte</UButton>
+        </div>
+      </section>
+
       <section aria-labelledby="root-title" class="rounded-xl p-5 ring" :class="tree.root || !mayEdit ? 'ring-default' : 'bg-primary/5 ring-primary/40'">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>

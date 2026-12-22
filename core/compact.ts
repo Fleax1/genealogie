@@ -69,6 +69,8 @@ export interface CompactPerson {
   jobs?: CompactJob[]
   /** Pour la période probable. */
   signs?: CompactSign[]
+  /** Actes qui la disent déjà décédée. */
+  deathSigns?: CompactSign[]
   /** Adresse de son portrait. Elle change avec lui. */
   portrait?: string
   /** Le fichier dit que cette personne ne s'est jamais mariée. */

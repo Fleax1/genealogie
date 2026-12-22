@@ -2,6 +2,8 @@ import type { Crop } from '../../core/photos.ts'
 
 /** Plus grand côté d'une photo gardée : assez pour l'agrandir à l'écran, sans remplir le serveur. */
 const PHOTO_SIDE = 2000
+/** Un acte doit rester lisible une fois agrandi. */
+const ACT_SIDE = 3000
 const PORTRAIT_SIDE = 320
 
 /** Image que le navigateur ne sait pas lire. Le message s'adresse à l'utilisateur. */
@@ -23,15 +25,18 @@ function drawOn(width: number, height: number, draw: (context: CanvasRenderingCo
 }
 
 /** Réduit une photo et l'enregistre en JPEG. Le lieu et l'appareil, écrits dans le fichier d'origine, n'y sont plus. */
-export async function shrinkPhoto(file: File): Promise<Blob> {
+export const shrinkPhoto = (file: File) => shrink(file, PHOTO_SIDE, 0.85)
+export const shrinkAct = (file: File) => shrink(file, ACT_SIDE, 0.82)
+
+async function shrink(file: File, side: number, quality: number): Promise<Blob> {
   // L'image est remise à l'endroit d'après ce que l'appareil a noté.
   const image = await createImageBitmap(file).catch(() => {
     throw new UnreadableImage(`« ${file.name} » ne s’ouvre pas dans ce navigateur. Essaie en JPEG ou en PNG.`)
   })
-  const ratio = Math.min(1, PHOTO_SIDE / Math.max(image.width, image.height))
+  const ratio = Math.min(1, side / Math.max(image.width, image.height))
   const [width, height] = [Math.max(1, Math.round(image.width * ratio)), Math.max(1, Math.round(image.height * ratio))]
   try {
-    return await toJpeg(drawOn(width, height, (context) => context.drawImage(image, 0, 0, width, height)), 0.85)
+    return await toJpeg(drawOn(width, height, (context) => context.drawImage(image, 0, 0, width, height)), quality)
   } finally {
     image.close()
   }

@@ -2,9 +2,11 @@ import { parseDate } from './dates.ts'
 import type { EditableRecord } from './edit.ts'
 import { childOf, type GedcomStructure } from './gedcom/model.ts'
 import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from './gedcom/project.ts'
+import { isSingleEvent, LINK_TAG, readAct, REGISTER_TAG, VIEW_TAG, type ActFact, type ActFields } from './acts.ts'
 import { eventLabel, nameTypeLabel, qualityLabel, roleLabel } from './labels.ts'
 import { displayName } from './names.ts'
 import { readPortrait, type Crop } from './photos.ts'
+import { readLife } from './life-signs.ts'
 import { cleanPlace } from './text.ts'
 
 /** Détails d'une fiche, chargés à son ouverture. Les proches viennent de la version compacte de l'arbre. */
@@ -59,6 +61,10 @@ export interface EventDetails extends Attachments {
   age?: string
   cause?: string
   associates: Associate[]
+  /** Meilleur niveau de confiance de ses sources, de « 0 » à « 3 ». */
+  quality?: string
+  /** Une version préférée du même fait est déjà dans la fiche. */
+  isOther?: true
 }
 
 export interface Note {
@@ -67,12 +73,18 @@ export interface Note {
 }
 
 export interface Citation {
+  /** Fiche de l'acte. Absente si la source n'est pas dans le fichier. */
+  actId?: number
   title: string
   /** Page, cote ou numéro de vue. */
   page?: string
   author?: string
   publication?: string
   repository?: string
+  register?: string
+  view?: string
+  /** Adresse web de l'acte. */
+  link?: string
   quality?: string
   /** Texte recopié de la source. */
   text?: string
@@ -99,6 +111,8 @@ export interface Associate {
   personId?: number
   name?: string
   role: string
+  /** En vie ou décédée à la date de l'événement, si l'acte le dit. */
+  life?: 'alive' | 'dead'
 }
 
 export interface Appearance {
@@ -185,7 +199,8 @@ class Describer {
     return record?.structure.tag === tag ? record : undefined
   }
 
-  #media(parent: GedcomStructure): Media[] {
+  /** `untitled` nomme une photo sans légende. */
+  #media(parent: GedcomStructure, untitled = 'Photo sans légende'): Media[] {
     return childrenOf(parent, 'OBJE').flatMap((link) => {
       const record = this.#target(link, 'OBJE')
       if (!record) return []
@@ -193,7 +208,7 @@ class Describer {
       return this.#reader.filesOf(record.id).map(({ position, path, state, isPhoto }): Media => {
         const file = files[position]
         const caption = textOf(link, 'TITL')
-        const title = caption ?? (file && textOf(file, 'TITL')) ?? (isPhoto ? 'Photo sans légende' : (path.split(/[\\/]/).at(-1) ?? path))
+        const title = caption ?? (file && textOf(file, 'TITL')) ?? (isPhoto ? untitled : (path.split(/[\\/]/).at(-1) ?? path))
         const url = state === 'external' && /^https?:/i.test(path) ? path : undefined
         return { recordId: record.id, position, title, kind: mediaKind(path), state, ...(url && { url }), ...(isPhoto && { caption: caption ?? '' }) }
       })
@@ -209,10 +224,12 @@ class Describer {
   }
 
   #citation(structure: GedcomStructure): Citation {
-    const source = this.#target(structure, 'SOUR')?.structure
+    const target = this.#target(structure, 'SOUR')
+    const source = target?.structure
     const optional = (tag: string) => source && textOf(source, tag)
     const page = textOf(structure, 'PAGE')
-    const author = optional('AUTH')
+    const [author, register, view, address] = [optional('AUTH'), optional(REGISTER_TAG), optional(VIEW_TAG), optional(LINK_TAG)]
+    const title = optional('TITL') ?? optional('ABBR') ?? 'Source sans titre'
     const publication = optional('PUBL')
     const link = source && childOf(source, 'REPO')
     const repositoryName = link && textOf(this.#target(link, 'REPO')?.structure ?? link, 'NAME')
@@ -224,15 +241,19 @@ class Describer {
     const notes = [structure, ...(source ? [source] : [])].flatMap((one) => this.#noteStructures(one).map(noteText))
     const media = new Map(
       [structure, ...(source ? [source] : [])]
-        .flatMap((one) => this.#media(one))
+        .flatMap((one) => this.#media(one, title))
         .map((one) => [`${one.recordId}.${one.position}`, one]),
     )
     return {
-      title: optional('TITL') ?? optional('ABBR') ?? 'Source sans titre',
+      ...(target && { actId: target.id }),
+      title,
       ...(page && { page }),
       ...(author && { author }),
       ...(publication && { publication }),
       ...(repository && { repository }),
+      ...(register && { register }),
+      ...(view && { view }),
+      ...(address && { link: address }),
       ...(quality && { quality }),
       ...(text && { text }),
       notes,
@@ -253,8 +274,17 @@ class Describer {
     return childrenOf(parent, 'ASSO').map((link) => {
       const personId = this.#target(link, 'INDI')?.id
       const name = textOf(link, 'PHRASE')
-      return { role: readRole(link), ...(personId !== undefined && { personId }), ...(name && { name }) }
+      const life = readLife(link)
+      return { role: readRole(link), ...(personId !== undefined && { personId }), ...(name && { name }), ...(life && { life }) }
     })
+  }
+
+  act(source: GedcomStructure): { fields: ActFields; media: Media[]; notes: string[] } {
+    const fields = readAct(source, (xref) => {
+      const repository = this.#reader.find(xref)?.structure
+      return repository?.tag === 'REPO' ? textOf(repository, 'NAME') : undefined
+    })
+    return { fields, media: this.#media(source, fields.title || 'Source sans titre'), notes: this.#noteStructures(source).map(noteText) }
   }
 
   name(structure: GedcomStructure, isMain: boolean): NameDetails {
@@ -278,6 +308,7 @@ class Describer {
     const addressText = [...new Set(lines?.map((line) => line?.trim()).filter(Boolean))].join('\n')
     const age = textOf(structure, 'AGE')
     const cause = textOf(structure, 'CAUS')
+    const quality = bestQuality(structure)
     return {
       tag,
       label: labelOf(structure),
@@ -289,11 +320,15 @@ class Describer {
       ...(addressText && { address: addressText }),
       ...(age && { age }),
       ...(cause && { cause }),
+      ...(quality && { quality }),
       associates: this.associates(structure),
       ...this.attachments(structure),
     }
   }
 }
+
+const bestQuality = (structure: GedcomStructure): string | undefined =>
+  childrenOf(structure, 'SOUR').flatMap((citation) => textOf(citation, 'QUAY') ?? []).filter((one) => /^[0-3]$/.test(one)).sort().at(-1)
 
 function readRole(link: GedcomStructure): string {
   const role = childOf(link, 'ROLE')
@@ -320,12 +355,35 @@ function appearancesIn({ structure, personIds }: PersonRecords['citedIn'][number
   ]
 }
 
+export const describeAct = (source: GedcomStructure, reader: RecordReader) => new Describer(reader).act(source)
+
+/** Ce qu'une fiche appuie sur cet acte, dans l'ordre de la fiche. */
+export function citedFacts(structure: GedcomStructure, xref: string): Omit<ActFact, 'recordId' | 'personIds'>[] {
+  const citationIn = (parent: GedcomStructure): GedcomStructure | undefined => {
+    const own = childrenOf(parent, 'SOUR').find(({ pointer }) => pointer === xref)
+    return own ?? parent.children.map(citationIn).find((one) => one !== undefined)
+  }
+  const qualityOf = (citation: GedcomStructure) => {
+    const quality = textOf(citation, 'QUAY')
+    return quality && { quality }
+  }
+  return structure.children.flatMap((child) => {
+    if (child.tag === 'SOUR') return child.pointer === xref ? [{ ...qualityOf(child) }] : []
+    const citation = citationIn(child)
+    if (!citation) return []
+    const [date, place] = [childOf(child, 'DATE')?.payload, cleanPlace(textOf(child, 'PLAC') ?? '')]
+    const label = child.tag === 'NAME' ? 'Nom' : child.tag === 'NOTE' ? 'Note' : INDIVIDUAL_EVENTS.has(child.tag) || FAMILY_EVENTS.has(child.tag) ? labelOf(child) : 'Autre information'
+    const value = child.tag === 'OCCU' ? child.payload?.trim() : undefined
+    return [{ label: value ? `${label} : ${value}` : label, ...(date && { date }), ...(place && { place }), ...qualityOf(citation) }]
+  })
+}
+
 const isEmpty = ({ notes, citations, media }: Attachments) => notes.length + citations.length + media.length === 0
 
 export function describePerson({ id, structure, families, citedIn }: PersonRecords, reader: RecordReader, isEditable = false): PersonDetails {
   const describer = new Describer(reader)
   const eventsOf = (record: GedcomStructure, tags: ReadonlySet<string>) =>
-    record.children.map((event, at) => ({ event, at })).filter(({ event: { tag } }) => tags.has(tag) || tag === 'NO')
+    record.children.map((event, at) => ({ event, at, isOther: isSingleEvent(event.tag) && record.children.findIndex(({ tag }) => tag === event.tag) < at })).filter(({ event: { tag } }) => tags.has(tag) || tag === 'NO')
   const events = [
     ...eventsOf(structure, INDIVIDUAL_EVENTS).map((one) => ({ ...one, familyId: undefined as number | undefined })),
     ...families.flatMap((family) => eventsOf(family.structure, FAMILY_EVENTS).map((one) => ({ ...one, familyId: family.id }))),
@@ -337,7 +395,7 @@ export function describePerson({ id, structure, families, citedIn }: PersonRecor
   return {
     id,
     names: childrenOf(structure, 'NAME').map((name, position) => describer.name(name, position === 0)),
-    events: events.map(({ event, familyId, at }) => ({ ...describer.event(event, familyId), ...(isEditable && { at }) })),
+    events: events.map(({ event, familyId, at, isOther }) => ({ ...describer.event(event, familyId), ...(isOther && { isOther: true as const }), ...(isEditable && { at }) })),
     about: describer.attachments(structure),
     ...(source && { portrait: { recordId: source.id, ...(portrait?.crop && { crop: portrait.crop }) } }),
     unions: families

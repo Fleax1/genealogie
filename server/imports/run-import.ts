@@ -11,6 +11,7 @@ import { dataPaths, MEDIA_FOLDER, SOURCE_FILE } from '../files.ts'
 import { extractFiles } from '../gedcom/archive.ts'
 import { readGedcomFile } from '../gedcom/read-file.ts'
 import { countEdited } from '../trees/history.ts'
+import { readKeptActRecords } from '../trees/kept-acts.ts'
 import { readAlbums, readPhotoXrefs } from '../trees/photos.ts'
 import { openTree, type TreeScope } from '../trees/access.ts'
 import { readCounts, readCurrentImport, readMatchable, readMarkedIds, readPerson, readRootId } from '../trees/queries.ts'
@@ -157,9 +158,9 @@ export async function runImport(db: AppDatabase, request: ImportRequest, onProgr
     onProgress('comparing')
     comparison = compareWithCurrent(db, scope, tree, request.answers)
     if (!request.isConfirmed || comparison.isPending) {
-      // Les photos ajoutées dans l'application s'ajoutent à celles du fichier.
+      // Les photos et les actes ajoutés dans l'application s'ajoutent à ceux du fichier.
       const media = report.media.records + readPhotoXrefs(db, scope).size
-      const after = { individuals: report.individuals, families: report.families, sources: report.sources, media }
+      const after = { individuals: report.individuals, families: report.families, sources: report.sources + readKeptActRecords(db, scope).length, media }
       return { state: 'confirm', preview: { ...comparison.preview, after, isSameFile: current.fileHash === fileHash, edited: countEdited(db, scope, current.id) } }
     }
   }

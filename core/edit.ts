@@ -33,11 +33,26 @@ export interface EventInput {
   notes: NoteInput[]
 }
 
+/** Acte cité par une information. */
+export interface CitationInput {
+  at: number | null
+  /** Identifiant GEDCOM de l'acte. */
+  source: string
+  /** Page ou vue, quand l'acte est un registre entier. */
+  page: string
+  /** Niveau de confiance de la norme, de 0 à 3. Vide s'il n'est pas donné. */
+  quality: string
+}
+
 export type RecordEdit =
   | { kind: 'identity'; names: NameInput[]; sex: string }
   | { kind: 'notes'; notes: NoteInput[] }
   | { kind: 'event'; at: number | null; event: EventInput }
   | { kind: 'delete-event'; at: number }
+  /** Choisit cette version parmi plusieurs événements de la même sorte : la norme préfère la première. */
+  | { kind: 'prefer-event'; at: number }
+  /** `at` null : les actes cités par la fiche entière. */
+  | { kind: 'citations'; at: number | null; citations: CitationInput[] }
 
 /** Contenu modifiable d'une personne ou d'une union. */
 export interface EditableRecord {
@@ -47,7 +62,9 @@ export interface EditableRecord {
   names: NameInput[]
   sex: string
   notes: NoteInput[]
-  events: { at: number; input: EventInput }[]
+  events: { at: number; input: EventInput; citations: CitationInput[] }[]
+  /** Actes cités par la fiche entière. */
+  citations: CitationInput[]
 }
 
 /** Saisie refusée. Le message s'adresse à l'utilisateur. */
@@ -100,7 +117,7 @@ export function rebuild(parent: GedcomStructure, changes: ReadonlyMap<number, Ge
 }
 
 /** Écrit la première ligne d'un tag, ou la retire si le texte est vide. */
-function setText(parent: GedcomStructure, tag: string, text: string, keeps: (child: GedcomStructure) => boolean = () => true): GedcomStructure {
+export function setText(parent: GedcomStructure, tag: string, text: string, keeps: (child: GedcomStructure) => boolean = () => true): GedcomStructure {
   const at = parent.children.findIndex((child) => child.tag === tag)
   if (at < 0) return text === '' ? parent : rebuild(parent, new Map(), [structure(tag, text)])
   if (text === '') return rebuild(parent, new Map([[at, null]]))
@@ -126,6 +143,41 @@ function applyNotes(parent: GedcomStructure, notes: readonly NoteInput[]): Gedco
     if (!known.has(at)) throw new EditError('Cette note n’existe plus.')
     if (text === known.get(at)) changes.delete(at)
     else if (text.trim() !== '') changes.set(at, withPayload(parent.children[at]!, text.trim()))
+  }
+  return changes.size + added.length === 0 ? parent : rebuild(parent, changes, added)
+}
+
+// Actes cités.
+
+export const QUALITIES = ['3', '2', '1', '0'] as const
+
+export const readCitations = (parent: GedcomStructure): CitationInput[] =>
+  parent.children.flatMap((child, at) =>
+    (child.tag === 'SOUR' && child.pointer !== undefined ? [{ at, source: child.pointer, page: textOf(child, 'PAGE'), quality: textOf(child, 'QUAY') }] : []))
+
+/** Ajoute une citation, ou complète celle qui existe déjà. */
+export function cite(parent: GedcomStructure, source: string, quality: string): GedcomStructure {
+  const at = parent.children.findIndex((child) => child.tag === 'SOUR' && child.pointer === source)
+  if (at >= 0) return rebuild(parent, new Map([[at, setText(parent.children[at]!, 'QUAY', quality)]]))
+  return rebuild(parent, new Map(), [{ ...setText(structure('SOUR'), 'QUAY', quality), pointer: source }])
+}
+
+function applyCitations(parent: GedcomStructure, citations: readonly CitationInput[]): GedcomStructure {
+  const known = new Map(readCitations(parent).map((one) => [one.at!, one]))
+  const changes = new Map<number, GedcomStructure | null>([...known.keys()].map((at) => [at, null]))
+  const added: GedcomStructure[] = []
+  for (const input of citations) {
+    const { at, source, page, quality } = input
+    const before = at === null ? undefined : known.get(at)
+    if (at !== null && before?.source !== source) throw new EditError('Cette source n’est plus citée ici.')
+    if (before && isSame(before, input)) {
+      changes.delete(at!)
+      continue
+    }
+    if (quality !== (before?.quality ?? '') && quality !== '' && !(QUALITIES as readonly string[]).includes(quality)) throw new EditError('Ce niveau de confiance n’existe pas.')
+    const next = setText(setText(at === null ? { ...structure('SOUR'), pointer: source } : parent.children[at]!, 'PAGE', page), 'QUAY', quality)
+    if (at === null) added.push(next)
+    else changes.set(at, next)
   }
   return changes.size + added.length === 0 ? parent : rebuild(parent, changes, added)
 }
@@ -195,7 +247,7 @@ function applyIdentity(person: GedcomStructure, names: readonly NameInput[], sex
 
 // Événements.
 
-function readEvent(event: GedcomStructure): EventInput {
+export function readEvent(event: GedcomStructure): EventInput {
   const date = childOf(event, 'DATE')
   return {
     tag: event.tag,
@@ -252,7 +304,8 @@ export function readEditable(record: GedcomStructure): Omit<EditableRecord, 'rec
     names: record.tag === 'INDI' ? readNames(record) : [],
     sex: textOf(record, 'SEX'),
     notes: readNotes(record),
-    events: record.children.flatMap((child, at) => (tags.has(child.tag) ? [{ at, input: readEvent(child) }] : [])),
+    events: record.children.flatMap((child, at) => (tags.has(child.tag) ? [{ at, input: readEvent(child), citations: readCitations(child) }] : [])),
+    citations: readCitations(record),
   }
 }
 
@@ -270,6 +323,20 @@ export function applyEdit(record: GedcomStructure, edit: RecordEdit): GedcomStru
       if (!event || (!tags.has(event.tag) && event.tag !== 'NO')) throw new EditError('Cet événement n’existe plus.')
       return rebuild(record, new Map([[edit.at, null]]))
     }
+    case 'prefer-event': {
+      const event = record.children[edit.at]
+      if (!event || !tags.has(event.tag)) throw new EditError('Cet événement n’existe plus.')
+      const first = record.children.findIndex(({ tag }) => tag === event.tag)
+      return first === edit.at ? record : { ...record, children: record.children.toSpliced(edit.at, 1).toSpliced(first, 0, event) }
+    }
+    case 'citations': {
+      const { at, citations } = edit
+      if (at === null) return applyCitations(record, citations)
+      const event = record.children[at]
+      if (!event || !tags.has(event.tag)) throw new EditError('Cet événement n’existe plus.')
+      const next = applyCitations(event, citations)
+      return next === event ? record : rebuild(record, new Map([[at, next]]))
+    }
     case 'event': {
       const { at, event: input } = edit
       if (!tags.has(input.tag)) throw new EditError('Ce type d’événement n’existe pas ici.')
@@ -285,7 +352,7 @@ export function applyEdit(record: GedcomStructure, edit: RecordEdit): GedcomStru
 // Lecture d'une demande venue du navigateur.
 
 const LINE_MAX = 10_000
-const TEXT_MAX = 200_000
+export const TEXT_MAX = 200_000
 /** Caractères de contrôle, interdits par la norme. */
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g
@@ -303,14 +370,16 @@ export const readLine = (value: unknown) => {
   return text === undefined ? undefined : tidy(text)
 }
 
-function readList<T>(value: unknown, read: (one: Fields, at: number | null) => T | undefined): T[] | undefined {
+export function readList<T>(value: unknown, read: (one: Fields, at: number | null) => T | undefined): T[] | undefined {
   if (!Array.isArray(value) || value.length > 1000) return undefined
   const list: T[] = []
   const seen = new Set<number>()
   for (const one of value as unknown[]) {
-    if (!isFields(one) || (one.at !== null && !isRank(one.at)) || (one.at !== null && seen.has(one.at))) return undefined
-    if (one.at !== null) seen.add(one.at)
-    const item = read(one, one.at)
+    if (!isFields(one)) return undefined
+    const { at = null } = one
+    if (at !== null && (!isRank(at) || seen.has(at))) return undefined
+    if (at !== null) seen.add(at)
+    const item = read(one, at)
     if (item === undefined) return undefined
     list.push(item)
   }
@@ -326,7 +395,14 @@ const readNoteInputs = (value: unknown) =>
 export function readEdit(value: unknown): RecordEdit | undefined {
   if (!isFields(value)) return undefined
   const { kind, at } = value
-  if (kind === 'delete-event') return isRank(at) ? { kind, at } : undefined
+  if (kind === 'delete-event' || kind === 'prefer-event') return isRank(at) ? { kind, at } : undefined
+  if (kind === 'citations') {
+    const citations = readList(value.citations, (one, rank): CitationInput | undefined => {
+      const [source, page, quality] = [readLine(one.source), readLine(one.page), readLine(one.quality)]
+      return source === undefined || source === '' || page === undefined || quality === undefined ? undefined : { at: rank, source, page, quality }
+    })
+    return citations && (at === null || isRank(at)) ? { kind, at, citations } : undefined
+  }
   if (kind === 'notes') {
     const notes = readNoteInputs(value.notes)
     return notes && { kind, notes }

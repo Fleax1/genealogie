@@ -3,6 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import type { ActEdit } from '../../core/act-entry.ts'
+import type { ActDetails, ActList } from '../../core/acts.ts'
 import type { TreeHistory } from '../../core/changes.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
@@ -104,12 +106,21 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
     })
   const editPhotos = async (id: number, personId: number, change: PhotoEdit) =>
     call('POST', `/trees/${id}/people/${personId}/photo-edits`, { revision: (await details(id, personId)).editable![0]!.revision, edit: change })
+  /** Saisit, complète ou supprime un acte, comme le font ses écrans. */
+  const saveAct = async (id: number, change: ActEdit, images: Uint8Array[] = [], version?: string) => {
+    const form = photoForm({ edit: JSON.stringify(change), version: version ?? (await tree(id)).version! })
+    for (const image of images) form.append('photo', new File([Buffer.from(image)], 'acte.jpg', { type: 'image/jpeg' }))
+    const response = await app.request(`/api/trees/${id}/acts`, { method: 'POST', body: form })
+    return { status: response.status, body: (await response.json()) as EditAnswer & { error?: string } }
+  }
+  const acts = async (id: number) => (await call('GET', `/trees/${id}/acts`)).body as ActList
+  const act = async (id: number, actId: number) => (await call('GET', `/trees/${id}/acts/${actId}`)).body as ActDetails
   const history = async (id: number, personId?: number) =>
     (await call('GET', `/trees/${id}/changes${personId === undefined ? '' : `?person=${personId}`}`)).body as TreeHistory
   const undo = (id: number, changeId: number) => call('POST', `/trees/${id}/changes/${changeId}/undo`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, history, undo, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, saveAct, acts, act, history, undo, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

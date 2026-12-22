@@ -51,6 +51,8 @@ const previous = computed(() => {
   if (name === 'link') return 'Retour au lien de parenté'
   if (name === 'map') return 'Retour à la carte'
   if (name === 'history') return 'Retour à l’historique'
+  if (name === 'acts') return 'Retour aux actes'
+  if (name === 'act') return 'Retour à l’acte'
   const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined
   return from && `Retour à ${displayName(from)}`
 })
@@ -87,6 +89,7 @@ watchEffect(() => {
           <UButton v-if="hasPlaces" color="neutral" variant="subtle" icon="i-lucide-map" :to="{ name: 'map', params: { treeId }, query: { personne: personId } }">Voir sur la carte</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-image-plus" @click="sheet?.addPhoto()">Ajouter une photo</UButton>
+          <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId }, query: { personne: personId } }">Saisir un acte</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
           <UButton v-if="mayModify" color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer la fiche</UButton>

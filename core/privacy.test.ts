@@ -127,3 +127,12 @@ describe('arbre masqué', () => {
     expect(whole.places).toHaveLength(4)
   })
 })
+
+describe('décès cité dans un acte', () => {
+  const deathSigns = [{ tag: 'MARR', date: '1990', role: 'FATH', of: 2 }]
+  it('suffit pour ne plus être présumé vivant', () => expect(living([born(1, '1950', { deathSigns })])).toEqual([]))
+  it('ne montre pas l’acte d’une personne masquée', () => {
+    const shown = hideLiving(tree([born(1, '1950', { deathSigns }), born(2, '1970')]), new Set([2]), () => false)
+    expect(shown.people[0]).toEqual(born(1, '1950'))
+  })
+})

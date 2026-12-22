@@ -7,6 +7,7 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
+import { readActEdit } from '../core/act-entry.ts'
 import { EditError, readEdit, readLine } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
 import { isMissingField } from '../core/missing.ts'
@@ -29,6 +30,7 @@ import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
 import { discardPhoto, MAX_PHOTO_SIZE, PhotoError, storePhoto } from './photo-files.ts'
+import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
 import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readContact, readReport, readShares, readTree } from './trees/queries.ts'
@@ -42,6 +44,7 @@ import {
   createTree,
   deleteGuest,
   deleteTree,
+  editActs,
   editPhotos,
   editRecord,
   editRelatives,
@@ -74,6 +77,8 @@ const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-re
 
 const FILE_NAME_MAX = 200
 const QUERY_MAX = 200
+/** Images envoyées avec un acte, en une fois. */
+const MAX_ACT_IMAGES = 6
 
 /** Ce qu'un invité peut demander dans un arbre partagé, selon son droit. */
 const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: TreeAccess) => boolean][] = [
@@ -89,6 +94,9 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['PUT', /^\/places$/, canEdit],
   ['POST', /^\/records\/\d+\/edits$/, canModify],
   ['POST', /^\/relatives$/, canModify],
+  // Un acte nomme tout le monde : il n'est pas pour qui les personnes vivantes sont masquées.
+  ['GET', /^\/acts(\/\d+)?$/, ({ seesLiving }) => seesLiving],
+  ['POST', /^\/acts$/, canModify],
   ['POST', /^\/people\/\d+\/(photos|photo-edits|portrait)$/, canModify],
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
@@ -103,6 +111,14 @@ const encodeFileName = (path: string) =>
 async function readJson(c: Context): Promise<Record<string, unknown>> {
   const body: unknown = await c.req.json().catch(() => undefined)
   return typeof body === 'object' && body !== null && !Array.isArray(body) ? (body as Record<string, unknown>) : {}
+}
+
+function readObject(text: string): unknown {
+  try {
+    return JSON.parse(text)
+  } catch {
+    return undefined
+  }
 }
 
 /** Lit les champs présents. undefined si l'un d'eux est invalide. */
@@ -381,6 +397,7 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
       tree: summary(c.get('scope')),
       changeId: outcome.state === 'done' ? outcome.changeId : null,
       ...(outcome.state === 'done' && outcome.personId != null && { personId: outcome.personId }),
+      ...(outcome.state === 'done' && outcome.actId !== undefined && { actId: outcome.actId }),
     })
   }
   /** Un import remplace tout l'arbre : une saisie faite pendant qu'il se prépare serait perdue sans être annoncée. */
@@ -417,18 +434,20 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     const { photo } = form
     return { form, photo: photo instanceof File ? new Uint8Array(await photo.arrayBuffer()) : undefined }
   }
-  /** Range l'image, puis l'écrit dans la base. Elle ne reste pas sur le disque si l'écriture n'a pas lieu. */
-  const savePhoto = async (scope: TreeScope, content: Uint8Array, write: (name: string) => EditOutcome): Promise<EditOutcome> => {
-    const name = await storePhoto(dataDir, scope.treeId, content)
+  /** Range les images, puis les écrit dans la base. Elles ne restent pas sur le disque si l'écriture n'a pas lieu. */
+  const savePhotos = async (scope: TreeScope, contents: readonly Uint8Array[], write: (names: string[]) => EditOutcome): Promise<EditOutcome> => {
+    const names: string[] = []
     let isDone = false
     try {
-      const outcome = await whenFree(() => write(name))
+      for (const content of contents) names.push(await storePhoto(dataDir, scope.treeId, content))
+      const outcome = await whenFree(() => write(names))
       isDone = outcome.state === 'done'
       return outcome
     } finally {
-      if (!isDone) await discardPhoto(dataDir, scope.treeId, name)
+      if (!isDone) for (const name of names) await discardPhoto(dataDir, scope.treeId, name)
     }
   }
+  const savePhoto = (scope: TreeScope, content: Uint8Array, write: (name: string) => EditOutcome) => savePhotos(scope, [content], ([name]) => write(name!))
   const STALE_PHOTOS = 'Cette fiche a changé entre-temps. Regarde ses photos, puis recommence.'
   api.post('/trees/:treeId/people/:personId/photos', refuseDuringImport, photoLimit, async (c) => {
     const [scope, id, { form, photo }] = [c.get('scope'), readId(c.req.param('personId') ?? ''), await readForm(c)]
@@ -454,6 +473,26 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     const { revision } = body
     const outcome: EditOutcome = id === undefined ? { state: 'missing' } : await whenFree(() => editPhotos(db, scope, id, revision, edit))
     return answerEdit(c, outcome, STALE_PHOTOS)
+  })
+
+  // Actes : sources, transcriptions et images, avec les personnes qu'ils citent.
+  api.get('/trees/:treeId/acts', compress(), (c) => c.json(readActs(db, c.get('scope'))))
+  api.get('/trees/:treeId/acts/:actId', (c) => {
+    const id = readId(c.req.param('actId'))
+    const act = id === undefined ? undefined : readAct(db, c.get('scope'), id)
+    return act ? c.json(act) : c.json({ error: 'Cet acte n’est pas dans l’arbre.' }, 404)
+  })
+  const actLimit = bodyLimit({ maxSize: MAX_ACT_IMAGES * MAX_PHOTO_SIZE, onError: (c) => c.json({ error: 'Ces images sont trop lourdes. Envoie-les en plusieurs fois.' }, 413) })
+  api.post('/trees/:treeId/acts', refuseDuringImport, actLimit, async (c) => {
+    const form = await c.req.parseBody({ all: true }).catch(() => ({}) as Record<string, string | File | (string | File)[]>)
+    const files = [form.photo ?? []].flat()
+    const edit = readActEdit(typeof form.edit === 'string' ? readObject(form.edit) : undefined)
+    const { version } = form
+    if (!edit || typeof version !== 'string' || files.length > MAX_ACT_IMAGES || !files.every((one) => one instanceof File)) return c.json({ error: 'Cet acte n’est pas valide.' }, 400)
+    const images: Uint8Array[] = []
+    for (const file of files) images.push(new Uint8Array(await file.arrayBuffer()))
+    const outcome = await savePhotos(c.get('scope'), images, (names) => editActs(db, c.get('scope'), version, edit, names))
+    return answerEdit(c, outcome, 'L’arbre a changé entre-temps. Vérifie ta saisie, puis enregistre de nouveau.')
   })
 
   // Commence un arbre sans fichier, par une première personne.

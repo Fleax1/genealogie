@@ -20,3 +20,13 @@ it('ignore un père cité, qui peut être mort, un acte sans date et un témoin 
     '1 BURI', '2 ASSO @I2@', '3 ROLE WITN', '1 ASSO @I2@', '2 ROLE WITN',
   )).toEqual([])
 })
+
+it('croit l’acte qui dit un parent en vie ou décédé, quel que soit son rôle', () => {
+  expect(presences(
+    '0 @X1@ FAM', '1 MARR', '2 DATE 3 FEB 1812', '2 ASSO @I2@', '3 ROLE FATH', '3 _LIFE DEAD', '2 ASSO @I3@', '3 ROLE MOTH', '3 _LIFE ALIVE', '2 ASSO @I4@', '3 ROLE WITN', '3 _LIFE DEAD',
+  )).toEqual([
+    { xref: '@I2@', sign: { tag: 'MARR', date: '3 FEB 1812', role: 'FATH', of: 7 }, isDead: true },
+    { xref: '@I3@', sign: { tag: 'MARR', date: '3 FEB 1812', role: 'MOTH', of: 7 } },
+    { xref: '@I4@', sign: { tag: 'MARR', date: '3 FEB 1812', role: 'WITN', of: 7 }, isDead: true },
+  ])
+})

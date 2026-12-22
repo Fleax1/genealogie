@@ -41,15 +41,18 @@ export type RelativeEdit =
   | { kind: 'unlink'; personId: number; familyId: number; role: 'partner' | 'child' }
   | { kind: 'delete'; personId: number }
 
+/** Enregistrements que l'application sait créer. */
+export type RecordKind = 'INDI' | 'FAM' | 'OBJE' | 'SOUR' | 'REPO'
+
 /** Accès aux fiches de l'arbre, tel qu'il est avant le changement. */
 export interface RecordStore {
   read: (id: number) => GedcomStructure | undefined
   /** Première fiche qui porte cet identifiant : c'est elle que vise un lien. */
   idOf: (xref: string) => number | undefined
   /** Numéro et identifiant libres, pour une nouvelle fiche. */
-  reserve: (kind: 'INDI' | 'FAM' | 'OBJE') => { id: number; xref: string }
+  reserve: (kind: RecordKind) => { id: number; xref: string }
   /** Identifiant libre pour une fiche qui n'en a pas, ou qui partage le sien. */
-  freeXref: (kind: 'INDI' | 'FAM' | 'OBJE', id: number) => string
+  freeXref: (kind: RecordKind, id: number) => string
   members: (familyId: number) => { id: number; role: 'partner' | 'child' }[]
   familiesOf: (personId: number) => { id: number; role: 'partner' | 'child' }[]
   /** Fiches qui visent cet identifiant, à tout niveau. */
@@ -79,12 +82,12 @@ const isRole = ({ tag, pointer }: GedcomStructure, role: Role) => pointer !== un
 /** Ce qu'une famille peut perdre sans que l'on perde une information. */
 const EMPTY_FAMILY_TAGS = new Set([...MEMBER_TAGS, 'CHAN', 'CREA', 'UID', 'REFN', 'EXID'])
 
-const link = (tag: string, pointer: string, children: GedcomStructure[] = []): GedcomStructure => ({ ...structure(tag, undefined, children), pointer })
+export const link = (tag: string, pointer: string, children: GedcomStructure[] = []): GedcomStructure => ({ ...structure(tag, undefined, children), pointer })
 const insertAt = (parent: GedcomStructure, at: number, child: GedcomStructure) => ({ ...parent, children: parent.children.toSpliced(at < 0 ? parent.children.length : at, 0, child) })
 const without = (parent: GedcomStructure, isOut: (child: GedcomStructure) => boolean): GedcomStructure =>
   (parent.children.some(isOut) ? { ...parent, children: parent.children.filter((child) => !isOut(child)) } : parent)
 
-const nameOf = (person: GedcomStructure) => {
+export const nameOf = (person: GedcomStructure) => {
   const name = childOf(person, 'NAME')
   return name ? displayName(readName(name)) : UNNAMED
 }
@@ -105,8 +108,8 @@ function withPedigree(famc: GedcomStructure, pedigree: PedigreeChoice): GedcomSt
 export const pedigreeChoice = (pedigree: string | undefined): PedigreeChoice | undefined =>
   pedigree === 'ADOPTED' ? 'adopted' : pedigree === 'RECOGNIZED' ? 'recognized' : pedigree === 'CHALLENGED' ? 'uncertain' : pedigree === undefined || pedigree === 'BIRTH' ? 'birth' : undefined
 
-const blankEvent = (tag: string, { date, place }: DatedPlace): EventInput => ({ tag, type: '', value: '', date, place, cause: '', notes: [] })
-const isBlank = ({ date, place }: DatedPlace) => date === '' && place === ''
+export const blankEvent = (tag: string, { date, place }: DatedPlace): EventInput => ({ tag, type: '', value: '', date, place, cause: '', notes: [] })
+export const isBlank = ({ date, place }: DatedPlace) => date === '' && place === ''
 
 function newPerson(xref: string, { given, surname, sex, birth, isDead, death }: NewPerson): GedcomStructure {
   if (given === '' && surname === '') throw new EditError('Donne au moins un prénom ou un nom de famille.')
@@ -146,8 +149,13 @@ function forget(parent: GedcomStructure, xref: string, name: string): GedcomStru
   return isChanged ? { ...parent, children } : parent
 }
 
+const GONE: Record<RecordKind, string> = {
+  INDI: 'Cette personne n’est plus dans l’arbre.', FAM: 'Cette famille n’est plus dans l’arbre.', OBJE: 'Cette image n’est plus dans l’arbre.',
+  SOUR: 'Cet acte n’est plus dans l’arbre.', REPO: 'Ce dépôt n’est plus dans l’arbre.',
+}
+
 /** Changement en préparation : rien n'est écrit tant qu'il n'est pas complet. */
-class Draft {
+export class Draft {
   readonly #store: RecordStore
   readonly #records = new Map<number, RecordDraft>()
   readonly #newIds = new Map<string, number>()
@@ -161,10 +169,10 @@ class Draft {
     return [...this.#records.values()].filter(({ before, after }) => before !== after)
   }
 
-  get(id: number, kind: 'INDI' | 'FAM'): GedcomStructure {
+  get(id: number, kind: RecordKind): GedcomStructure {
     const draft = this.#records.get(id)
     const found = draft ? draft.after : this.#store.read(id)
-    if (found?.tag !== kind) throw new EditError(kind === 'INDI' ? 'Cette personne n’est plus dans l’arbre.' : 'Cette famille n’est plus dans l’arbre.')
+    if (found?.tag !== kind) throw new EditError(GONE[kind])
     return found
   }
 
@@ -173,7 +181,7 @@ class Draft {
     this.#records.set(id, { recordId: id, before: draft ? draft.before : (this.#store.read(id) ?? null), after })
   }
 
-  create(kind: 'INDI' | 'FAM', build: (xref: string) => GedcomStructure): number {
+  create(kind: RecordKind, build: (xref: string) => GedcomStructure): number {
     const { id, xref } = this.#store.reserve(kind)
     this.#records.set(id, { recordId: id, before: null, after: build(xref) })
     this.#newIds.set(xref, id)
@@ -186,7 +194,7 @@ class Draft {
   }
 
   /** Identifiant qui désigne bien cette fiche. Il en faut un pour la relier. */
-  xref(id: number, kind: 'INDI' | 'FAM'): string {
+  xref(id: number, kind: RecordKind): string {
     const own = this.get(id, kind)
     if (own.xref !== undefined && this.idOf(own.xref) === id) return own.xref
     const xref = this.#store.freeXref(kind, id)
@@ -214,6 +222,11 @@ class Draft {
   members(familyId: number, role: Role): number[] {
     const ids = this.family(familyId).children.flatMap((child) => (isRole(child, role) ? (this.idOf(child.pointer!) ?? []) : []))
     return [...new Set(ids)]
+  }
+
+  record(id: number): GedcomStructure | undefined {
+    const draft = this.#records.get(id)
+    return (draft ? draft.after : this.#store.read(id)) ?? undefined
   }
 
   person(who: Who): number {
@@ -254,18 +267,29 @@ class Draft {
     this.set(familyId, insertAt(family, later < 0 ? last : later, link('CHIL', xref)))
   }
 
-  /** Vrai si `id` est l'une de ces personnes, ou l'un de leurs ascendants, avant ce changement. */
+  /** Parents d'une personne, liens de ce changement compris. Rien n'est écrit. */
+  parentsOf(id: number): Set<number> {
+    const drafted = (one: number, isKept: (child: GedcomStructure) => boolean) =>
+      (this.#records.get(one)?.after?.children ?? []).flatMap((child) => (child.pointer !== undefined && isKept(child) ? (this.idOf(child.pointer) ?? []) : []))
+    const families = new Set([
+      ...this.#store.familiesOf(id).flatMap((family) => (family.role === 'child' ? [family.id] : [])),
+      ...drafted(id, ({ tag }) => tag === 'FAMC'),
+    ])
+    return new Set([...families].flatMap((family) => [
+      ...this.#store.members(family).flatMap((member) => (member.role === 'partner' ? [member.id] : [])),
+      ...drafted(family, (child) => isRole(child, 'partner')),
+    ]))
+  }
+
+  /** Vrai si `id` est l'une de ces personnes, ou l'un de leurs ascendants. */
   #isAbove(id: number, people: readonly number[]): boolean {
     const [seen, next] = [new Set(people), [...people]]
     for (let one = next.pop(); one !== undefined; one = next.pop()) {
       if (one === id) return true
-      for (const family of this.#store.familiesOf(one)) {
-        if (family.role !== 'child') continue
-        for (const parent of this.#store.members(family.id)) {
-          if (parent.role !== 'partner' || seen.has(parent.id)) continue
-          seen.add(parent.id)
-          next.push(parent.id)
-        }
+      for (const parent of this.parentsOf(one)) {
+        if (seen.has(parent)) continue
+        seen.add(parent)
+        next.push(parent)
       }
     }
     return false
@@ -312,6 +336,14 @@ class Draft {
     this.tidy(from)
   }
 
+  /** Donne un parent à une famille. Si les deux parents forment déjà un couple dans l'arbre, ses enfants rejoignent cette union. */
+  joinParent(familyId: number, parentId: number) {
+    const [other, ...more] = this.members(familyId, 'partner')
+    const known = other === undefined || more.length > 0 || !this.isBare(familyId) ? undefined : this.unionOf(parentId, other, familyId)
+    if (known !== undefined) this.moveChildren(familyId, known)
+    else this.addPartner(familyId, parentId)
+  }
+
   isBare(familyId: number): boolean {
     return this.family(familyId).children.every(({ tag }) => EMPTY_FAMILY_TAGS.has(tag))
   }
@@ -350,6 +382,11 @@ class Draft {
       const photo = tag === 'OBJE' && pointer !== undefined ? this.#store.photoOf(pointer) : undefined
       if (photo !== undefined && this.#store.citing(pointer!).every((one) => one === id)) this.set(photo, null)
     }
+  }
+
+  /** Fiches qui citent cet identifiant, dans leur état avant ce changement. */
+  citing(xref: string): number[] {
+    return this.#store.citing(xref)
   }
 
   deletePerson(id: number) {
@@ -406,21 +443,15 @@ export function applyRelativeEdit(store: RecordStore, edit: RelativeEdit): Relat
     draft.addPartner(familyId, added)
     if (!isBlank(edit.marriage)) draft.set(familyId, applyEdit(draft.get(familyId, 'FAM'), { kind: 'event', at: null, event: blankEvent('MARR', edit.marriage) }))
   } else {
-    // Les deux parents forment déjà un couple dans l'arbre : l'enfant rejoint cette union au lieu d'en créer une seconde.
-    const [other, ...more] = draft.members(familyId, 'partner')
-    const known = other === undefined || more.length > 0 || !draft.isBare(familyId) ? undefined : draft.unionOf(added, other, familyId)
-    if (known !== undefined) draft.moveChildren(familyId, known)
-    else {
-      draft.addPartner(familyId, added)
-      if (edit.familyId === null) draft.addChild(familyId, of, edit.pedigree)
-    }
+    draft.joinParent(familyId, added)
+    if (edit.familyId === null) draft.addChild(familyId, of, edit.pedigree)
   }
   return done(added)
 }
 
 // Lecture d'une demande venue du navigateur.
 
-function readDatedPlace(value: unknown): DatedPlace | undefined {
+export function readDatedPlace(value: unknown): DatedPlace | undefined {
   if (!isFields(value)) return undefined
   const [date, place] = [readLine(value.date), readLine(value.place)]
   return date === undefined || place === undefined ? undefined : { date, place }
@@ -434,7 +465,7 @@ export function readNewPerson(value: unknown): NewPerson | undefined {
   return sex === '' || (SEXES as readonly string[]).includes(sex) ? { given, surname, sex, birth, isDead, death } : undefined
 }
 
-function readWho(value: unknown): Who | undefined {
+export function readWho(value: unknown): Who | undefined {
   if (!isFields(value)) return undefined
   if (isRank(value.id)) return { id: value.id }
   const person = readNewPerson(value.person)

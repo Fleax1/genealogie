@@ -1,6 +1,6 @@
 import { filiationsOf, parentageOf } from './ancestors.ts'
 import { gregorianToJdn, jdnToGregorian } from './calendars.ts'
-import type { CompactEvent, CompactFamily, TreeIndex } from './compact.ts'
+import type { CompactEvent, CompactFamily, CompactSign, TreeIndex } from './compact.ts'
 import { formatDate } from './date-format.ts'
 import { parseDate, shiftYears, type ParsedDate } from './dates.ts'
 import { eventLabel, roleLabel } from './labels.ts'
@@ -137,13 +137,15 @@ export function searchPeriods(tree: TreeIndex, today: number): (id: number, stat
   function lifeOf(id: number): { label: string; personIds: readonly number[]; span: Span }[] {
     const weddings = (tree.unions.get(id) ?? []).map((family) => ({ label: 'Son mariage avec', personIds: partnerOf(family, id), span: read(family.marriage) }))
     const signs = (personOf.get(id)?.signs ?? []).map((sign) => {
-      const { tag, role, of } = sign
-      const personIds = of === undefined ? [] : (tree.personOf.has(of) ? [of] : (familyOf(of)?.partners ?? []))
+      const { tag, role } = sign
+      const personIds = hostsOf(sign)
       return { label: role ? `${roleLabel(role)} : ${eventLabel(tag).toLowerCase()}${personIds.length > 0 ? ' de' : ''}` : eventLabel(tag), personIds, span: read(sign) }
     })
     return [...weddings, ...signs].flatMap(({ label, personIds, span }) =>
       span ? [{ label: personIds.length > 0 ? label : label.replace(/ (avec|de)$/, ''), personIds, span }] : [])
   }
+  /** Personnes dont c'est l'événement. */
+  const hostsOf = ({ of }: CompactSign): readonly number[] => (of === undefined ? [] : tree.personOf.has(of) ? [of] : (familyOf(of)?.partners ?? []))
   let families: Map<number, CompactFamily> | undefined
   function familyOf(id: number): CompactFamily | undefined {
     families ??= new Map([...tree.unions.values()].flat().map((family) => [family.id, family]))
@@ -217,6 +219,10 @@ export function searchPeriods(tree: TreeIndex, today: number): (id: number, stat
         return at('from', birth?.min == null ? undefined : birth.min - (isMother ? 0 : PREGNANCY_DAYS), birth, `${birthName(child)} de ${childWord(child)}`, [child], isMother ? {} : { rule: 'le père a pu mourir pendant la grossesse' })
       }),
       ...remarriages(id),
+      ...(personOf.get(id)?.deathSigns ?? []).map((sign) => {
+        const [span, personIds] = [read(sign), hostsOf(sign)]
+        return at('to', span?.max, span, `Déjà décédé : ${eventLabel(sign.tag).toLowerCase()}${personIds.length > 0 ? ' de' : ''}`, personIds)
+      }),
     ])
   }
 

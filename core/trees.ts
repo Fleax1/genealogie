@@ -56,6 +56,8 @@ export interface EditAnswer {
   changeId: number | null
   /** Personne ajoutée ou reliée, le cas échéant. */
   personId?: number
+  /** Acte ajouté ou modifié, le cas échéant. */
+  actId?: number
 }
 
 export interface TreeInput {

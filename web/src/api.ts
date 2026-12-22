@@ -1,4 +1,6 @@
 import type { AccountInfo, AuthorizedAccount, Contact, SessionInfo } from '../../core/account.ts'
+import type { ActEdit } from '../../core/act-entry.ts'
+import type { ActDetails, ActList } from '../../core/acts.ts'
 import type { TreeHistory } from '../../core/changes.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
@@ -106,6 +108,16 @@ export const api = {
     call<EditAnswer>('POST', `/trees/${treeId}/people/${personId}/portrait`, formOf(portrait, { revision, recordId: String(recordId), left: String(left), top: String(top), size: String(size) })),
   editPhotos: (treeId: number, personId: number, revision: string, edit: PhotoEdit) =>
     call<EditAnswer>('POST', `/trees/${treeId}/people/${personId}/photo-edits`, { revision, edit }),
+  readActs: (treeId: number) => call<ActList>('GET', `/trees/${treeId}/acts`),
+  readAct: (treeId: number, actId: number) => call<ActDetails>('GET', `/trees/${treeId}/acts/${actId}`),
+  /** `version` : l'arbre que l'utilisateur a sous les yeux. */
+  saveAct: (treeId: number, version: string, edit: ActEdit, images: readonly Blob[] = []) => {
+    const form = new FormData()
+    form.set('version', version)
+    form.set('edit', JSON.stringify(edit))
+    for (const image of images) form.append('photo', image, 'acte.jpg')
+    return call<EditAnswer>('POST', `/trees/${treeId}/acts`, form)
+  },
   startTree: (treeId: number, person: NewPerson) => call<EditAnswer>('POST', `/trees/${treeId}/start`, { person }),
   readHistory: (treeId: number, { person, before }: { person?: number | undefined; before?: number | undefined }) => {
     const query = new URLSearchParams({ ...(person !== undefined && { person: String(person) }), ...(before !== undefined && { before: String(before) }) })

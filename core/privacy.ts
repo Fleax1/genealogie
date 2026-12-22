@@ -1,11 +1,11 @@
 import { filiationsOf } from './ancestors.ts'
-import { indexTree, type CompactEvent, type CompactFamily, type CompactPerson, type CompactTree, type TreeIndex } from './compact.ts'
+import { indexTree, type CompactEvent, type CompactFamily, type CompactPerson, type CompactSign, type CompactTree, type TreeIndex } from './compact.ts'
 import { parseDate } from './dates.ts'
 import { LIFE_YEARS, YEAR } from './missing.ts'
 import { HIDDEN_NAME } from './names.ts'
 
 /**
- * Personnes présumées vivantes, pour la confidentialité : sans décès connu, et nées il y a moins de 100 ans
+ * Personnes présumées vivantes, pour la confidentialité : sans décès connu ni cité dans un acte, et nées il y a moins de 100 ans
  * ou impossibles à dater. Seule définition de l'appli. Aucune moyenne n'est utilisée, contrairement à core/missing.ts :
  * une personne sans date n'est tenue pour ancienne que si un fait le prouve, son mariage ou la naissance d'un
  * descendant par le sang il y a plus de 100 ans. `today` est un jour julien.
@@ -32,7 +32,7 @@ export function livingPeople(tree: TreeIndex, today: number): Set<number> {
       }
     }
   }
-  return new Set(tree.people.flatMap(({ id, death }) => (death || known.has(id) ? [] : [id])))
+  return new Set(tree.people.flatMap(({ id, death, deathSigns }) => (death || deathSigns || known.has(id) ? [] : [id])))
 }
 
 /**
@@ -52,16 +52,18 @@ export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRev
   }
   const isHiddenHost = (id: number) => living.has(id) || hiddenFamilies.has(id)
   const people = tree.people.map((person): CompactPerson => {
-    const { id, sex, birth, death, job, jobs, signs, ...rest } = person
+    const { id, sex, birth, death, job, jobs, signs, deathSigns, ...rest } = person
     // Le sexe ne sert qu'à distinguer le père de la mère.
     if (living.has(id)) return { id, given: HIDDEN_NAME, surname: '', ...(sex && index.unions.has(id) && { sex }), isHidden: true }
     const shownJobs = jobs?.filter(({ text }) => !isRevealing(text))
     // Être témoin d'une personne masquée daterait son acte.
-    const shownSigns = signs?.filter(({ of }) => of === undefined || !isHiddenHost(of))
+    const isShown = ({ of }: CompactSign) => of === undefined || !isHiddenHost(of)
+    const [shownSigns, shownDeathSigns] = [signs?.filter(isShown), deathSigns?.filter(isShown)]
     const firstJob = shownJobs ? shownJobs[0]?.text : job && !isRevealing(job) ? job : undefined
     return {
       id, ...rest, ...(sex && { sex }), ...(birth && { birth: readEvent(birth) }), ...(death && { death: readEvent(death) }),
       ...(shownSigns?.length && { signs: shownSigns.map(({ tag, date, role, of, place }) => ({ tag, date, ...(role !== undefined && { role }), ...(of !== undefined && { of }), ...readEvent({ ...(place !== undefined && { place }) }) })) }),
+      ...(shownDeathSigns?.length && { deathSigns: shownDeathSigns }),
       ...(firstJob && { job: firstJob }),
       ...(shownJobs?.length && { jobs: shownJobs.map(({ text, ...where }) => ({ text, ...readEvent(where) })) }),
     }

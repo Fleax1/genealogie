@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { parse } from '../tests/support/gedcom.ts'
 import type { GedcomStructure } from './gedcom/model.ts'
 import { projectTree } from './gedcom/project.ts'
-import { describePerson, type StoredRecord } from './person-details.ts'
+import { citedFacts, describePerson, type StoredRecord } from './person-details.ts'
 
 /** Lit la fiche de @I1@, dont les familles sont toutes celles du fichier. Le rang d'une fiche lui sert d'identifiant. */
 function details(...lines: string[]) {
@@ -108,5 +108,32 @@ describe('describePerson', () => {
   it('assemble une adresse sans répéter ses lignes', () => {
     const { events } = details('0 @I1@ INDI', '1 RESI', '2 ADDR 3 rue Fictive', '3 ADR1 3 rue Fictive', '3 CITY Testigny', '2 AGE 38y', '2 CAUS inconnue')
     expect(events[0]).toMatchObject({ address: '3 rue Fictive\nTestigny', age: '38y', cause: 'inconnue' })
+  })
+})
+
+describe('actes', () => {
+  const act = ['0 @S1@ SOUR', '1 TITL Acte 43', '1 _REGISTER 1801-1805', '1 _VIEW 43', '1 _LINK https://exemple.fr/43', '1 TEXT L’an dix', '1 REPO @R1@', '2 CALN 3 E 12', '0 @R1@ REPO', '1 NAME Archives de Testigny']
+
+  it('dit la cote, la vue, le lien et le niveau de confiance d’un fait', () => {
+    const { events } = details('0 @I1@ INDI', '1 BIRT', '2 DATE 1802', '2 SOUR @S1@', '3 QUAY 2', '2 SOUR @S1@', '3 QUAY 3', ...act)
+    expect(events[0]).toMatchObject({ quality: '3' })
+    expect(events[0]!.citations[1]).toMatchObject({
+      title: 'Acte 43', repository: 'Archives de Testigny, 3 E 12', register: '1801-1805', view: '43', link: 'https://exemple.fr/43', text: 'L’an dix', actId: expect.any(Number),
+    })
+  })
+
+  it('distingue les versions d’un même fait, et dit qui était en vie', () => {
+    const { events } = details(
+      '0 @I1@ INDI', '1 BIRT', '2 DATE 1802', '1 BIRT', '2 DATE 1801', '1 CENS', '2 DATE 1836', '1 CENS', '2 DATE 1841', '1 DEAT', '2 DATE 1850', '2 ASSO @VOID@', '3 PHRASE Le père', '3 ROLE FATH', '3 _LIFE DEAD',
+    )
+    expect(events.map(({ date, isOther }) => [date, isOther])).toEqual([['1801', true], ['1802', undefined], ['1836', undefined], ['1841', undefined], ['1850', undefined]])
+    expect(events.at(-1)!.associates).toEqual([{ role: 'Père', name: 'Le père', life: 'dead' }])
+  })
+
+  it('liste ce qu’une fiche appuie sur un acte', () => {
+    const { records } = parse('7.0', '0 @I1@ INDI', '1 NAME Jean /Témoin/', '2 SOUR @S1@', '1 BIRT', '2 DATE 1802', '2 PLAC Testigny', '2 SOUR @S1@', '3 QUAY 3', '1 OCCU meunier', '2 SOUR @S1@', '1 DEAT', '2 SOUR @S2@', '1 SOUR @S1@')
+    expect(citedFacts(records.find(({ xref }) => xref === '@I1@')!, '@S1@')).toEqual([
+      { label: 'Nom' }, { label: 'Naissance', date: '1802', place: 'Testigny', quality: '3' }, { label: 'Profession : meunier' }, {},
+    ])
   })
 })

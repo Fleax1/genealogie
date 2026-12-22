@@ -185,6 +185,7 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
 
   function deathStatus(id: number, death: CompactEvent | undefined): FieldStatus {
     if (death) return eventStatus(death)
+    if (tree.personOf.get(id)?.deathSigns) return { state: 'missing', note: 'Cité comme décédé dans un acte' }
     const born = bornAbout(id)
     if (!born || today - born.day >= LIFE_YEARS * YEAR) return { state: 'missing' }
     return { state: 'none', note: `Personne présumée vivante${born.isGuess ? ', d’après ses proches' : ''}` }

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm'
-import { describeChange, type ChangedRecord, type TreeChange, type TreeHistory } from '../../core/changes.ts'
+import { describeActChange, describeChange, type ChangedRecord, type TreeChange, type TreeHistory } from '../../core/changes.ts'
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
 import { withoutPhotos } from '../../core/photos.ts'
@@ -10,6 +10,7 @@ import { isOwner } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { changeRecords, changes, familyMembers, records, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
+import { actTitleOf, readKeptActs } from './kept-acts.ts'
 import { readPhotoXrefs } from './photos.ts'
 import { readCurrentImport } from './queries.ts'
 
@@ -58,10 +59,13 @@ export function countEdited(db: Reader, scope: TreeScope, importId: number): num
     .where(and(eq(changeRecords.treeId, scope.treeId), eq(changes.importId, importId))).orderBy(asc(changes.id)).all()
   const first = new Map<number, GedcomStructure | null>()
   const photos = readPhotoXrefs(db, scope)
+  const kept = readKeptActs(db, scope)
   for (const { recordId, before, after } of rows) {
     // Seule une photo ajoutée est un enregistrement OBJE de l'historique.
     const { tag, xref } = (before ?? after)!
     if (tag === 'OBJE') photos.add(xref!)
+    // Un acte saisi dans l'application est gardé par un import, avec son dépôt.
+    else if ((tag === 'SOUR' || tag === 'REPO') && !first.has(recordId) && (before === null || kept.has(recordId))) kept.add(recordId)
     else if (!first.has(recordId)) first.set(recordId, before)
   }
   if (first.size === 0) return 0
@@ -74,31 +78,34 @@ interface Cited {
   id: number
   name: string
 }
-const LINKS = ['HUSB', 'WIFE', 'CHIL']
+const LINKS = ['HUSB', 'WIFE', 'CHIL', 'ASSO', 'SOUR', 'REPO']
 const nameOf = (person: GedcomStructure) => {
+  if (person.tag === 'SOUR') return actTitleOf(person)
+  if (person.tag === 'REPO') return childOf(person, 'NAME')?.payload ?? 'Dépôt sans nom'
   const name = childOf(person, 'NAME')
   return displayName(name && readName(name))
 }
 
 /**
- * Personnes que citent ces changements, par changement puis par identifiant. Une personne supprimée depuis garde le nom
+ * Personnes, actes et dépôts que citent ces changements, par changement puis par identifiant. Une personne supprimée depuis garde le nom
  * qu'elle avait : un lien de famille s'écrit des deux côtés, sa fiche est donc dans le même changement.
  */
 function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly StoredChange[]): Map<number, Map<string, Cited>> {
-  const linksOf = (one: GedcomStructure | null) => (one?.tag === 'FAM' ? one.children.flatMap(({ tag, pointer }) => (LINKS.includes(tag) && pointer ? [pointer] : [])) : [])
+  const linksOf = (one: GedcomStructure | null): string[] =>
+    (one?.children ?? []).flatMap((child) => [...(LINKS.includes(child.tag) && child.pointer ? [child.pointer] : []), ...linksOf(child)])
   const cited = [...new Set(page.flatMap((change) => change.records.flatMap(({ before, after }) => [...linksOf(before), ...linksOf(after)])))]
   const present = new Map<string, Cited>()
   // Par paquets : SQLite limite le nombre de valeurs d'une demande.
   for (let from = 0; from < cited.length; from += 500) {
     const rows = tx.select({ id: records.id, xref: records.xref, structure: records.structure }).from(records)
-      .where(and(eq(records.treeId, treeId), eq(records.kind, 'INDI'), inArray(records.xref, cited.slice(from, from + 500)))).orderBy(asc(records.position)).all()
+      .where(and(eq(records.treeId, treeId), inArray(records.kind, ['INDI', 'SOUR', 'REPO']), inArray(records.xref, cited.slice(from, from + 500)))).orderBy(asc(records.position)).all()
     for (const { id, xref, structure } of rows) if (!present.has(xref!)) present.set(xref!, { id, name: nameOf(structure) })
   }
   return new Map(page.map((change) => {
     const own = new Map(present)
     for (const { recordId, before, after } of change.records) {
       const record = after ?? before
-      if (record?.tag === 'INDI' && record.xref && !own.has(record.xref)) own.set(record.xref, { id: recordId, name: nameOf(record) })
+      if (record && ['INDI', 'SOUR', 'REPO'].includes(record.tag) && record.xref && !own.has(record.xref)) own.set(record.xref, { id: recordId, name: nameOf(record) })
     }
     return [change.id, own]
   }))
@@ -107,9 +114,14 @@ function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly Store
 /** Une fiche touchée, en français. Rien si seul le lien vers une famille y a changé : la famille le dit déjà. */
 function describeRecord({ changeId, recordId, before, after }: StoredChange['records'][number], people: ReadonlyMap<number, ReadonlyMap<string, Cited>>): ChangedRecord[] {
   const record = (after ?? before)!
-  // La fiche de la personne dit déjà quelle photo est ajoutée ou retirée.
-  if (record.tag === 'OBJE') return []
+  // La fiche qui les cite dit déjà quelle photo ou quel dépôt est ajouté ou retiré.
+  if (record.tag === 'OBJE' || record.tag === 'REPO') return []
   const known = people.get(changeId)!
+  if (record.tag === 'SOUR') {
+    const act = { recordId, personIds: [], names: {}, act: actTitleOf(record) }
+    if (!after) return [{ ...act, lines: [], fate: 'removed' }]
+    return [{ ...act, lines: describeActChange(before, after, (pointer) => known.get(pointer)?.name), ...(!before && { fate: 'added' as const }) }]
+  }
   const isPerson = record.tag === 'INDI'
   const fate = isPerson && !before ? 'added' : isPerson && !after ? 'removed' : undefined
   const lines = fate === 'removed' ? [] : describeChange(before, after, (pointer) => known.get(pointer)?.name)

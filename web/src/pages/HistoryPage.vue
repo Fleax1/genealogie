@@ -79,7 +79,8 @@ const noteOf = ({ state }: TreeChange) =>
           <p class="text-sm text-muted">{{ authorOf(change) }}, {{ time.format(change.at) }}<template v-if="change.isUndo">, annulation</template></p>
           <div v-for="record in change.records" :key="record.recordId" class="space-y-1.5" :class="(change.state === 'undone' || change.state === 'replaced') && 'opacity-60'">
             <p class="font-medium text-highlighted">
-              <template v-for="(id, rank) in record.personIds" :key="id"><template v-if="rank > 0"> et </template><PersonLink v-if="tree.personOf.has(id)" :tree="tree" :person-id="id" /><template v-else>{{ record.names[id] ?? 'Personne absente de l’arbre' }}</template></template><span v-if="record.fate" class="font-normal text-muted">, fiche {{ record.fate === 'added' ? 'ajoutée' : 'supprimée' }}</span>
+              <template v-if="record.act !== undefined">Acte : <span v-if="record.fate === 'removed'">{{ record.act }}</span><RouterLink v-else :to="{ name: 'act', params: { treeId, actId: record.recordId } }" class="rounded-sm hover:text-primary hover:underline">{{ record.act }}</RouterLink></template>
+              <template v-for="(id, rank) in record.personIds" :key="id"><template v-if="rank > 0"> et </template><PersonLink v-if="tree.personOf.has(id)" :tree="tree" :person-id="id" /><template v-else>{{ record.names[id] ?? 'Personne absente de l’arbre' }}</template></template><span v-if="record.fate" class="font-normal text-muted">{{ record.act !== undefined ? '' : ', fiche' }} {{ (record.fate === 'added' ? 'ajouté' : 'supprimé') + (record.act !== undefined ? '' : 'e') }}</span>
             </p>
             <dl class="space-y-1">
               <div v-for="(line, position) in record.lines" :key="position" class="break-words">

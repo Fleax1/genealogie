@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { family, fictionalArchive, file, person, witnesses } from '../../tests/support/family.ts'
+import { blankAct } from '../../core/acts.ts'
+import { actEntry } from '../../tests/support/acts.ts'
+import { family, fictionalArchive, file, person, tinyJpeg, witnesses } from '../../tests/support/family.ts'
 import { schemaTables } from '../../tests/support/schema.ts'
 import { snapshot, startTestServer, TREE_TABLES, type TestServer } from '../../tests/support/server.ts'
 import { runImport } from '../imports/run-import.ts'
@@ -87,6 +89,11 @@ describe('étanchéité', () => {
     await server.relate(id, { kind: 'child', of: anne, familyId: null, pedigree: 'birth', who: { person: { given: 'Paul', surname: '', sex: '', birth: { date: '', place: '' }, isDead: false, death: { date: '', place: '' } } } })
     const { body } = await server.relate(id, { kind: 'delete', personId: rose })
     expect((await server.undo(id, body.changeId)).status).toBe(200)
+    const act = await server.saveAct(id, actEntry(anne, { tag: 'DEAT', date: '1840' }, { fields: { ...blankAct(), repository: 'Archives fictives' } }), [tinyJpeg()])
+    expect(act.status).toBe(200)
+    expect((await server.acts(id)).acts).toHaveLength(1)
+    expect((await server.act(id, act.body.actId!)).facts).toHaveLength(1)
+    expect((await server.undo(id, act.body.changeId!)).status).toBe(200)
     await server.history(id, anne)
     await server.call('GET', '/trees')
     const scope = openTree(server.db, 'local', id)!

@@ -11,6 +11,8 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    ActFieldset: typeof import('./src/components/ActFieldset.vue')['default']
+    ActImages: typeof import('./src/components/ActImages.vue')['default']
     AddRelativeMenu: typeof import('./src/components/AddRelativeMenu.vue')['default']
     AgeCard: typeof import('./src/components/AgeCard.vue')['default']
     AscentCard: typeof import('./src/components/AscentCard.vue')['default']
@@ -20,6 +22,8 @@ declare module 'vue' {
     BranchLegend: typeof import('./src/components/BranchLegend.vue')['default']
     ChartBox: typeof import('./src/components/ChartBox.vue')['default']
     CitationItem: typeof import('./src/components/CitationItem.vue')['default']
+    CitationsEditor: typeof import('./src/components/CitationsEditor.vue')['default']
+    CitedPersonRow: typeof import('./src/components/CitedPersonRow.vue')['default']
     ComparisonCard: typeof import('./src/components/ComparisonCard.vue')['default']
     DateField: typeof import('./src/components/DateField.vue')['default']
     DeletePerson: typeof import('./src/components/DeletePerson.vue')['default']
@@ -32,6 +36,7 @@ declare module 'vue' {
     GapDetail: typeof import('./src/components/GapDetail.vue')['default']
     GapSelection: typeof import('./src/components/GapSelection.vue')['default']
     GapToggle: typeof import('./src/components/GapToggle.vue')['default']
+    ImageAdder: typeof import('./src/components/ImageAdder.vue')['default']
     ImportReport: typeof import('./src/components/ImportReport.vue')['default']
     JobLineage: typeof import('./src/components/JobLineage.vue')['default']
     JobProgress: typeof import('./src/components/JobProgress.vue')['default']
@@ -63,6 +68,7 @@ declare module 'vue' {
     PlacePlacer: typeof import('./src/components/PlacePlacer.vue')['default']
     PlacesSlideover: typeof import('./src/components/PlacesSlideover.vue')['default']
     PortraitEditor: typeof import('./src/components/PortraitEditor.vue')['default']
+    QualitySelect: typeof import('./src/components/QualitySelect.vue')['default']
     RecordEditor: typeof import('./src/components/RecordEditor.vue')['default']
     RelativeEditor: typeof import('./src/components/RelativeEditor.vue')['default']
     RootButton: typeof import('./src/components/RootButton.vue')['default']
@@ -99,6 +105,7 @@ declare module 'vue' {
     UFormField: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/FormField.vue')['default']
     UIcon: typeof import('./../node_modules/@nuxt/ui/dist/runtime/vue/components/Icon.vue')['default']
     UInput: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Input.vue')['default']
+    UInputMenu: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/InputMenu.vue')['default']
     UKbd: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Kbd.vue')['default']
     UModal: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Modal.vue')['default']
     UPopover: typeof import('./../node_modules/@nuxt/ui/dist/runtime/components/Popover.vue')['default']
@@ -115,5 +122,6 @@ declare module 'vue' {
     WheelCard: typeof import('./src/components/WheelCard.vue')['default']
     WheelDrawing: typeof import('./src/components/WheelDrawing.vue')['default']
     WheelMap: typeof import('./src/components/WheelMap.vue')['default']
+    WhoField: typeof import('./src/components/WhoField.vue')['default']
   }
 }

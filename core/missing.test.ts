@@ -243,3 +243,8 @@ describe('marquage manuel', () => {
     expect(status('record', [{ id: 1, birth: { place: 0, hasProof: true } }], [], rest)).toEqual({ state: 'complete', text: '1 sur 1' })
   })
 })
+
+it('un acte qui dit la personne décédée laisse sa date de décès à chercher, même si elle est née il y a moins de 100 ans', () => {
+  const [birth, deathSigns] = [{ date: '1950' }, [{ tag: 'MARR', date: '1990', role: 'FATH', of: 2 }]]
+  expect(status('death', [{ id: 1, birth, deathSigns }])).toEqual({ state: 'missing', note: 'Cité comme décédé dans un acte' })
+})

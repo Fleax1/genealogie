@@ -34,6 +34,11 @@ const QUALITIES: Record<string, string> = {
   0: 'Preuve peu fiable', 1: 'Preuve douteuse', 2: 'Preuve indirecte', 3: 'Preuve directe',
 }
 export const qualityLabel = (quality: string): string | undefined => QUALITIES[quality]
+const CONFIDENCES: Record<string, string> = { 0: 'Hypothèse', 1: 'Douteux', 2: 'Déduction', 3: 'Prouvé' }
+/** Le même niveau, en un mot, pour l'information que la source appuie. */
+export const confidenceLabel = (quality: string): string | undefined => CONFIDENCES[quality]
+/** « en vie » ou « décédé », comme le dit un acte. */
+export const lifeLabel = (life: 'alive' | 'dead') => (life === 'alive' ? 'en vie' : 'décédé')
 
 const PEDIGREES: Record<string, string> = {
   ADOPTED: 'par adoption', FOSTER: 'famille d’accueil', SEALING: 'par scellement', RECOGNIZED: 'filiation reconnue', CHALLENGED: 'filiation incertaine', OTHER: 'autre filiation',
