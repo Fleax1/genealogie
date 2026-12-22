@@ -1,4 +1,5 @@
 import type { GedcomReport } from './gedcom/report.ts'
+import type { TreeAccess } from './sharing.ts'
 
 /** Couleurs proposées pour distinguer les arbres. */
 export const TREE_COLORS = ['teal', 'blue', 'violet', 'pink', 'red', 'orange', 'green', 'stone'] as const
@@ -24,6 +25,7 @@ export interface GlobalSearchResults {
 }
 
 export interface ImportSummary {
+  /** Vide pour un invité : ce nom peut citer quelqu'un. */
   fileName: string
   importedAt: number
   individuals: number
@@ -37,10 +39,12 @@ export interface TreeSummary {
   name: string
   color: TreeColor
   status: TreeStatus
+  /** Ce que l'utilisateur peut faire de cet arbre. */
+  access: TreeAccess
   root: PersonSummary | null
   /** null tant qu'aucun fichier n'a été importé. */
   import: ImportSummary | null
-  /** null quand aucun import n'est en cours ni à regarder. */
+  /** null quand aucun import n'est en cours ni à regarder, et pour un invité. */
   job: ImportJob | null
 }
 

@@ -3,6 +3,7 @@ import { computed, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
 import { displayName } from '../../../core/names.ts'
+import { canEdit } from '../../../core/sharing.ts'
 import MissingTree from '../components/MissingTree.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import RootLink from '../components/RootLink.vue'
@@ -64,7 +65,7 @@ watchEffect(() => {
         <div class="mt-4 flex flex-wrap gap-2">
           <UButton icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Voir sa famille en arbre</UButton>
           <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
-          <UButton v-if="!isRoot" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
+          <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
         </div>
         <UAlert v-if="kept && !kept.has(personId)" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-list-filter" description="Cette personne est hors du filtre « Ancêtres directs ». Sa fiche reste consultable." />
       </header>

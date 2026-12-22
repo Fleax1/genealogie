@@ -1,8 +1,9 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique } from 'drizzle-orm/sqlite-core'
+import { check, foreignKey, index, integer, primaryKey, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { DateKind } from '../../core/dates.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { MISSING_FIELDS } from '../../core/missing.ts'
+import { SHARE_ROLES } from '../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/trees.ts'
 
 /**
@@ -17,7 +18,7 @@ import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/tre
 export const users = sqliteTable('users', {
   id: text().primaryKey(),
   name: text().notNull(),
-  /** Seule adresse Google qui peut ouvrir ce compte. Absente sans connexion. */
+  /** Adresse Google qui peut ouvrir ce compte. Absente sans connexion, et pour un ancien invité. */
   email: text().unique(),
   emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
   image: text(),
@@ -65,12 +66,14 @@ export const accounts = sqliteTable(
     refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp_ms' }),
     scope: text(),
     password: text(),
+    /** Adresse du compte Google au moment où il a été relié. */
+    email: text(),
     ...authDates(),
   },
   (table) => [
     unique('accounts_provider').on(table.providerId, table.accountId),
-    // Un compte de l'appli n'a qu'un compte Google : un second ne peut pas s'y ajouter.
-    unique('accounts_user').on(table.userId, table.providerId),
+    // Un invité n'a qu'un compte Google. Le propriétaire peut en relier un second, le temps d'en changer : server/auth/auth.ts le contrôle.
+    uniqueIndex('accounts_guest').on(table.userId, table.providerId).where(sql`user_id <> 'local'`),
   ],
 )
 
@@ -109,6 +112,28 @@ const treeId = () =>
   integer('tree_id')
     .notNull()
     .references(() => trees.id, { onDelete: 'cascade' })
+
+/** Accès d'un invité à un arbre. Le propriétaire n'y figure pas. */
+export const shares = sqliteTable(
+  'shares',
+  {
+    treeId: treeId(),
+    userId: userId(),
+    role: text({ enum: SHARE_ROLES }).notNull(),
+    seesLiving: integer('sees_living', { mode: 'boolean' }).notNull(),
+    /** Fin de l'invitation, tant que l'invité ne s'est jamais connecté. Sans effet ensuite. */
+    expiresAt: integer('expires_at').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.userId] }),
+    index('shares_user').on(table.userId),
+    check('shares_role', sql`${table.role} in ('reader', 'editor')`),
+  ],
+)
+
+/** Réglages de l'application entière. */
+export const settings = sqliteTable('settings', { key: text().primaryKey(), value: text().notNull() })
 
 /** Un import réussi. Le plus récent est celui en place. */
 export const imports = sqliteTable(

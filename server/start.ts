@@ -6,7 +6,7 @@ import { createApi } from './api.ts'
 import { tidyAllFiles } from './files.ts'
 import { ImportJobs } from './imports/jobs.ts'
 import { readAllImportFolders } from './trees/queries.ts'
-import { ensureOwner } from './trees/writer.ts'
+import { ensureOwner, forgetExpired } from './trees/writer.ts'
 
 export interface ServiceOptions extends ConnectOptions {
   access?: Access
@@ -18,6 +18,7 @@ export async function startServices(dataDir: string, { access = { mode: 'local' 
   const db: AppDatabase = openDatabase(dataDir, options)
   const isOnline = access.mode === 'google'
   const owner = ensureOwner(db, isOnline ? access.ownerEmail : undefined)
+  forgetExpired(db)
   await tidyAllFiles(dataDir, readAllImportFolders(db))
   const jobs = new ImportJobs(db, dataDir)
   const backups = backup && new BackupService(backup)

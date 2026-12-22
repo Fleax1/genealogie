@@ -16,7 +16,9 @@ const { width, height } = FAMILY_CARD
 const middle = width / 2
 const room = width - 20
 const texts = computed(() => {
-  const { given = '', surname = '', life = '' } = props.person ?? {}
+  const { given = '', surname = '', life = '', isHidden } = props.person ?? {}
+  // « Personne vivante », sur deux lignes.
+  if (isHidden) return { given: given.split(' ')[0], surname: '', life: given.split(' ')[1] }
   return {
     given: fitText([given, shortGiven(given), given.split(' ')[0] ?? ''], room, '500 13px'),
     surname: fitText([surname.toLocaleUpperCase('fr')], room, '700 12px'),
@@ -55,7 +57,7 @@ const label = computed(() => (props.person ? [displayName(props.person), props.p
     </g>
     <text class="given" :x="middle" y="91" text-anchor="middle">{{ texts.given }}</text>
     <text class="surname" :x="middle" y="107" text-anchor="middle">{{ texts.surname }}</text>
-    <text class="life" :x="middle" y="125" text-anchor="middle">{{ texts.life }}</text>
+    <text class="life" :x="middle" :y="person.isHidden ? 107 : 125" text-anchor="middle">{{ texts.life }}</text>
     <GapBadge v-if="gaps?.length" :gaps="gaps" :x="width - 6" :y="6" />
   </g>
   <g v-else class="tree-card is-unknown">

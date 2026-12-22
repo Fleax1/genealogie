@@ -2,6 +2,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { isOwner } from '../../../core/sharing.ts'
 import type { ImportAnswers, ImportQuestion } from '../../../core/trees.ts'
 import { api, uploadTree } from '../api.ts'
 import JobProgress from '../components/JobProgress.vue'
@@ -99,6 +100,10 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
 
 <template>
   <MissingTree v-if="!tree" />
+  <UContainer v-else-if="!isOwner(tree.access)" as="main" class="flex-1 py-16 text-center">
+    <h1 class="text-2xl font-semibold text-highlighted">Seul le propriétaire importe un fichier</h1>
+    <UButton class="mt-6" color="neutral" variant="subtle" :to="{ name: 'tree', params: { treeId } }">Voir l’arbre</UButton>
+  </UContainer>
   <UContainer v-else as="main" class="flex-1 py-10">
     <div class="mx-auto max-w-2xl space-y-6">
       <div>

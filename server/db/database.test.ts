@@ -2,10 +2,11 @@ import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } 
 import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fictionalArchive, file, proofs, witnesses } from '../../tests/support/family.ts'
+import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { dumpTree, startTestServer, temporaryFolder } from '../../tests/support/server.ts'
-import { createTree, ensureOwner } from '../trees/writer.ts'
+import { createTree, ensureOwner, OWNER_ID } from '../trees/writer.ts'
 import { backupDatabase, connect, KEPT_BACKUPS, openDatabase, whenFree } from './database.ts'
 import * as schema from './schema.ts'
 
@@ -77,8 +78,8 @@ describe('structure de la base', () => {
   })
 })
 
-/** Annule la migration du lot 7. */
-const BEFORE_SIGN_IN = `DROP TABLE accounts; DROP TABLE sessions; DROP TABLE verifications; DROP INDEX users_email_unique;
+/** Annule la migration du partage, puis celle du lot 7. */
+const BEFORE_SIGN_IN = `DROP TABLE shares; DROP TABLE settings; DROP TABLE accounts; DROP TABLE sessions; DROP TABLE verifications; DROP INDEX users_email_unique;
   ALTER TABLE users DROP COLUMN email; ALTER TABLE users DROP COLUMN email_verified; ALTER TABLE users DROP COLUMN image;
   ALTER TABLE users DROP COLUMN updated_at;`
 
@@ -89,12 +90,35 @@ describe('migration de la connexion', () => {
     await server.importFile(id, file(...witnesses))
     const before = dumpTree(server.db, id)
     // Retour à la base du lot 6.
-    server.db.$client.exec(`${BEFORE_SIGN_IN} DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.exec(`${BEFORE_SIGN_IN}
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 2)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(dumpTree(updated, id)).toEqual(before)
     expect(updated.$client.prepare('SELECT id, name, email FROM users').all()).toEqual([{ id: 'local', name: 'Propriétaire', email: null }])
     updated.$client.close()
+  })
+})
+
+describe('migration du partage', () => {
+  it('garde le compte Google du propriétaire, ses appareils et ses arbres, après une copie de la base', async () => {
+    const server = await startTestServer({ dataDir: folder, access })
+    const id = createTree(server.db, OWNER_ID, { name: 'A', color: 'teal', status: 'active' })
+    await new Browser(server).signIn(ownerProfile)
+    vi.unstubAllGlobals()
+    const before = dumpTree(server.db, id)
+    // Retour à la base en ligne avant le partage.
+    server.db.$client.exec(`DROP TABLE shares; DROP TABLE settings; DROP INDEX accounts_guest; ALTER TABLE accounts DROP COLUMN email;
+      CREATE UNIQUE INDEX accounts_user ON accounts (user_id, provider_id); UPDATE sessions SET ip_address = '203.0.113.7';
+      DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.close()
+    const updated = openDatabase(folder)
+    ensureOwner(updated, access.ownerEmail)
+    expect(dumpTree(updated, id)).toEqual(before)
+    expect(updated.$client.prepare('SELECT account_id, email FROM accounts').all()).toEqual([{ account_id: 'google-1', email: access.ownerEmail }])
+    expect(updated.$client.prepare('SELECT ip_address FROM sessions').all()).toEqual([{ ip_address: null }])
+    updated.$client.close()
+    expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
   })
 })
 
@@ -129,7 +153,7 @@ describe('migration des informations manquantes', () => {
     expect(new Set(imported.map(({ has_proof }) => has_proof))).toEqual(new Set([0, 1]))
     // Retour à la base du lot 5.
     server.db.$client.exec(`${BEFORE_SIGN_IN} DROP TABLE exemptions; DELETE FROM events WHERE tag = 'NO'; ALTER TABLE events DROP COLUMN has_proof;
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 2)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 3)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(read(updated.$client)).toEqual(imported)

@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { ASCENT_CARD, layoutAscent, type AscentNode } from '../../../core/ascent-view.ts'
 import { ancestorLabel } from '../../../core/kinship.ts'
 import { displayName } from '../../../core/names.ts'
+import { canEdit } from '../../../core/sharing.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
 import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
 import { useBranchColors } from '../branch-colors.ts'
@@ -92,7 +93,7 @@ watch(() => ancestors.value?.rootId, () => {
         <GapToggle />
         <div class="tree-float flex items-center gap-1 p-1">
           <USelect :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
-          <UButton color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" aria-label="Changer de racine" title="Changer de racine" @click="isPickingRoot = true"><span class="max-sm:hidden">Changer de racine</span></UButton>
+          <UButton v-if="canEdit(summary.access)" color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" aria-label="Changer de racine" title="Changer de racine" @click="isPickingRoot = true"><span class="max-sm:hidden">Changer de racine</span></UButton>
         </div>
         <RootButton v-if="summary.root" :name="summary.root.name" @show="canvas?.center()" />
       </div>
@@ -113,6 +114,7 @@ watch(() => ancestors.value?.rootId, () => {
         </template>
       </PersonPanel>
     </template>
+    <p v-else-if="tree && !canEdit(summary.access)" class="px-4 py-12 text-center text-muted">L’ascendance s’affichera quand le propriétaire de l’arbre aura choisi l’individu racine.</p>
     <UContainer v-else-if="tree" class="max-w-xl py-10">
       <h2 class="text-xl font-semibold text-highlighted">De qui veux-tu voir les ancêtres ?</h2>
       <p class="mt-1 mb-4 text-muted">Cette personne devient l’individu racine, le Sosa 1. Tu pourras en changer.</p>

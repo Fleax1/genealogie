@@ -15,6 +15,8 @@ export const useSession = () => ({
   isLoaded,
   load,
   mustSignIn: computed(() => session.value?.isSignedIn === false),
+  /** Seul le propriétaire crée, importe et partage des arbres. */
+  isOwner: computed(() => session.value?.isOwner === true),
   /** Faux sur l'ordinateur du propriétaire, où il n'y a pas de connexion. */
   hasAccount: computed(() => session.value?.mode === 'google' && session.value.isSignedIn),
 })

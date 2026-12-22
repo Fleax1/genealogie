@@ -1,7 +1,8 @@
-import type { AccountInfo, SessionInfo } from '../../core/account.ts'
+import type { AccountInfo, Contact, SessionInfo } from '../../core/account.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
+import type { Share, ShareInput } from '../../core/sharing.ts'
 import type { GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
 
 /** Refus du serveur ou panne. Le message est prêt à afficher. */
@@ -53,6 +54,13 @@ export const api = {
   useEmergencyLink: (token: string) => call<unknown>('POST', EMERGENCY, { token }),
   signOut: () => call<unknown>('POST', '/auth/sign-out', {}),
   readAccount: () => call<AccountInfo>('GET', '/account'),
+  /** Page publique de confidentialité : lisible sans être connecté. */
+  readContact: () => call<Contact>('GET', '/contact'),
+  saveContact: (contact: Contact) => call<void>('PUT', '/account/contact', contact),
+  /** Relie un autre compte Google à celui qui est connecté. Donne l'adresse de la page de Google. */
+  linkGoogle: () => call<{ url: string }>('POST', '/auth/link-social', { provider: 'google', callbackURL: '/compte', errorCallbackURL: '/compte' }),
+  removeGoogle: (id: string) => call<void>('DELETE', `/account/google/${encodeURIComponent(id)}`),
+  deleteAccount: () => call<void>('DELETE', '/account'),
   /** Un appareil, ou tous les autres que celui-ci. */
   disconnect: (deviceId?: string) => call<void>('DELETE', `/account/devices${deviceId === undefined ? '' : `/${encodeURIComponent(deviceId)}`}`),
   listTrees: () => call<TreeSummary[]>('GET', '/trees'),
@@ -60,6 +68,11 @@ export const api = {
   updateTree: (id: number, change: Partial<TreeInput> & { rootId?: number }) =>
     call<TreeSummary>('PATCH', `/trees/${id}`, change),
   deleteTree: (id: number) => call<void>('DELETE', `/trees/${id}`),
+  listShares: (treeId: number) => call<Share[]>('GET', `/trees/${treeId}/shares`),
+  invite: (treeId: number, input: ShareInput & { email: string }) => call<Share[]>('POST', `/trees/${treeId}/shares`, input),
+  changeShare: (treeId: number, userId: string, change: Partial<ShareInput>) =>
+    call<Share[]>('PATCH', `/trees/${treeId}/shares/${encodeURIComponent(userId)}`, change),
+  removeShare: (treeId: number, userId: string) => call<Share[]>('DELETE', `/trees/${treeId}/shares/${encodeURIComponent(userId)}`),
   readReport: (id: number) => call<ImportReport | null>('GET', `/trees/${id}/report`),
   /** null tant qu'aucun fichier n'a été importé. */
   readCompactTree: (id: number) => call<CompactTree | null>('GET', `/trees/${id}/compact`),

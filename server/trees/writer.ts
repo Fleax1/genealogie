@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
-import { and, eq, ne, sql } from 'drizzle-orm'
+import { and, eq, isNotNull, lte, ne, notExists, sql } from 'drizzle-orm'
+import type { Contact } from '../../core/account.ts'
 import type { UnreadableLine } from '../../core/gedcom/model.ts'
 import type { ProjectedTree } from '../../core/gedcom/project.ts'
 import type { MissingField } from '../../core/missing.ts'
+import { INVITATION_DAYS, type ShareInput } from '../../core/sharing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import {
@@ -17,13 +19,17 @@ import {
   names,
   records,
   sessions,
+  settings,
+  shares,
   trees,
   unreadableLines,
   users,
   verifications,
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
-import { hasIndividual } from './queries.ts'
+import { hasIndividual, readUserByEmail, SETTINGS } from './queries.ts'
+
+const DAY = 24 * 3600 * 1000
 
 /**
  * Service d'écriture unique : aucune autre partie de l'application ne modifie
@@ -36,23 +42,142 @@ import { hasIndividual } from './queries.ts'
  */
 export const OWNER_ID = 'local'
 
-/** Prépare le compte du propriétaire. Avec une adresse, lui seul peut l'ouvrir par Google. */
+type Writer = Pick<AppDatabase, 'select' | 'insert' | 'update' | 'delete'>
+
+const saveSetting = (tx: Writer, key: string, value: string) =>
+  tx.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } }).run()
+
+/**
+ * Prépare le compte du propriétaire. `email` est l'adresse réglée sur le serveur : elle ne s'applique que si elle a
+ * changé depuis la dernière fois. Le propriétaire peut ainsi changer de compte Google dans l'application, et garder
+ * ce réglage comme recours.
+ */
 export function ensureOwner(db: AppDatabase, email?: string): string {
   db.transaction(
     (tx) => {
       const now = new Date()
       tx.insert(users).values({ id: OWNER_ID, name: 'Propriétaire', createdAt: now }).onConflictDoNothing().run()
       if (email === undefined) return
+      const applied = tx.select({ value: settings.value }).from(settings).where(eq(settings.key, SETTINGS.configuredOwner)).get()
+      if (applied?.value === email) return
+      saveSetting(tx, SETTINGS.configuredOwner, email)
       const current = tx.select({ email: users.email }).from(users).where(eq(users.id, OWNER_ID)).get()
       if (current?.email === email) return
       // Changer l'adresse autorisée retire l'accès de l'ancien compte Google et de ses appareils.
       tx.delete(accounts).where(eq(accounts.userId, OWNER_ID)).run()
       tx.delete(sessions).where(eq(sessions.userId, OWNER_ID)).run()
+      // Un invité qui portait cette adresse devient le propriétaire.
+      const guest = readUserByEmail(tx, email)
+      if (guest) forgetGuest(tx, guest.id)
       tx.update(users).set({ email, emailVerified: true, updatedAt: now }).where(eq(users.id, OWNER_ID)).run()
     },
     { behavior: 'immediate' },
   )
   return OWNER_ID
+}
+
+/** Efface un invité, ses accès et ses appareils. S'il a modifié un arbre, sa ligne reste, sans son adresse. */
+function forgetGuest(tx: Writer, userId: string): void {
+  tx.delete(shares).where(eq(shares.userId, userId)).run()
+  tx.delete(sessions).where(eq(sessions.userId, userId)).run()
+  tx.delete(accounts).where(eq(accounts.userId, userId)).run()
+  try {
+    tx.delete(users).where(eq(users.id, userId)).run()
+  } catch (error) {
+    const { code, cause } = error as { code?: string; cause?: { code?: string } }
+    if ((code ?? cause?.code) !== 'SQLITE_CONSTRAINT_FOREIGNKEY') throw error
+    tx.update(users).set({ email: null, emailVerified: false, name: 'Ancien invité', updatedAt: new Date() }).where(eq(users.id, userId)).run()
+  }
+}
+
+/** Un invité qui n'a plus aucun arbre perd son compte : il ne peut plus se connecter. */
+function forgetGuestsWithoutTree(tx: Writer): void {
+  const rows = tx.select({ id: users.id }).from(users)
+    .where(and(ne(users.id, OWNER_ID), isNotNull(users.email), notExists(tx.select({ one: sql`1` }).from(shares).where(eq(shares.userId, users.id)))))
+    .all()
+  for (const { id } of rows) forgetGuest(tx, id)
+}
+
+/** Ouvre un arbre à une adresse, ou change son accès s'il existe. Faux si c'est celle du propriétaire. */
+export function inviteGuest(db: AppDatabase, { treeId }: TreeScope, email: string, { role, seesLiving }: ShareInput): boolean {
+  return db.transaction(
+    (tx) => {
+      const now = Date.now()
+      const isOwners = tx.select({ id: accounts.id }).from(accounts).where(and(eq(accounts.userId, OWNER_ID), eq(accounts.email, email))).get()
+      const known = readUserByEmail(tx, email)
+      if (isOwners || known?.id === OWNER_ID) return false
+      const userId = known?.id ?? randomUUID()
+      // Le compte existe d'avance, comme celui du propriétaire : personne ne peut en créer un en se connectant.
+      if (!known) tx.insert(users).values({ id: userId, name: 'Invité', email, emailVerified: true, createdAt: new Date(now) }).run()
+      const access = { role, seesLiving, expiresAt: now + INVITATION_DAYS * DAY }
+      tx.insert(shares).values({ treeId, userId, ...access, createdAt: now }).onConflictDoUpdate({ target: [shares.treeId, shares.userId], set: access }).run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Faux si cette personne n'a pas accès à l'arbre. */
+export function changeShare(db: AppDatabase, { treeId }: TreeScope, userId: string, change: Partial<ShareInput>): boolean {
+  return db.update(shares).set(change).where(and(eq(shares.treeId, treeId), eq(shares.userId, userId))).run().changes > 0
+}
+
+/** Retire un accès, avec effet immédiat. Sert aussi à l'invité qui quitte l'arbre. */
+export function removeShare(db: AppDatabase, { treeId }: TreeScope, userId: string): boolean {
+  return db.transaction(
+    (tx) => {
+      const isDone = tx.delete(shares).where(and(eq(shares.treeId, treeId), eq(shares.userId, userId))).run().changes > 0
+      forgetGuestsWithoutTree(tx)
+      return isDone
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Supprime le compte d'un invité, à sa demande. */
+export function deleteGuest(db: AppDatabase, userId: string): void {
+  if (userId === OWNER_ID) throw new Error('Le compte du propriétaire ne se supprime pas')
+  db.transaction((tx) => forgetGuest(tx, userId), { behavior: 'immediate' })
+}
+
+/** Retire un compte Google du propriétaire et déconnecte ses autres appareils. Faux si c'est le dernier : il resterait dehors. */
+export function removeOwnerAccount(db: AppDatabase, accountId: string, sessionId: string): boolean {
+  return db.transaction(
+    (tx) => {
+      const own = tx.select({ id: accounts.id, email: accounts.email }).from(accounts).where(eq(accounts.userId, OWNER_ID)).all()
+      const [next] = own.filter(({ id }) => id !== accountId)
+      if (!next?.email || !own.some(({ id }) => id === accountId)) return false
+      tx.delete(accounts).where(and(eq(accounts.userId, OWNER_ID), eq(accounts.id, accountId))).run()
+      tx.delete(sessions).where(and(eq(sessions.userId, OWNER_ID), ne(sessions.id, sessionId))).run()
+      tx.update(users).set({ email: next.email, updatedAt: new Date() }).where(eq(users.id, OWNER_ID)).run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+export function saveContact(db: AppDatabase, { name, email }: Contact): void {
+  db.transaction(
+    (tx) => {
+      saveSetting(tx, SETTINGS.contactName, name)
+      saveSetting(tx, SETTINGS.contactEmail, email)
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Efface les invitations restées sans réponse et les connexions terminées. */
+export function forgetExpired(db: AppDatabase, now = Date.now()): void {
+  db.transaction(
+    (tx) => {
+      const hasAccount = tx.select({ one: sql`1` }).from(accounts).where(eq(accounts.userId, shares.userId))
+      tx.delete(shares).where(and(lte(shares.expiresAt, now), notExists(hasAccount))).run()
+      forgetGuestsWithoutTree(tx)
+      tx.delete(sessions).where(lte(sessions.expiresAt, new Date(now))).run()
+      tx.delete(verifications).where(lte(verifications.expiresAt, new Date(now))).run()
+    },
+    { behavior: 'immediate' },
+  )
 }
 
 /** Déconnecte un appareil du compte, ou tous les autres que celui en cours. Faux si rien ne correspond. */
@@ -111,7 +236,13 @@ export function updateTree(db: AppDatabase, scope: TreeScope, change: TreeChange
 
 /** Efface l'arbre et tout ce qui porte son identifiant. */
 export function deleteTree(db: AppDatabase, scope: TreeScope): void {
-  db.delete(trees).where(and(eq(trees.id, scope.treeId), eq(trees.ownerId, scope.userId))).run()
+  db.transaction(
+    (tx) => {
+      tx.delete(trees).where(and(eq(trees.id, scope.treeId), eq(trees.ownerId, scope.userId))).run()
+      forgetGuestsWithoutTree(tx)
+    },
+    { behavior: 'immediate' },
+  )
 }
 
 /** Marque une information « sans objet », ou retire la marque. Faux si la personne n'est pas dans cet arbre. */

@@ -6,7 +6,7 @@ export interface GoogleAccess {
   mode: 'google'
   /** Adresse publique, sans chemin ni barre finale. */
   publicUrl: string
-  /** Seule adresse autorisée. */
+  /** Première adresse du propriétaire. La changer le relie à un autre compte Google. */
   ownerEmail: string
   clientId: string
   clientSecret: string

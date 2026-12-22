@@ -97,6 +97,10 @@
   font-weight: 600;
   letter-spacing: 0.01em;
 }
+.disc .silhouette {
+  fill: var(--ui-text-muted);
+  opacity: 0.65;
+}
 .disc[data-sex='M'] circle {
   fill: var(--disc-male);
 }

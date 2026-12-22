@@ -5,8 +5,9 @@ import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { Hono, type Context } from 'hono'
 import { compress } from 'hono/compress'
-import type { AccountInfo, SessionInfo } from '../core/account.ts'
+import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
 import { isMissingField } from '../core/missing.ts'
+import { canEdit, isOwner, isShareRole, readEmail, type ShareInput, type TreeAccess } from '../core/sharing.ts'
 import {
   isTreeColor,
   isTreeStatus,
@@ -14,7 +15,7 @@ import {
   type ImportAnswers,
   type TreeSummary,
 } from '../core/trees.ts'
-import { AUTH_ROUTES, type Auth } from './auth/auth.ts'
+import { AUTH_ROUTES, LINK_ROUTE, type Auth } from './auth/auth.ts'
 import type { BackupService } from './backup/service.ts'
 import { isLoopback } from './config.ts'
 import { whenFree, type AppDatabase } from './db/database.ts'
@@ -22,9 +23,24 @@ import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
 import { readCompactTree, readMediaFile, readPersonDetails } from './trees/person-queries.ts'
-import { readAccount, readReport, readTree } from './trees/queries.ts'
+import { readAccount, readContact, readGoogleAccounts, readReport, readShares, readTree } from './trees/queries.ts'
+import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
-import { createTree, deleteTree, markField, revokeSessions, updateTree, type TreeChange } from './trees/writer.ts'
+import {
+  changeShare,
+  createTree,
+  deleteGuest,
+  deleteTree,
+  inviteGuest,
+  markField,
+  OWNER_ID,
+  removeOwnerAccount,
+  removeShare,
+  revokeSessions,
+  saveContact,
+  updateTree,
+  type TreeChange,
+} from './trees/writer.ts'
 
 export interface ApiOptions {
   db: AppDatabase
@@ -42,6 +58,17 @@ const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-re
 
 const FILE_NAME_MAX = 200
 const QUERY_MAX = 200
+
+/** Ce qu'un invité peut demander dans un arbre partagé, selon son droit. */
+const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: TreeAccess) => boolean][] = [
+  ['GET', /^$/, () => true],
+  ['GET', /^\/compact$/, () => true],
+  ['GET', /^\/people\/\d+$/, () => true],
+  ['GET', /^\/media\/\d+\/\d+$/, () => true],
+  ['PATCH', /^$/, canEdit],
+  ['PUT', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
+  ['DELETE', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
+]
 
 const readId = (text: string): number | undefined => (/^\d{1,15}$/.test(text) ? Number(text) : undefined)
 
@@ -77,6 +104,12 @@ function readChange(body: Record<string, unknown>): TreeChange | undefined {
   return change
 }
 
+/** Lit les champs présents. undefined si l'un d'eux est invalide. */
+function readShareInput({ role, seesLiving }: Record<string, unknown>): Partial<ShareInput> | undefined {
+  if ((role !== undefined && !isShareRole(role)) || (seesLiving !== undefined && typeof seesLiving !== 'boolean')) return undefined
+  return { ...(role !== undefined && { role }), ...(seesLiving !== undefined && { seesLiving }) }
+}
+
 function readAnswers(value: unknown): ImportAnswers | undefined {
   if (value === undefined) return {}
   if (typeof value !== 'object' || value === null) return undefined
@@ -93,8 +126,12 @@ interface Variables {
 
 export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   const api = new Hono<{ Variables: Variables }>()
-  const search = new TreeSearch(db)
-  const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope), job: jobs.get(scope) })
+  const shields = new Shields()
+  const search = new TreeSearch(db, shields)
+  // L'aperçu d'un import cite des personnes : il n'est pas pour les invités.
+  const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope, shields), job: isOwner(scope) ? jobs.get(scope) : null })
+
+  const isHidden = (scope: TreeScope, personId: number | undefined) => personId !== undefined && (shields.of(db, scope)?.living.has(personId) ?? false)
 
   // Une page d'un autre site ne doit pas pouvoir agir sur l'application ouverte dans le navigateur.
   api.use(async (c, next) => {
@@ -128,7 +165,12 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   if (login.mode === 'google') {
     for (const [method, path] of AUTH_ROUTES) api.on(method, path, (c) => login.auth.handler(c.req.raw))
   }
-  api.get('/session', async (c) => c.json<SessionInfo>({ mode: login.mode, isSignedIn: (await readSession(c)) !== undefined }))
+  api.get('/session', async (c) => {
+    const session = await readSession(c)
+    return c.json<SessionInfo>({ mode: login.mode, isSignedIn: session !== undefined, isOwner: session?.userId === OWNER_ID })
+  })
+  // Affiché sur la page publique de confidentialité, à la demande du propriétaire.
+  api.get('/contact', (c) => c.json(readContact(db)))
   api.get('/health/backup', (c) => {
     if (!backups) return c.json({ error: 'Les sauvegardes ne sont pas configurées.' }, 404)
     const report = backups.report()
@@ -147,7 +189,37 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   api.get('/account', (c) => {
     const sessionId = c.get('sessionId')
     if (sessionId === undefined) return c.json({ error: 'Il n’y a pas de compte sans connexion.' }, 404)
-    return c.json<AccountInfo>({ ...readAccount(db, c.get('userId'), sessionId), backup: backups?.report() ?? null })
+    const userId = c.get('userId')
+    const account = readAccount(db, userId, sessionId)
+    if (userId !== OWNER_ID) return c.json<AccountInfo>({ ...account, googleAccounts: [], contact: null, backup: null })
+    return c.json<AccountInfo>({
+      ...account, googleAccounts: readGoogleAccounts(db, userId), contact: readContact(db), backup: backups?.report() ?? null,
+    })
+  })
+  // Un invité peut partir de lui-même.
+  api.delete('/account', async (c) => {
+    if (c.get('userId') === OWNER_ID) return c.json({ error: 'Le compte du propriétaire ne se supprime pas.' }, 403)
+    await whenFree(() => deleteGuest(db, c.get('userId')))
+    return c.body(null, 204)
+  })
+
+  /** Routes de l'application entière, fermées aux invités. */
+  const ownerOnly = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
+    if (c.get('userId') !== OWNER_ID) return c.json({ error: 'Seul le propriétaire de l’application peut faire cela.' }, 403)
+    await next()
+  }
+  if (login.mode === 'google') api.post(LINK_ROUTE, ownerOnly, (c) => login.auth.handler(c.req.raw))
+  api.delete('/account/google/:id', ownerOnly, async (c) => {
+    const isDone = await whenFree(() => removeOwnerAccount(db, c.req.param('id') ?? '', c.get('sessionId') ?? ''))
+    return isDone ? c.body(null, 204) : c.json({ error: 'Relie d’abord un autre compte Google : celui-ci est le seul qui ouvre tes arbres.' }, 409)
+  })
+  api.put('/account/contact', ownerOnly, async (c) => {
+    const body = await readJson(c)
+    const name = typeof body.name === 'string' ? body.name.trim() : ''
+    const email = body.email === '' ? '' : readEmail(body.email)
+    if (name.length > CONTACT_NAME_MAX || email === undefined) return c.json({ error: 'Ce nom ou cette adresse n’est pas valide.' }, 400)
+    await whenFree(() => saveContact(db, { name, email }))
+    return c.body(null, 204)
   })
   // Déconnecte un appareil, ou tous les autres que celui en cours.
   api.delete('/account/devices/:id', async (c) => {
@@ -165,6 +237,10 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     const id = c.req.param('treeId') ?? ''
     const scope = /^\d{1,15}$/.test(id) ? openTree(db, c.get('userId'), Number(id)) : undefined
     if (!scope) return c.json({ error: 'Cet arbre n’existe pas.' }, 404)
+    // Une route qui n'est pas dans la liste reste au propriétaire, celles des lots à venir comprises.
+    const path = c.req.path.replace(/^(\/api)?\/trees\/\d+/, '')
+    const isAllowed = isOwner(scope) || GUEST_ROUTES.some(([method, pattern, check]) => method === c.req.method && pattern.test(path) && check(scope))
+    if (!isAllowed) return c.json({ error: 'Tu n’as pas le droit de faire cela dans cet arbre.' }, 403)
     c.set('scope', scope)
     await next()
   }
@@ -173,7 +249,7 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
 
   api.get('/trees', (c) => c.json(openAllTrees(db, c.get('userId')).map(summary)))
 
-  api.post('/trees', async (c) => {
+  api.post('/trees', ownerOnly, async (c) => {
     const { name, color, status = 'active' } = readChange(await readJson(c)) ?? {}
     if (name === undefined || color === undefined) return c.json({ error: 'Donne un nom et une couleur à l’arbre.' }, 400)
     const id = await whenFree(() => createTree(db, c.get('userId'), { name, color, status }))
@@ -185,8 +261,11 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   api.patch('/trees/:treeId', async (c) => {
     const change = readChange(await readJson(c))
     if (!change || Object.keys(change).length === 0) return c.json({ error: 'Ce changement n’est pas valide.' }, 400)
-    const isDone = await whenFree(() => updateTree(db, c.get('scope'), change))
-    return isDone ? c.json(summary(c.get('scope'))) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 400)
+    const scope = c.get('scope')
+    if (!isOwner(scope) && Object.keys(change).some((key) => key !== 'rootId')) return c.json({ error: 'Seul le propriétaire peut changer cela.' }, 403)
+    // Même réponse que pour une personne absente : rien n'est dit de plus.
+    const isDone = !isHidden(scope, change.rootId) && (await whenFree(() => updateTree(db, scope, change)))
+    return isDone ? c.json(summary(scope)) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 400)
   })
 
   api.delete('/trees/:treeId', async (c) => {
@@ -197,12 +276,38 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     return c.body(null, 204)
   })
 
+  // Partage. Sans connexion, personne d'autre ne peut ouvrir l'application : rien à partager.
+  api.use('/trees/:treeId/shares/*', async (c, next) => {
+    if (login.mode === 'local') return c.json({ error: 'Le partage se règle dans l’application en ligne.' }, 409)
+    await next()
+  })
+  api.get('/trees/:treeId/shares', (c) => c.json(readShares(db, c.get('scope'))))
+  api.post('/trees/:treeId/shares', async (c) => {
+    const body = await readJson(c)
+    const [email, input] = [readEmail(body.email), readShareInput(body)]
+    if (email === undefined) return c.json({ error: 'Cette adresse n’est pas valide.' }, 400)
+    if (input?.role === undefined || input.seesLiving === undefined) return c.json({ error: 'Ce droit n’est pas valide.' }, 400)
+    const { role, seesLiving } = input
+    const isDone = await whenFree(() => inviteGuest(db, c.get('scope'), email, { role, seesLiving }))
+    return isDone ? c.json(readShares(db, c.get('scope')), 201) : c.json({ error: 'C’est ton adresse : tu as déjà accès à cet arbre.' }, 400)
+  })
+  api.patch('/trees/:treeId/shares/:userId', async (c) => {
+    const change = readShareInput(await readJson(c))
+    if (!change || Object.keys(change).length === 0) return c.json({ error: 'Ce changement n’est pas valide.' }, 400)
+    const isDone = await whenFree(() => changeShare(db, c.get('scope'), c.req.param('userId'), change))
+    return isDone ? c.json(readShares(db, c.get('scope'))) : c.json({ error: 'Cette personne n’a plus accès à cet arbre.' }, 404)
+  })
+  api.delete('/trees/:treeId/shares/:userId', async (c) => {
+    const isDone = await whenFree(() => removeShare(db, c.get('scope'), c.req.param('userId')))
+    return isDone ? c.json(readShares(db, c.get('scope'))) : c.json({ error: 'Cette personne n’a plus accès à cet arbre.' }, 404)
+  })
+
   // Tout l'arbre d'un coup : la réponse est compressée, elle pèse plusieurs mégaoctets sur un grand arbre.
-  api.get('/trees/:treeId/compact', compress(), (c) => c.json(readCompactTree(db, c.get('scope')) ?? null))
+  api.get('/trees/:treeId/compact', compress(), (c) => c.json(readCompactTree(db, c.get('scope'), shields) ?? null))
 
   api.get('/trees/:treeId/people/:personId', (c) => {
     const id = readId(c.req.param('personId'))
-    const details = id === undefined ? undefined : readPersonDetails(db, c.get('scope'), id)
+    const details = id === undefined ? undefined : readPersonDetails(db, c.get('scope'), id, shields)
     return details ? c.json(details) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 404)
   })
 
@@ -210,14 +315,14 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   api.on(['PUT', 'DELETE'], '/trees/:treeId/people/:personId/exemptions/:field', async (c) => {
     const [id, field] = [readId(c.req.param('personId')), c.req.param('field')]
     if (!isMissingField(field)) return c.json({ error: 'Cette information n’existe pas.' }, 400)
-    const isDone = id !== undefined && (await whenFree(() => markField(db, c.get('scope'), id, field, c.req.method === 'PUT')))
+    const isDone = id !== undefined && !isHidden(c.get('scope'), id) && (await whenFree(() => markField(db, c.get('scope'), id, field, c.req.method === 'PUT')))
     return isDone ? c.body(null, 204) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 404)
   })
 
   api.get('/trees/:treeId/media/:recordId/:position', async (c) => {
     const [recordId, position] = [readId(c.req.param('recordId')), readId(c.req.param('position'))]
     const scope = c.get('scope')
-    const file = recordId === undefined || position === undefined ? undefined : readMediaFile(db, scope, recordId, position)
+    const file = recordId === undefined || position === undefined ? undefined : readMediaFile(db, scope, recordId, position, shields)
     const path = file && join(dataPaths(dataDir).import(scope.treeId, file.folder), MEDIA_FOLDER, file.storedName)
     const size = path && (await stat(path).catch(() => undefined))?.size
     if (!file || !path || size === undefined) return c.json({ error: 'Ce fichier n’est pas dans l’arbre.' }, 404)

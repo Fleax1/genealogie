@@ -1,0 +1,83 @@
+import { filiationsOf } from './ancestors.ts'
+import { indexTree, type CompactEvent, type CompactFamily, type CompactPerson, type CompactTree, type TreeIndex } from './compact.ts'
+import { parseDate } from './dates.ts'
+import { LIFE_YEARS, YEAR } from './missing.ts'
+import { HIDDEN_NAME } from './names.ts'
+
+/**
+ * Personnes présumées vivantes, pour la confidentialité : sans décès connu, et nées il y a moins de 100 ans
+ * ou impossibles à dater. Seule définition de l'appli. Aucune moyenne n'est utilisée, contrairement à core/missing.ts :
+ * une personne sans date n'est tenue pour ancienne que si un fait le prouve, son mariage ou la naissance d'un
+ * descendant par le sang il y a plus de 100 ans. `today` est un jour julien.
+ */
+export function livingPeople(tree: TreeIndex, today: number): Set<number> {
+  const limit = today - LIFE_YEARS * YEAR
+  const latest = (event: CompactEvent | undefined) => (event?.date ? parseDate(event.date)?.max : undefined) ?? Infinity
+  const recent = new Set<number>()
+  const old: number[] = []
+  for (const person of tree.people) {
+    const born = person.birth?.date ? parseDate(person.birth.date) : null
+    // La naissance donnée par la fiche l'emporte sur ce que disent les proches.
+    if ((born?.max ?? -Infinity) > limit || (born?.min ?? -Infinity) > limit) recent.add(person.id)
+    else if (born?.max != null || latest(person.death) <= limit || (tree.unions.get(person.id) ?? []).some(({ marriage }) => latest(marriage) <= limit)) old.push(person.id)
+  }
+  const known = new Set(old)
+  for (const id of old) {
+    for (const { family, kind } of filiationsOf(tree, id)) {
+      if (kind === 'adoptive') continue
+      for (const parent of family.partners) {
+        if (known.has(parent) || recent.has(parent)) continue
+        known.add(parent)
+        old.push(parent)
+      }
+    }
+  }
+  return new Set(tree.people.flatMap(({ id, death }) => (death || known.has(id) ? [] : [id])))
+}
+
+/**
+ * L'arbre tel que le reçoit un utilisateur qui ne voit pas les personnes vivantes. Chacune devient une fiche anonyme
+ * qui garde les filiations. `isRevealing` signale un texte qui nomme l'une d'elles.
+ */
+export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRevealing: (text: string) => boolean = () => false): CompactTree {
+  const index = indexTree(tree)
+  // Seuls les lieux encore cités sont envoyés : les autres diraient où vivent les personnes masquées.
+  const ranks = new Map<number, number>()
+  const places: string[] = []
+  const readEvent = (event: CompactEvent): CompactEvent => {
+    const { place, phrase, ...rest } = event
+    if (place !== undefined && !ranks.has(place)) ranks.set(place, places.push(tree.places![place]!) - 1)
+    return { ...rest, ...(phrase && !isRevealing(phrase) && { phrase }), ...(place !== undefined && { place: ranks.get(place)! }) }
+  }
+  const people = tree.people.map((person): CompactPerson => {
+    const { id, sex, birth, death, job, ...rest } = person
+    // Le sexe ne sert qu'à distinguer le père de la mère.
+    if (living.has(id)) return { id, given: HIDDEN_NAME, surname: '', ...(sex && index.unions.has(id) && { sex }), isHidden: true }
+    return {
+      id, ...rest, ...(sex && { sex }), ...(birth && { birth: readEvent(birth) }), ...(death && { death: readEvent(death) }),
+      ...(job && !isRevealing(job) && { job }),
+    }
+  })
+
+  /** Une adoption ne se devine pas : seule la filiation par le sang d'une personne masquée est gardée. */
+  const bloodFamilies = new Map<number, ReadonlySet<number>>()
+  for (const id of living) {
+    const known = filiationsOf(index, id).filter(({ kind }) => kind !== 'adoptive').map(({ family }) => family)
+    const byBirth = known.filter(({ pedigrees }) => pedigrees?.[id] === 'BIRTH')
+    bloodFamilies.set(id, new Set((byBirth.length > 0 ? byBirth : known).map((family) => family.id)))
+  }
+  const families = tree.families.flatMap((family): CompactFamily[] => {
+    const { id, partners, pedigrees, married, marriage, isUnmarried } = family
+    const children = family.children.filter((child) => !living.has(child) || bloodFamilies.get(child)!.has(id))
+    if (partners.length + children.length === 0) return []
+    const kept = Object.entries(pedigrees ?? {}).filter(([child]) => !living.has(Number(child)))
+    const isShown = !partners.some((partner) => living.has(partner))
+    return [{
+      id, partners, children,
+      ...(kept.length > 0 && { pedigrees: Object.fromEntries(kept) }),
+      ...(isShown && { ...(married && { married }), ...(marriage && { marriage: readEvent(marriage) }), ...(isUnmarried && { isUnmarried }) }),
+    }]
+  })
+  const marks = Object.fromEntries(Object.entries(tree.marks ?? {}).filter(([id]) => !living.has(Number(id))))
+  return { importedAt: tree.importedAt, people, families, places, marks }
+}

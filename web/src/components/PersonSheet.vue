@@ -21,6 +21,7 @@ const partnersOf = (familyId: number | undefined) =>
 const names = computed(
   () => details.value?.names.filter((name, position) => position > 0 || name.nickname || name.label || size(name) > 0) ?? [],
 )
+const isHidden = computed(() => props.tree.personOf.get(props.personId)?.isHidden)
 const size = ({ notes, citations, media }: Attachments) => notes.length + citations.length + media.length
 const hasAbout = computed(() => details.value && size(details.value.about) > 0)
 const isEmpty = computed(() => {
@@ -65,7 +66,13 @@ watch([() => props.tree, () => props.personId], () => {
         <USkeleton v-for="width in ['w-1/2', 'w-2/3', 'w-1/3']" :key="width" class="h-5" :class="width" />
       </div>
       <template v-else>
-        <p v-if="isEmpty" class="text-muted">Cette fiche ne contient aucune autre information.</p>
+        <p v-if="isHidden" class="flex max-w-prose gap-3 rounded-lg bg-elevated px-4 py-3 text-sm text-toned">
+          <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Cette personne est présumée vivante. Le propriétaire de l’arbre a choisi de ne pas montrer ses informations.
+        </p>
+        <p v-else-if="details.isPartial" class="flex max-w-prose gap-3 rounded-lg bg-elevated px-4 py-3 text-sm text-toned">
+          <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Certaines informations ne sont pas montrées, parce qu’elles concernent aussi une personne vivante.
+        </p>
+        <p v-else-if="isEmpty" class="text-muted">Cette fiche ne contient aucune autre information.</p>
 
         <section v-if="names.length > 0" aria-label="Noms" class="space-y-3">
           <div v-for="(name, position) in names" :key="position" class="space-y-2">

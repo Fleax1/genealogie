@@ -94,7 +94,7 @@ describe('connexion Google', () => {
 
 describe('contrôle d’accès', () => {
   /** Seules ces routes répondent sans connexion. */
-  const OPEN = ['/session', '/health/backup', '/auth/sign-in/social', '/auth/callback/google', '/auth/sign-out', '/auth/emergency']
+  const OPEN = ['/session', '/contact', '/health/backup', '/auth/sign-in/social', '/auth/callback/google', '/auth/sign-out', '/auth/emergency']
 
   it('répond 401 sur chaque route de l’API, images comprises', async () => {
     const treeId = createTree(server.db, OWNER_ID, { name: 'Nom secret', color: 'teal', status: 'active' })
@@ -247,7 +247,7 @@ describe('mode sans connexion', () => {
     expect((await ask('http://127.0.0.1:3000/api/trees')).status).toBe(200)
     expect((await ask('http://genealogie.example/api/trees')).status).toBe(403)
     expect((await ask('http://localhost:3000/api/trees', { 'x-forwarded-for': '203.0.113.7' })).status).toBe(403)
-    expect(await (await ask('http://localhost:3000/api/session')).json()).toEqual({ mode: 'local', isSignedIn: true })
+    expect(await (await ask('http://localhost:3000/api/session')).json()).toEqual({ mode: 'local', isSignedIn: true, isOwner: true })
     expect((await ask('http://localhost:3000/api/auth/sign-in/social')).status).toBe(404)
     expect((await ask('http://localhost:3000/api/account')).status).toBe(404)
     local.close()

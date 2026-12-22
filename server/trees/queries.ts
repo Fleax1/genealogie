@@ -1,12 +1,21 @@
 import { and, asc, count, desc, eq, gt, inArray } from 'drizzle-orm'
-import { describeDevice, type AccountInfo } from '../../core/account.ts'
+import { describeDevice, type AccountInfo, type Contact } from '../../core/account.ts'
 import { lifespan } from '../../core/lifespan.ts'
-import { displayName } from '../../core/names.ts'
+import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import type { MatchableRecord, MatchableTree } from '../../core/reimport.ts'
+import { isOwner, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { events, exemptions, familyMembers, imports, individuals, names, records, sessions, trees, users } from '../db/schema.ts'
+import { accounts, events, exemptions, familyMembers, imports, individuals, names, records, sessions, settings, shares, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
+import type { Shields } from './shields.ts'
+
+export const SETTINGS = {
+  /** Dernière valeur appliquée d'OWNER_EMAIL. */
+  configuredOwner: 'configured-owner-email',
+  contactName: 'contact-name',
+  contactEmail: 'contact-email',
+}
 
 export function readCounts(db: AppDatabase, { treeId }: TreeScope): ImportPreview['before'] {
   const rows = db
@@ -53,18 +62,21 @@ export function readCurrentImport(db: Pick<AppDatabase, 'select'>, { treeId }: T
 export const readReport = (db: AppDatabase, scope: TreeScope): ImportReport | undefined =>
   readCurrentImport(db, scope)?.report
 
-export function readTree(db: AppDatabase, scope: TreeScope): Omit<TreeSummary, 'job'> {
+export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): Omit<TreeSummary, 'job'> {
   const tree = db.select().from(trees).where(eq(trees.id, scope.treeId)).get()
   if (!tree) throw new Error('Arbre supprimé pendant la lecture')
   const current = readCurrentImport(db, scope)
+  const { role, seesLiving } = scope
+  const isRootHidden = tree.rootId !== null && shields.of(db, scope)?.living.has(tree.rootId)
   return {
     id: tree.id,
     name: tree.name,
     color: tree.color,
     status: tree.status,
-    root: (tree.rootId !== null && readPerson(db, scope, tree.rootId)) || null,
+    access: { role, seesLiving },
+    root: isRootHidden ? { id: tree.rootId!, name: HIDDEN_NAME, life: '' } : (tree.rootId !== null && readPerson(db, scope, tree.rootId)) || null,
     import: current
-      ? { fileName: current.fileName, importedAt: current.createdAt, ...readCounts(db, scope) }
+      ? { fileName: isOwner(scope) ? current.fileName : '', importedAt: current.createdAt, ...readCounts(db, scope) }
       : null,
   }
 }
@@ -160,6 +172,38 @@ export function readMatchable(db: AppDatabase, { treeId }: TreeScope): { tree: M
         }
       }),
   }
+}
+
+/** Invités d'un arbre, dans l'ordre des invitations. */
+export function readShares(db: AppDatabase, { treeId }: TreeScope, now = Date.now()): Share[] {
+  const rows = db
+    .select({ userId: shares.userId, email: users.email, role: shares.role, seesLiving: shares.seesLiving, expiresAt: shares.expiresAt, account: accounts.id })
+    .from(shares)
+    .innerJoin(users, eq(users.id, shares.userId))
+    .leftJoin(accounts, eq(accounts.userId, shares.userId))
+    .where(eq(shares.treeId, treeId))
+    .orderBy(asc(shares.createdAt), asc(users.email))
+    .all()
+  return rows.map(({ account, email, ...share }) => ({ ...share, email: email ?? '', state: account ? 'active' : share.expiresAt > now ? 'pending' : 'expired' }))
+}
+
+/** Vrai si une invitation est encore ouverte pour cet utilisateur. */
+export const hasOpenInvitation = (db: AppDatabase, userId: string, now = Date.now()): boolean =>
+  db.select({ treeId: shares.treeId }).from(shares).where(and(eq(shares.userId, userId), gt(shares.expiresAt, now))).get() !== undefined
+
+/** Comptes Google qui ouvrent ce compte. */
+export const readGoogleAccounts = (db: AppDatabase, userId: string) =>
+  db.select({ id: accounts.id, email: accounts.email }).from(accounts).where(eq(accounts.userId, userId)).orderBy(asc(accounts.createdAt)).all()
+    .map(({ id, email }) => ({ id, email: email ?? '' }))
+
+export const readUserByEmail = (db: Pick<AppDatabase, 'select'>, email: string) =>
+  db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()
+
+/** Responsable affiché sur la page publique de confidentialité. Vide tant que le propriétaire ne l'a pas rempli. */
+export function readContact(db: AppDatabase): Contact {
+  const rows = db.select().from(settings).where(inArray(settings.key, [SETTINGS.contactName, SETTINGS.contactEmail])).all()
+  const of = (key: string) => rows.find((row) => row.key === key)?.value ?? ''
+  return { name: of(SETTINGS.contactName), email: of(SETTINGS.contactEmail) }
 }
 
 /** Compte et appareils connectés. Les jetons de session ne sortent jamais du serveur. */

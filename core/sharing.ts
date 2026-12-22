@@ -1,0 +1,38 @@
+/** Partage d'un arbre avec un invité. */
+
+/** Droits proposés aujourd'hui. Le contributeur du cahier des charges attend la validation des changements. */
+export const SHARE_ROLES = ['reader', 'editor'] as const
+export type ShareRole = (typeof SHARE_ROLES)[number]
+export const isShareRole = (value: unknown): value is ShareRole => SHARE_ROLES.includes(value as ShareRole)
+
+export interface TreeAccess {
+  role: 'owner' | ShareRole
+  /** Faux : les personnes vivantes arrivent masquées. */
+  seesLiving: boolean
+}
+/** Choisir la racine et marquer une information « sans objet ». */
+export const canEdit = ({ role }: TreeAccess): boolean => role !== 'reader'
+/** Importer, renommer, supprimer et partager. */
+export const isOwner = ({ role }: TreeAccess): boolean => role === 'owner'
+
+export const INVITATION_DAYS = 30
+
+export interface ShareInput {
+  role: ShareRole
+  seesLiving: boolean
+}
+export interface Share extends ShareInput {
+  userId: string
+  email: string
+  /** « pending » : l'invité ne s'est encore jamais connecté. */
+  state: 'pending' | 'active' | 'expired'
+  expiresAt: number
+}
+
+const EMAIL_MAX = 254
+/** Adresse en minuscules, comme la donne Google. undefined si ce n'en est pas une. */
+export function readEmail(value: unknown): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const email = value.trim().toLowerCase()
+  return email.length <= EMAIL_MAX && /^[^\s@,;<>"]+@[^\s@,;<>"]+\.[^\s@,;<>"]+$/.test(email) ? email : undefined
+}

@@ -23,6 +23,8 @@ const props = defineProps<{
   fields: readonly MissingField[]
   statusesOf: (id: number) => Statuses
   counts: StateCounts
+  /** Faux pour un invité en lecture. */
+  canMark: boolean
 }>()
 const filter = defineModel<MissingFilter>('filter', { required: true })
 const sort = defineModel<MissingSort>('sort', { required: true })
@@ -173,8 +175,10 @@ const textOf = (field: MissingField, statuses: Statuses) => {
           </div>
           <p v-if="chosenStatus.text" class="break-words text-default">{{ chosenStatus.text }}</p>
           <p v-if="chosenStatus.via || chosenStatus.note" class="text-muted">{{ statusDetail(chosenStatus) }}</p>
-          <UButton v-if="chosenStatus.isManual" color="neutral" variant="subtle" icon="i-lucide-undo-2" @click="mark(false)">Retirer « sans objet »</UButton>
-          <UButton v-else-if="chosenStatus.state === 'missing' || chosenStatus.state === 'vague'" color="neutral" variant="subtle" icon="i-lucide-minus" @click="mark(true)">Marquer « sans objet »</UButton>
+          <template v-if="canMark">
+            <UButton v-if="chosenStatus.isManual" color="neutral" variant="subtle" icon="i-lucide-undo-2" @click="mark(false)">Retirer « sans objet »</UButton>
+            <UButton v-else-if="chosenStatus.state === 'missing' || chosenStatus.state === 'vague'" color="neutral" variant="subtle" icon="i-lucide-minus" @click="mark(true)">Marquer « sans objet »</UButton>
+          </template>
         </div>
       </template>
     </UPopover>
