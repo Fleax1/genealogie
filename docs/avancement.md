@@ -55,6 +55,7 @@ Décision du propriétaire, 22 décembre 2026 : une petite correction ne lance q
 - `main` ne refait pas la série complète pour une version déjà au vert sur sa branche. Attends donc le vert de la branche, puis avance `main` sur le même commit, sans créer de commit de fusion.
 - Si `main` a bougé entre-temps, intègre-le dans la branche et attends de nouveau le vert.
 - `core/missing.ts` demande la série complète : le masquage des personnes vivantes s'en sert.
+- Une version de `main` au vert est mise en ligne toute seule par la tâche « Mettre le site à jour » (`scripts/deploy.sh`), sauf si elle ne change que des documents. `/api/health` donne le commit en ligne. Détails dans `docs/mise-en-ligne.md`, étape 5.
 - La raison du choix est écrite dans le résumé de chaque lancement. « Run workflow », dans l'onglet Actions, lance la série complète à la main.
 
 ## Critères communs
@@ -445,7 +446,6 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 ## Idées hors lot
 
 - Prévenir l'invité par e-mail : l'appli n'en envoie pas aujourd'hui, le propriétaire copie un message.
-- Le test de restauration en ligne de commande (`server/backup/backup.test.ts`) a échoué une fois sur cinq lancements, machine chargée : la saisie de la clé n'a pas été lue. Constaté au lot Partage, cause non trouvée.
 - La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.
 - Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.
 - Garder les filtres enregistrés sur le serveur, pour les retrouver sur un autre appareil.
