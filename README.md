@@ -56,11 +56,14 @@ Avant le premier `npm run check`, installe le navigateur de test avec `npx playw
 
 La version de Node est fixée par `.nvmrc`. Un test vérifie que `package.json`, le `Dockerfile` et GitHub Actions utilisent la même.
 
-## Docker
+## Mise en ligne et sauvegardes
 
-```sh
-docker build --platform linux/amd64 -t genealogie .
-docker run -p 3000:3000 -v genealogie-data:/data genealogie
-```
+Le guide complet est dans [docs/mise-en-ligne.md](docs/mise-en-ligne.md). En ligne, l'appli demande une connexion Google et refuse de démarrer si elle n'est pas configurée. Sur ton ordinateur, elle s'ouvre sans connexion et ne répond qu'à lui.
 
-Toutes les données sont dans le volume `/data`.
+| Commande | Rôle |
+| --- | --- |
+| `npm run backup:key` | Crée la paire de clés des sauvegardes |
+| `npm run backup:restore -- archive dossier-vide` | Restaure et vérifie une sauvegarde |
+| `npm run test:online` | Mesure la rapidité de l'appli en ligne avec un lien de secours |
+
+L'image Docker garde ses données dans le volume `/data` et ses sauvegardes dans `/backups`. Elle ne démarre qu'avec tous les réglages de connexion, listés dans `.env.example`.

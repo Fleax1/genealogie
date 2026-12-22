@@ -12,9 +12,9 @@ RUN npm ci --omit=dev
 
 FROM node:26-slim
 WORKDIR /app
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATA_DIR=/data
-# Un volume monté sur /data reprend ce propriétaire à sa création.
-RUN mkdir /data && chown node:node /data
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000 DATA_DIR=/data BACKUP_DIR=/backups
+# Un volume monté ici reprend ce propriétaire à sa création.
+RUN mkdir /data /backups && chown node:node /data /backups
 COPY --from=dependencies /app/node_modules ./node_modules
 COPY package.json ./
 COPY core ./core

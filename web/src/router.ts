@@ -1,5 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import AccountPage from './pages/AccountPage.vue'
 import AscentPage from './pages/AscentPage.vue'
+import EmergencyPage from './pages/EmergencyPage.vue'
 import FamilyPage from './pages/FamilyPage.vue'
 import HomePage from './pages/HomePage.vue'
 import ImportPage from './pages/ImportPage.vue'
@@ -22,6 +24,9 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/informations-manquantes', name: 'missing', component: MissingPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/personnes', name: 'people', component: PeoplePage },
     { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)', name: 'person', component: PersonPage },
+    { path: '/compte', name: 'account', component: AccountPage },
+    // Le lien de secours s'ouvre sans être connecté.
+    { path: '/secours', name: 'emergency', component: EmergencyPage },
     { path: '/:other(.*)*', redirect: { name: 'home' } },
   ],
 })

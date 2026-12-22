@@ -17,8 +17,75 @@ import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/tre
 export const users = sqliteTable('users', {
   id: text().primaryKey(),
   name: text().notNull(),
-  createdAt: integer('created_at').notNull(),
+  /** Seule adresse Google qui peut ouvrir ce compte. Absente sans connexion. */
+  email: text().unique(),
+  emailVerified: integer('email_verified', { mode: 'boolean' }).notNull().default(false),
+  image: text(),
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }),
 })
+
+const userId = () =>
+  text('user_id')
+    .notNull()
+    .references(() => users.id, { onDelete: 'cascade' })
+const authDates = () => ({
+  createdAt: integer('created_at', { mode: 'timestamp_ms' }).notNull(),
+  updatedAt: integer('updated_at', { mode: 'timestamp_ms' }).notNull(),
+})
+
+// Tables de la connexion, écrites par Better Auth. Elles ne contiennent aucune donnée d'arbre.
+
+export const sessions = sqliteTable(
+  'sessions',
+  {
+    id: text().primaryKey(),
+    userId: userId(),
+    token: text().notNull().unique(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    ipAddress: text('ip_address'),
+    userAgent: text('user_agent'),
+    ...authDates(),
+  },
+  (table) => [index('sessions_user').on(table.userId)],
+)
+
+/** Compte Google relié. `accountId` est son identifiant stable. Les jetons de Google ne sont pas gardés. */
+export const accounts = sqliteTable(
+  'accounts',
+  {
+    id: text().primaryKey(),
+    userId: userId(),
+    providerId: text('provider_id').notNull(),
+    accountId: text('account_id').notNull(),
+    accessToken: text('access_token'),
+    refreshToken: text('refresh_token'),
+    idToken: text('id_token'),
+    accessTokenExpiresAt: integer('access_token_expires_at', { mode: 'timestamp_ms' }),
+    refreshTokenExpiresAt: integer('refresh_token_expires_at', { mode: 'timestamp_ms' }),
+    scope: text(),
+    password: text(),
+    ...authDates(),
+  },
+  (table) => [
+    unique('accounts_provider').on(table.providerId, table.accountId),
+    // Un compte de l'appli n'a qu'un compte Google : un second ne peut pas s'y ajouter.
+    unique('accounts_user').on(table.userId, table.providerId),
+  ],
+)
+
+/** Connexions en cours et liens de secours, à usage unique. */
+export const verifications = sqliteTable(
+  'verifications',
+  {
+    id: text().primaryKey(),
+    identifier: text().notNull(),
+    value: text().notNull(),
+    expiresAt: integer('expires_at', { mode: 'timestamp_ms' }).notNull(),
+    ...authDates(),
+  },
+  (table) => [index('verifications_identifier').on(table.identifier)],
+)
 
 export const trees = sqliteTable(
   'trees',

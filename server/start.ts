@@ -1,15 +1,26 @@
+import { createAuth } from './auth/auth.ts'
+import { BackupService } from './backup/service.ts'
+import type { Access, BackupConfig } from './config.ts'
 import { openDatabase, type AppDatabase, type ConnectOptions } from './db/database.ts'
 import { createApi } from './api.ts'
 import { tidyAllFiles } from './files.ts'
 import { ImportJobs } from './imports/jobs.ts'
 import { readAllImportFolders } from './trees/queries.ts'
-import { ensureLocalOwner } from './trees/writer.ts'
+import { ensureOwner } from './trees/writer.ts'
+
+export interface ServiceOptions extends ConnectOptions {
+  access?: Access
+  backup?: BackupConfig | undefined
+}
 
 /** Ouvre la base, efface les restes d'un arrêt brutal et prépare l'API. */
-export async function startServices(dataDir: string, options: ConnectOptions = {}) {
+export async function startServices(dataDir: string, { access = { mode: 'local' }, backup, ...options }: ServiceOptions = {}) {
   const db: AppDatabase = openDatabase(dataDir, options)
-  const owner = ensureLocalOwner(db)
+  const isOnline = access.mode === 'google'
+  const owner = ensureOwner(db, isOnline ? access.ownerEmail : undefined)
   await tidyAllFiles(dataDir, readAllImportFolders(db))
   const jobs = new ImportJobs(db, dataDir)
-  return { db, jobs, api: createApi({ db, dataDir, jobs, userOf: () => owner }) }
+  const backups = backup && new BackupService(backup)
+  const login = isOnline ? { mode: 'google' as const, auth: createAuth(db, access) } : { mode: 'local' as const, owner }
+  return { db, jobs, backups, api: createApi({ db, dataDir, jobs, login, backups }) }
 }

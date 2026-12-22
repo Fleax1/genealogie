@@ -1,10 +1,12 @@
-import { and, eq, sql } from 'drizzle-orm'
+import { randomUUID } from 'node:crypto'
+import { and, eq, ne, sql } from 'drizzle-orm'
 import type { UnreadableLine } from '../../core/gedcom/model.ts'
 import type { ProjectedTree } from '../../core/gedcom/project.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import {
+  accounts,
   associations,
   events,
   exemptions,
@@ -14,9 +16,11 @@ import {
   mediaFiles,
   names,
   records,
+  sessions,
   trees,
   unreadableLines,
   users,
+  verifications,
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { hasIndividual } from './queries.ts'
@@ -26,12 +30,56 @@ import { hasIndividual } from './queries.ts'
  * la base, un test le vérifie. Il enregistre l'auteur, l'origine et le statut.
  */
 
-/** Compte utilisé tant que la connexion Google n'existe pas (lot 7). */
-export const LOCAL_OWNER = 'local'
+/**
+ * Compte du propriétaire de l'application, le même avec ou sans connexion :
+ * ses arbres le suivent si la base passe de son ordinateur au serveur.
+ */
+export const OWNER_ID = 'local'
 
-export function ensureLocalOwner(db: AppDatabase): string {
-  db.insert(users).values({ id: LOCAL_OWNER, name: 'Propriétaire', createdAt: Date.now() }).onConflictDoNothing().run()
-  return LOCAL_OWNER
+/** Prépare le compte du propriétaire. Avec une adresse, lui seul peut l'ouvrir par Google. */
+export function ensureOwner(db: AppDatabase, email?: string): string {
+  db.transaction(
+    (tx) => {
+      const now = new Date()
+      tx.insert(users).values({ id: OWNER_ID, name: 'Propriétaire', createdAt: now }).onConflictDoNothing().run()
+      if (email === undefined) return
+      const current = tx.select({ email: users.email }).from(users).where(eq(users.id, OWNER_ID)).get()
+      if (current?.email === email) return
+      // Changer l'adresse autorisée retire l'accès de l'ancien compte Google et de ses appareils.
+      tx.delete(accounts).where(eq(accounts.userId, OWNER_ID)).run()
+      tx.delete(sessions).where(eq(sessions.userId, OWNER_ID)).run()
+      tx.update(users).set({ email, emailVerified: true, updatedAt: now }).where(eq(users.id, OWNER_ID)).run()
+    },
+    { behavior: 'immediate' },
+  )
+  return OWNER_ID
+}
+
+/** Déconnecte un appareil du compte, ou tous les autres que celui en cours. Faux si rien ne correspond. */
+export function revokeSessions(db: AppDatabase, userId: string, target: { id: string } | { except: string }): boolean {
+  const which = 'id' in target ? eq(sessions.id, target.id) : ne(sessions.id, target.except)
+  return db.delete(sessions).where(and(eq(sessions.userId, userId), which)).run().changes > 0
+}
+
+/** Enregistre un lien de secours du propriétaire. Un nouveau lien annule les précédents. */
+export function saveEmergencyLink(db: AppDatabase, identifier: string, expiresAt: Date): void {
+  db.transaction(
+    (tx) => {
+      const now = new Date()
+      tx.delete(verifications).where(eq(verifications.value, OWNER_ID)).run()
+      tx.insert(verifications)
+        .values({ id: randomUUID(), identifier, value: OWNER_ID, expiresAt, createdAt: now, updatedAt: now })
+        .run()
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Retire d'une copie de la base ce qui permettrait de se connecter. */
+export function forgetSessions(db: AppDatabase): void {
+  db.$client.pragma('secure_delete = ON')
+  db.delete(sessions).run()
+  db.delete(verifications).run()
 }
 
 export function createTree(db: AppDatabase, userId: string, input: TreeInput): number {

@@ -1,0 +1,21 @@
+# Déploiement avec Coolify : voir docs/mise-en-ligne.md.
+# Avec Docker Compose, l'ancienne instance s'arrête avant que la nouvelle démarre.
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      OWNER_EMAIL: ${OWNER_EMAIL:?}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?}
+      # Créé au hasard par Coolify.
+      SESSION_SECRET: ${SERVICE_BASE64_64_SESSION}
+      BACKUP_PUBLIC_KEY: ${BACKUP_PUBLIC_KEY:?}
+    volumes:
+      - genealogie-data:/data
+      # Archives chiffrées, que le NAS vient chercher.
+      - /srv/genealogie/sauvegardes:/backups
+
+volumes:
+  genealogie-data:

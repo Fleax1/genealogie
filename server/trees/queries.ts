@@ -1,10 +1,11 @@
-import { and, asc, count, desc, eq, inArray } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray } from 'drizzle-orm'
+import { describeDevice, type AccountInfo } from '../../core/account.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName } from '../../core/names.ts'
 import type { MatchableRecord, MatchableTree } from '../../core/reimport.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { events, exemptions, familyMembers, imports, individuals, names, records, trees } from '../db/schema.ts'
+import { events, exemptions, familyMembers, imports, individuals, names, records, sessions, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 
 export function readCounts(db: AppDatabase, { treeId }: TreeScope): ImportPreview['before'] {
@@ -158,5 +159,22 @@ export function readMatchable(db: AppDatabase, { treeId }: TreeScope): { tree: M
           ...(kind === 'FAM' && { partners: withRole('partner'), children: withRole('child') }),
         }
       }),
+  }
+}
+
+/** Compte et appareils connectés. Les jetons de session ne sortent jamais du serveur. */
+export function readAccount(db: AppDatabase, userId: string, sessionId: string): Pick<AccountInfo, 'email' | 'devices'> {
+  const user = db.select({ email: users.email }).from(users).where(eq(users.id, userId)).get()
+  const rows = db
+    .select({ id: sessions.id, userAgent: sessions.userAgent, createdAt: sessions.createdAt })
+    .from(sessions)
+    .where(and(eq(sessions.userId, userId), gt(sessions.expiresAt, new Date())))
+    .orderBy(desc(sessions.createdAt))
+    .all()
+  return {
+    email: user?.email ?? '',
+    devices: rows.map(({ id, userAgent, createdAt }) => ({
+      id, label: describeDevice(userAgent ?? ''), signedInAt: createdAt.getTime(), isCurrent: id === sessionId,
+    })),
   }
 }

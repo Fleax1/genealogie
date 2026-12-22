@@ -9,8 +9,8 @@ import type { PersonDetails } from '../../core/person-details.ts'
 import { buildSearchIndex, searchPeople } from '../../core/search.ts'
 import type { ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import { createApp } from '../../server/app.ts'
-import type { AppDatabase, ConnectOptions } from '../../server/db/database.ts'
-import { startServices } from '../../server/start.ts'
+import type { AppDatabase } from '../../server/db/database.ts'
+import { startServices, type ServiceOptions } from '../../server/start.ts'
 
 export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
@@ -20,9 +20,9 @@ export const TREE_TABLES = [
 ] as const
 
 /** L'application complète, sans réseau, dans un dossier provisoire. */
-export async function startTestServer(options: ConnectOptions & { dataDir?: string } = {}) {
-  const { dataDir = temporaryFolder(), ...connectOptions } = options
-  const { db, api, jobs } = await startServices(dataDir, connectOptions)
+export async function startTestServer(options: ServiceOptions & { dataDir?: string } = {}) {
+  const { dataDir = temporaryFolder(), ...serviceOptions } = options
+  const { db, api, jobs } = await startServices(dataDir, serviceOptions)
   const app = createApp({ dataDir, webDir: dataDir, api })
 
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
@@ -71,7 +71,7 @@ export async function startTestServer(options: ConnectOptions & { dataDir?: stri
     call(isMarked ? 'PUT' : 'DELETE', `/trees/${id}/people/${personId}/exemptions/${field}`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, app, call, createTree, tree, compact, people, details, mark, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

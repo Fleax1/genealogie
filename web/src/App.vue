@@ -10,9 +10,13 @@ import SearchDialog from './components/SearchDialog.vue'
 import TreeForm from './components/TreeForm.vue'
 import TreeNav from './components/TreeNav.vue'
 import TreeSwitcher from './components/TreeSwitcher.vue'
+import EmergencyPage from './pages/EmergencyPage.vue'
+import SignInPage from './pages/SignInPage.vue'
+import { useSession } from './session.ts'
 import { useTrees } from './trees.ts'
 
 const { trees, lastTreeId, refresh, remember } = useTrees()
+const { isLoaded, load, mustSignIn, hasAccount } = useSession()
 const route = useRoute()
 const router = useRouter()
 const isCreating = ref(false)
@@ -33,14 +37,19 @@ watch(routeTreeId, (id) => {
 watch([active, () => route.fullPath], ([tree]) => {
   if (route.name !== 'person') document.title = tree && routeTreeId.value ? `${tree.name} · ${APP_NAME}` : APP_NAME
 })
-onMounted(refresh)
+onMounted(async () => {
+  await load()
+  if (!mustSignIn.value) await refresh()
+})
 
 const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: { treeId: tree.id } })
 </script>
 
 <template>
   <UApp :locale="fr" :toaster="{ position: 'bottom-center' }">
-    <div class="flex flex-col" :class="route.meta.isCanvas ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh'">
+    <EmergencyPage v-if="route.name === 'emergency'" />
+    <SignInPage v-else-if="mustSignIn" />
+    <div v-else-if="isLoaded" class="flex flex-col" :class="route.meta.isCanvas ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh'">
       <header class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
         <UContainer class="flex h-16 items-center gap-4">
           <RouterLink :to="{ name: 'home' }" class="flex shrink-0 items-center gap-3 rounded-md">
@@ -60,13 +69,25 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
             <span class="pr-6 text-muted max-sm:hidden">Rechercher</span>
             <span class="flex gap-0.5 max-sm:hidden" aria-hidden="true"><UKbd value="meta" /><UKbd value="K" /></span>
           </UButton>
+          <UButton
+            v-if="hasAccount"
+            color="neutral"
+            variant="ghost"
+            icon="i-lucide-circle-user-round"
+            class="shrink-0"
+            :class="!trees.some((tree) => tree.import) && 'ml-auto'"
+            aria-label="Mon compte"
+            :to="{ name: 'account' }"
+          />
         </UContainer>
         <TreeNav v-if="routeTreeId && active?.import" :tree-id="routeTreeId" />
         <FilterBanner v-if="routeTreeId && active?.import" :tree-id="routeTreeId" />
       </header>
       <RouterView :key="String(route.params.treeId ?? '')" @create="isCreating = true" />
     </div>
-    <TreeForm v-model:open="isCreating" @saved="openImport" />
-    <SearchDialog v-model:open="isSearching" :active="active" />
+    <template v-if="isLoaded && !mustSignIn">
+      <TreeForm v-model:open="isCreating" @saved="openImport" />
+      <SearchDialog v-model:open="isSearching" :active="active" />
+    </template>
   </UApp>
 </template>

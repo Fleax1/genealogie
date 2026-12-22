@@ -5,6 +5,7 @@ import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { Hono, type Context } from 'hono'
 import { compress } from 'hono/compress'
+import type { AccountInfo, SessionInfo } from '../core/account.ts'
 import { isMissingField } from '../core/missing.ts'
 import {
   isTreeColor,
@@ -13,22 +14,31 @@ import {
   type ImportAnswers,
   type TreeSummary,
 } from '../core/trees.ts'
+import { AUTH_ROUTES, type Auth } from './auth/auth.ts'
+import type { BackupService } from './backup/service.ts'
+import { isLoopback } from './config.ts'
 import { whenFree, type AppDatabase } from './db/database.ts'
 import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
 import { readCompactTree, readMediaFile, readPersonDetails } from './trees/person-queries.ts'
-import { readReport, readTree } from './trees/queries.ts'
+import { readAccount, readReport, readTree } from './trees/queries.ts'
 import { TreeSearch } from './trees/search.ts'
-import { createTree, deleteTree, markField, updateTree, type TreeChange } from './trees/writer.ts'
+import { createTree, deleteTree, markField, revokeSessions, updateTree, type TreeChange } from './trees/writer.ts'
 
 export interface ApiOptions {
   db: AppDatabase
   dataDir: string
   jobs: ImportJobs
-  /** Utilisateur de la requête. Un propriétaire local unique jusqu'au lot 7. */
-  userOf: (c: Context) => string | undefined
+  login: Login
+  backups?: BackupService | undefined
 }
+
+/** « local » : le propriétaire est toujours connecté, mais seul son ordinateur est servi. */
+export type Login = { mode: 'local'; owner: string } | { mode: 'google'; auth: Auth }
+
+/** Un intermédiaire signale qu'il relaie la demande d'une autre machine. */
+const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-real-ip']
 
 const FILE_NAME_MAX = 200
 const QUERY_MAX = 200
@@ -74,8 +84,15 @@ function readAnswers(value: unknown): ImportAnswers | undefined {
   return entries.every(([, answer]) => answer === null || typeof answer === 'string') ? (Object.fromEntries(entries) as ImportAnswers) : undefined
 }
 
-export function createApi({ db, dataDir, jobs, userOf }: ApiOptions) {
-  const api = new Hono<{ Variables: { userId: string; scope: TreeScope } }>()
+interface Variables {
+  userId: string
+  /** Absente sans connexion. */
+  sessionId?: string
+  scope: TreeScope
+}
+
+export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
+  const api = new Hono<{ Variables: Variables }>()
   const search = new TreeSearch(db)
   const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope), job: jobs.get(scope) })
 
@@ -90,15 +107,61 @@ export function createApi({ db, dataDir, jobs, userOf }: ApiOptions) {
     await next()
   })
 
+  // Dernière barrière du mode sans connexion : il ne répond jamais derrière un nom de domaine ou un proxy.
+  if (login.mode === 'local') {
+    api.use(async (c, next) => {
+      const isRelayed = PROXY_HEADERS.some((name) => c.req.header(name) !== undefined)
+      if (isRelayed || !isLoopback(new URL(c.req.url).hostname)) {
+        return c.json({ error: 'Sans connexion Google, l’application ne répond qu’à cet ordinateur.' }, 403)
+      }
+      await next()
+    })
+  }
+
+  const readSession = async (c: Context): Promise<{ userId: string; sessionId?: string } | undefined> => {
+    if (login.mode === 'local') return { userId: login.owner }
+    const found = await login.auth.api.getSession({ headers: c.req.raw.headers })
+    return found ? { userId: found.user.id, sessionId: found.session.id } : undefined
+  }
+
+  // Routes ouvertes sans connexion. Elles ne donnent aucune donnée d'arbre.
+  if (login.mode === 'google') {
+    for (const [method, path] of AUTH_ROUTES) api.on(method, path, (c) => login.auth.handler(c.req.raw))
+  }
+  api.get('/session', async (c) => c.json<SessionInfo>({ mode: login.mode, isSignedIn: (await readSession(c)) !== undefined }))
+  api.get('/health/backup', (c) => {
+    if (!backups) return c.json({ error: 'Les sauvegardes ne sont pas configurées.' }, 404)
+    const report = backups.report()
+    return c.json(report, report.status === 'ok' ? 200 : 503)
+  })
+
+  // Tout ce qui suit demande d'être connecté.
   api.use(async (c, next) => {
-    const userId = userOf(c)
-    if (userId === undefined) return c.json({ error: 'Connexion nécessaire.' }, 401)
-    c.set('userId', userId)
+    const session = await readSession(c)
+    if (!session) return c.json({ error: 'Connexion nécessaire.' }, 401)
+    c.set('userId', session.userId)
+    if (session.sessionId !== undefined) c.set('sessionId', session.sessionId)
     await next()
   })
 
+  api.get('/account', (c) => {
+    const sessionId = c.get('sessionId')
+    if (sessionId === undefined) return c.json({ error: 'Il n’y a pas de compte sans connexion.' }, 404)
+    return c.json<AccountInfo>({ ...readAccount(db, c.get('userId'), sessionId), backup: backups?.report() ?? null })
+  })
+  // Déconnecte un appareil, ou tous les autres que celui en cours.
+  api.delete('/account/devices/:id', async (c) => {
+    const isDone = await whenFree(() => revokeSessions(db, c.get('userId'), { id: c.req.param('id') }))
+    return isDone ? c.body(null, 204) : c.json({ error: 'Cet appareil n’est plus connecté.' }, 404)
+  })
+  api.delete('/account/devices', async (c) => {
+    const sessionId = c.get('sessionId')
+    if (sessionId !== undefined) await whenFree(() => revokeSessions(db, c.get('userId'), { except: sessionId }))
+    return c.body(null, 204)
+  })
+
   // Contrôle d'accès de toutes les routes d'un arbre, présentes et à venir.
-  const control = async (c: Context<{ Variables: { userId: string; scope: TreeScope } }>, next: () => Promise<void>) => {
+  const control = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
     const id = c.req.param('treeId') ?? ''
     const scope = /^\d{1,15}$/.test(id) ? openTree(db, c.get('userId'), Number(id)) : undefined
     if (!scope) return c.json({ error: 'Cet arbre n’existe pas.' }, 404)

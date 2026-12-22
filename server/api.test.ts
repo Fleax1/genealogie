@@ -238,7 +238,7 @@ describe('droits', () => {
     const id = await server.createTree()
     await server.importFile(id, file(...family))
     const [jean] = await server.people(id, 'jean')
-    server.db.$client.exec(`INSERT INTO users VALUES ('autre', 'Autre', 0); UPDATE trees SET owner_id = 'autre'`)
+    server.db.$client.exec(`INSERT INTO users (id, name, created_at) VALUES ('autre', 'Autre', 0); UPDATE trees SET owner_id = 'autre'`)
     const before = dumpTree(server.db, id)
     const routes = server.app.routes.filter(({ path }) => path.includes(':treeId'))
     const targets = new Set(routes.filter(({ method, path }) => method !== 'ALL' && !path.endsWith('*')).map(({ method, path }) => `${method} ${path}`))

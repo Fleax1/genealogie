@@ -8,10 +8,13 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.13",
+    "age-encryption": "0.4.0",
+    "better-auth": "1.7.31",
     "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.4",
     "hono": "5.0.4",
-    "yauzl": "3.4.0"
+    "yauzl": "3.4.0",
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -48,10 +51,13 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:container": "bash scripts/test-container.sh",
+    "test:online": "node scripts/measure-online.ts",
     "check": "npm run lint && npm run typecheck && npm run test && npm run test:e2e",
     "gedcom:spec": "node scripts/update-gedcom-spec.ts",
     "gedcom": "node scripts/gedcom-report.ts",
     "gedcom:generate": "node scripts/generate-tree.ts",
+    "backup:key": "node server/backup/generate-key.ts",
+    "backup:restore": "node server/backup/restore-backup.ts",
     "db:generate": "drizzle-kit generate"
   }
 }

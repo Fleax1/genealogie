@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { serveStatic } from '@hono/node-server/serve-static'
 import { Hono } from 'hono'
+import { secureHeaders } from 'hono/secure-headers'
 import type { HealthReport } from '../core/app.ts'
 import type { createApi } from './api.ts'
 import { isStorageWritable } from './storage.ts'
@@ -10,10 +11,38 @@ export interface AppOptions {
   webDir: string
   /** Routes des arbres. Absentes, seules la page et la route de santé répondent. */
   api?: ReturnType<typeof createApi>
+  /** Vrai si le site est en https : le navigateur refuse alors de revenir à http. */
+  isSecure?: boolean
 }
 
-export function createApp({ dataDir, webDir, api }: AppOptions): Hono {
+const pageHeaders = (isSecure: boolean) =>
+  secureHeaders({
+    contentSecurityPolicy: {
+      defaultSrc: ["'self'"],
+      // Nuxt UI place ses couleurs dans une balise <style>.
+      styleSrc: ["'self'", "'unsafe-inline'"],
+      imgSrc: ["'self'", 'data:', 'blob:'],
+      objectSrc: ["'none'"],
+      baseUri: ["'self'"],
+      formAction: ["'self'"],
+      frameAncestors: ["'none'"],
+    },
+    strictTransportSecurity: isSecure ? 'max-age=31536000' : false,
+    xFrameOptions: 'DENY',
+    referrerPolicy: 'same-origin',
+  })
+
+export function createApp({ dataDir, webDir, api, isSecure = false }: AppOptions): Hono {
   const app = new Hono()
+
+  // Les en-têtes de page ne concernent pas l'API : ils gêneraient l'affichage d'un PDF.
+  const headers = pageHeaders(isSecure)
+  app.use('*', (c, next) => (c.req.path.startsWith('/api/') ? next() : headers(c, next)))
+  // Même public, le site n'a rien à faire dans un moteur de recherche.
+  app.use('*', async (c, next) => {
+    await next()
+    c.header('X-Robots-Tag', 'noindex, nofollow')
+  })
 
   app.get('/api/health', async (c) => {
     const writable = await isStorageWritable(dataDir)

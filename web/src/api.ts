@@ -1,22 +1,32 @@
+import type { AccountInfo, SessionInfo } from '../../core/account.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
 
 /** Refus du serveur ou panne. Le message est prêt à afficher. */
-export class ApiError extends Error {}
+export class ApiError extends Error {
+  /** Code HTTP, absent si le serveur n'a pas répondu. */
+  readonly status: number | undefined
+  constructor(message: string, status?: number) {
+    super(message)
+    this.status = status
+  }
+}
 
 const UNREACHABLE = 'Le serveur ne répond pas. Vérifie que l’application est lancée.'
 
-function readError(text: string): ApiError {
+function readError(text: string, status: number): ApiError {
   try {
     const { error } = JSON.parse(text) as { error?: unknown }
-    if (typeof error === 'string') return new ApiError(error)
+    if (typeof error === 'string') return new ApiError(error, status)
   } catch {
     // Réponse d'un intermédiaire, pas de l'application.
   }
-  return new ApiError('Le serveur a renvoyé une erreur inattendue.')
+  return new ApiError('Le serveur a renvoyé une erreur inattendue.', status)
 }
+
+const EMERGENCY = '/auth/emergency'
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   let response: Response
@@ -28,12 +38,23 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   } catch {
     throw new ApiError(UNREACHABLE)
   }
+  // Session expirée ou fermée depuis un autre appareil : la page rechargée demande la connexion et n'a plus rien en mémoire.
+  if (response.status === 401 && path !== EMERGENCY) location.reload()
   const text = await response.text()
-  if (!response.ok) throw readError(text)
+  if (!response.ok) throw readError(text, response.status)
   return (text ? JSON.parse(text) : undefined) as T
 }
 
 export const api = {
+  readSession: () => call<SessionInfo>('GET', '/session'),
+  /** Adresse de la page de connexion de Google. */
+  startGoogle: (callbackURL: string) =>
+    call<{ url: string }>('POST', '/auth/sign-in/social', { provider: 'google', callbackURL, errorCallbackURL: '/' }),
+  useEmergencyLink: (token: string) => call<unknown>('POST', EMERGENCY, { token }),
+  signOut: () => call<unknown>('POST', '/auth/sign-out', {}),
+  readAccount: () => call<AccountInfo>('GET', '/account'),
+  /** Un appareil, ou tous les autres que celui-ci. */
+  disconnect: (deviceId?: string) => call<void>('DELETE', `/account/devices${deviceId === undefined ? '' : `/${encodeURIComponent(deviceId)}`}`),
   listTrees: () => call<TreeSummary[]>('GET', '/trees'),
   createTree: (input: Pick<TreeInput, 'name' | 'color'>) => call<TreeSummary>('POST', '/trees', input),
   updateTree: (id: number, change: Partial<TreeInput> & { rootId?: number }) =>
@@ -62,7 +83,8 @@ export function uploadTree(id: number, file: File, onProgress: (ratio: number) =
     request.upload.onprogress = ({ loaded, total }) => onProgress(total > 0 ? loaded / total : 0)
     request.onerror = () => reject(new ApiError('L’envoi du fichier a été interrompu.'))
     request.onload = () => {
-      if (request.status >= 400) reject(readError(request.responseText))
+      if (request.status === 401) location.reload()
+      if (request.status >= 400) reject(readError(request.responseText, request.status))
       else resolve(JSON.parse(request.responseText) as TreeSummary)
     }
     request.send(file)

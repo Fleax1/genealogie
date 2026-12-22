@@ -4,8 +4,8 @@ import Database from 'better-sqlite3'
 import { generateSQLiteDrizzleJson, generateSQLiteMigration } from 'drizzle-kit/api'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { fictionalArchive, file, proofs, witnesses } from '../../tests/support/family.ts'
-import { startTestServer, temporaryFolder } from '../../tests/support/server.ts'
-import { createTree, ensureLocalOwner } from '../trees/writer.ts'
+import { dumpTree, startTestServer, temporaryFolder } from '../../tests/support/server.ts'
+import { createTree, ensureOwner } from '../trees/writer.ts'
 import { backupDatabase, connect, KEPT_BACKUPS, openDatabase, whenFree } from './database.ts'
 import * as schema from './schema.ts'
 
@@ -41,7 +41,7 @@ describe('openDatabase', () => {
 
   it('copie la base avant une migration, avec ses données d’avant', () => {
     const db = openDatabase(folder)
-    createTree(db, ensureLocalOwner(db), { name: 'Témoin', color: 'teal', status: 'active' })
+    createTree(db, ensureOwner(db), { name: 'Témoin', color: 'teal', status: 'active' })
     db.$client.close()
 
     const updated = openDatabase(folder, { migrations: withExtraMigration('ALTER TABLE trees ADD COLUMN essai text;') })
@@ -57,7 +57,7 @@ describe('openDatabase', () => {
 
   it('refuse de démarrer si une migration échoue, et laisse les données intactes', () => {
     const db = openDatabase(folder)
-    createTree(db, ensureLocalOwner(db), { name: 'Témoin', color: 'teal', status: 'active' })
+    createTree(db, ensureOwner(db), { name: 'Témoin', color: 'teal', status: 'active' })
     db.$client.close()
     const migrations = withExtraMigration('DELETE FROM trees;--> statement-breakpoint\nALTER TABLE absente ADD COLUMN essai text;')
     expect(() => openDatabase(folder, { migrations })).toThrow()
@@ -77,6 +77,27 @@ describe('structure de la base', () => {
   })
 })
 
+/** Annule la migration du lot 7. */
+const BEFORE_SIGN_IN = `DROP TABLE accounts; DROP TABLE sessions; DROP TABLE verifications; DROP INDEX users_email_unique;
+  ALTER TABLE users DROP COLUMN email; ALTER TABLE users DROP COLUMN email_verified; ALTER TABLE users DROP COLUMN image;
+  ALTER TABLE users DROP COLUMN updated_at;`
+
+describe('migration de la connexion', () => {
+  it('garde le propriétaire, ses arbres et leurs auteurs', async () => {
+    const server = await startTestServer({ dataDir: folder })
+    const id = await server.createTree('A')
+    await server.importFile(id, file(...witnesses))
+    const before = dumpTree(server.db, id)
+    // Retour à la base du lot 6.
+    server.db.$client.exec(`${BEFORE_SIGN_IN} DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.close()
+    const updated = openDatabase(folder)
+    expect(dumpTree(updated, id)).toEqual(before)
+    expect(updated.$client.prepare('SELECT id, name, email FROM users').all()).toEqual([{ id: 'local', name: 'Propriétaire', email: null }])
+    updated.$client.close()
+  })
+})
+
 describe('migration des associations', () => {
   it('donne la même lecture qu’un nouvel import, sans réimporter', async () => {
     const server = await startTestServer({ dataDir: folder })
@@ -87,7 +108,7 @@ describe('migration des associations', () => {
     const imported = read(server.db.$client)
     expect(imported).toHaveLength(6)
     // Retour à la base du lot 3.
-    server.db.$client.exec(`DROP TABLE associations; DROP INDEX records_tree_xref; DROP TABLE exemptions; ALTER TABLE events DROP COLUMN has_proof;
+    server.db.$client.exec(`${BEFORE_SIGN_IN} DROP TABLE associations; DROP INDEX records_tree_xref; DROP TABLE exemptions; ALTER TABLE events DROP COLUMN has_proof;
       DELETE FROM __drizzle_migrations WHERE created_at > (SELECT min(created_at) FROM __drizzle_migrations)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
@@ -107,8 +128,8 @@ describe('migration des informations manquantes', () => {
     expect(imported.filter(({ tag }) => tag === 'NO')).toHaveLength(4)
     expect(new Set(imported.map(({ has_proof }) => has_proof))).toEqual(new Set([0, 1]))
     // Retour à la base du lot 5.
-    server.db.$client.exec(`DROP TABLE exemptions; DELETE FROM events WHERE tag = 'NO'; ALTER TABLE events DROP COLUMN has_proof;
-      DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.exec(`${BEFORE_SIGN_IN} DROP TABLE exemptions; DELETE FROM events WHERE tag = 'NO'; ALTER TABLE events DROP COLUMN has_proof;
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 2)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(read(updated.$client)).toEqual(imported)
@@ -133,7 +154,7 @@ describe('copies locales', () => {
 describe('whenFree', () => {
   it('attend la fin d’une autre écriture sans bloquer le serveur', async () => {
     const db = openDatabase(folder, { busyTimeout: 1 })
-    const owner = ensureLocalOwner(db)
+    const owner = ensureOwner(db)
     const other = connect(folder)
     other.$client.exec('BEGIN IMMEDIATE')
     let ticks = 0

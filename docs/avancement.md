@@ -4,7 +4,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester, puis lot 7.**
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester. Lot 7 : le code est prêt, la mise en ligne reste à faire avec le propriétaire.**
 
 | Lot | État |
 | --- | --- |
@@ -14,7 +14,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 | 4. Fiches et recherche | Fait, navigation validée le 22 décembre 2026 |
 | 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 6. Informations manquantes | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 7. Connexion Google, sauvegardes, mise en ligne | À faire |
+| 7. Connexion Google, sauvegardes, mise en ligne | En cours : code fait le 22 décembre 2026, déploiement à faire (`docs/mise-en-ligne.md`) |
 
 ## Règles Git
 
@@ -189,6 +189,12 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Teste l'accès de secours.
 - Constate la sauvegarde sur le NAS le lendemain et fais une restauration avec ta clé privée.
 
+**Reste à faire, avec le propriétaire**
+- Suivre `docs/mise-en-ligne.md` : domaine, Google, Coolify, NAS, Uptime Kuma.
+- Mesurer la rapidité sur le VPS avec `npm run test:online`.
+- Faire une vraie restauration depuis le NAS avec la clé privée.
+- Cocher les critères d'acceptation de la phase 1.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -238,6 +244,16 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Filtres enregistrés et colonnes** (lot 6) : gardés dans le navigateur et communs à tous les arbres. Un filtre enregistré retient aussi « Ancêtres directs ».
 - **Rapidité mesurée** (lot 6), en local avec 50 000 individus : tableau ouvert en 0,6 s, trié en 90 ms, 70 ms au pire par saut de défilement. Seules les lignes proches de l'écran sont dessinées.
 
+- **Connexion** (lot 7) : **Better Auth**, prévu au cahier des charges, dans `server/auth/`. Seules quatre de ses adresses sont servies (`AUTH_ROUTES`). Le compte du propriétaire existe d'avance et la création de compte est coupée : une autre adresse ne laisse aucune trace. Les jetons de Google ne sont pas gardés. **zod**, déjà utilisé par Better Auth, vérifie le lien de secours.
+- **Compte du propriétaire** (lot 7) : c'est le même (`OWNER_ID`) avec ou sans connexion. Ses arbres le suivent donc si sa base passe de son ordinateur au serveur, sans rattachement. Changer `OWNER_EMAIL` délie l'ancien compte Google et ferme les sessions.
+- **Écritures de la connexion** (lot 7) : Better Auth écrit lui-même ses sessions et ses vérifications. Il ne reçoit que les tables `users`, `sessions`, `accounts` et `verifications`, jamais celles des arbres.
+- **Mode sans connexion** (lot 7) : il exige à la fois l'absence de `NODE_ENV=production`, aucun réglage de connexion et une écoute sur 127.0.0.1. Il refuse aussi toute demande relayée ou faite à un autre nom que localhost. Un réglage incomplet est une erreur, jamais un repli.
+- **Sessions** (lot 7) : 30 jours, sans prolongation, vérifiées en base à chaque demande. Les vérifier n'écrit rien, donc un import en cours ne gêne pas.
+- **Sauvegardes** (lot 7) : `tar.gz` chiffré au format **age**, avec **age-encryption**, la version TypeScript de l'auteur du format. Une archive se lit donc aussi sans l'appli. Elle contient la base sans ses sessions, les fichiers et un inventaire que la restauration compare. Elle est faite dans un processus à part. En ligne, elles sont obligatoires au démarrage.
+- **Conservation** (lot 7) : 2 archives sur le VPS. Le NAS garde les 7 quotidiennes, 4 hebdomadaires et 12 mensuelles avec ses instantanés.
+- **Une seule instance** (lot 7) : Docker Compose arrête l'ancienne avant la nouvelle, et `server/lock.ts` réserve les données. Le système lève ce verrou même après un arrêt brutal.
+- **Surveillance** (lot 7) : Uptime Kuma interroge `/api/health` et `/api/health/backup`. Le serveur n'a pas à joindre le NAS.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -247,11 +263,10 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 ## À prévoir dans un lot suivant
 
 - **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
-- **Lot 7** : brancher l'utilisateur connecté sur `userOf` dans `server/start.ts`, et rattacher les arbres du propriétaire local à son compte.
 
-## À décider au début d'un lot
+## À décider
 
-- **Lot 7** : nom de domaine.
+- **Lot 7** : adresse exacte du site, sur le domaine du propriétaire.
 
 ## Idées hors lot
 

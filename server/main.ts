@@ -3,20 +3,32 @@ import { serve } from '@hono/node-server'
 import { APP_NAME } from '../core/app.ts'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
+import { lockDataFolder } from './lock.ts'
 import { startServices } from './start.ts'
 
-const config = readConfig(process.env)
-const { api, db } = await startServices(config.dataDir)
+const prepare = async () => {
+  const config = readConfig(process.env)
+  const release = await lockDataFolder(config.dataDir)
+  return { config, release }
+}
+const { config, release } = await prepare().catch((error: Error) => {
+  console.error(error.message)
+  process.exit(1)
+})
+const { access, backup, dataDir } = config
+const { api, db, backups } = await startServices(dataDir, { access, backup })
 
 const app = createApp({
-  dataDir: config.dataDir,
+  dataDir,
   webDir: join(import.meta.dirname, '../dist/web'),
   api,
+  isSecure: access.mode === 'google' && access.publicUrl.startsWith('https:'),
 })
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {
   const host = config.host === '127.0.0.1' ? 'localhost' : config.host
-  console.log(`${APP_NAME} : http://${host}:${config.port}`)
+  console.log(`${APP_NAME} : ${access.mode === 'google' ? access.publicUrl : `http://${host}:${config.port}`}`)
+  backups?.start()
 })
 
 server.on('error', (error: NodeJS.ErrnoException) => {
@@ -28,8 +40,10 @@ server.on('error', (error: NodeJS.ErrnoException) => {
 // Dans un conteneur, Node ne s'arrête pas de lui-même sur ces signaux.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
+    backups?.stop()
     server.close(() => {
       db.$client.close()
+      release()
       process.exit(0)
     })
     if ('closeIdleConnections' in server) server.closeIdleConnections()

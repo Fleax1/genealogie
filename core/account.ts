@@ -1,0 +1,50 @@
+/** Réponse de `/api/session`, lisible sans être connecté. */
+export interface SessionInfo {
+  /** « local » : l'application tourne sur l'ordinateur du propriétaire, sans connexion. */
+  mode: 'local' | 'google'
+  isSignedIn: boolean
+}
+
+export interface Device {
+  id: string
+  /** Navigateur et système, ou texte vide s'ils ne sont pas reconnus. */
+  label: string
+  signedInAt: number
+  isCurrent: boolean
+}
+
+export interface AccountInfo {
+  email: string
+  devices: Device[]
+  backup: BackupReport | null
+}
+
+/** Réponse de `/api/health/backup`, lue par la surveillance. */
+export interface BackupReport {
+  /** « late » : la dernière sauvegarde est trop ancienne ou absente. « failed » : le dernier essai a échoué. */
+  status: 'ok' | 'late' | 'failed'
+  lastBackupAt: number | null
+}
+
+const BROWSERS: [RegExp, string][] = [
+  [/\bEdg(e|A|iOS)?\//, 'Edge'],
+  [/\bOPR\//, 'Opera'],
+  [/\b(Firefox|FxiOS)\//, 'Firefox'],
+  [/\b(Chrome|CriOS)\//, 'Chrome'],
+  [/\bSafari\//, 'Safari'],
+]
+const SYSTEMS: [RegExp, string][] = [
+  [/\biPhone\b/, 'iPhone'],
+  [/\biPad\b/, 'iPad'],
+  [/\bAndroid\b/, 'Android'],
+  [/\bWindows\b/, 'Windows'],
+  [/\bMac OS X\b/, 'Mac'],
+  [/\bLinux\b/, 'Linux'],
+]
+const find = (list: [RegExp, string][], text: string) => list.find(([pattern]) => pattern.test(text))?.[1]
+
+/** « Chrome sur Windows », d'après l'en-tête User-Agent. */
+export function describeDevice(userAgent: string): string {
+  const [browser, system] = [find(BROWSERS, userAgent), find(SYSTEMS, userAgent)]
+  return browser && system ? `${browser} sur ${system}` : (browser ?? system ?? '')
+}
