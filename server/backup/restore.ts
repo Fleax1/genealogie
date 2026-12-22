@@ -48,6 +48,8 @@ async function extract(archive: string, folder: string, privateKey: string): Pro
     if ((await finished) !== 0) throw new Error('tar')
   } catch {
     tar.kill()
+    // Sous Windows, le dossier ne peut pas être effacé tant que tar y est encore.
+    await finished.catch(() => {})
     throw new RestoreError('Cette sauvegarde est incomplète ou abîmée.')
   }
 }
