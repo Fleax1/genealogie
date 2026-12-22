@@ -410,7 +410,6 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 ## Idées hors lot
 
 - Prévenir l'invité par e-mail : l'appli n'en envoie pas aujourd'hui, le propriétaire copie un message.
-- Le test de restauration en ligne de commande (`server/backup/backup.test.ts`) a échoué une fois sur cinq lancements, machine chargée : la saisie de la clé n'a pas été lue. Constaté au lot Partage, cause non trouvée.
 - La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.
 - Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.
 - Garder les filtres enregistrés sur le serveur, pour les retrouver sur un autre appareil.
