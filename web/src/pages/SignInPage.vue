@@ -9,6 +9,12 @@ const route = useRoute()
 const isLeaving = ref(false)
 const failure = ref('')
 
+const FEATURES = [
+  { icon: 'i-lucide-network', title: 'Voir la famille en arbre', text: 'Ascendance, descendance, roue et liens de parenté se parcourent à la souris ou au doigt.' },
+  { icon: 'i-lucide-scroll-text', title: 'Lire chaque fiche', text: 'Dates, lieux, métiers, notes, sources et photos viennent d’un fichier GEDCOM, le format commun des logiciels de généalogie.' },
+  { icon: 'i-lucide-users-round', title: 'Partager avec ses proches', text: 'Le propriétaire invite chaque personne, arbre par arbre, et choisit si les personnes vivantes sont visibles.' },
+]
+
 /** Google ou le serveur a refusé : le code est dans l'adresse de retour. */
 const refusal = computed(() => {
   const { error } = route.query
@@ -17,6 +23,8 @@ const refusal = computed(() => {
   if (error === 'signup_disabled' || error === 'account_not_linked' || error === 'unable_to_link_account') {
     return 'Ce compte Google n’a pas accès à cette application. Choisis un autre compte.'
   }
+  if (error === 'not_invited') return 'Ce compte Google n’est pas invité, ou son invitation a expiré. Vérifie que tu utilises l’adresse invitée, puis demande une nouvelle invitation.'
+  if (error === 'account_in_use') return 'Cette adresse est déjà reliée à un autre compte Google. Demande à la personne qui t’a invité de vérifier ton accès.'
   return 'La connexion n’a pas abouti. Réessaie.'
 })
 
@@ -36,7 +44,7 @@ async function signIn() {
 
 <template>
   <WelcomeLayout title="Tes arbres, réunis au même endroit">
-    <p class="max-w-prose text-lg text-pretty text-muted">Connecte-toi pour ouvrir tes arbres.</p>
+    <p class="max-w-prose text-lg text-pretty text-muted">Une application privée pour consulter des arbres généalogiques en famille. L’accès se fait sur invitation, avec un compte Google.</p>
     <UAlert v-if="failure || refusal" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="failure || refusal" />
     <UButton size="xl" color="neutral" variant="outline" :loading="isLeaving" @click="signIn">
       <template #leading>
@@ -49,5 +57,15 @@ async function signIn() {
       </template>
       Se connecter avec Google
     </UButton>
+    <p class="max-w-prose text-sm text-muted">L’application ne garde de ton compte Google que ton adresse et son identifiant, pour reconnaître ton invitation.</p>
+    <template #more>
+      <UContainer as="section" aria-label="Ce que fait l’application" class="grid gap-x-12 gap-y-8 pb-16 md:grid-cols-3">
+        <div v-for="feature in FEATURES" :key="feature.title" class="space-y-2">
+          <UIcon :name="feature.icon" class="size-6 text-primary" />
+          <h2 class="font-semibold text-highlighted">{{ feature.title }}</h2>
+          <p class="text-pretty text-muted">{{ feature.text }}</p>
+        </div>
+      </UContainer>
+    </template>
   </WelcomeLayout>
 </template>

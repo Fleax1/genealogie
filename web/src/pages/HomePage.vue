@@ -1,17 +1,20 @@
 <script setup lang="ts">
+import { isOwner as ownsTree } from '../../../core/sharing.ts'
 import type { TreeSummary } from '../../../core/trees.ts'
 import JobProgress from '../components/JobProgress.vue'
 import ServerStatus from '../components/ServerStatus.vue'
 import TreeDot from '../components/TreeDot.vue'
 import PedigreeIllustration from '../PedigreeIllustration.vue'
-import { formatDate, plural, STATUS_LABELS, useTrees } from '../trees.ts'
+import { useSession } from '../session.ts'
+import { ACCESS_LABELS, formatDate, plural, STATUS_LABELS, useTrees } from '../trees.ts'
 
 const emit = defineEmits<{ create: [] }>()
 const { trees, isLoaded, loadError } = useTrees()
+const { isOwner } = useSession()
 
 /** Un import à suivre ou à confirmer passe avant la fiche de l'arbre. */
-const target = ({ id, job, import: current }: TreeSummary) => ({
-  name: job || !current ? 'import' : 'tree',
+const target = ({ id, job, access, import: current }: TreeSummary) => ({
+  name: ownsTree(access) && (job || !current) ? 'import' : 'tree',
   params: { treeId: id },
 })
 </script>
@@ -27,6 +30,7 @@ const target = ({ id, job, import: current }: TreeSummary) => ({
         Tes arbres, réunis au même endroit
       </h1>
       <UAlert v-if="loadError" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="loadError" />
+      <p v-else-if="isLoaded && !isOwner" class="max-w-prose text-lg text-pretty text-muted">Aucun arbre n’est partagé avec toi pour l’instant.</p>
       <template v-else-if="isLoaded">
         <p class="max-w-prose text-lg text-pretty text-muted">
           Crée ton premier arbre, puis importe un fichier GEDCOM ou GDZ.
@@ -41,7 +45,7 @@ const target = ({ id, job, import: current }: TreeSummary) => ({
   <UContainer v-else as="main" class="flex flex-1 flex-col gap-8 py-10">
     <div class="flex flex-wrap items-center justify-between gap-4">
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Tes arbres, réunis au même endroit</h1>
-      <UButton icon="i-lucide-plus" @click="emit('create')">Nouvel arbre</UButton>
+      <UButton v-if="isOwner" icon="i-lucide-plus" @click="emit('create')">Nouvel arbre</UButton>
     </div>
     <UAlert v-if="loadError" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="loadError" />
 
@@ -55,6 +59,7 @@ const target = ({ id, job, import: current }: TreeSummary) => ({
           <div class="flex items-center gap-3">
             <TreeDot :color="tree.color" />
             <h2 class="min-w-0 flex-1 truncate text-lg font-semibold text-highlighted">{{ tree.name }}</h2>
+            <UBadge v-if="!ownsTree(tree.access)" color="primary" variant="subtle">{{ ACCESS_LABELS[tree.access.role] }}</UBadge>
             <UBadge v-if="tree.status !== 'active'" color="neutral" variant="subtle">{{ STATUS_LABELS[tree.status] }}</UBadge>
           </div>
           <template v-if="tree.import">

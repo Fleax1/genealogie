@@ -1,28 +1,39 @@
 import { and, eq } from 'drizzle-orm'
+import type { TreeAccess } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { trees } from '../db/schema.ts'
+import { shares, trees } from '../db/schema.ts'
 
 declare const granted: unique symbol
 
 /**
  * Preuve qu'un utilisateur a accès à un arbre. Seul ce module en crée : toute
  * lecture ou écriture d'un arbre en demande une, et donc un identifiant d'arbre.
+ * Elle dit aussi ce qu'il peut y faire et s'il voit les personnes vivantes.
  */
-export interface TreeScope {
+export interface TreeScope extends Readonly<TreeAccess> {
   readonly treeId: number
   readonly userId: string
   readonly [granted]: true
 }
 
-const grant = (treeId: number, userId: string) => ({ treeId, userId }) as TreeScope
+const grant = (treeId: number, userId: string, access: TreeAccess) => ({ treeId, userId, ...access }) as TreeScope
+const OWNER: TreeAccess = { role: 'owner', seesLiving: true }
 
-/** undefined si l'arbre n'existe pas ou n'est pas à cet utilisateur : la différence n'est jamais révélée. */
+/** undefined si l'arbre n'existe pas ou n'est pas ouvert à cet utilisateur : la différence n'est jamais révélée. Relu à chaque demande. */
 export function openTree(db: AppDatabase, userId: string, treeId: number): TreeScope | undefined {
-  const row = db.select({ id: trees.id }).from(trees).where(and(eq(trees.id, treeId), eq(trees.ownerId, userId))).get()
-  return row && grant(row.id, userId)
+  const own = db.select({ id: trees.id }).from(trees).where(and(eq(trees.id, treeId), eq(trees.ownerId, userId))).get()
+  if (own) return grant(treeId, userId, OWNER)
+  const share = db
+    .select({ role: shares.role, seesLiving: shares.seesLiving })
+    .from(shares)
+    .where(and(eq(shares.treeId, treeId), eq(shares.userId, userId)))
+    .get()
+  return share && grant(treeId, userId, share)
 }
 
+/** Ses arbres, puis ceux qu'on partage avec lui. */
 export function openAllTrees(db: AppDatabase, userId: string): TreeScope[] {
-  const rows = db.select({ id: trees.id }).from(trees).where(eq(trees.ownerId, userId)).orderBy(trees.id).all()
-  return rows.map(({ id }) => grant(id, userId))
+  const own = db.select({ id: trees.id }).from(trees).where(eq(trees.ownerId, userId)).orderBy(trees.id).all()
+  const shared = db.select().from(shares).where(eq(shares.userId, userId)).orderBy(shares.treeId).all()
+  return [...own.map(({ id }) => grant(id, userId, OWNER)), ...shared.map(({ treeId, role, seesLiving }) => grant(treeId, userId, { role, seesLiving }))]
 }

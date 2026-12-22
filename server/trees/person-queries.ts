@@ -2,111 +2,121 @@ import { and, asc, eq, inArray } from 'drizzle-orm'
 import type { CompactEvent, CompactFamily, CompactPerson, CompactTree } from '../../core/compact.ts'
 import { lifespan, yearLabel } from '../../core/lifespan.ts'
 import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core/missing.ts'
-import { displayName } from '../../core/names.ts'
+import type { GedcomStructure } from '../../core/gedcom/model.ts'
+import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { describePerson, type PersonDetails, type RecordReader, type StoredRecord } from '../../core/person-details.ts'
+import { hideLiving } from '../../core/privacy.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { associations, events, exemptions, familyMembers, individuals, mediaFiles, names, records } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { readCurrentImport } from './queries.ts'
+import type { Shields } from './shields.ts'
 
-/** undefined tant qu'aucun fichier n'a été importé. */
-export function readCompactTree(db: AppDatabase, scope: TreeScope): CompactTree | undefined {
+/** L'arbre que cet utilisateur a le droit de voir. undefined tant qu'aucun fichier n'a été importé. */
+export function readCompactTree(db: AppDatabase, scope: TreeScope, shields: Shields): CompactTree | undefined {
   // Une seule transaction : un import qui se termine entre deux lectures ne mélange pas deux versions.
   return db.transaction((tx) => {
-    const { treeId } = scope
-    const current = readCurrentImport(tx, scope)
-    if (!current) return undefined
-    const people = new Map<number, CompactPerson>()
-    const persons = tx
-      .select({ id: individuals.id, sex: individuals.sex })
-      .from(individuals)
-      .innerJoin(records, and(eq(records.treeId, individuals.treeId), eq(records.id, individuals.id)))
-      .where(eq(individuals.treeId, treeId))
-      .orderBy(asc(records.position))
-      .all()
-    for (const { id, sex } of persons) people.set(id, { id, given: '', surname: '', ...(sex && { sex }) })
-
-    const knownNames = tx
-      .select({ id: names.individualId, position: names.position, given: names.given, surname: names.surname })
-      .from(names)
-      .where(eq(names.treeId, treeId))
-      .orderBy(asc(names.individualId), asc(names.position))
-      .all()
-    for (const { id, position, given, surname } of knownNames) {
-      const person = people.get(id)!
-      if (position === 0) Object.assign(person, { given, surname })
-      else (person.otherNames ??= []).push(displayName({ given, surname }))
-    }
-
-    const places = new Map<string, number>()
-    const eventsOf = new Map<number, (CompactEvent & { tag: string; value: string | null; isDated: boolean })[]>()
-    const rows = tx
-      .select({
-        id: events.recordId, tag: events.tag, value: events.value, date: events.dateRaw, phrase: events.datePhrase,
-        place: events.place, hasProof: events.hasProof,
-      })
-      .from(events)
-      .where(and(eq(events.treeId, treeId), inArray(events.tag, [...BIRTH_TAGS, ...DEATH_TAGS, 'MARR', 'OCCU', 'NO'])))
-      .orderBy(asc(events.recordId), asc(events.position))
-      .all()
-    for (const { id, tag, value, date, phrase, place, hasProof } of rows) {
-      // La norme : une date, un lieu ou « Y » affirment qu'un événement a eu lieu. Sinon, le fichier en parle seulement.
-      if (tag !== 'OCCU' && tag !== 'NO' && !date && !phrase && !place && value !== 'Y') continue
-      if (place && !places.has(place)) places.set(place, places.size)
-      const list = eventsOf.get(id) ?? []
-      list.push({
-        tag, value, isDated: Boolean(date),
-        ...(date && { date }), ...(!date && phrase && { phrase }), ...(place && { place: places.get(place)! }), ...(hasProof && { hasProof }),
-      })
-      eventsOf.set(id, list)
-    }
-       /** La première date de chaque sorte l'emporte, comme partout : c'est celle que le fichier préfère. */
-    const firstDate = (id: number, tag: string) => eventsOf.get(id)?.find((event) => event.tag === tag && event.isDated)?.date
-    const denies = (id: number, tag: string) => eventsOf.get(id)?.some((event) => event.tag === 'NO' && event.value === tag) ?? false
-    for (const [id, list] of eventsOf) {
-      const person = people.get(id)
-      if (!person) continue
-      const life = lifespan(firstDate(id, 'BIRT'), firstDate(id, 'DEAT'))
-      const birth = eventFrom(list, BIRTH_TAGS)
-      const death = eventFrom(list, DEATH_TAGS)
-      const job = list.find(({ tag, value }) => tag === 'OCCU' && value?.trim())?.value
-      Object.assign(person, {
-        ...(life && { life }), ...(birth && { birth }), ...(death && { death }), ...(job && { job }),
-        ...(denies(id, 'MARR') && { isNeverMarried: true }),
-      })
-    }
-
-    const families = new Map<number, CompactFamily>()
-    const members = tx
-      .select()
-      .from(familyMembers)
-      .where(eq(familyMembers.treeId, treeId))
-      .orderBy(asc(familyMembers.position))
-      .all()
-    for (const { familyId, individualId, role, pedigree } of members) {
-      let family = families.get(familyId)
-      if (!family) {
-        const married = yearLabel(firstDate(familyId, 'MARR') ?? '')
-        const marriage = eventFrom(eventsOf.get(familyId) ?? [], ['MARR'])
-        family = {
-          id: familyId, partners: [], children: [], ...(married && { married }), ...(marriage && { marriage }),
-          ...(denies(familyId, 'MARR') && { isUnmarried: true as const }),
-        }
-        families.set(familyId, family)
-      }
-      if (role === 'partner') family.partners.push(individualId)
-      else {
-        family.children.push(individualId)
-        if (pedigree) (family.pedigrees ??= {})[individualId] = pedigree
-      }
-    }
-
-    const marks: Record<number, MissingField[]> = {}
-    for (const { id, field } of tx.select({ id: exemptions.individualId, field: exemptions.field }).from(exemptions).where(eq(exemptions.treeId, treeId)).all()) {
-      (marks[id] ??= []).push(field)
-    }
-    return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()], places: [...places.keys()], marks }
+    const tree = readFullTree(tx, scope)
+    const shield = shields.of(tx, scope)
+    return tree && shield ? hideLiving(tree, shield.living, shield.isRevealing) : tree
   })
+}
+
+/** L'arbre entier, personnes vivantes comprises : jamais pour une réponse. À appeler dans une transaction. */
+export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope): CompactTree | undefined {
+  const { treeId } = scope
+  const current = readCurrentImport(tx, scope)
+  if (!current) return undefined
+  const people = new Map<number, CompactPerson>()
+  const persons = tx
+    .select({ id: individuals.id, sex: individuals.sex })
+    .from(individuals)
+    .innerJoin(records, and(eq(records.treeId, individuals.treeId), eq(records.id, individuals.id)))
+    .where(eq(individuals.treeId, treeId))
+    .orderBy(asc(records.position))
+    .all()
+  for (const { id, sex } of persons) people.set(id, { id, given: '', surname: '', ...(sex && { sex }) })
+
+  const knownNames = tx
+    .select({ id: names.individualId, position: names.position, given: names.given, surname: names.surname })
+    .from(names)
+    .where(eq(names.treeId, treeId))
+    .orderBy(asc(names.individualId), asc(names.position))
+    .all()
+  for (const { id, position, given, surname } of knownNames) {
+    const person = people.get(id)!
+    if (position === 0) Object.assign(person, { given, surname })
+    else (person.otherNames ??= []).push(displayName({ given, surname }))
+  }
+
+  const places = new Map<string, number>()
+  const eventsOf = new Map<number, (CompactEvent & { tag: string; value: string | null; isDated: boolean })[]>()
+  const rows = tx
+    .select({
+      id: events.recordId, tag: events.tag, value: events.value, date: events.dateRaw, phrase: events.datePhrase,
+      place: events.place, hasProof: events.hasProof,
+    })
+    .from(events)
+    .where(and(eq(events.treeId, treeId), inArray(events.tag, [...BIRTH_TAGS, ...DEATH_TAGS, 'MARR', 'OCCU', 'NO'])))
+    .orderBy(asc(events.recordId), asc(events.position))
+    .all()
+  for (const { id, tag, value, date, phrase, place, hasProof } of rows) {
+    // La norme : une date, un lieu ou « Y » affirment qu'un événement a eu lieu. Sinon, le fichier en parle seulement.
+    if (tag !== 'OCCU' && tag !== 'NO' && !date && !phrase && !place && value !== 'Y') continue
+    if (place && !places.has(place)) places.set(place, places.size)
+    const list = eventsOf.get(id) ?? []
+    list.push({
+      tag, value, isDated: Boolean(date),
+      ...(date && { date }), ...(!date && phrase && { phrase }), ...(place && { place: places.get(place)! }), ...(hasProof && { hasProof }),
+    })
+    eventsOf.set(id, list)
+  }
+  /** La première date de chaque sorte l'emporte, comme partout : c'est celle que le fichier préfère. */
+  const firstDate = (id: number, tag: string) => eventsOf.get(id)?.find((event) => event.tag === tag && event.isDated)?.date
+  const denies = (id: number, tag: string) => eventsOf.get(id)?.some((event) => event.tag === 'NO' && event.value === tag) ?? false
+  for (const [id, list] of eventsOf) {
+    const person = people.get(id)
+    if (!person) continue
+    const life = lifespan(firstDate(id, 'BIRT'), firstDate(id, 'DEAT'))
+    const birth = eventFrom(list, BIRTH_TAGS)
+    const death = eventFrom(list, DEATH_TAGS)
+    const job = list.find(({ tag, value }) => tag === 'OCCU' && value?.trim())?.value
+    Object.assign(person, {
+      ...(life && { life }), ...(birth && { birth }), ...(death && { death }), ...(job && { job }),
+      ...(denies(id, 'MARR') && { isNeverMarried: true }),
+    })
+  }
+
+  const families = new Map<number, CompactFamily>()
+  const members = tx
+    .select()
+    .from(familyMembers)
+    .where(eq(familyMembers.treeId, treeId))
+    .orderBy(asc(familyMembers.position))
+    .all()
+  for (const { familyId, individualId, role, pedigree } of members) {
+    let family = families.get(familyId)
+    if (!family) {
+      const married = yearLabel(firstDate(familyId, 'MARR') ?? '')
+      const marriage = eventFrom(eventsOf.get(familyId) ?? [], ['MARR'])
+      family = {
+        id: familyId, partners: [], children: [], ...(married && { married }), ...(marriage && { marriage }),
+        ...(denies(familyId, 'MARR') && { isUnmarried: true as const }),
+      }
+      families.set(familyId, family)
+    }
+    if (role === 'partner') family.partners.push(individualId)
+    else {
+      family.children.push(individualId)
+      if (pedigree) (family.pedigrees ??= {})[individualId] = pedigree
+    }
+  }
+
+  const marks: Record<number, MissingField[]> = {}
+  for (const { id, field } of tx.select({ id: exemptions.individualId, field: exemptions.field }).from(exemptions).where(eq(exemptions.treeId, treeId)).all()) {
+    (marks[id] ??= []).push(field)
+  }
+  return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()], places: [...places.keys()], marks }
 }
 
 /** Familles où une personne est conjoint, dans l'ordre du fichier. */
@@ -119,15 +129,31 @@ const unionsOf = (db: Pick<AppDatabase, 'select'>, { treeId }: TreeScope, id: nu
     .orderBy(asc(familyMembers.position))
     .all()
 
-export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number): PersonDetails | undefined {
+export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number, shields: Shields): PersonDetails | undefined {
   return db.transaction((tx) => {
     const { treeId } = scope
+    const shield = shields.of(tx, scope)
     const person = tx
       .select({ id: records.id, structure: records.structure })
       .from(records)
       .where(and(eq(records.treeId, treeId), eq(records.id, id), eq(records.kind, 'INDI')))
       .get()
     if (!person) return undefined
+    if (shield?.living.has(id)) return hiddenDetails(id)
+
+    let isPartial = false
+    /** Retire ce qui parle d'une personne masquée, et le retient pour le dire sur la fiche. */
+    const clean = (structure: GedcomStructure, hostId?: number) => {
+      const cleaned = shield?.clean(structure, hostId) ?? structure
+      if (cleaned !== structure) isPartial = true
+      return cleaned
+    }
+    /** Fiches d'où l'on peut montrer quelque chose. */
+    const keepShown = <T extends StoredRecord>(list: T[]): T[] => {
+      const shown = list.filter((record) => !shield?.living.has(record.id) && !shield?.hiddenFamilies.has(record.id))
+      if (shown.length < list.length) isPartial = true
+      return shown.map((record) => ({ ...record, structure: clean(record.structure, record.id) }))
+    }
 
     const partnersOf = (familyId: number) =>
       tx
@@ -151,16 +177,14 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number)
     const reader: RecordReader = {
       find(xref) {
         if (!known.has(xref)) {
-          known.set(
-            xref,
-            tx
-              .select({ id: records.id, structure: records.structure })
-              .from(records)
-              .where(and(eq(records.treeId, treeId), eq(records.xref, xref)))
-              .orderBy(asc(records.position))
-              .limit(1)
-              .get(),
-          )
+          const record = tx
+            .select({ id: records.id, structure: records.structure })
+            .from(records)
+            .where(and(eq(records.treeId, treeId), eq(records.xref, xref)))
+            .orderBy(asc(records.position))
+            .limit(1)
+            .get()
+          known.set(xref, record ? { ...record, structure: clean(record.structure) } : undefined)
         }
         return known.get(xref)
       },
@@ -172,13 +196,24 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number)
           .orderBy(asc(mediaFiles.position))
           .all(),
     }
-    return describePerson({ ...person, families: unionsOf(tx, scope, id), citedIn }, reader)
+    const details = describePerson(
+      { id, structure: clean(person.structure, id), families: keepShown(unionsOf(tx, scope, id)), citedIn: keepShown(citedIn) },
+      reader,
+    )
+    return isPartial ? { ...details, isPartial } : details
   })
 }
 
-/** Image ou document rangé avec le dernier import. undefined s'il est absent ou hébergé ailleurs. */
-export function readMediaFile(db: AppDatabase, scope: TreeScope, recordId: number, position: number) {
+const hiddenDetails = (id: number): PersonDetails => {
+  const nothing = { notes: [], citations: [], media: [] }
+  return { id, names: [{ text: HIDDEN_NAME, ...nothing }], events: [], about: nothing, unions: [], associates: [], appearances: [], isPartial: true }
+}
+
+/** Image ou document rangé avec le dernier import. undefined s'il est absent, hébergé ailleurs ou retiré à cet utilisateur. */
+export function readMediaFile(db: AppDatabase, scope: TreeScope, recordId: number, position: number, shields: Shields) {
   const { treeId } = scope
+  const shield = shields.of(db, scope)
+  if (shield && !shield.media.has(recordId)) return undefined
   const file = db
     .select({ path: mediaFiles.path, storedName: mediaFiles.storedName })
     .from(mediaFiles)

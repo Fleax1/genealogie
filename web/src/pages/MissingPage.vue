@@ -4,6 +4,7 @@ import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { FIELD_LABELS, MISSING_FIELDS, STATE_LABELS, type MissingField } from '../../../core/missing.ts'
 import { countStates, listMissing, missingCsv, type PlaceEvent } from '../../../core/missing-list.ts'
+import { canEdit } from '../../../core/sharing.ts'
 import { listByName } from '../../../core/search.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
 import MissingTable from '../components/MissingTable.vue'
@@ -148,7 +149,7 @@ function download() {
     </UContainer>
     <template v-else-if="tree && statusesOf && counts">
       <p v-if="ids.length === 0" class="px-3 py-8 text-center text-muted sm:px-6">Personne ne correspond à ces filtres.</p>
-      <MissingTable v-model:filter="filter" v-model:sort="sort" :tree="tree" :ids="ids" :fields="fields" :statuses-of="statusesOf" :counts="counts" :class="ids.length === 0 && 'flex-none'" @mark="change" />
+      <MissingTable v-model:filter="filter" v-model:sort="sort" :tree="tree" :ids="ids" :fields="fields" :statuses-of="statusesOf" :counts="counts" :can-mark="canEdit(summary.access)" :class="ids.length === 0 && 'flex-none'" @mark="change" />
     </template>
     <p v-else class="appear-late py-12 text-center text-muted" role="status">{{ summary.import ? 'Chargement de l’arbre…' : 'Cet arbre est vide.' }}</p>
   </main>

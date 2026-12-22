@@ -19,6 +19,8 @@ export interface PersonDetails {
   associates: Associate[]
   /** Actes d'autres personnes où celle-ci est citée. */
   appearances: Appearance[]
+  /** Des informations sont retirées, parce qu'elles concernent des personnes vivantes que l'utilisateur ne peut pas voir. */
+  isPartial?: true
 }
 
 export interface Attachments {

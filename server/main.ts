@@ -4,7 +4,9 @@ import { APP_NAME } from '../core/app.ts'
 import { createApp } from './app.ts'
 import { readConfig } from './config.ts'
 import { lockDataFolder } from './lock.ts'
+import { whenFree } from './db/database.ts'
 import { startServices } from './start.ts'
+import { forgetExpired } from './trees/writer.ts'
 
 const prepare = async () => {
   const config = readConfig(process.env)
@@ -30,6 +32,9 @@ const server = serve({ fetch: app.fetch, hostname: config.host, port: config.por
   console.log(`${APP_NAME} : ${access.mode === 'google' ? access.publicUrl : `http://${host}:${config.port}`}`)
   backups?.start()
 })
+
+// Aussi au démarrage, dans startServices.
+setInterval(() => void whenFree(() => forgetExpired(db)).catch(() => console.error('Ménage des invitations impossible')), 24 * 3600 * 1000).unref()
 
 server.on('error', (error: NodeJS.ErrnoException) => {
   if (error.code !== 'EADDRINUSE') throw error

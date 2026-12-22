@@ -2,7 +2,7 @@ import type { CompactPerson } from './compact.ts'
 import { keepCedilla, phoneticKey } from './phonetic.ts'
 import { searchKey } from './text.ts'
 
-export type SearchablePerson = Pick<CompactPerson, 'id' | 'given' | 'surname' | 'life' | 'otherNames'>
+export type SearchablePerson = Pick<CompactPerson, 'id' | 'given' | 'surname' | 'life' | 'otherNames' | 'isHidden'>
 
 /** Chaque mot différent n'est rangé qu'une fois : un arbre a bien moins de mots que de personnes. */
 interface Word {
@@ -36,7 +36,9 @@ const SOUND_PENALTY = 1e6
 /** En dessous, un mot cherché donne trop de rapprochements au hasard. */
 const MIN_LOOSE_LENGTH = 3
 
-export function buildSearchIndex(people: readonly SearchablePerson[]): SearchIndex {
+/** Une personne masquée n'est ni trouvée ni listée : elle n'apparaît qu'à sa place dans les arbres. */
+export function buildSearchIndex(everyone: readonly SearchablePerson[]): SearchIndex {
+  const people = everyone.filter(({ isHidden }) => !isHidden)
   const words = new Map<string, Word>()
   const keys = people.map(({ given, surname, otherNames = [] }, rank) => {
     const add = (text: string, sound: string) => {

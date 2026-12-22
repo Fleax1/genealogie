@@ -16,7 +16,7 @@ export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
 /** Tables qui portent des données d'arbre, avec leur colonne d'identifiant d'arbre. */
 export const TREE_TABLES = [
-  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'media_files', 'unreadable_lines',
+  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'media_files', 'unreadable_lines', 'shares',
 ] as const
 
 /** L'application complète, sans réseau, dans un dossier provisoire. */

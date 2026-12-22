@@ -73,9 +73,18 @@ export class Browser {
   }
 
   /** Parcours complet, de l'écran de connexion au retour de Google. Renvoie l'adresse d'arrivée. */
-  async signIn(profile: GoogleProfile): Promise<URL> {
+  signIn(profile: GoogleProfile): Promise<URL> {
+    return this.#throughGoogle(profile, '/api/auth/sign-in/social', '/')
+  }
+
+  /** Relie un autre compte Google à celui qui est connecté. Renvoie l'adresse d'arrivée. */
+  link(profile: GoogleProfile): Promise<URL> {
+    return this.#throughGoogle(profile, '/api/auth/link-social', '/compte')
+  }
+
+  async #throughGoogle(profile: GoogleProfile, path: string, errorCallbackURL: string): Promise<URL> {
     pretendGoogle(profile)
-    const start = await this.request('POST', '/api/auth/sign-in/social', { provider: 'google', callbackURL: '/arbres/1', errorCallbackURL: '/' })
+    const start = await this.request('POST', path, { provider: 'google', callbackURL: '/arbres/1', errorCallbackURL })
     const { url } = (await start.json()) as { url: string }
     const state = new URL(url).searchParams.get('state') ?? ''
     const end = await this.request('GET', `/api/auth/callback/google?code=code-fictif&state=${encodeURIComponent(state)}`)

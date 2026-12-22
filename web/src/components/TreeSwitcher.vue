@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TreeSummary } from '../../../core/trees.ts'
+import { useSession } from '../session.ts'
 import { STATUS_LABELS, useTrees } from '../trees.ts'
 import TreeDot from './TreeDot.vue'
 
@@ -10,6 +11,7 @@ const emit = defineEmits<{ create: [] }>()
 
 const KEPT_SCREENS = ['import', 'people', 'family', 'ascent', 'wheel', 'descent']
 const { trees, remember } = useTrees()
+const { isOwner } = useSession()
 const route = useRoute()
 const router = useRouter()
 
@@ -31,7 +33,7 @@ const items = computed(() => [
   })),
   [
     { label: 'Tous les arbres', icon: 'i-lucide-layout-grid', onSelect: () => router.push({ name: 'home' }) },
-    { label: 'Nouvel arbre', icon: 'i-lucide-plus', onSelect: () => emit('create') },
+    ...(isOwner.value ? [{ label: 'Nouvel arbre', icon: 'i-lucide-plus', onSelect: () => emit('create') }] : []),
   ],
 ])
 </script>

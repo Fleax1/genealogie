@@ -1,10 +1,15 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { family, fictionalArchive, file, witnesses } from '../../tests/support/family.ts'
+import { family, fictionalArchive, file, person, witnesses } from '../../tests/support/family.ts'
 import { schemaTables } from '../../tests/support/schema.ts'
 import { snapshot, startTestServer, TREE_TABLES, type TestServer } from '../../tests/support/server.ts'
 import { runImport } from '../imports/run-import.ts'
+import { openTree } from './access.ts'
+import { readCompactTree } from './person-queries.ts'
+import { readShares } from './queries.ts'
+import { Shields } from './shields.ts'
+import { changeShare, inviteGuest, removeShare } from './writer.ts'
 
 let server: TestServer
 beforeEach(async () => {
@@ -48,7 +53,7 @@ describe('étanchéité', () => {
     const { withTree, without } = schemaTables()
     expect(withTree.map(({ name }) => name).sort()).toEqual([...TREE_TABLES].sort())
     expect(withTree.every(({ isRequired }) => isRequired)).toBe(true)
-    expect(without.sort()).toEqual(['accounts', 'sessions', 'trees', 'users', 'verifications'])
+    expect(without.sort()).toEqual(['accounts', 'sessions', 'settings', 'trees', 'users', 'verifications'])
   })
 
   it('aucune requête ne touche une table d’arbre sans identifiant d’arbre', async () => {
@@ -64,7 +69,7 @@ describe('étanchéité', () => {
     for (const folder of ['premier', 'second']) {
       const staged = join(dataDir, 'staging', folder)
       mkdirSync(staged)
-      writeFileSync(join(staged, 'source'), file(...witnesses, '0 @O1@ OBJE', '1 FILE a.jpg', 'une ligne illisible'))
+      writeFileSync(join(staged, 'source'), file(...witnesses, ...person('I7', 'Léa /Témoin/'), '0 @O1@ OBJE', '1 FILE a.jpg', 'une ligne illisible'))
       const request = { dataDir, treeId: id, userId: 'local', folder, fileName: 'a', fileHash: 'a', fileSize: 1, isConfirmed: true, answers: {} }
       expect(await runImport(server.db, request)).toEqual({ state: 'done' })
       const { id: jean } = (await server.people(id, 'jean'))[0]!
@@ -74,6 +79,14 @@ describe('étanchéité', () => {
       await server.mark(id, jean, 'death', false)
     }
     await server.call('GET', '/trees')
+    const scope = openTree(server.db, 'local', id)!
+    inviteGuest(server.db, scope, 'cousine@example.com', { role: 'reader', seesLiving: false })
+    const [guest] = readShares(server.db, scope)
+    changeShare(server.db, scope, guest!.userId, { role: 'editor' })
+    const shields = new Shields()
+    const shared = openTree(server.db, guest!.userId, id)!
+    expect(readCompactTree(server.db, shared, shields)!.people.some(({ isHidden }) => isHidden)).toBe(true)
+    removeShare(server.db, scope, guest!.userId)
     await server.report(id)
     await server.details(id, (await server.people(id, 'rose'))[0]!.id)
     await server.call('GET', '/search?q=jean')
@@ -81,7 +94,10 @@ describe('étanchéité', () => {
     await server.call('GET', `/trees/${id}/media/${media}/0`)
     await server.call('DELETE', `/trees/${id}`)
 
-    const touching = queries.filter((query) => TREE_TABLES.some((table) => query.includes(`"${table}"`)))
+    // Les accès se lisent par utilisateur, avant de savoir quels arbres lui sont ouverts, et se suppriment avec lui.
+    const byUser = queries.filter((query) => query.includes('"shares"') && !query.startsWith('insert') && !query.includes('"tree_id" = ?'))
+    expect(byUser.filter((query) => !/"shares"\."user_id" = \?|not exists/.test(query))).toEqual([])
+    const touching = queries.filter((query) => !byUser.includes(query)).filter((query) => TREE_TABLES.some((table) => query.includes(`"${table}"`)))
     for (const table of TREE_TABLES) {
       expect(touching.some((query) => query.includes(`"${table}"`)), table).toBe(true)
     }

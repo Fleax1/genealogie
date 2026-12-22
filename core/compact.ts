@@ -43,6 +43,8 @@ export interface CompactPerson {
   job?: string
   /** Le fichier dit que cette personne ne s'est jamais mariée. */
   isNeverMarried?: true
+  /** Personne vivante que l'utilisateur n'a pas le droit de voir : seule sa place dans l'arbre est envoyée. */
+  isHidden?: true
 }
 
 export interface CompactFamily {

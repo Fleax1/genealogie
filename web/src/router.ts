@@ -10,6 +10,8 @@ import LinkPage from './pages/LinkPage.vue'
 import MissingPage from './pages/MissingPage.vue'
 import PeoplePage from './pages/PeoplePage.vue'
 import PersonPage from './pages/PersonPage.vue'
+import PrivacyPage from './pages/PrivacyPage.vue'
+import SharePage from './pages/SharePage.vue'
 import TreePage from './pages/TreePage.vue'
 
 export const router = createRouter({
@@ -20,6 +22,7 @@ export const router = createRouter({
     { path: '/', name: 'home', component: HomePage },
     { path: '/arbres/:treeId(\\d+)', name: 'tree', component: TreePage },
     { path: '/arbres/:treeId(\\d+)/import', name: 'import', component: ImportPage },
+    { path: '/arbres/:treeId(\\d+)/partage', name: 'share', component: SharePage },
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.
     { path: '/arbres/:treeId(\\d+)/famille/:personId(\\d+)?', name: 'family', component: FamilyPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/ascendance', name: 'ascent', component: AscentPage, meta: { isCanvas: true } },
@@ -31,6 +34,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/personnes', name: 'people', component: PeoplePage },
     { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)', name: 'person', component: PersonPage },
     { path: '/compte', name: 'account', component: AccountPage },
+    // Lisible par tous, connecté ou non.
+    { path: '/confidentialite', name: 'privacy', component: PrivacyPage },
     // Le lien de secours s'ouvre sans être connecté.
     { path: '/secours', name: 'emergency', component: EmergencyPage },
     { path: '/:other(.*)*', redirect: { name: 'home' } },

@@ -2,6 +2,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { canEdit, isOwner } from '../../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport as Report, type TreeStatus } from '../../../core/trees.ts'
 import { api } from '../api.ts'
 import ImportReport from '../components/ImportReport.vue'
@@ -13,13 +14,15 @@ import TreeDot from '../components/TreeDot.vue'
 import TreeForm from '../components/TreeForm.vue'
 import { useRoot } from '../root.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatDate, formatNumber, messageOf, STATUS_LABELS, useTrees } from '../trees.ts'
+import { ACCESS_LABELS, formatDate, formatNumber, messageOf, STATUS_LABELS, useTrees } from '../trees.ts'
 
 const { trees, put, remove } = useTrees()
 const router = useRouter()
 const toast = useToast()
 const treeId = Number(useRoute().params.treeId)
 const tree = computed(() => trees.value.find(({ id }) => id === treeId))
+const mayEdit = computed(() => tree.value !== undefined && canEdit(tree.value.access))
+const owns = computed(() => tree.value !== undefined && isOwner(tree.value.access))
 
 const { tree: treeData, error: dataError, reload } = useTreeData(() => treeId)
 
@@ -32,7 +35,7 @@ const isPickingRoot = ref(false)
 const fail = (error: unknown) => toast.add({ title: messageOf(error), color: 'error', icon: 'i-lucide-triangle-alert' })
 
 watch(() => tree.value?.import?.importedAt, async (importedAt) => {
-  if (importedAt === undefined) return
+  if (importedAt === undefined || !owns.value) return
   try {
     report.value = await api.readReport(treeId)
   } catch (error) {
@@ -88,12 +91,20 @@ async function removeTree() {
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
       <TreeDot :color="tree.color" class="size-4!" />
       <h1 class="min-w-0 text-2xl font-semibold tracking-tight break-words text-highlighted sm:text-3xl">{{ tree.name }}</h1>
-      <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+      <UBadge v-if="!owns" variant="subtle" size="lg">{{ ACCESS_LABELS[tree.access.role] }}</UBadge>
+      <div v-else class="flex flex-wrap items-center gap-2 sm:ml-auto">
         <USelect :model-value="tree.status" :items="statusItems" class="w-32" aria-label="État de l’arbre" @update:model-value="changeStatus($event as TreeStatus)" />
+        <UButton color="neutral" variant="subtle" icon="i-lucide-user-round-plus" :to="{ name: 'share', params: { treeId } }">Partager</UButton>
         <UButton color="neutral" variant="subtle" icon="i-lucide-pencil" @click="isEditing = true">Modifier</UButton>
         <UButton color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer</UButton>
       </div>
     </div>
+
+    <p v-if="!owns" class="max-w-prose text-muted">
+      Cet arbre est partagé avec toi.
+      {{ mayEdit ? 'Tu peux tout consulter, choisir l’individu racine et marquer une information « sans objet ». La modification des fiches viendra plus tard.' : 'Tu peux tout consulter, sans rien modifier.' }}
+      <template v-if="!tree.access.seesLiving">Les informations des personnes vivantes sont masquées.</template>
+    </p>
 
     <section v-if="tree.job" class="flex flex-wrap items-center gap-4 rounded-xl p-5 ring ring-default">
       <JobProgress v-if="tree.job.state === 'queued' || tree.job.state === 'running'" :job="tree.job" class="flex-1" />
@@ -105,8 +116,8 @@ async function removeTree() {
 
     <section v-if="!tree.import && !tree.job" class="rounded-xl p-8 text-center ring ring-default">
       <h2 class="text-lg font-semibold text-highlighted">Cet arbre est vide</h2>
-      <p class="mt-1 text-muted">Importe un fichier GEDCOM ou GDZ pour le remplir.</p>
-      <UButton class="mt-5" size="lg" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">Importer un fichier</UButton>
+      <p class="mt-1 text-muted">{{ owns ? 'Importe un fichier GEDCOM ou GDZ pour le remplir.' : 'Son propriétaire n’a pas encore importé de fichier.' }}</p>
+      <UButton v-if="owns" class="mt-5" size="lg" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">Importer un fichier</UButton>
     </section>
 
     <template v-if="tree.import">
@@ -117,13 +128,14 @@ async function removeTree() {
         </div>
       </dl>
 
-      <section aria-labelledby="root-title" class="rounded-xl p-5 ring" :class="tree.root ? 'ring-default' : 'bg-primary/5 ring-primary/40'">
+      <section aria-labelledby="root-title" class="rounded-xl p-5 ring" :class="tree.root || !mayEdit ? 'ring-default' : 'bg-primary/5 ring-primary/40'">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 id="root-title" class="text-sm text-muted">Individu racine (Sosa 1)</h2>
             <p v-if="tree.root" class="text-lg font-semibold text-highlighted">
               <RouterLink :to="{ name: 'person', params: { treeId, personId: tree.root.id } }" class="rounded-sm hover:text-primary hover:underline">{{ tree.root.name }}</RouterLink> <span class="ml-1 text-base font-normal text-muted tabular-nums">{{ tree.root.life }}</span>
             </p>
+            <p v-else-if="!mayEdit" class="max-w-prose text-default">Aucune personne n’est encore choisie.</p>
             <p v-else class="max-w-prose text-default">
               Choisis la personne dont tu remontes l’ascendance, toi par exemple. Tu pourras en changer.
               Pour seulement ouvrir une fiche, va dans <RouterLink :to="{ name: 'people', params: { treeId } }" class="font-medium text-primary underline underline-offset-4">Personnes</RouterLink>.
@@ -131,17 +143,17 @@ async function removeTree() {
           </div>
           <div v-if="tree.root" class="flex flex-wrap gap-2">
             <UButton icon="i-lucide-user-round" :to="{ name: 'person', params: { treeId, personId: tree.root.id } }">Ouvrir la fiche</UButton>
-            <UButton color="neutral" variant="subtle" @click="isPickingRoot = !isPickingRoot">
+            <UButton v-if="mayEdit" color="neutral" variant="subtle" @click="isPickingRoot = !isPickingRoot">
               {{ isPickingRoot ? 'Fermer' : 'Changer de racine' }}
             </UButton>
           </div>
         </div>
-        <PersonPicker v-if="!tree.root || isPickingRoot" :key="tree.import.importedAt" class="mt-4" :tree-id="treeId" @choose="chooseRoot" />
+        <PersonPicker v-if="mayEdit && (!tree.root || isPickingRoot)" :key="tree.import.importedAt" class="mt-4" :tree-id="treeId" @choose="chooseRoot" />
         <UAlert v-if="dataError && !treeData" class="mt-4" color="error" variant="subtle" :description="dataError" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
         <PersonSheet v-else-if="tree.root && treeData?.personOf.has(tree.root.id)" class="mt-6 border-t border-default pt-6" :tree="treeData" :person-id="tree.root.id" />
       </section>
 
-      <section aria-labelledby="report-title" class="space-y-5 rounded-xl p-5 ring ring-default">
+      <section v-if="owns" aria-labelledby="report-title" class="space-y-5 rounded-xl p-5 ring ring-default">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
             <h2 id="report-title" class="text-lg font-semibold text-highlighted">Rapport d’import</h2>

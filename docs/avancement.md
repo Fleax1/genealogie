@@ -8,6 +8,8 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 
 Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lots 8 et 9 à tester. Lot 10 pas commencé.**
 
+Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
+
 | Lot | État |
 | --- | --- |
 | 1. Squelette, tests, lint, Docker | Fait, validé le 21 décembre 2026 |
@@ -16,9 +18,10 @@ Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propri�
 | 4. Fiches et recherche | Fait, navigation validée le 22 décembre 2026 |
 | 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 6. Informations manquantes | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 7. Connexion Google, sauvegardes, mise en ligne | En ligne le 22 décembre 2026, sans vrais arbres. Vérifications à faire (`docs/mise-en-ligne.md`, étape 7) |
+| 7. Connexion Google, sauvegardes, mise en ligne | En ligne le 22 décembre 2026, vrais arbres importés. Vérifications à finir (`docs/mise-en-ligne.md`, étape 7) |
 | 8. Lien de parenté | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 9. Descendance et roue | Fait le 22 décembre 2026, à vérifier à l'écran |
+| Partage. Personnes vivantes, invitations, pages publiques | Fait le 22 décembre 2026, à vérifier en ligne |
 | 10. Métiers normalisés et premières statistiques | À faire |
 | 11. Toutes les statistiques, comparaison | À faire |
 | 12. Période probable | À faire |
@@ -242,6 +245,31 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Pars d'une autre personne avec le bouton à son nom, ou avec « Sa descendance » depuis une carte.
 - Dans « Ascendance », passe à la roue : le père est à gauche, la mère à droite. Zoome, puis touche un secteur.
 
+## Lot Partage. Personnes vivantes, invitations, pages publiques
+
+**Contenu**
+- Masquage des personnes présumées vivantes par le serveur, au choix pour chaque invité. Affichées par défaut.
+- Page « Partager » d'un arbre : invitation par adresse, lecture ou modification, message à copier, changement et retrait immédiats.
+- Écrans d'un invité : ce qu'il ne peut pas faire n'est pas proposé, et le serveur le refuse.
+- « Mon compte » : ajouter un compte Google puis retirer l'ancien, contact public. Un invité peut y supprimer son accès.
+- Accueil public et politique de confidentialité (`/confidentialite`).
+
+**Critères de fin**
+- Aucune réponse du serveur ne laisse passer un mot d'une personne masquée : arbre, fiches, racine, recherche, images. Le même test, fait par le propriétaire, trouve bien ces mots.
+- Chaque route d'un arbre est essayée avec chaque droit. Une route ajoutée plus tard est fermée aux invités tant qu'elle n'est pas dans la liste.
+- Un accès retiré ou un réglage changé agit à la demande suivante.
+- Le propriétaire ne peut pas perdre son accès en changeant de compte Google.
+- La migration garde le compte du propriétaire, ses sessions et ses arbres, après une copie de la base.
+
+**À vérifier par toi**
+- Ajoute ton compte personnel dans « Mon compte », connecte-toi avec, puis retire l'ancien.
+- Invite une adresse Google que tu contrôles, ouvre l'arbre avec elle en navigation privée, coupe « Personnes vivantes visibles » et recharge.
+- Retire l'accès : l'arbre disparaît au rechargement.
+- Lis la politique de confidentialité et choisis le contact à y afficher.
+
+**Reste à essayer avec un vrai invité**
+- La connexion d'une personne absente de la liste des testeurs de Google, l'appli étant en mode « Testing ». La documentation de Google dit que c'est possible, car l'appli ne demande que le nom, l'adresse et le profil. Les tests remplacent Google : ils ne le prouvent pas.
+
 ## Lots suivants de la phase 2
 
 - **Lot 10. Métiers normalisés et premières statistiques** : regroupement des métiers avec texte d'origine conservé, écran de statistiques avec ECharts, métiers et âges, filtres, effectifs, clic vers les fiches.
@@ -329,6 +357,15 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Rapidité mesurée** (lot 9), en local : roue de 10 générations complètes 230 ms, descendance de 3 279 personnes 220 ms.
 - **Base de données** (lot 9) : aucun changement, donc aucune migration.
 
+- **Personnes présumées vivantes** (partage) : `core/privacy.ts` est la seule règle. Une personne sans date n'est tenue pour ancienne que si un fait le prouve : son mariage, ou la naissance d'un descendant par le sang, il y a plus de 100 ans. Aucune moyenne, contrairement aux lacunes. `AFT` ne prouve rien.
+- **Ce qui parle d'elles** (partage) : `core/shield.ts` retire des fiches des défunts les documents que citent les personnes masquées, les textes qui les nomment et leurs témoignages. Un prénom seul suffit sur la fiche d'un proche. Limite : un texte qui parle de quelqu'un sans le nommer, ou une photo sans légende, n'est pas reconnu.
+- **Lecture d'un arbre** (partage) : toute lecture passe par `server/trees/person-queries.ts`, qui applique le masquage. Les calculs du navigateur, descendance, roue et statistiques à venir comprises, partent de l'arbre déjà masqué. Une nouvelle route qui lit la base doit passer par `Shields`.
+- **Droits** (partage) : `openTree` donne le droit et la visibilité, relus à chaque demande. `GUEST_ROUTES`, dans `server/api.ts`, liste ce qu'un invité peut demander ; tout le reste est au propriétaire.
+- **Invité** (partage) : son compte est créé à l'invitation, sans possibilité d'inscription. Il est effacé avec son dernier accès. Seuls l'adresse et l'identifiant Google sont gardés, et l'adresse IP des sessions ne l'est plus.
+- **`OWNER_EMAIL`** (partage) : appliqué au premier démarrage, puis seulement si sa valeur change. Le changement de compte fait dans l'appli n'est donc pas annulé, et ce réglage reste un recours.
+- **Politique de confidentialité** (partage) : `web/src/pages/PrivacyPage.vue` décrit ce que fait le code. À relire quand la connexion, le partage ou les sauvegardes changent.
+- **Rapidité mesurée** (partage), en local avec 50 000 individus : 2,4 s pour préparer le masquage, une fois par import et par jour, puis 0,15 s de plus par chargement de l'arbre.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -337,6 +374,8 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## À prévoir dans un lot suivant
 
+- **Phase 3** : ouvrir la modification des fiches aux invités « Modification ». Un portrait passe par le masquage des images (`Shield.media`).
+- **Statistiques (lots 10 et 11)** : écarter les personnes masquées (`isHidden`) des effectifs.
 - **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
 
 ## À décider
@@ -345,6 +384,8 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## Idées hors lot
 
+- Prévenir l'invité par e-mail : l'appli n'en envoie pas aujourd'hui, le propriétaire copie un message.
+- Le test de restauration en ligne de commande (`server/backup/backup.test.ts`) a échoué une fois sur cinq lancements, machine chargée : la saisie de la clé n'a pas été lue. Constaté au lot Partage, cause non trouvée.
 - La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.
 - Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.
 - Garder les filtres enregistrés sur le serveur, pour les retrouver sur un autre appareil.

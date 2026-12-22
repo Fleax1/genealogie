@@ -38,9 +38,9 @@ export type Statuses = Readonly<Record<MissingField, FieldStatus>>
 export const BIRTH_TAGS = ['BIRT', 'CHR', 'BAPM']
 export const DEATH_TAGS = ['DEAT', 'BURI', 'CREM']
 
-const YEAR = 365.2425
+export const YEAR = 365.2425
 /** Une personne sans décès connu est présumée vivante en dessous de cet âge. */
-const LIFE_YEARS = 100
+export const LIFE_YEARS = 100
 /** En dessous, ni mariage ni métier ne sont réclamés, ni acte pour un enfant vivant. */
 const ADULT_AGE = 15
 /** Écarts moyens, pour situer une personne sans date d'après ses proches. */
@@ -198,7 +198,9 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
   }
 
   function compute(id: number): Statuses {
-    const { birth, death, job } = tree.personOf.get(id) ?? {}
+    const { birth, death, job, isHidden } = tree.personOf.get(id) ?? {}
+    // Rien n'est à chercher sur une personne masquée, et rien n'en est dit.
+    if (isHidden) return Object.fromEntries(MISSING_FIELDS.map((field) => [field, { state: 'none', note: 'Personne vivante, masquée' }])) as unknown as Statuses
     const youth = youthNote(id)
 
     const events = [

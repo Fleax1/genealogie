@@ -11,12 +11,13 @@ import TreeForm from './components/TreeForm.vue'
 import TreeNav from './components/TreeNav.vue'
 import TreeSwitcher from './components/TreeSwitcher.vue'
 import EmergencyPage from './pages/EmergencyPage.vue'
+import PrivacyPage from './pages/PrivacyPage.vue'
 import SignInPage from './pages/SignInPage.vue'
 import { useSession } from './session.ts'
 import { useTrees } from './trees.ts'
 
 const { trees, lastTreeId, refresh, remember } = useTrees()
-const { isLoaded, load, mustSignIn, hasAccount } = useSession()
+const { isLoaded, load, mustSignIn, hasAccount, isOwner } = useSession()
 const route = useRoute()
 const router = useRouter()
 const isCreating = ref(false)
@@ -35,7 +36,7 @@ watch(routeTreeId, (id) => {
 }, { immediate: true })
 // Une fiche met le nom de la personne à la place.
 watch([active, () => route.fullPath], ([tree]) => {
-  if (route.name !== 'person' && route.name !== 'link') document.title = tree && routeTreeId.value ? `${tree.name} · ${APP_NAME}` : APP_NAME
+  if (route.name !== 'person' && route.name !== 'link' && route.name !== 'privacy') document.title = tree && routeTreeId.value ? `${tree.name} · ${APP_NAME}` : APP_NAME
 })
 onMounted(async () => {
   await load()
@@ -48,6 +49,7 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
 <template>
   <UApp :locale="fr" :toaster="{ position: 'bottom-center' }">
     <EmergencyPage v-if="route.name === 'emergency'" />
+    <PrivacyPage v-else-if="route.name === 'privacy'" />
     <SignInPage v-else-if="mustSignIn" />
     <div v-else-if="isLoaded" class="flex flex-col" :class="route.meta.isCanvas ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh'">
       <header class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
@@ -85,8 +87,8 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
       </header>
       <RouterView :key="String(route.params.treeId ?? '')" @create="isCreating = true" />
     </div>
-    <template v-if="isLoaded && !mustSignIn">
-      <TreeForm v-model:open="isCreating" @saved="openImport" />
+    <template v-if="isLoaded && !mustSignIn && route.name !== 'privacy'">
+      <TreeForm v-if="isOwner" v-model:open="isCreating" @saved="openImport" />
       <SearchDialog v-model:open="isSearching" :active="active" />
     </template>
   </UApp>
