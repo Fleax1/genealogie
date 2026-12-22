@@ -158,7 +158,7 @@ Sans l'appli, une archive se lit aussi avec les outils courants : `age -d -i cle
 ## 10. En cas de problème
 
 - **Google est inaccessible, ou ton compte est perdu** : lien de secours, étape 7, point 3. Il dure 15 minutes et sert une fois.
-- **Changer de compte Google** : modifie `OWNER_EMAIL` et redéploie. L'ancien compte et tous les appareils perdent l'accès.
+- **Changer de compte Google** : dans l'appli, étape 10. En secours, modifie `OWNER_EMAIL` et redéploie : les anciens comptes et tous les appareils perdent l'accès.
 - **Un appareil perdu** : « Mon compte », « Déconnecter ». Une session dure 30 jours au plus.
 
 ## 10. Changer de compte Google et inviter
