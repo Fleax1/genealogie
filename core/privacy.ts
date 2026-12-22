@@ -50,12 +50,15 @@ export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRev
     return { ...rest, ...(phrase && !isRevealing(phrase) && { phrase }), ...(place !== undefined && { place: ranks.get(place)! }) }
   }
   const people = tree.people.map((person): CompactPerson => {
-    const { id, sex, birth, death, job, ...rest } = person
+    const { id, sex, birth, death, job, jobs, ...rest } = person
     // Le sexe ne sert qu'à distinguer le père de la mère.
     if (living.has(id)) return { id, given: HIDDEN_NAME, surname: '', ...(sex && index.unions.has(id) && { sex }), isHidden: true }
+    const shownJobs = jobs?.filter(({ text }) => !isRevealing(text))
+    const firstJob = shownJobs ? shownJobs[0]?.text : job && !isRevealing(job) ? job : undefined
     return {
       id, ...rest, ...(sex && { sex }), ...(birth && { birth: readEvent(birth) }), ...(death && { death: readEvent(death) }),
-      ...(job && !isRevealing(job) && { job }),
+      ...(firstJob && { job: firstJob }),
+      ...(shownJobs?.length && { jobs: shownJobs.map(({ text, ...where }) => ({ text, ...readEvent(where) })) }),
     }
   })
 

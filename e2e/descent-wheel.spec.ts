@@ -233,7 +233,7 @@ test('les onglets tiennent sur un petit téléphone', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 })
   expect(await page.evaluate('document.documentElement.scrollWidth - innerWidth')).toBe(0)
   const links = await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link').all()
-  expect(links).toHaveLength(6)
+  expect(links).toHaveLength(7)
   let right = 0
   for (const link of links) {
     const box = (await link.boundingBox())!

@@ -29,6 +29,12 @@ export interface CompactEvent {
   hasProof?: true
 }
 
+export interface CompactJob {
+  text: string
+  date?: string
+  place?: number
+}
+
 export interface CompactPerson {
   id: number
   given: string
@@ -41,6 +47,8 @@ export interface CompactPerson {
   birth?: CompactEvent
   death?: CompactEvent
   job?: string
+  /** Tous les métiers du fichier, si `job` ne suffit pas : plusieurs, datés ou situés. */
+  jobs?: CompactJob[]
   /** Le fichier dit que cette personne ne s'est jamais mariée. */
   isNeverMarried?: true
   /** Personne vivante que l'utilisateur n'a pas le droit de voir : seule sa place dans l'arbre est envoyée. */
@@ -87,6 +95,8 @@ export function indexTree({ importedAt, people, families, places = [], marks = {
   }
   return { importedAt, people, personOf: new Map(people.map((person) => [person.id, person])), parentFamilies, unions, places, marks }
 }
+
+export const jobsOf = ({ job, jobs }: CompactPerson): readonly CompactJob[] => jobs ?? (job ? [{ text: job }] : [])
 
 export const hasChildren = ({ unions }: TreeIndex, id: number) => (unions.get(id) ?? []).some(({ children }) => children.length > 0)
 

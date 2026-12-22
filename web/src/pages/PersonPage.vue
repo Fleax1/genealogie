@@ -36,6 +36,7 @@ const previous = computed(() => {
   if (Number(params.treeId) !== treeId) return undefined
   if (name === 'people') return 'Retour à la liste'
   if (name === 'missing') return 'Retour aux informations manquantes'
+  if (name === 'statistics') return 'Retour aux statistiques'
   if (name === 'family') return 'Retour à la vue famille'
   if (name === 'ascent') return 'Retour à l’ascendance'
   if (name === 'wheel') return 'Retour à la roue'
