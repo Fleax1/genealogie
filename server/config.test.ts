@@ -36,7 +36,7 @@ describe('readConfig', () => {
       access: {
         mode: 'google',
         publicUrl: 'https://genealogie.example',
-        ownerEmail: 'proprietaire@example.com',
+        ownerEmails: ['proprietaire@example.com'],
         clientId: 'client',
         clientSecret: 'secret-google',
         sessionSecret: 'x'.repeat(32),
@@ -75,7 +75,12 @@ describe('réglages de la mise en ligne', () => {
     expect(readConfig({ ...online, PUBLIC_URL: 'http://127.0.0.1:3200' }).access).toMatchObject({ publicUrl: 'http://127.0.0.1:3200' })
   })
 
-  it.each(['a@example.com,b@example.com', 'proprietaire'])('refuse l’adresse e-mail « %s »', (email) => {
+  it('accepte plusieurs adresses, avec ou sans espaces et répétitions', () => {
+    const { access } = readConfig({ ...online, OWNER_EMAIL: 'A@example.com, b@example.com,a@example.com' })
+    expect(access).toMatchObject({ ownerEmails: ['a@example.com', 'b@example.com'] })
+  })
+
+  it.each(['a@example.com b@example.com', 'a@example.com,', 'proprietaire'])('refuse l’adresse e-mail « %s »', (email) => {
     expect(() => readConfig({ ...online, OWNER_EMAIL: email })).toThrow(/OWNER_EMAIL/)
   })
 

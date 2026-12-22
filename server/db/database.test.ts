@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { fictionalArchive, file, proofs, witnesses } from '../../tests/support/family.ts'
 import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { dumpTree, startTestServer, temporaryFolder } from '../../tests/support/server.ts'
-import { createTree, ensureOwner, OWNER_ID } from '../trees/writer.ts'
+import { OWNER_ID } from '../trees/queries.ts'
+import { createTree, ensureOwners } from '../trees/writer.ts'
 import { backupDatabase, connect, KEPT_BACKUPS, openDatabase, whenFree } from './database.ts'
 import * as schema from './schema.ts'
 
@@ -42,7 +43,7 @@ describe('openDatabase', () => {
 
   it('copie la base avant une migration, avec ses données d’avant', () => {
     const db = openDatabase(folder)
-    createTree(db, ensureOwner(db), { name: 'Témoin', color: 'teal', status: 'active' })
+    createTree(db, ensureOwners(db), { name: 'Témoin', color: 'teal', status: 'active' })
     db.$client.close()
 
     const updated = openDatabase(folder, { migrations: withExtraMigration('ALTER TABLE trees ADD COLUMN essai text;') })
@@ -58,7 +59,7 @@ describe('openDatabase', () => {
 
   it('refuse de démarrer si une migration échoue, et laisse les données intactes', () => {
     const db = openDatabase(folder)
-    createTree(db, ensureOwner(db), { name: 'Témoin', color: 'teal', status: 'active' })
+    createTree(db, ensureOwners(db), { name: 'Témoin', color: 'teal', status: 'active' })
     db.$client.close()
     const migrations = withExtraMigration('DELETE FROM trees;--> statement-breakpoint\nALTER TABLE absente ADD COLUMN essai text;')
     expect(() => openDatabase(folder, { migrations })).toThrow()
@@ -113,9 +114,9 @@ describe('migration du partage', () => {
       DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
-    ensureOwner(updated, access.ownerEmail)
+    ensureOwners(updated, [ownerProfile.email])
     expect(dumpTree(updated, id)).toEqual(before)
-    expect(updated.$client.prepare('SELECT account_id, email FROM accounts').all()).toEqual([{ account_id: 'google-1', email: access.ownerEmail }])
+    expect(updated.$client.prepare('SELECT account_id, email FROM accounts').all()).toEqual([{ account_id: 'google-1', email: ownerProfile.email }])
     expect(updated.$client.prepare('SELECT ip_address FROM sessions').all()).toEqual([{ ip_address: null }])
     updated.$client.close()
     expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
@@ -178,7 +179,7 @@ describe('copies locales', () => {
 describe('whenFree', () => {
   it('attend la fin d’une autre écriture sans bloquer le serveur', async () => {
     const db = openDatabase(folder, { busyTimeout: 1 })
-    const owner = ensureOwner(db)
+    const owner = ensureOwners(db)
     const other = connect(folder)
     other.$client.exec('BEGIN IMMEDIATE')
     let ticks = 0

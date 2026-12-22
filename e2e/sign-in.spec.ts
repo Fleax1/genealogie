@@ -241,10 +241,9 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await guest.context().close()
 })
 
-test('mon compte : ajouter un compte Google et remplir le contact public', async ({ page }) => {
+test('mon compte : remplir le contact public', async ({ page }) => {
   onlyOnce()
   await signIn(page)
-  await page.route('https://accounts.google.com/**', (route) => route.fulfill({ body: 'Page de Google' }))
   await page.goto('/compte')
   await page.getByLabel('Nom').fill('Camille Fictif')
   await page.getByLabel('Adresse de contact').fill('contact@example.com')
@@ -253,8 +252,4 @@ test('mon compte : ajouter un compte Google et remplir le contact public', async
   await checkBothSizes(page, 'mon-compte')
   await page.goto('/confidentialite')
   await expect(page.getByRole('link', { name: 'contact@example.com' })).toBeVisible()
-  await page.goto('/compte?error=account_in_use')
-  await expect(page.getByText('retire d’abord cet accès')).toBeVisible()
-  await page.getByRole('button', { name: 'Ajouter un compte Google' }).click()
-  await page.waitForURL('https://accounts.google.com/**')
 })

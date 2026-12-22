@@ -6,8 +6,8 @@ export interface GoogleAccess {
   mode: 'google'
   /** Adresse publique, sans chemin ni barre finale. */
   publicUrl: string
-  /** Première adresse du propriétaire. La changer le relie à un autre compte Google. */
-  ownerEmail: string
+  /** Adresses qui ont leur propre espace. Les autres personnes n'entrent que sur invitation. */
+  ownerEmails: string[]
   clientId: string
   clientSecret: string
   sessionSecret: string
@@ -61,14 +61,16 @@ function readAccess(env: Env, host: string): Access {
     throw new Error(`Démarrage refusé : la connexion n’est pas configurée. Il manque ${missing.join(', ')}.`)
   }
   const value = (name: (typeof ACCESS_VARIABLES)[number]) => env[name]!.trim()
-  const ownerEmail = value('OWNER_EMAIL').toLowerCase()
-  if (!/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(ownerEmail)) throw new Error('OWNER_EMAIL doit contenir une seule adresse e-mail.')
+  const ownerEmails = [...new Set(value('OWNER_EMAIL').split(',').map((email) => email.trim().toLowerCase()))]
+  if (!ownerEmails.every((email) => /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(email))) {
+    throw new Error('OWNER_EMAIL doit contenir une adresse e-mail, ou plusieurs séparées par des virgules.')
+  }
   const sessionSecret = value('SESSION_SECRET')
   if (sessionSecret.length < SECRET_MIN) throw new Error(`SESSION_SECRET doit compter au moins ${SECRET_MIN} caractères.`)
   return {
     mode: 'google',
     publicUrl: readPublicUrl(value('PUBLIC_URL')),
-    ownerEmail,
+    ownerEmails,
     clientId: value('GOOGLE_CLIENT_ID'),
     clientSecret: value('GOOGLE_CLIENT_SECRET'),
     sessionSecret,

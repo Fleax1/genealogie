@@ -10,9 +10,17 @@ import { accounts, events, exemptions, familyMembers, imports, individuals, name
 import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
+/**
+ * Premier compte de l'application, le même avec ou sans connexion : ses arbres
+ * le suivent si la base passe de son ordinateur au serveur.
+ */
+export const OWNER_ID = 'local'
+
 export const SETTINGS = {
-  /** Dernière valeur appliquée d'OWNER_EMAIL. */
-  configuredOwner: 'configured-owner-email',
+  /** Adresse du premier compte, celui des arbres d'avant la connexion. */
+  firstOwner: 'configured-owner-email',
+  /** Adresses d'OWNER_EMAIL au dernier démarrage, séparées par des virgules. */
+  owners: 'owner-emails',
   contactName: 'contact-name',
   contactEmail: 'contact-email',
 }
@@ -191,10 +199,19 @@ export function readShares(db: AppDatabase, { treeId }: TreeScope, now = Date.no
 export const hasOpenInvitation = (db: AppDatabase, userId: string, now = Date.now()): boolean =>
   db.select({ treeId: shares.treeId }).from(shares).where(and(eq(shares.userId, userId), gt(shares.expiresAt, now))).get() !== undefined
 
-/** Comptes Google qui ouvrent ce compte. */
-export const readGoogleAccounts = (db: AppDatabase, userId: string) =>
-  db.select({ id: accounts.id, email: accounts.email }).from(accounts).where(eq(accounts.userId, userId)).orderBy(asc(accounts.createdAt)).all()
-    .map(({ id, email }) => ({ id, email: email ?? '' }))
+export const hasGoogleAccount = (db: AppDatabase, userId: string): boolean =>
+  db.select({ id: accounts.id }).from(accounts).where(eq(accounts.userId, userId)).get() !== undefined
+
+/** Adresses qui ont leur propre espace. */
+export const readOwnerEmails = (db: Pick<AppDatabase, 'select'>): string[] =>
+  db.select({ value: settings.value }).from(settings).where(eq(settings.key, SETTINGS.owners)).get()?.value.split(',') ?? []
+
+/** Vrai si cette personne a son propre espace : elle crée des arbres et invite. Faux pour un simple invité. */
+export function hasOwnSpace(db: Pick<AppDatabase, 'select'>, userId: string): boolean {
+  if (userId === OWNER_ID) return true
+  const user = db.select({ email: users.email }).from(users).where(eq(users.id, userId)).get()
+  return !!user?.email && readOwnerEmails(db).includes(user.email)
+}
 
 export const readUserByEmail = (db: Pick<AppDatabase, 'select'>, email: string) =>
   db.select({ id: users.id }).from(users).where(eq(users.email, email)).get()

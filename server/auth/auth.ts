@@ -6,8 +6,7 @@ import * as z from 'zod'
 import type { GoogleAccess } from '../config.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { accounts, sessions, users, verifications } from '../db/schema.ts'
-import { hasOpenInvitation, readGoogleAccounts, readUserByEmail } from '../trees/queries.ts'
-import { OWNER_ID } from '../trees/writer.ts'
+import { hasGoogleAccount, hasOpenInvitation, readOwnerEmails, readUserByEmail } from '../trees/queries.ts'
 import { emergencyIdentifier } from './emergency.ts'
 
 const SESSION_DAYS = 30
@@ -23,22 +22,15 @@ export const AUTH_ROUTES = [
   ['POST', '/auth/emergency'],
 ] as const
 
-/** Relie un second compte Google à celui du propriétaire. Servie à lui seul, une fois connecté. */
-export const LINK_ROUTE = '/auth/link-social'
-
 /**
- * Contrôle avant de relier un compte Google à un compte de l'application, seul moment où l'adresse compte. Ensuite, le
- * compte est reconnu par son identifiant stable.
+ * Contrôle à la première connexion d'un compte Google, seul moment où l'adresse compte. Ensuite, il est reconnu par son
+ * identifiant stable. Un compte Google ouvre un seul compte de l'application, et inversement.
  */
-function refuseLink(db: AppDatabase, userId: string, email: string | undefined): string | undefined {
+function refuseFirstSignIn(db: AppDatabase, userId: string, email: string | undefined): string | undefined {
   if (email === undefined) return REFUSALS.notInvited
-  const holder = readUserByEmail(db, email)
-  if (holder && holder.id !== userId) return REFUSALS.alreadyUsed
-  const linked = readGoogleAccounts(db, userId)
   // Un autre compte Google qui porterait la même adresse n'entre pas.
-  if (linked.some((account) => account.email === email)) return REFUSALS.alreadyUsed
-  if (userId === OWNER_ID) return undefined
-  return linked.length === 0 && hasOpenInvitation(db, userId) ? undefined : REFUSALS.notInvited
+  if (readUserByEmail(db, email)?.id !== userId || hasGoogleAccount(db, userId)) return REFUSALS.alreadyUsed
+  return readOwnerEmails(db).includes(email) || hasOpenInvitation(db, userId) ? undefined : REFUSALS.notInvited
 }
 
 /** Ouvre une session avec le lien de secours créé par server/auth/emergency-link.ts. */
@@ -73,7 +65,7 @@ export function createAuth(db: AppDatabase, access: GoogleAccess) {
       google: {
         clientId: access.clientId,
         clientSecret: access.clientSecret,
-        // Le compte du propriétaire et ceux des invités existent d'avance. Personne ne peut en créer un.
+        // Les comptes de OWNER_EMAIL et ceux des invités existent d'avance. Personne ne peut en créer un.
         disableSignUp: true,
         prompt: 'select_account',
         getAccountFields: (_tokens, { email }) => ({ email: email?.toLowerCase() }),
@@ -82,13 +74,11 @@ export function createAuth(db: AppDatabase, access: GoogleAccess) {
     account: {
       updateAccountOnSignIn: false,
       additionalFields: { email: { type: 'string', required: false } },
-      // Le nouveau compte du propriétaire a une autre adresse : c'est le but.
-      accountLinking: { allowDifferentEmails: true },
     },
     user: {
       validateUserInfo: ({ user, source }) => {
         if (source.action === 'sign-in') return undefined
-        const error = source.action === 'link-account' && user.id ? refuseLink(db, user.id, user.email?.toLowerCase()) : REFUSALS.notInvited
+        const error = source.action === 'link-account' && user.id ? refuseFirstSignIn(db, user.id, user.email?.toLowerCase()) : REFUSALS.notInvited
         return error === undefined ? undefined : { error }
       },
     },

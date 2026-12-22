@@ -12,7 +12,7 @@ Chez l'hébergeur du domaine, ajoute un enregistrement `A` pour `genealogie.anto
 
 Sur <https://console.cloud.google.com/auth/clients>, avec un projet nouveau ou existant :
 
-1. Premier passage seulement : « Get started », nom de l'appli « Généalogie », ton adresse, audience « External ». Laisse l'appli en mode test : voir l'étape 10.
+1. Premier passage seulement : « Get started », nom de l'appli « Généalogie », ton adresse, audience « External ». Laisse l'appli en mode test : voir l'étape 11.
 2. « Clients », « Create client », type « Web application ».
 3. « Authorized redirect URIs » : `https://genealogie.antoineratieuville.fr/api/auth/callback/google`, exactement.
 4. Garde l'identifiant et le secret pour l'étape 5. Google ne montre le secret qu'une fois.
@@ -51,7 +51,7 @@ L'image est construite par GitHub Actions, quand tous les contrôles sont au ver
 | Variable | Valeur |
 | --- | --- |
 | `PUBLIC_URL` | `https://genealogie.antoineratieuville.fr` |
-| `OWNER_EMAIL` | l'adresse de ton premier compte Google. Ensuite, tu en changes dans l'appli (étape 10) |
+| `OWNER_EMAIL` | l'adresse de ton compte Google, ou plusieurs séparées par des virgules : chacune a ses propres arbres (étape 11) |
 | `GOOGLE_CLIENT_ID` | étape 2 |
 | `GOOGLE_CLIENT_SECRET` | étape 2 |
 | `BACKUP_PUBLIC_KEY` | étape 3, elle commence par `age1` |
@@ -166,12 +166,12 @@ Sans l'appli, une archive se lit aussi avec les outils courants : `age -d -i cle
 ## 10. En cas de problème
 
 - **Google est inaccessible, ou ton compte est perdu** : lien de secours, étape 7, point 3. Il dure 15 minutes et sert une fois.
-- **Changer de compte Google** : dans l'appli, étape 10. En secours, modifie `OWNER_EMAIL` et redéploie : les anciens comptes et tous les appareils perdent l'accès.
+- **Compte Google perdu pour de bon** : dans `OWNER_EMAIL`, remplace son adresse par une nouvelle, jamais utilisée dans l'appli, et redéploie. Le nouveau compte reçoit les arbres du premier, qui perd l'accès.
 - **Un appareil perdu** : « Mon compte », « Déconnecter ». Une session dure 30 jours au plus.
 
-## 10. Changer de compte Google et inviter
+## 11. Ajouter un compte et inviter
 
-**Changer de compte.** Connecté avec l'ancien compte, ouvre « Mon compte », « Ajouter un compte Google », et choisis le nouveau. Déconnecte-toi, reconnecte-toi avec lui, puis retire l'ancien. Rien à changer dans Coolify : `OWNER_EMAIL` garde l'ancienne adresse et n'est relu que si tu la modifies. En dernier recours, le lien de secours de l'étape 7 ouvre toujours ton compte.
+**Ajouter un compte à toi.** Dans Coolify, garde l'adresse actuelle dans `OWNER_EMAIL` et ajoute la nouvelle après une virgule : `premiere@exemple.fr,seconde@exemple.fr`. Redéploie. Le nouveau compte part d'un espace vide, le premier garde ses arbres. L'ordre ne compte pas. Ne remplace pas l'adresse actuelle par la nouvelle : les arbres changeraient de compte. Retirer une adresse lui coupe l'accès, mais ses arbres restent enregistrés et reviennent si tu la remets.
 
 **Inviter.** Dans un arbre, « Partager » : saisis l'adresse exacte du compte Google de la personne, puis envoie-lui le message affiché. L'appli n'envoie pas d'e-mail.
 

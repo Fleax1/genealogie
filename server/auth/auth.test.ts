@@ -3,7 +3,8 @@ import type { AccountInfo } from '../../core/account.ts'
 import { fictionalArchive } from '../../tests/support/family.ts'
 import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { startTestServer, type TestServer } from '../../tests/support/server.ts'
-import { createTree, ensureOwner, OWNER_ID } from '../trees/writer.ts'
+import { OWNER_ID } from '../trees/queries.ts'
+import { createTree, ensureOwners } from '../trees/writer.ts'
 import { createEmergencyLink, EMERGENCY_MINUTES } from './emergency.ts'
 
 let server: TestServer
@@ -146,7 +147,7 @@ describe('sessions', () => {
     const response = await browser.request('GET', '/api/account')
     const text = await response.text()
     const { email, devices } = JSON.parse(text) as AccountInfo
-    expect(email).toBe(access.ownerEmail)
+    expect(email).toBe(ownerProfile.email)
     expect(devices.map(({ label, isCurrent }) => [label, isCurrent]).toSorted()).toEqual([['Chrome sur Windows', true], ['Safari sur iPhone', false]])
     for (const { token } of server.db.$client.prepare('SELECT token FROM sessions').all() as { token: string }[]) expect(text).not.toContain(token)
   })
@@ -179,9 +180,9 @@ describe('sessions', () => {
 
   it('changer l’adresse autorisée retire l’accès de l’ancien compte', async () => {
     await browser.signIn(ownerProfile)
-    ensureOwner(server.db, access.ownerEmail)
+    ensureOwners(server.db, [ownerProfile.email])
     expect(await status(browser)).toBe(200)
-    ensureOwner(server.db, 'nouvelle@example.com')
+    ensureOwners(server.db, ['nouvelle@example.com'])
     expect(await status(browser)).toBe(401)
     await browser.signIn(ownerProfile)
     expect(await browser.isSignedIn()).toBe(false)

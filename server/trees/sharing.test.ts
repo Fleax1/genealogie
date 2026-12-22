@@ -9,7 +9,8 @@ import { file, person } from '../../tests/support/family.ts'
 import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { livingArchive, livingFamily, REVEALING } from '../../tests/support/living.ts'
 import { dumpTree, startTestServer, type TestServer } from '../../tests/support/server.ts'
-import { ensureOwner, forgetExpired } from './writer.ts'
+import { OWNER_ID } from './queries.ts'
+import { ensureOwners, forgetExpired } from './writer.ts'
 
 const DAY = 24 * 3600 * 1000
 const guestProfile = { sub: 'google-cousine', email: 'cousine@example.com' }
@@ -100,7 +101,7 @@ describe('invitation', () => {
     const bodies = [
       { email: 'cousine', role: 'reader', seesLiving: true }, { email: 'a@example.com', role: 'owner', seesLiving: true },
       { email: 'a@example.com', role: 'reader' }, { email: 'a@example.com', role: 'reader', seesLiving: 'oui' },
-      { email: access.ownerEmail.toUpperCase(), role: 'reader', seesLiving: true },
+      { email: ownerProfile.email.toUpperCase(), role: 'reader', seesLiving: true },
     ]
     for (const body of bodies) expect(await statusOf(owner, 'POST', `/trees/${id}/shares`, body)).toBe(400)
     expect(await sharesOf(id)).toEqual([])
@@ -117,7 +118,7 @@ describe('invitation', () => {
     expect(await statusOf(guest, 'GET', `/trees/${id}`)).toBe(200)
     forgetExpired(server.db)
     expect((await sharesOf(id)).map(({ email }) => email)).toEqual([guestProfile.email])
-    expect(rows('users').map(({ email }) => email)).toEqual([access.ownerEmail, guestProfile.email])
+    expect(rows('users').map(({ email }) => email)).toEqual([ownerProfile.email, guestProfile.email])
   })
 
   it('dure 30 jours, et une nouvelle invitation relance le délai', async () => {
@@ -218,7 +219,7 @@ describe('droits d’un invité', () => {
     const id = await newTree()
     await invite(id, 'editor')
     const guest = await newGuest()
-    for (const change of [{ name: 'Autre' }, { color: 'rose' }, { status: 'draft' }, { rootId: idsOf(id, 'INDI')[0], name: 'Autre' }]) {
+    for (const change of [{ name: 'Autre' }, { color: 'teal' }, { status: 'draft' }, { rootId: idsOf(id, 'INDI')[0], name: 'Autre' }]) {
       expect(await statusOf(guest, 'PATCH', `/trees/${id}`, change)).not.toBe(200)
     }
     expect((await get<TreeSummary>(owner, `/trees/${id}`)).name).toBe('Arbre fictif')
@@ -229,9 +230,7 @@ describe('droits d’un invité', () => {
     const guest = await newGuest()
     expect(await statusOf(guest, 'POST', '/trees', { name: 'Le mien', color: 'teal' })).toBe(403)
     expect(await statusOf(guest, 'PUT', '/account/contact', { name: 'Pirate', email: '' })).toBe(403)
-    expect(await statusOf(guest, 'DELETE', '/account/google/1')).toBe(403)
-    expect(await statusOf(guest, 'POST', '/auth/link-social', { provider: 'google', callbackURL: '/compte' })).toBe(403)
-    expect(await get<AccountInfo>(guest, '/account')).toMatchObject({ email: guestProfile.email, googleAccounts: [], contact: null, backup: null })
+    expect(await get<AccountInfo>(guest, '/account')).toMatchObject({ email: guestProfile.email, contact: null, backup: null })
   })
 
   it('ne voit pas le nom du fichier importé, qui peut citer quelqu’un', async () => {
@@ -324,60 +323,152 @@ describe('personnes vivantes masquées', () => {
   })
 })
 
-describe('compte Google du propriétaire', () => {
+describe('plusieurs comptes, chacun avec ses arbres', () => {
   const perso = { sub: 'google-perso', email: 'perso@example.com' }
-  const googleAccounts = async () => (await get<AccountInfo>(owner, '/account')).googleAccounts
+  const both = [ownerProfile.email, perso.email]
+  const treesOf = async (one: Browser) => (await get<TreeSummary[]>(one, '/trees')).map(({ name }) => name)
+  const createFor = async (one: Browser, name: string) => {
+    const response = await one.request('POST', '/api/trees', { name, color: 'teal' })
+    expect(response.status).toBe(201)
+    return ((await response.json()) as TreeSummary).id
+  }
+  /** Second compte Google relié au premier, comme une version précédente le permettait. */
+  const linkToFirst = () => {
+    server.db.$client.prepare(`INSERT INTO accounts (id, account_id, provider_id, user_id, email, created_at, updated_at)
+      SELECT 'second', ?, provider_id, user_id, ?, created_at + 1, updated_at FROM accounts WHERE user_id = ?`).run(perso.sub, perso.email, OWNER_ID)
+    // Cette version ne connaissait qu'une adresse.
+    server.db.$client.prepare(`DELETE FROM settings WHERE key = 'owner-emails'`).run()
+  }
 
-  it('relie un second compte, puis retire l’ancien, sans jamais perdre l’accès', async () => {
-    const id = await newTree()
-    const old = new Browser(server)
-    await old.signIn(ownerProfile)
-    const [first] = (await googleAccounts()) as [AccountInfo['googleAccounts'][number]]
-    // Le dernier compte ne se retire pas.
-    expect(await statusOf(owner, 'DELETE', `/account/google/${first.id}`)).toBe(409)
-
-    expect((await owner.link(perso)).searchParams.get('error')).toBeNull()
-    expect((await googleAccounts()).map(({ email }) => email)).toEqual([access.ownerEmail, perso.email])
-    expect(await statusOf(await newGuest(perso), 'GET', `/trees/${id}`)).toBe(200)
-    expect(await statusOf(await newGuest(ownerProfile), 'GET', `/trees/${id}`)).toBe(200)
-
-    expect(await statusOf(owner, 'DELETE', `/account/google/${first.id}`)).toBe(204)
-    expect(await statusOf(owner, 'GET', `/trees/${id}`)).toBe(200)
-    expect(await old.isSignedIn()).toBe(false)
-    expect(await (await newGuest(ownerProfile)).isSignedIn()).toBe(false)
-    expect((await get<AccountInfo>(await newGuest(perso), '/account')).email).toBe(perso.email)
-  })
-
-  it('garde le nouveau compte au redémarrage, tant que le réglage du serveur ne change pas', async () => {
-    await owner.link(perso)
-    const [first] = (await googleAccounts()) as [AccountInfo['googleAccounts'][number]]
-    await owner.request('DELETE', `/api/account/google/${first.id}`)
-    ensureOwner(server.db, access.ownerEmail)
-    expect(await (await newGuest(perso)).isSignedIn()).toBe(true)
-    // Le recours : une autre adresse réglée sur le serveur reprend la main.
-    ensureOwner(server.db, 'secours@example.com')
-    expect(await owner.isSignedIn()).toBe(false)
+  it('le nouveau compte part d’un espace vide, et le premier garde ses arbres', async () => {
+    const id = await newTree('Arbre du premier')
+    const before = dumpTree(server.db, id)
     expect(await (await newGuest(perso)).isSignedIn()).toBe(false)
-    expect(await (await newGuest({ sub: 'google-secours', email: 'secours@example.com' })).isSignedIn()).toBe(true)
+
+    ensureOwners(server.db, both)
+    const second = await newGuest(perso)
+    expect(await get(second, '/session')).toEqual({ mode: 'google', isSignedIn: true, isOwner: true })
+    expect((await get<AccountInfo>(second, '/account')).email).toBe(perso.email)
+    expect(await treesOf(second)).toEqual([])
+    await createFor(second, 'Arbre du second')
+    expect(await treesOf(second)).toEqual(['Arbre du second'])
+    // Le premier reste même connecté.
+    expect(await treesOf(owner)).toEqual(['Arbre du premier'])
+    expect(dumpTree(server.db, id)).toEqual(before)
   })
 
-  it('refuse le compte d’un invité, et un compte non vérifié', async () => {
-    const id = await newTree()
-    await invite(id, 'reader', true, perso.email)
-    expect((await owner.link(perso)).searchParams.get('error')).toBe('account_in_use')
-    await newGuest(perso)
-    expect((await owner.link(perso)).searchParams.get('error')).toBeTruthy()
-    await owner.link({ sub: 'google-x', email: 'x@example.com', email_verified: false })
-    expect(await googleAccounts()).toHaveLength(1)
+  it('chaque route d’un arbre est fermée à l’autre compte, dans les deux sens', async () => {
+    ensureOwners(server.db, both)
+    const second = await newGuest(perso)
+    const [first, other] = [await newTree('Tomas du premier'), await createFor(second, 'Tomas du second')]
+    const [personId, recordId] = [idsOf(first, 'INDI')[0], idsOf(first, 'OBJE')[0]]
+    const before = [dumpTree(server.db, first), dumpTree(server.db, other)]
+    const routes = server.api.routes.filter(({ method, path }) => method !== 'ALL' && path.startsWith('/trees/:treeId'))
+    expect(routes.length).toBeGreaterThan(14)
+    for (const [one, treeId] of [[second, first], [owner, other]] as const) {
+      for (const { method, path } of routes) {
+        const url = path.replace(':treeId', String(treeId)).replace(':personId', String(personId)).replace(':recordId', String(recordId)).replace(/:\w+/g, '0')
+        const response = await one.request(method, `/api${url}`, method === 'GET' || method === 'DELETE' ? undefined : { name: 'Pris', email: 'a@example.com', role: 'reader', seesLiving: true })
+        expect([method, path, response.status, await response.text()]).toEqual([method, path, 404, '{"error":"Cet arbre n’existe pas."}'])
+      }
+    }
+    expect([dumpTree(server.db, first), dumpTree(server.db, other)]).toEqual(before)
+    expect((await get<GlobalSearchResults>(owner, '/search?q=tomas')).total).toBeGreaterThan(0)
+    expect((await get<GlobalSearchResults>(second, '/search?q=tomas')).total).toBe(0)
+    const devices = (await get<AccountInfo>(owner, '/account')).devices
+    expect(await statusOf(second, 'DELETE', `/account/devices/${devices[0]!.id}`)).toBe(404)
+    expect(await owner.isSignedIn()).toBe(true)
+  })
+
+  it('l’un peut inviter l’autre, comme n’importe quel invité', async () => {
+    ensureOwners(server.db, both)
+    const id = await newTree('Partagé')
+    await invite(id, 'reader', false, perso.email)
+    const second = await newGuest(perso)
+    await createFor(second, 'À moi')
+    expect(await treesOf(second)).toEqual(['À moi', 'Partagé'])
+    expect(await (await second.request('GET', `/api/trees/${id}/compact`)).text()).not.toMatch(REVEALING)
+    expect(await statusOf(second, 'PATCH', `/trees/${id}`, { name: 'Pris' })).toBe(403)
     const [{ userId }] = (await sharesOf(id)) as [Share]
     await owner.request('DELETE', `/api/trees/${id}/shares/${userId}`)
-    await owner.link(perso)
-    expect(await googleAccounts()).toHaveLength(2)
+    expect(await treesOf(second)).toEqual(['À moi'])
+    expect(await statusOf(second, 'DELETE', '/account')).toBe(403)
   })
 
-  it('n’invite pas un compte déjà relié', async () => {
-    await owner.link(perso)
-    expect((await invite(await newTree(), 'reader', true, perso.email)).status).toBe(400)
+  it('un invité ajouté à la liste garde ce qu’on partage avec lui, et reçoit son espace', async () => {
+    const id = await newTree('Partagé')
+    await invite(id, 'reader', true, perso.email)
+    const second = await newGuest(perso)
+    expect(await statusOf(second, 'POST', '/trees', { name: 'Non', color: 'teal' })).toBe(403)
+    ensureOwners(server.db, both)
+    await createFor(second, 'À moi')
+    expect(await treesOf(second)).toEqual(['À moi', 'Partagé'])
+  })
+
+  it('sépare deux comptes déjà reliés : les arbres restent au premier', async () => {
+    const id = await newTree('Arbre du premier')
+    const before = dumpTree(server.db, id)
+    linkToFirst()
+    expect(await treesOf(await newGuest(perso))).toEqual(['Arbre du premier'])
+
+    ensureOwners(server.db, [ownerProfile.email])
+    expect(await (await newGuest(perso)).isSignedIn()).toBe(false)
+    expect(await treesOf(await newGuest(ownerProfile))).toEqual(['Arbre du premier'])
+    ensureOwners(server.db, both)
+    expect(await treesOf(await newGuest(perso))).toEqual([])
+    expect(await treesOf(await newGuest(ownerProfile))).toEqual(['Arbre du premier'])
+    expect(dumpTree(server.db, id)).toEqual(before)
+  })
+
+  it.each([['avant l’ajout de l’adresse', false], ['en même temps', true]])('rend les arbres au premier compte s’il avait déjà été retiré, %s', async (_name, isTogether) => {
+    await newTree('Arbre du premier')
+    linkToFirst()
+    server.db.$client.prepare('DELETE FROM accounts WHERE email = ?').run(ownerProfile.email)
+    server.db.$client.prepare('UPDATE users SET email = ? WHERE id = ?').run(perso.email, OWNER_ID)
+    if (!isTogether) ensureOwners(server.db, [ownerProfile.email])
+    ensureOwners(server.db, both.toReversed())
+    expect(await treesOf(await newGuest(ownerProfile))).toEqual(['Arbre du premier'])
+    expect(await treesOf(await newGuest(perso))).toEqual([])
+  })
+
+  it('l’ordre des adresses et les redémarrages ne changent rien', async () => {
+    await newTree('Arbre du premier')
+    ensureOwners(server.db, both.toReversed())
+    const second = await newGuest(perso)
+    await createFor(second, 'Arbre du second')
+    for (const emails of [both, both.toReversed()]) {
+      ensureOwners(server.db, emails)
+      forgetExpired(server.db)
+      expect([await treesOf(owner), await treesOf(second)]).toEqual([['Arbre du premier'], ['Arbre du second']])
+    }
+  })
+
+  it('une adresse retirée perd l’accès sans perdre ses arbres, dans un sens comme dans l’autre', async () => {
+    await newTree('Arbre du premier')
+    ensureOwners(server.db, both)
+    await createFor(await newGuest(perso), 'Arbre du second')
+    for (const [kept, removed, name] of [[ownerProfile, perso, 'Arbre du premier'], [perso, ownerProfile, 'Arbre du second']] as const) {
+      ensureOwners(server.db, [kept.email])
+      ensureOwners(server.db, [kept.email])
+      expect(await (await newGuest(removed)).isSignedIn()).toBe(false)
+      expect(await treesOf(await newGuest(kept))).toEqual([name])
+      ensureOwners(server.db, both)
+    }
+    expect(await treesOf(await newGuest(ownerProfile))).toEqual(['Arbre du premier'])
+    expect(await treesOf(await newGuest(perso))).toEqual(['Arbre du second'])
+  })
+
+  it('le recours : remplacer la seule adresse donne les arbres au nouveau compte', async () => {
+    await newTree('Arbre du premier')
+    ensureOwners(server.db, ['secours@example.com'])
+    expect(await owner.isSignedIn()).toBe(false)
+    expect(await (await newGuest(ownerProfile)).isSignedIn()).toBe(false)
+    expect(await treesOf(await newGuest({ sub: 'google-secours', email: 'secours@example.com' }))).toEqual(['Arbre du premier'])
+  })
+
+  it('ne relie plus un second compte Google', async () => {
+    expect(await statusOf(owner, 'POST', '/auth/link-social', { provider: 'google', callbackURL: '/compte' })).toBe(404)
+    expect(await statusOf(owner, 'DELETE', '/account/google/1')).toBe(404)
   })
 })
 

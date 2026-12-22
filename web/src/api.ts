@@ -57,9 +57,6 @@ export const api = {
   /** Page publique de confidentialité : lisible sans être connecté. */
   readContact: () => call<Contact>('GET', '/contact'),
   saveContact: (contact: Contact) => call<void>('PUT', '/account/contact', contact),
-  /** Relie un autre compte Google à celui qui est connecté. Donne l'adresse de la page de Google. */
-  linkGoogle: () => call<{ url: string }>('POST', '/auth/link-social', { provider: 'google', callbackURL: '/compte', errorCallbackURL: '/compte' }),
-  removeGoogle: (id: string) => call<void>('DELETE', `/account/google/${encodeURIComponent(id)}`),
   deleteAccount: () => call<void>('DELETE', '/account'),
   /** Un appareil, ou tous les autres que celui-ci. */
   disconnect: (deviceId?: string) => call<void>('DELETE', `/account/devices${deviceId === undefined ? '' : `/${encodeURIComponent(deviceId)}`}`),
