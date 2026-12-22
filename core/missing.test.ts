@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { gregorianToJdn } from './calendars.ts'
 import { indexTree, type CompactFamily, type CompactPerson, type CompactTree } from './compact.ts'
-import { assess, eventFrom, type FieldStatus, type MissingField } from './missing.ts'
+import { assess, eventFrom, gapsOf, type FieldStatus, type MissingField } from './missing.ts'
 
 const TODAY = gregorianToJdn(2026, 12, 22)
 type Someone = Partial<CompactPerson> & { id: number }
@@ -222,12 +222,24 @@ describe('enfant vivant de moins de 15 ans', () => {
 
 describe('marquage manuel', () => {
   const marks = { 1: ['birth' as const, 'job' as const] }
-  it('rend une lacune sans objet', () => {
-    expect(status('job', [{ id: 1 }], [], { marks })).toEqual({ state: 'none', note: 'Marqué à la main', isManual: true })
-    expect(status('birth', [{ id: 1, birth: { date: 'ABT 1780' } }], [], { marks })).toMatchObject({ state: 'none', text: 'vers 1780', isManual: true })
+  it('ignore une lacune, sans rien perdre de ce qui est connu', () => {
+    expect(status('job', [{ id: 1 }], [], { marks })).toEqual({ state: 'ignored' })
+    expect(status('birth', [{ id: 1, birth: { tag: 'CHR', date: 'ABT 1780' } }], [], { marks })).toMatchObject({ state: 'ignored', text: 'vers 1780', via: 'Baptême' })
+    expect(gapsOf(assess(indexTree({ importedAt: 1, people: people({ id: 1 }), families: [], marks }), TODAY)(1), ['birth', 'job', 'father'])).toEqual(['father'])
     expect(status('father', [{ id: 1 }], [], { marks }).state).toBe('missing')
   })
   it('s’efface devant une information complète', () => {
     expect(status('birth', [{ id: 1, birth: { date: '1 MAR 1780' } }], [], { marks }).state).toBe('complete')
+  })
+  it('une naissance ignorée garde son lieu, même vague, et n’attend plus son acte', () => {
+    const one = { id: 1, birth: { place: 0 } }
+    const rest = { marks: { 1: ['birth' as const] }, places: ['Pays fictif'] }
+    expect(status('birth', [one], [], rest)).toEqual({ state: 'ignored', note: 'Événement connu, date inconnue' })
+    expect(status('places', [one], [], rest)).toEqual({ state: 'complete', text: 'Pays fictif' })
+    expect(status('record', [one], [], rest)).toEqual({ state: 'none', note: 'Événement ignoré' })
+    // L'acte des autres événements reste à chercher.
+    expect(status('record', [{ ...one, death: { date: '1850' } }], [], rest)).toEqual({ state: 'missing', note: 'Sans acte : décès' })
+    expect(status('record', [{ ...one, death: { date: '1850', hasProof: true } }], [], rest)).toEqual({ state: 'complete', text: '1 sur 1' })
+    expect(status('record', [{ id: 1, birth: { place: 0, hasProof: true } }], [], rest)).toEqual({ state: 'complete', text: '1 sur 1' })
   })
 })

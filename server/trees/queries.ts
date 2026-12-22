@@ -103,7 +103,7 @@ export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): O
 export const readRootId = (db: AppDatabase, { treeId }: TreeScope): number | null =>
   db.select({ rootId: trees.rootId }).from(trees).where(eq(trees.id, treeId)).get()?.rootId ?? null
 
-/** Personnes qui portent un marquage « sans objet ». */
+/** Personnes dont une information est ignorée. */
 export const readMarkedIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>
   db.selectDistinct({ id: exemptions.individualId }).from(exemptions).where(eq(exemptions.treeId, treeId)).all().map(({ id }) => id)
 

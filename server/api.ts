@@ -74,6 +74,7 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['PATCH', /^$/, canEdit],
   ['PUT', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['DELETE', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
+  ['POST', /^\/exemptions$/, canEdit],
   ['POST', /^\/records\/\d+\/edits$/, canModify],
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
@@ -330,12 +331,22 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     return details ? c.json(details) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 404)
   })
 
-  // Information « sans objet » : PUT la marque, DELETE retire la marque.
+  // Information ignorée : PUT la marque, DELETE la signale de nouveau.
   api.on(['PUT', 'DELETE'], '/trees/:treeId/people/:personId/exemptions/:field', async (c) => {
     const [id, field] = [readId(c.req.param('personId')), c.req.param('field')]
     if (!isMissingField(field)) return c.json({ error: 'Cette information n’existe pas.' }, 400)
-    const isDone = id !== undefined && !isHidden(c.get('scope'), id) && (await whenFree(() => markField(db, c.get('scope'), id, field, c.req.method === 'PUT')))
+    const isDone = id !== undefined && !isHidden(c.get('scope'), id) && (await whenFree(() => markField(db, c.get('scope'), [id], field, c.req.method === 'PUT')))
     return isDone ? c.body(null, 204) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 404)
+  })
+
+  // La même chose pour plusieurs personnes : toutes, ou aucune.
+  api.post('/trees/:treeId/exemptions', async (c) => {
+    const { field, isMarked, personIds } = await readJson(c)
+    const isValid = isMissingField(field) && typeof isMarked === 'boolean' && Array.isArray(personIds) && personIds.length > 0 && personIds.every((id) => Number.isSafeInteger(id))
+    if (!isValid) return c.json({ error: 'Cette demande n’est pas comprise.' }, 400)
+    const ids = personIds as number[]
+    const isDone = !ids.some((id) => isHidden(c.get('scope'), id)) && (await whenFree(() => markField(db, c.get('scope'), ids, field, isMarked)))
+    return isDone ? c.body(null, 204) : c.json({ error: 'Une de ces personnes n’est pas dans l’arbre.' }, 404)
   })
 
   /** Réponse à une modification ou à une annulation. */

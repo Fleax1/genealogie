@@ -16,7 +16,7 @@ const family = file(
   '0 @F1@ FAM', '1 HUSB @I2@', '1 WIFE @I3@', '1 CHIL @I1@', '1 CHIL @I4@', '1 MARR', '2 DATE 3 FEB 1800',
 )
 const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name })
-const row = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('link', { name: new RegExp(name) }) })
+const row = (page: Page, name: string) => page.getByRole('row').filter({ has: page.getByRole('rowheader', { name: new RegExp(name) }) })
 const cell = (page: Page, name: string, field: string) => row(page, name).getByRole('button', { name: new RegExp(`^${field} :`) })
 const names = (page: Page) => page.getByRole('rowheader')
 
@@ -80,10 +80,10 @@ test('période probable : dans le tableau, son détail et la fiche', async ({ pa
   const detail = page.getByRole('group', { name: 'Décès' })
   await expect(detail).toContainText(/Au plus tôt\s*Témoin : mariage de Luc Fictif et Rose Témoin, 3 février 1812/)
   await expect(detail).toContainText(/Au plus tard\s*Date du fichier, avant le 5 mai 1820/)
-  await page.getByRole('button', { name: 'Marquer « sans objet »' }).click()
+  await page.getByRole('button', { name: 'Ignorer', exact: true }).click()
   await expect(death.getByTestId('period')).toHaveCount(0)
   await death.click()
-  await page.getByRole('button', { name: 'Retirer « sans objet »' }).click()
+  await page.getByRole('button', { name: 'Signaler à nouveau' }).click()
 
   await page.getByRole('link', { name: /Jean Témoin/ }).click()
   const search = page.getByRole('region', { name: 'Périodes probables' })
@@ -130,11 +130,11 @@ test('filtres combinés avec « Ancêtres directs », enregistrés, puis export�
   expect(text).toContain('Témoin;Pierre;2;vers 1770;Imprécis;3 février 1800;Complet;;Manquant;')
 })
 
-test('marquage « sans objet », gardé après un réimport', async ({ page }) => {
+test('information ignorée, gardée après un réimport', async ({ page }) => {
   await openMissing(page, 'Marquage')
   await cell(page, 'Pierre', 'Métier').click()
-  await page.getByRole('button', { name: 'Marquer « sans objet »' }).click()
-  await expect(cell(page, 'Pierre', 'Métier')).toHaveAttribute('aria-label', 'Métier : sans objet, Marqué à la main')
+  await page.getByRole('button', { name: 'Ignorer', exact: true }).click()
+  await expect(cell(page, 'Pierre', 'Métier')).toHaveAttribute('aria-label', 'Métier : ignoré')
   await tab(page, 'Accueil').click()
   await page.getByRole('link', { name: 'Remplacer par un nouveau fichier' }).click()
   await chooseFile(page, family)
@@ -142,7 +142,7 @@ test('marquage « sans objet », gardé après un réimport', async ({ page }) =
   await expect(counter(page, 'Individus')).toHaveText('5')
   await tab(page, 'Lacunes').click()
   await cell(page, 'Pierre', 'Métier').click()
-  await page.getByRole('button', { name: 'Retirer « sans objet »' }).click()
+  await page.getByRole('button', { name: 'Signaler à nouveau' }).click()
   await expect(cell(page, 'Pierre', 'Métier')).toHaveAttribute('aria-label', 'Métier : manquant')
 })
 
@@ -165,6 +165,69 @@ test('pastilles dans les arbres et mise en évidence', async ({ page }) => {
   await page.keyboard.press('Escape')
   await tab(page, 'Ascendance').click()
   await expect(page.locator('[data-sosa="1"]')).toHaveClass(/has-no-gap/)
+})
+
+test('naissances introuvables : ignorées pour plusieurs personnes, puis depuis une fiche', async ({ page }) => {
+  await createTree(page, treeName('Introuvables'))
+  const unknown = (id: string, name: string, ...rest: string[]) => [`0 @${id}@ INDI`, `1 NAME ${name} /Fictif/`, '1 SEX F', ...rest]
+  await chooseFile(page, file(
+    ...unknown('I1', 'Aline', '1 BIRT', '2 PLAC Pays fictif', '1 DEAT', '2 DATE 1850'), ...unknown('I2', 'Berthe'), ...unknown('I3', 'Colette', '1 BIRT', '2 DATE ABT 1790'),
+    ...born('I4', 'Zoé /Fictif/', 'F', '4 MAY 1804', 'Testigny'), '0 @F1@ FAM', '1 WIFE @I1@', '1 CHIL @I2@',
+  ))
+  await page.getByRole('button', { name: /Aline Fictif/ }).click()
+  await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
+  await tab(page, 'Lacunes').click()
+  await expect(cell(page, 'Aline', 'Acte')).toHaveAttribute('aria-label', 'Acte : manquant, Sans acte : naissance, décès')
+
+  await page.getByRole('button', { name: 'Choisir des personnes' }).click()
+  const bar = page.getByRole('region', { name: 'Personnes choisies' })
+  const ignore = bar.getByRole('button', { name: 'Ignorer', exact: true })
+  await expect(ignore).toBeDisabled()
+  await page.getByRole('checkbox', { name: /Aline/ }).check()
+  await bar.getByRole('button', { name: 'Tout cocher (4)' }).click()
+  await expect(bar).toContainText('4 personnes choisies')
+  await page.getByRole('checkbox', { name: /Colette/ }).uncheck()
+  const ignoreBirths = async () => {
+    await ignore.click()
+    await page.getByRole('group', { name: 'Ignorer' }).getByRole('button', { name: /^Naissance\s*2 personnes/ }).click()
+  }
+  await ignoreBirths()
+  await expect(page.getByText('Naissance, 2 personnes', { exact: true })).toBeVisible()
+  await expect(cell(page, 'Berthe', 'Naissance')).toHaveAttribute('aria-label', 'Naissance : ignoré')
+  await page.getByRole('button', { name: 'Annuler', exact: true }).click()
+  await expect(cell(page, 'Berthe', 'Naissance')).toHaveAttribute('aria-label', 'Naissance : manquant')
+  await ignoreBirths()
+  if (process.env.SHOTS) await page.waitForTimeout(600)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/choix-${test.info().project.name}.png` })
+  await bar.getByRole('button', { name: 'Terminer' }).click()
+  await expect(cell(page, 'Aline', 'Naissance')).toHaveAttribute('aria-label', 'Naissance : ignoré, Événement connu, date inconnue')
+  // Le lieu, même vague, reste, et l'acte de naissance n'est plus demandé.
+  await expect(cell(page, 'Aline', 'Lieux')).toContainText('Pays fictif')
+  await expect(cell(page, 'Aline', 'Acte')).toHaveAttribute('aria-label', 'Acte : manquant, Sans acte : décès')
+  await expect(cell(page, 'Berthe', 'Naissance')).toHaveAttribute('aria-label', 'Naissance : ignoré')
+  await expect(cell(page, 'Berthe', 'Naissance').getByTestId('period')).toHaveCount(0)
+  await expect(cell(page, 'Colette', 'Naissance')).toHaveAttribute('aria-label', 'Naissance : imprécis, vers 1790')
+  await filterState(page, 'Naissance', 'Ignoré')
+  await expect(names(page)).toHaveText([/Aline/, /Berthe/])
+
+  await page.getByRole('button', { name: 'Choisir des personnes' }).click()
+  await bar.getByRole('button', { name: 'Tout cocher (2)' }).click()
+  await bar.getByRole('button', { name: 'Signaler à nouveau' }).click()
+  await page.getByRole('group', { name: 'Signaler à nouveau' }).getByRole('button', { name: /^Naissance/ }).click()
+  await expect(page.getByText('Personne ne correspond à ces filtres.')).toBeVisible()
+  await bar.getByRole('button', { name: 'Terminer' }).click()
+  await page.getByRole('button', { name: 'Tout effacer' }).click()
+
+  await page.getByRole('link', { name: /Berthe Fictif/ }).click()
+  const gaps = page.getByRole('region', { name: 'À chercher' })
+  await gaps.getByRole('button', { name: 'Naissance : manquant' }).click()
+  await page.getByRole('button', { name: 'Ignorer', exact: true }).click()
+  await expect(gaps.getByRole('button', { name: 'Naissance : ignoré' })).toBeVisible()
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fiche-ignoree-${test.info().project.name}.png` })
+  await page.reload()
+  await gaps.getByRole('button', { name: 'Naissance : ignoré' }).click()
+  await page.getByRole('button', { name: 'Signaler à nouveau' }).click()
+  await expect(gaps.getByRole('button', { name: 'Naissance : manquant' })).toBeVisible()
 })
 
 test('enfant vivant : ni métier ni mariage réclamé avant ses 15 ans', async ({ page }) => {

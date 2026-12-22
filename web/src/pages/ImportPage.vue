@@ -74,7 +74,7 @@ const unanswered = computed(
 
 /** Ce que perd l'arbre si la personne n'est pas retrouvée. */
 const lossOf = ({ isRoot, isMarked }: ImportQuestion) =>
-  [isRoot && 'Tu choisiras une nouvelle racine après l’import.', isMarked && 'Ses marquages « sans objet » seront perdus.'].filter(Boolean).join(' ')
+  [isRoot && 'Tu choisiras une nouvelle racine après l’import.', isMarked && 'Ses informations ignorées seront de nouveau signalées.'].filter(Boolean).join(' ')
 
 async function act(action: () => Promise<unknown>) {
   isWaiting.value = true
@@ -163,7 +163,7 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
           <fieldset v-if="question.candidates.length > 0" class="space-y-3 rounded-lg bg-warning/10 p-4">
             <legend class="sr-only">Retrouver {{ question.person.name }}</legend>
             <p class="text-default">
-              {{ question.isRoot ? 'La racine de l’arbre est' : 'Tu as marqué des informations « sans objet » pour' }}
+              {{ question.isRoot ? 'La racine de l’arbre est' : 'Tu as ignoré des informations pour' }}
               <strong>{{ question.person.name }}</strong> <span class="text-muted">{{ question.person.life }}</span>.
               Qui est-ce dans le nouveau fichier ?
             </p>
@@ -215,7 +215,7 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
         />
         <p class="text-sm text-muted">
           {{ tree.import
-            ? 'Rien n’est remplacé sans ta confirmation. Les modifications faites dans l’appli sont remplacées par le fichier. La racine et les marquages « sans objet » sont conservés.'
+            ? 'Rien n’est remplacé sans ta confirmation. Les modifications faites dans l’appli sont remplacées par le fichier. La racine et les informations ignorées sont conservées.'
             : 'Le fichier reste dans l’appli. Il n’est envoyé à aucun service extérieur.' }}
         </p>
       </template>

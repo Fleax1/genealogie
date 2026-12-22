@@ -193,6 +193,10 @@ describe('avancement des recherches', () => {
     // Aucune union connue : le mariage est sans objet.
     expect(rows[0]!.fields.marriage).toEqual({ missing: [], vague: [], complete: [] })
   })
+  it('ne compte pas une information ignorée', () => {
+    const rows = completenessByGeneration(selection, ancestors, assess({ ...tree, marks: { 3: ['birth'] } }, TODAY))
+    expect(rows[1]!.fields.birth).toEqual({ missing: [], vague: [2], complete: [] })
+  })
   it('suit le côté choisi, et se passe d’une racine', () => {
     expect(completenessByGeneration(select(people, families, [], {}, (id) => id < 3), ancestors, statusesOf, 'paternal')[1]!.places).toEqual({ found: 1, expected: 1 })
     expect(completenessByGeneration(selection, undefined, statusesOf).map(({ ids }) => ids)).toEqual([[1, 2, 3, 4]])

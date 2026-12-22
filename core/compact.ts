@@ -10,7 +10,7 @@ export interface CompactTree {
   families: CompactFamily[]
   /** Lieux nettoyés, chacun une fois. Les événements citent leur rang. */
   places?: string[]
-  /** Informations marquées « sans objet » à la main, par personne. */
+  /** Informations ignorées à la main, par personne. */
   marks?: Marks
 }
 

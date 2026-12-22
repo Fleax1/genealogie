@@ -360,7 +360,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 **Critères de fin**
 - L'exemple du cahier des charges, 1812 et 1820, a son test, dans `core/` et à l'écran.
 - Chaque règle a ses tests, avec baptême, père mort avant la naissance, adoption, filiation incertaine, remariage, dates contradictoires et boucle.
-- Rien n'est annoncé pour une personne présumée vivante, masquée ou marquée « sans objet ». Un invité qui ne voit pas les vivants ne reçoit pas la date d'un acte où un défunt était leur témoin.
+- Rien n'est annoncé pour une personne présumée vivante, masquée, ou dont l'information est ignorée. Un invité qui ne voit pas les vivants ne reçoit pas la date d'un acte où un défunt était leur témoin.
 
 **À vérifier par toi**
 - Dans « Lacunes », lis quelques périodes sous « Manquant », puis touche une case : les deux indices sont-ils justes ?
@@ -459,7 +459,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
   - `NO MARR` sans période vaut « sans objet ». Selon la norme, un événement vide, sans date, lieu ni `Y`, n'est pas un événement connu ;
   - une source ou une image compte comme acte si elle est citée par l'événement, même dans une note, pas si elle est citée par la fiche entière.
 - **Époque estimée** (lot 6) : naissance d'après les proches directs, 30 ans par génération, 25 ans au mariage, 60 ans au décès. Constantes de `core/missing.ts`, utilisées pour ce tableau seulement, pas pour la confidentialité.
-- **Marquages « sans objet »** (lot 6) : table `exemptions`. Une personne marquée est traitée comme la racine au réimport : elle est retrouvée, ou une question est posée. Un marquage s'efface devant une information devenue complète.
+- **Informations ignorées** (lot 6, complété à la demande du propriétaire le 22 décembre 2026) : remplacent le marquage « sans objet » fait à la main, avec un état « Ignoré » qui se filtre à part. Les anciens marquages deviennent « Ignoré ». Se font aussi pour plusieurs personnes (bouton « Choisir » des Lacunes) et depuis la fiche (« À chercher »). Table `exemptions`, inchangée. Une personne marquée est traitée comme la racine au réimport : elle est retrouvée, ou une question est posée. Un marquage s'efface devant une information devenue complète.
 - **Migration du lot 6** : la preuve de chaque événement est relue dans les fiches déjà en base, sans réimport. Environ 2 secondes pour 50 000 individus, après une copie de la base.
 - **Pastilles** (lot 6) : elles comptent les informations manquantes, pas les imprécises, et seulement pour les colonnes affichées dans le tableau.
 - **Filtres enregistrés et colonnes** (lot 6) : gardés dans le navigateur et communs à tous les arbres. Un filtre enregistré retient aussi « Ancêtres directs ».

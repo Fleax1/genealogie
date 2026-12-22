@@ -92,7 +92,7 @@ export interface ImportQuestion {
   /** Une personne en place qui porte un réglage. */
   person: PersonSummary
   isRoot: boolean
-  /** Vrai si une information y est marquée « sans objet ». */
+  /** Vrai si une information y est ignorée. */
   isMarked: boolean
   /** Vide si personne ne lui ressemble dans le nouveau fichier. */
   candidates: ImportCandidate[]

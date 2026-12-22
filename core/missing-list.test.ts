@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { gregorianToJdn } from './calendars.ts'
 import { indexTree, type CompactPerson } from './compact.ts'
 import { assess } from './missing.ts'
-import { countStates, listMissing, missingCsv, type MissingFilter, type MissingSort } from './missing-list.ts'
+import { countStates, listMissing, markable, missingCsv, type MissingFilter, type MissingSort } from './missing-list.ts'
 import { searchPeriods } from './periods.ts'
 import { buildSearchIndex } from './search.ts'
 
@@ -53,6 +53,27 @@ describe('listMissing', () => {
   })
 })
 
+describe('informations ignorées', () => {
+  const ignoring = assess({ ...tree, marks: { 2: ['birth'], 4: ['birth'] } }, gregorianToJdn(2026, 12, 22))
+  const listed = (filter: Partial<MissingFilter>, sort?: MissingSort) => listMissing({ tree, index, statusesOf: ignoring }, { name: '', place: '', event: 'any', states: {}, ...filter }, sort)
+
+  it('se retrouvent par leur filtre et se rangent après les autres, dans les deux sens', () => {
+    expect(listed({ states: { birth: ['ignored'] } })).toEqual([2, 4])
+    expect(listed({ states: { birth: ['missing', 'vague'] } })).toEqual([])
+    expect(listed({}, { by: 'birth' })).toEqual([3, 1, 2, 4])
+    expect(listed({}, { by: 'birth', isReversed: true })).toEqual([1, 3, 4, 2])
+  })
+  it('sont comptées à part et dites dans le CSV', () => {
+    expect(countStates([1, 2, 3, 4], ignoring).birth).toEqual({ missing: 0, vague: 0, complete: 2, ignored: 2, none: 0 })
+    expect(missingCsv([people[1]!], { fields: ['birth'], statusesOf: ignoring, sosaOf: () => undefined })).toContain('Fictif;Anne;;vers 1775;Ignoré')
+  })
+  it('désigne les personnes d’un choix à qui une action s’applique', () => {
+    expect(markable([1, 2, 3, 4], 'birth', ignoring, true)).toEqual([])
+    expect(markable([1, 2, 3, 4], 'birth', ignoring, false)).toEqual([2, 4])
+    expect(markable([1, 2, 3, 4], 'death', ignoring, true)).toEqual([1, 2, 3, 4])
+  })
+})
+
 describe('missingCsv', () => {
   const csv = (ids: number[], fields: Parameters<typeof missingCsv>[1]['fields']) =>
     missingCsv(ids.map((id) => tree.personOf.get(id)!), { fields, statusesOf, sosaOf: (id) => (id === 1 ? [1n, 12n] : undefined) })
@@ -84,7 +105,7 @@ describe('missingCsv', () => {
 describe('countStates', () => {
   it('compte chaque état, colonne par colonne', () => {
     const counts = countStates([1, 2, 3, 4], statusesOf)
-    expect(counts.death).toEqual({ missing: 3, vague: 1, complete: 0, none: 0 })
-    expect(counts.marriage).toEqual({ missing: 0, vague: 2, complete: 0, none: 2 })
+    expect(counts.death).toEqual({ missing: 3, vague: 1, complete: 0, ignored: 0, none: 0 })
+    expect(counts.marriage).toEqual({ missing: 0, vague: 2, complete: 0, ignored: 0, none: 2 })
   })
 })

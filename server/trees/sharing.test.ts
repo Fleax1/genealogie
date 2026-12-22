@@ -192,7 +192,7 @@ describe('droits d’un invité', () => {
   /** Ce qu'un invité peut demander. Toute autre route d'arbre lui est refusée, même ajoutée plus tard. */
   const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/media/:recordId/:position']
   const MODIFY = ['POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo']
-  const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field']
+  const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions']
 
   it.each([
     ['reader', true, READ], ['reader', false, READ], ['editor', true, [...EDIT, ...MODIFY]], ['editor', false, EDIT],
@@ -305,6 +305,7 @@ describe('personnes vivantes masquées', () => {
     const [paul, , lea] = idsOf(id, 'INDI')
     expect(await statusOf(guest, 'PATCH', `/trees/${id}`, { rootId: lea })).toBe(400)
     expect(await statusOf(guest, 'PUT', `/trees/${id}/people/${lea}/exemptions/job`)).toBe(404)
+    expect(await statusOf(guest, 'POST', `/trees/${id}/exemptions`, { field: 'job', isMarked: true, personIds: [paul, lea] })).toBe(404)
     expect(await statusOf(guest, 'PATCH', `/trees/${id}`, { rootId: paul })).toBe(200)
     expect(rows('exemptions')).toEqual([])
   })

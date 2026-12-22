@@ -5,7 +5,7 @@ import { parseDate, type ParsedDate } from './dates.ts'
 import { eventLabel } from './labels.ts'
 import { displayName, UNNAMED } from './names.ts'
 
-/** Ce qui manque à chaque personne. Seule définition des quatre états : tableau, arbres et export l'utilisent. */
+/** Ce qui manque à chaque personne. Seule définition des états : tableau, arbres et export l'utilisent. */
 
 export const MISSING_FIELDS = ['birth', 'marriage', 'death', 'places', 'job', 'father', 'mother', 'record'] as const
 export type MissingField = (typeof MISSING_FIELDS)[number]
@@ -15,9 +15,11 @@ export const FIELD_LABELS: Record<MissingField, string> = {
 }
 
 /** Du plus au moins urgent à chercher. */
-export const FIELD_STATES = ['missing', 'vague', 'complete', 'none'] as const
+export const FIELD_STATES = ['missing', 'vague', 'complete', 'ignored', 'none'] as const
 export type FieldState = (typeof FIELD_STATES)[number]
-export const STATE_LABELS: Record<FieldState, string> = { missing: 'Manquant', vague: 'Imprécis', complete: 'Complet', none: 'Sans objet' }
+export const STATE_LABELS: Record<FieldState, string> = { missing: 'Manquant', vague: 'Imprécis', complete: 'Complet', ignored: 'Ignoré', none: 'Sans objet' }
+/** Reste à chercher : c'est aussi ce que l'utilisateur peut ignorer, quand rien ne se trouvera. */
+export const isSought = (state: FieldState): boolean => state === 'missing' || state === 'vague'
 
 export interface FieldStatus {
   state: FieldState
@@ -29,10 +31,14 @@ export interface FieldStatus {
   note?: string
   /** Jour julien, pour trier. */
   day?: number
-  /** Marqué « sans objet » par l'utilisateur. */
-  isManual?: true
 }
-export type Statuses = Readonly<Record<MissingField, FieldStatus>>
+/** Événement connu, avec ou sans acte. */
+interface Proof {
+  field: MissingField
+  label: string
+  isKnown: boolean
+}
+export type Statuses = Readonly<Record<MissingField, FieldStatus>> & { readonly proofs?: readonly Proof[] }
 
 /** Événements acceptés, le premier étant celui attendu. */
 export const BIRTH_TAGS = ['BIRT', 'CHR', 'BAPM']
@@ -94,17 +100,30 @@ type StatusesOf = (id: number) => Statuses
 /** États d'une personne, marquages compris. `today` est un jour julien. */
 export const assess = (tree: TreeIndex, today: number): StatusesOf => withMarks(assessFacts(tree, today), tree.marks)
 
-/** Ajoute les marquages « sans objet ». Une marque reste en réserve tant que l'information est complète. */
+/** Un événement au moins, chacun avec ou sans ce qui est attendu. */
+function partsStatus(parts: readonly Pick<Proof, 'label' | 'isKnown'>[], word: string): FieldStatus {
+  if (parts.length === 0) return { state: 'none', note: 'Ni naissance, ni mariage, ni décès connu' }
+  const lacking = parts.filter(({ isKnown }) => !isKnown).map(({ label }) => label)
+  if (lacking.length === 0) return { state: 'complete' }
+  return { state: lacking.length === parts.length ? 'missing' : 'vague', note: `Sans ${word} : ${[...new Set(lacking)].join(', ')}` }
+}
+function recordStatus(proofs: readonly Proof[]): FieldStatus {
+  const proven = proofs.filter(({ isKnown }) => isKnown).length
+  return { ...partsStatus(proofs, 'acte'), ...(proven > 0 && { text: `${proven} sur ${proofs.length}` }) }
+}
+
+/** Ajoute les informations ignorées par l'utilisateur. Une marque reste en réserve tant que l'information est complète. */
 export function withMarks(factsOf: StatusesOf, marks: Marks): StatusesOf {
   return (id) => {
     const facts = factsOf(id)
-    const fields = marks[id]?.filter((field) => facts[field].state === 'missing' || facts[field].state === 'vague') ?? []
+    const fields = marks[id]?.filter((field) => isSought(facts[field].state)) ?? []
     if (fields.length === 0) return facts
-    const changes = fields.map((field) => {
-      const { text } = facts[field]
-      return [field, { state: 'none', ...(text && { text }), note: 'Marqué à la main', isManual: true }]
-    })
-    return { ...facts, ...Object.fromEntries(changes) }
+    const statuses = { ...facts, ...Object.fromEntries(fields.map((field) => [field, { ...facts[field], state: 'ignored' }])) }
+    if (!facts.proofs || !isSought(statuses.record.state)) return statuses
+    // L'acte d'un événement ignoré n'est plus à chercher non plus.
+    const proofs = facts.proofs.filter(({ field, isKnown }) => isKnown || !fields.includes(field))
+    if (proofs.length === facts.proofs.length) return statuses
+    return { ...statuses, record: proofs.length > 0 ? recordStatus(proofs) : { state: 'none', note: 'Événement ignoré' } }
   }
 }
 
@@ -200,13 +219,6 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
     return { ...status, note: [`${count} unions, dont celle avec ${other}`, status.note].filter(Boolean).join('. ') }
   }
 
-  function partsStatus(events: readonly (readonly [label: string, event: CompactEvent])[], isKnown: (event: CompactEvent) => boolean, word: string): FieldStatus {
-    if (events.length === 0) return { state: 'none', note: 'Ni naissance, ni mariage, ni décès connu' }
-    const lacking = events.filter(([, event]) => !isKnown(event)).map(([label]) => label)
-    if (lacking.length === 0) return { state: 'complete' }
-    return { state: lacking.length === events.length ? 'missing' : 'vague', note: `Sans ${word} : ${[...new Set(lacking)].join(', ')}` }
-  }
-
   function compute(id: number): Statuses {
     const { birth, death, job, isHidden } = tree.personOf.get(id) ?? {}
     // Rien n'est à chercher sur une personne masquée, et rien n'en est dit.
@@ -214,12 +226,12 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
     const youth = youthNote(id)
 
     const events = [
-      ...(birth ? [['naissance', birth] as const] : []),
-      ...unionsOf(tree, id).flatMap(({ marriage }) => (marriage ? [['mariage', marriage] as const] : [])),
-      ...(death ? [['décès', death] as const] : []),
+      ...(birth ? [{ field: 'birth' as const, label: 'naissance', event: birth }] : []),
+      ...unionsOf(tree, id).flatMap(({ marriage }) => (marriage ? [{ field: 'marriage' as const, label: 'mariage', event: marriage }] : [])),
+      ...(death ? [{ field: 'death' as const, label: 'décès', event: death }] : []),
     ]
-    const places = [...new Set(events.flatMap(([, { place }]) => (place === undefined ? [] : [tree.places[place]!])))]
-    const proven = events.filter(([, { hasProof }]) => hasProof).length
+    const places = [...new Set(events.flatMap(({ event: { place } }) => (place === undefined ? [] : [tree.places[place]!])))]
+    const proofs = events.map(({ field, label, event }) => ({ field, label, isKnown: event.hasProof === true }))
 
     const parentage = parentageOf(tree, id)
     const parent = (one: number | undefined): FieldStatus => {
@@ -233,14 +245,13 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
       birth: eventStatus(birth),
       marriage: marriageStatus(id, youth),
       death: deathStatus(id, death),
-      places: { ...partsStatus(events, ({ place }) => place !== undefined, 'lieu'), ...(places.length > 0 && { text: places.join(' · ') }) },
+      places: { ...partsStatus(events.map(({ label, event }) => ({ label, isKnown: event.place !== undefined })), 'lieu'), ...(places.length > 0 && { text: places.join(' · ') }) },
       job: job ? { state: 'complete', text: job } : youth ? { state: 'none', note: youth } : { state: 'missing' },
       father: parent(parentage?.father),
       mother: parent(parentage?.mother),
       // L'acte d'un enfant vivant n'est pas à chercher.
-      record: youth && !death && proven === 0
-        ? { state: 'none', note: youth }
-        : { ...partsStatus(events, ({ hasProof }) => hasProof === true, 'acte'), ...(proven > 0 && { text: `${proven} sur ${events.length}` }) },
+      record: youth && !death && !proofs.some(({ isKnown }) => isKnown) ? { state: 'none', note: youth } : recordStatus(proofs),
+      proofs,
     }
   }
 

@@ -57,7 +57,7 @@ async function read(treeId: number, version: string) {
   }
 }
 
-/** Remplace les marquages « sans objet » d'un arbre chargé, sans le relire. */
+/** Remplace les informations ignorées d'un arbre chargé, sans le relire. */
 export function replaceMarks(treeId: number, change: (marks: Marks) => Marks) {
   const tree = loaded.get(treeId)
   if (tree) loaded.set(treeId, { ...tree, marks: change(tree.marks) })

@@ -13,6 +13,7 @@ import EventItem from './EventItem.vue'
 import MediaViewer from './MediaViewer.vue'
 import PeriodClues from './PeriodClues.vue'
 import PersonFamily from './PersonFamily.vue'
+import PersonGaps from './PersonGaps.vue'
 import PersonLink from './PersonLink.vue'
 import RecordEditor from './RecordEditor.vue'
 
@@ -95,6 +96,8 @@ watch(() => props.personId, () => {
 <template>
   <div class="space-y-10">
     <PersonFamily :tree="tree" :person-id="personId" />
+
+    <PersonGaps :tree="tree" :person-id="personId" />
 
     <section v-if="periods.length > 0" aria-label="Périodes probables">
       <h3 class="text-lg font-semibold text-highlighted">Périodes probables</h3>

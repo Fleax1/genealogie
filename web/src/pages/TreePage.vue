@@ -103,8 +103,8 @@ async function removeTree() {
 
     <p v-if="!owns" class="max-w-prose text-muted">
       Cet arbre est partagé avec toi.
-      <template v-if="canModify(tree.access)">Tu peux tout consulter, modifier les fiches, choisir l’individu racine et marquer une information « sans objet ». Tes changements sont gardés dans l’<RouterLink :to="{ name: 'history', params: { treeId } }" class="text-primary underline underline-offset-4">historique</RouterLink>.</template>
-      <template v-else-if="mayEdit">Tu peux tout consulter, choisir l’individu racine et marquer une information « sans objet ».</template>
+      <template v-if="canModify(tree.access)">Tu peux tout consulter, modifier les fiches, choisir l’individu racine et ignorer une information introuvable. Tes changements sont gardés dans l’<RouterLink :to="{ name: 'history', params: { treeId } }" class="text-primary underline underline-offset-4">historique</RouterLink>.</template>
+      <template v-else-if="mayEdit">Tu peux tout consulter, choisir l’individu racine et ignorer une information introuvable.</template>
       <template v-else>Tu peux tout consulter, sans rien modifier.</template>
       <template v-if="!tree.access.seesLiving">Les informations des personnes vivantes sont masquées.</template>
     </p>

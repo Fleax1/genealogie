@@ -10,7 +10,7 @@ export interface TreeAccess {
   /** Faux : les personnes vivantes arrivent masquées. */
   seesLiving: boolean
 }
-/** Choisir la racine et marquer une information « sans objet ». */
+/** Choisir la racine et ignorer une information introuvable. */
 export const canEdit = ({ role }: TreeAccess): boolean => role !== 'reader'
 /**
  * Modifier les fiches et lire leur historique. Il faut voir les personnes vivantes : sinon on corrigerait une fiche dont une

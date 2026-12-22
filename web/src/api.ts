@@ -78,8 +78,9 @@ export const api = {
   /** null tant qu'aucun fichier n'a été importé. */
   readCompactTree: (id: number) => call<CompactTree | null>('GET', `/trees/${id}/compact`),
   readPerson: (treeId: number, id: number) => call<PersonDetails>('GET', `/trees/${treeId}/people/${id}`),
-  markField: (treeId: number, personId: number, field: MissingField, isMarked: boolean) =>
-    call<void>(isMarked ? 'PUT' : 'DELETE', `/trees/${treeId}/people/${personId}/exemptions/${field}`),
+  /** Ignore une information pour ces personnes, ou la signale de nouveau. */
+  markField: (treeId: number, personIds: readonly number[], field: MissingField, isMarked: boolean) =>
+    call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
   editRecord: (treeId: number, recordId: number, revision: string, edit: RecordEdit) =>
     call<EditAnswer>('POST', `/trees/${treeId}/records/${recordId}/edits`, { revision, edit }),
   readHistory: (treeId: number, { person, before }: { person?: number | undefined; before?: number | undefined }) => {

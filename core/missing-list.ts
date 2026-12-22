@@ -1,5 +1,5 @@
 import type { CompactEvent, CompactPerson, TreeIndex } from './compact.ts'
-import { FIELD_LABELS, FIELD_STATES, MISSING_FIELDS, STATE_LABELS, type FieldState, type FieldStatus, type MissingField, type Statuses } from './missing.ts'
+import { FIELD_LABELS, FIELD_STATES, isSought, MISSING_FIELDS, STATE_LABELS, type FieldState, type FieldStatus, type MissingField, type Statuses } from './missing.ts'
 import { PERIOD_FIELDS, type Periods } from './periods.ts'
 import { listByName, searchPeople, type SearchIndex } from './search.ts'
 import { searchKey } from './text.ts'
@@ -64,12 +64,13 @@ export function listMissing({ tree, index, statusesOf, isKept }: MissingSource, 
     const { state, day = Infinity } = statusesOf(id)[by]
     return [id, { state: FIELD_STATES.indexOf(state), day }]
   }))
-  const last = FIELD_STATES.indexOf('none')
+  /** Rien à chercher : toujours à la fin. */
+  const last = FIELD_STATES.indexOf('ignored')
   const turn = isReversed ? -1 : 1
   // Le tri est stable : à égalité, l'ordre des noms reste.
   return ids.sort((a, b) => {
     const [one, other] = [keys.get(a)!, keys.get(b)!]
-    if (one.state !== other.state) return one.state === last ? 1 : other.state === last ? -1 : turn * (one.state - other.state)
+    if (one.state !== other.state) return (one.state >= last || other.state >= last ? 1 : turn) * (one.state - other.state)
     return one.day === other.day ? 0 : turn * (one.day < other.day ? -1 : 1)
   })
 }
@@ -78,13 +79,20 @@ export type StateCounts = Record<MissingField, Record<FieldState, number>>
 
 /** Nombre de personnes dans chaque état, par colonne. */
 export function countStates(ids: Iterable<number>, statusesOf: (id: number) => Statuses): StateCounts {
-  const counts = Object.fromEntries(MISSING_FIELDS.map((field) => [field, { missing: 0, vague: 0, complete: 0, none: 0 }])) as StateCounts
+  const counts = Object.fromEntries(MISSING_FIELDS.map((field) => [field, { missing: 0, vague: 0, complete: 0, ignored: 0, none: 0 }])) as StateCounts
   for (const id of ids) {
     const statuses = statusesOf(id)
     for (const field of MISSING_FIELDS) counts[field][statuses[field].state]++
   }
   return counts
 }
+
+/** Personnes, parmi celles choisies, dont l'information peut être ignorée, ou de nouveau signalée. */
+export const markable = (ids: Iterable<number>, field: MissingField, statusesOf: (id: number) => Statuses, isMarked: boolean): number[] =>
+  [...ids].filter((id) => {
+    const { state } = statusesOf(id)[field]
+    return isMarked ? isSought(state) : state === 'ignored'
+  })
 
 /** Explication qui suit un état : « Imprécis (baptême) ». */
 export const statusDetail = ({ via, note }: FieldStatus): string => [via, note].filter(Boolean).join('. ')

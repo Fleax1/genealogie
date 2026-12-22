@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { useToast } from '@nuxt/ui/composables'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { FIELD_LABELS, MISSING_FIELDS, STATE_LABELS, type MissingField } from '../../../core/missing.ts'
 import { countStates, listMissing, missingCsv, type PlaceEvent } from '../../../core/missing-list.ts'
 import { canEdit } from '../../../core/sharing.ts'
 import { listByName } from '../../../core/search.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
+import GapSelection from '../components/GapSelection.vue'
 import MissingTable from '../components/MissingTable.vue'
 import MissingTree from '../components/MissingTree.vue'
 import { emptyFilter, filterOf, missingSort as sort, savedFilters, shownFields, useMissing, type SavedFilter } from '../missing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { messageOf, plural, useTrees } from '../trees.ts'
+import { plural, useTrees } from '../trees.ts'
 
 const { trees } = useTrees()
 const treeId = Number(useRoute().params.treeId)
@@ -69,13 +70,23 @@ function apply({ filter: saved, ancestors: wanted }: SavedFilter) {
   update(wanted ? { side: undefined, from: undefined, to: undefined, ...wanted, isOn: hasRoot.value } : { isOn: false })
 }
 
-async function change(id: number, field: MissingField, isMarked: boolean) {
-  try {
-    await mark(id, field, isMarked)
-  } catch (cause) {
-    toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
-  }
+/** Personnes cochées. undefined : le tableau n'a pas de cases à cocher. */
+const selection = ref<ReadonlySet<number>>()
+const isMarking = ref(false)
+function toggle(id: number) {
+  const next = new Set(selection.value)
+  if (!next.delete(id)) next.add(id)
+  selection.value = next
 }
+async function markMany(people: number[], field: MissingField, isMarked: boolean) {
+  isMarking.value = true
+  await mark(people, field, isMarked)
+  isMarking.value = false
+}
+// Un autre import ou une fiche supprimée change les personnes : le choix ne garde que celles qui restent.
+watch(() => tree.value?.personOf, (personOf) => {
+  if (personOf && selection.value) selection.value = new Set([...selection.value].filter((id) => personOf.has(id)))
+})
 
 function download() {
   if (!tree.value || !statusesOf.value || !periodsOf.value) return
@@ -96,6 +107,12 @@ function download() {
         <h1 class="text-xl font-semibold tracking-tight text-highlighted sm:text-2xl">Informations manquantes</h1>
         <p v-if="tree" class="text-sm text-muted tabular-nums" role="status">{{ plural(ids.length, 'personne') }}</p>
         <div v-if="tree" class="flex gap-2 sm:ml-auto">
+          <UButton
+            v-if="canEdit(summary.access)" color="neutral" :variant="selection ? 'soft' : 'outline'" icon="i-lucide-list-checks" aria-label="Choisir des personnes"
+            title="Choisir des personnes, pour ignorer ce qui est introuvable" :aria-pressed="selection !== undefined" @click="selection = selection ? undefined : new Set()"
+          >
+            <span class="max-md:hidden">Choisir</span>
+          </UButton>
           <UPopover v-model:open="isListing" :content="{ align: 'end' }">
             <UButton color="neutral" variant="outline" icon="i-lucide-bookmark" aria-label="Filtres enregistrés" title="Filtres enregistrés"><span class="max-md:hidden">Filtres enregistrés</span></UButton>
             <template #content>
@@ -148,8 +165,9 @@ function download() {
       <UAlert color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     </UContainer>
     <template v-else-if="tree && statusesOf && periodsOf && counts">
+      <GapSelection v-if="selection" v-model:selection="selection" :ids="ids" :fields="fields" :statuses-of="statusesOf" :is-busy="isMarking" @mark="markMany" @close="selection = undefined" />
       <p v-if="ids.length === 0" class="px-3 py-8 text-center text-muted sm:px-6">Personne ne correspond à ces filtres.</p>
-      <MissingTable v-model:filter="filter" v-model:sort="sort" :tree="tree" :ids="ids" :fields="fields" :statuses-of="statusesOf" :periods-of="periodsOf" :counts="counts" :can-mark="canEdit(summary.access)" :class="ids.length === 0 && 'flex-none'" @mark="change" />
+      <MissingTable v-model:filter="filter" v-model:sort="sort" :tree="tree" :ids="ids" :fields="fields" :statuses-of="statusesOf" :periods-of="periodsOf" :counts="counts" :can-mark="canEdit(summary.access)" :selection="selection" :class="ids.length === 0 && 'flex-none'" @mark="(id, field, isMarked) => mark([id], field, isMarked)" @toggle="toggle" />
     </template>
     <p v-else class="appear-late py-12 text-center text-muted" role="status">{{ summary.import ? 'Chargement de l’arbre…' : 'Cet arbre est vide.' }}</p>
   </main>

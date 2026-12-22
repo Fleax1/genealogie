@@ -16,8 +16,8 @@ export interface GenerationRow {
   ids: number[]
   /** Ancêtres trouvés sur ceux qui existent en théorie : 2 parents, 4 grands-parents… Un implexe compte à chaque place. */
   places?: { found: number; expected: number }
-  /** Personnes à qui l'information s'applique, par état. « Sans objet » est écarté. */
-  fields: Record<(typeof COMPLETENESS_FIELDS)[number], Record<Exclude<FieldState, 'none'>, number[]>>
+  /** Personnes à qui l'information s'applique, par état. « Sans objet » et « ignoré » sont écartés. */
+  fields: Record<(typeof COMPLETENESS_FIELDS)[number], Record<Exclude<FieldState, 'none' | 'ignored'>, number[]>>
 }
 
 export function completenessByGeneration({ people }: Pick<Selection, 'people'>, ancestors: Ancestors | undefined, statusesOf: (id: number) => Statuses, side?: Side): GenerationRow[] {
@@ -39,7 +39,7 @@ export function completenessByGeneration({ people }: Pick<Selection, 'people'>, 
     const statuses = statusesOf(id)
     for (const field of COMPLETENESS_FIELDS) {
       const { state } = statuses[field]
-      if (state !== 'none') row.fields[field][state].push(id)
+      if (state !== 'none' && state !== 'ignored') row.fields[field][state].push(id)
     }
   }
   return [...rows].sort(([a], [b]) => a - b).map(([, row]) => row)

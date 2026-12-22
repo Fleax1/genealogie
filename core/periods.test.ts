@@ -60,7 +60,7 @@ describe('décès', () => {
     expect(periodOf('death', [{ ...mother, death: { date: 'BET 1830 AND 1835' } }, born(2, '1812')], [parents([1], [2])])).toBeUndefined()
   })
 
-  it('n’annonce rien pour une personne présumée vivante, masquée, ou marquée « sans objet »', () => {
+  it('n’annonce rien pour une personne présumée vivante, masquée, ou dont l’information est ignorée', () => {
     const family = [parents([1], [2])]
     expect(periodOf('death', [born(1, '1960'), born(2, '1990')], family)).toBeUndefined()
     expect(periodOf('death', [{ id: 1, isHidden: true }, born(2, '1812')], family)).toBeUndefined()

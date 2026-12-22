@@ -365,7 +365,7 @@ function completenessView({ selection, ancestors, statusesOf, side }: Source): V
     }
   })
   return {
-    title: 'Complétude par génération', help: `Part des informations complètes, au jour près pour une date, avec les règles de l’onglet Lacunes. Ce qui est sans objet ne compte pas.${hasPlaces ? ' « Trouvés » compare aux 2 parents, 4 grands-parents, 8 arrière-grands-parents possibles.' : ''}`, cells, excluded: [],
+    title: 'Complétude par génération', help: `Part des informations complètes, au jour près pour une date, avec les règles de l’onglet Lacunes. Ce qui est sans objet ou ignoré ne compte pas.${hasPlaces ? ' « Trouvés » compare aux 2 parents, 4 grands-parents, 8 arrière-grands-parents possibles.' : ''}`, cells, excluded: [],
     figures: totals.all > 0 ? [share('Informations complètes', totals.complete, totals.all, 'information')] : [],
     body: { kind: 'grid', label: 'Tableau de la complétude par génération', columns: [...(hasPlaces ? [{ key: 'found', label: 'Trouvés' }] : []), ...COMPLETENESS_FIELDS.map((field) => ({ key: field, label: FIELD_LABELS[field] }))], rows: body },
   }

@@ -16,7 +16,7 @@ import { PERIOD_FIELDS, type PeriodField, type Periods } from '../../../core/per
 import { STATE_LOOKS } from '../missing.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { formatNumber } from '../trees.ts'
-import PeriodClues from './PeriodClues.vue'
+import GapDetail from './GapDetail.vue'
 
 /** Une ligne par personne. Seules les lignes proches de l'écran existent : le tableau reste fluide quelle que soit sa taille. */
 const props = defineProps<{
@@ -28,10 +28,12 @@ const props = defineProps<{
   counts: StateCounts
   /** Faux pour un invité en lecture. */
   canMark: boolean
+  /** Personnes cochées. Absent : le tableau se lit, sans cases à cocher. */
+  selection?: ReadonlySet<number> | undefined
 }>()
 const filter = defineModel<MissingFilter>('filter', { required: true })
 const sort = defineModel<MissingSort>('sort', { required: true })
-const emit = defineEmits<{ mark: [id: number, field: MissingField, isMarked: boolean] }>()
+const emit = defineEmits<{ mark: [id: number, field: MissingField, isMarked: boolean]; toggle: [id: number] }>()
 
 const total = computed(() => props.fields.reduce((sum, field) => sum + WIDTHS[field], 0))
 
@@ -146,7 +148,14 @@ const textOf = (field: MissingField, statuses: Statuses) => {
         <tr v-if="start > 0" aria-hidden="true"><td :colspan="fields.length + 1" class="p-0" :style="{ height: `${start * ROW}px` }" /></tr>
         <tr v-for="{ id, rank, name, life, statuses, periods } in rows" :key="id" class="group h-13" :aria-rowindex="rank + 2">
           <th scope="row" class="sticky left-0 z-[1] h-13 border-b border-default bg-default p-0 text-left font-normal group-hover:bg-muted">
-            <RouterLink :to="{ name: 'person', params: { treeId: tree.treeId, personId: id } }" class="flex h-full flex-col justify-center px-3 sm:pl-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" :title="name">
+            <label v-if="selection" class="flex h-full cursor-pointer items-center gap-3 px-3 sm:pl-6 has-focus-visible:outline-2 has-focus-visible:-outline-offset-2 has-focus-visible:outline-primary" :title="name">
+              <input type="checkbox" class="size-4 shrink-0 cursor-pointer accent-primary outline-none" :checked="selection.has(id)" :aria-label="name" @change="$emit('toggle', id)">
+              <span class="min-w-0">
+                <span class="block truncate font-medium text-highlighted">{{ name }}</span>
+                <span class="block truncate text-xs text-muted tabular-nums">{{ life }}</span>
+              </span>
+            </label>
+            <RouterLink v-else :to="{ name: 'person', params: { treeId: tree.treeId, personId: id } }" class="flex h-full flex-col justify-center px-3 sm:pl-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" :title="name">
               <span class="truncate font-medium text-highlighted group-hover:text-primary">{{ name }}</span>
               <span class="truncate text-xs text-muted tabular-nums">{{ life }}</span>
             </RouterLink>
@@ -159,7 +168,7 @@ const textOf = (field: MissingField, statuses: Statuses) => {
             >
               <UIcon :name="STATE_LOOKS[statuses[field].state].icon" class="size-4 shrink-0" :class="STATE_LOOKS[statuses[field].state].color" />
               <span class="min-w-0">
-                <span class="block truncate" :class="statuses[field].state === 'none' ? 'text-dimmed' : 'text-default'">{{ textOf(field, statuses) }}</span>
+                <span class="block truncate" :class="['none', 'ignored'].includes(statuses[field].state) ? 'text-dimmed' : 'text-default'">{{ textOf(field, statuses) }}</span>
                 <span v-if="periodIn(periods, field)" class="block truncate text-xs text-muted tabular-nums" data-testid="period">{{ [periodIn(periods, field)!.text, statuses[field].via].filter(Boolean).join(' · ') }}</span>
                 <span v-else-if="statuses[field].via" class="block truncate text-xs text-muted">{{ statuses[field].via }}</span>
               </span>
@@ -172,25 +181,10 @@ const textOf = (field: MissingField, statuses: Statuses) => {
 
     <UPopover :open="chosen !== undefined" :reference="chosen?.at" :content="{ align: 'start' }" @update:open="!$event && (chosen = undefined)">
       <template #content>
-        <div v-if="chosen && chosenStatus" class="w-72 space-y-3 p-4 text-sm" role="group" :aria-label="FIELD_LABELS[chosen.field]">
-          <div>
-            <p class="text-xs text-muted">{{ displayName(tree.personOf.get(chosen.id)) }}</p>
-            <p class="flex items-center gap-2 font-semibold text-highlighted">
-              <UIcon :name="STATE_LOOKS[chosenStatus.state].icon" class="size-4" :class="STATE_LOOKS[chosenStatus.state].color" />
-              {{ FIELD_LABELS[chosen.field] }} : {{ STATE_LABELS[chosenStatus.state].toLowerCase() }}
-            </p>
-          </div>
-          <p v-if="chosenStatus.text" class="break-words text-default">{{ chosenStatus.text }}</p>
-          <p v-if="chosenStatus.via || chosenStatus.note" class="text-muted">{{ statusDetail(chosenStatus) }}</p>
-          <div v-if="chosenPeriod" class="border-t border-default pt-3">
-            <p class="text-xs text-muted">Période probable</p>
-            <PeriodClues :tree="tree" :period="chosenPeriod" />
-          </div>
-          <template v-if="canMark">
-            <UButton v-if="chosenStatus.isManual" color="neutral" variant="subtle" icon="i-lucide-undo-2" @click="mark(false)">Retirer « sans objet »</UButton>
-            <UButton v-else-if="chosenStatus.state === 'missing' || chosenStatus.state === 'vague'" color="neutral" variant="subtle" icon="i-lucide-minus" @click="mark(true)">Marquer « sans objet »</UButton>
-          </template>
-        </div>
+        <GapDetail
+          v-if="chosen && chosenStatus" :tree="tree" :field="chosen.field" :status="chosenStatus" :period="chosenPeriod"
+          :name="displayName(tree.personOf.get(chosen.id))" :can-mark="canMark" @mark="mark"
+        />
       </template>
     </UPopover>
   </div>

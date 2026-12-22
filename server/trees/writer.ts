@@ -300,21 +300,24 @@ export function deleteTree(db: AppDatabase, scope: TreeScope): void {
   )
 }
 
-/** Marque une information « sans objet », ou retire la marque. Faux si la personne n'est pas dans cet arbre. */
-export function markField(db: AppDatabase, scope: TreeScope, individualId: number, field: MissingField, isMarked: boolean): boolean {
+/** Ignore une information pour ces personnes, ou la signale de nouveau. Faux, sans rien changer, si l'une d'elles n'est pas dans cet arbre. */
+export function markField(db: AppDatabase, scope: TreeScope, individualIds: readonly number[], field: MissingField, isMarked: boolean): boolean {
   const { treeId, userId } = scope
   return db.transaction(
     (tx) => {
-      if (!hasIndividual(tx, scope, individualId)) return false
-      if (isMarked) {
-        tx.insert(exemptions)
-          .values({ treeId, individualId, field, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() })
-          .onConflictDoNothing()
-          .run()
-      } else {
-        tx.delete(exemptions)
-          .where(and(eq(exemptions.treeId, treeId), eq(exemptions.individualId, individualId), eq(exemptions.field, field)))
-          .run()
+      if (!individualIds.every((id) => hasIndividual(tx, scope, id))) return false
+      const createdAt = Date.now()
+      for (const individualId of individualIds) {
+        if (isMarked) {
+          tx.insert(exemptions)
+            .values({ treeId, individualId, field, authorId: userId, origin: 'manual', status: 'official', createdAt })
+            .onConflictDoNothing()
+            .run()
+        } else {
+          tx.delete(exemptions)
+            .where(and(eq(exemptions.treeId, treeId), eq(exemptions.individualId, individualId), eq(exemptions.field, field)))
+            .run()
+        }
       }
       return true
     },

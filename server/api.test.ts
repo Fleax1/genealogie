@@ -324,4 +324,22 @@ describe('informations manquantes', () => {
     expect((await server.mark(a, one!.id, 'job', false)).status).toBe(204)
     expect((await server.compact(a)).marks).toEqual({})
   })
+
+  it('marque plusieurs personnes d’un coup, toutes ou aucune', async () => {
+    const [a, b] = [await server.createTree(), await server.createTree()]
+    for (const id of [a, b]) await server.importFile(id, file(...family))
+    const ids = (await server.compact(a)).people.map(({ id }) => id)
+    expect((await server.markMany(a, { field: 'birth', isMarked: true, personIds: [...ids, ids[0]] })).status).toBe(204)
+    expect((await server.compact(a)).marks).toEqual(Object.fromEntries(ids.map((id) => [id, ['birth']])))
+    expect((await server.markMany(a, { field: 'birth', isMarked: false, personIds: ids.slice(1) })).status).toBe(204)
+    expect((await server.compact(a)).marks).toEqual({ [ids[0]!]: ['birth'] })
+
+    expect((await server.markMany(a, { field: 'job', isMarked: true, personIds: [ids[0], 999_999_999] })).status).toBe(404)
+    expect((await server.markMany(b, { field: 'job', isMarked: true, personIds: ids })).status).toBe(404)
+    for (const body of [
+      {}, { field: 'job', isMarked: true, personIds: [] }, { field: 'job', isMarked: true, personIds: ['1'] }, { field: 'job', personIds: ids }, { field: 'inventé', isMarked: true, personIds: ids },
+    ]) expect((await server.markMany(a, body)).status).toBe(400)
+    expect((await server.compact(a)).marks).toEqual({ [ids[0]!]: ['birth'] })
+    expect((await server.compact(b)).marks).toEqual({})
+  })
 })

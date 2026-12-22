@@ -121,9 +121,10 @@ Les statistiques sont une fonction centrale. Elles suivent le filtre « Ancêtre
 Un écran dédié montre en un coup d’œil ce qui manque à chaque personne : une ligne par individu, une colonne par information.
 
 - **Colonnes** : naissance, mariage, décès, lieux, métier, père, mère, acte. Chacune se masque et se trie.
-- **Quatre états** : complet, imprécis (« vers 1780 »), manquant, sans objet. Ils se distinguent par une icône en plus de la couleur.
+- **Cinq états** : complet, imprécis (« vers 1780 »), manquant, ignoré, sans objet. Ils se distinguent par une icône en plus de la couleur.
 - **Filtres combinables** : « sans décès » et « né à Rouen » et « ancêtres directs », par exemple. Un filtre s’enregistre.
-- **Sans objet** : pas de décès réclamé pour une personne présumée vivante, ni de mariage ou de métier pour un enfant mort avant 15 ans ou qui a moins de 15 ans aujourd’hui. L’acte n’est pas réclamé non plus pour un enfant vivant de moins de 15 ans. L’utilisateur peut aussi le marquer à la main, et ce marquage survit à un réimport.
+- **Sans objet** : pas de décès réclamé pour une personne présumée vivante, ni de mariage ou de métier pour un enfant mort avant 15 ans ou qui a moins de 15 ans aujourd’hui. L’acte n’est pas réclamé non plus pour un enfant vivant de moins de 15 ans.
+- **Ignoré** : l’utilisateur écarte une information qui ne se trouvera jamais, comme une date de naissance dont seul le pays est connu. Elle n’est plus signalée ni datée d’une période probable, mais ce qui est connu reste affiché. L’acte d’un événement ignoré n’est plus réclamé non plus. Le choix se fait pour une personne, depuis le tableau ou sa fiche, ou pour plusieurs à la fois. Il se défait et survit à un réimport.
 - **Mariage** : « manquant » seulement si une union ou un enfant est connu. Sinon « sans objet », avec la mention « aucune union connue ». Pour plusieurs unions, la colonne affiche l’état le moins complet.
 - **Personne sans date** : dans ce tableau, son époque est estimée d’après ses parents, conjoints et enfants. Sans aucun indice, le décès est « manquant ». La règle stricte de présomption de vie reste réservée à la confidentialité.
 - **Lieux et acte** : ces deux colonnes portent sur la naissance, le mariage et le décès connus. « Lieux » est complet si chacun a un lieu, « acte » si chacun a une source ou une image. L’état est imprécis si c’est partiel, manquant si aucun n’en a, et sans objet si aucun de ces événements n’est connu.
@@ -169,7 +170,7 @@ La connexion se fait avec Google, et le partage se règle arbre par arbre. Un co
 - **Invitation** par adresse e-mail, en lecteur sauf choix contraire, avec expiration après 30 jours sans connexion et retrait immédiat de l’accès.
 - **Pas d’inscription libre** : seules les adresses invitées peuvent se connecter. Un invité ne crée pas d’arbre.
 - **Personnes vivantes** : le propriétaire choisit pour chaque invité si elles sont visibles. Elles le sont par défaut, car il partage surtout avec sa famille. Masquées, elles gardent seulement leur place dans l’arbre. Notes, sources, images et témoins qui parlent d’elles sont retirés aussi, et dans le doute l’information est retirée.
-- **Avancé au 22 décembre 2026** : masquage, invitations, lecture et modification arrivent avant la suite de la phase 2. Le contributeur attend la validation des changements (phase 4). Un éditeur modifie les fiches s’il voit les personnes vivantes ; sinon, il choisit seulement la racine et marque « sans objet ». Importer, renommer, supprimer et partager restent au propriétaire.
+- **Avancé au 22 décembre 2026** : masquage, invitations, lecture et modification arrivent avant la suite de la phase 2. Le contributeur attend la validation des changements (phase 4). Un éditeur modifie les fiches s’il voit les personnes vivantes ; sinon, il choisit seulement la racine et ignore une information introuvable. Importer, renommer, supprimer et partager restent au propriétaire.
 - **Pages publiques** : un accueil qui décrit l’appli et une politique de confidentialité, sans aucune donnée d’arbre. Le nom et l’adresse du responsable n’y figurent que si le propriétaire les saisit.
 - **Contributeurs** : leurs changements suivent le même circuit de validation que ceux de Claude.
 - **Partage d’une branche** : possible à partir d’un individu, sans ouvrir le reste de l’arbre.
@@ -245,7 +246,7 @@ La référence est FamilySearch GEDCOM 7.0.18. Le 5.5.1 est converti à l’entr
 
 En phases 1 et 2, l’arbre n’est pas modifiable dans l’appli : un réimport le remplace simplement, après confirmation et copie locale de la base. La comparaison ci-dessous arrive en phase 3, avec la saisie.
 
-La racine, les marquages « sans objet » et les identifiants internes survivent à ce remplacement :
+La racine, les informations ignorées et les identifiants internes survivent à ce remplacement :
 
 - Le rattachement se fait par l’identifiant GEDCOM. Un nom ou une date corrigé ne suffit pas à détacher un réglage.
 - Si l’identifiant a changé ou désigne clairement une autre personne, l’appli cherche par nom, dates et famille.
@@ -358,7 +359,7 @@ L’ordre suit trois règles : l’utile au quotidien d’abord, chaque phase ut
 - [ ] Un `.gdz` avec médias s’importe et ses images s’affichent sur les fiches.
 - [ ] Réimporter deux fois le même fichier ne crée aucun doublon.
 - [ ] Aucun tag n’est perdu : tout tag inconnu est conservé et figure dans le rapport d’import.
-- [ ] Un réimport conserve la racine et les marquages « sans objet ».
+- [ ] Un réimport conserve la racine et les informations ignorées.
 - [ ] Un ZIP piégé est refusé sans rien écrire.
 
 * [ ] Avec le filtre « Ancêtres directs », l’arbre, la recherche et les informations manquantes s’appuient exactement sur le même ensemble de personnes.

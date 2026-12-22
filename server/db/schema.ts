@@ -276,7 +276,7 @@ export const events = sqliteTable(
   ],
 )
 
-/** Informations marquées « sans objet » à la main. Le service d'écriture les remet en place après un réimport. */
+/** Informations ignorées à la main, parce qu'introuvables ou sans objet. Le service d'écriture les remet en place après un réimport. */
 export const exemptions = sqliteTable(
   'exemptions',
   {

@@ -1,3 +1,4 @@
+import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, type Ref } from 'vue'
 import type { AncestorFilter } from '../../core/ancestors.ts'
 import { gregorianToJdn } from '../../core/calendars.ts'
@@ -8,12 +9,13 @@ import { isSettings } from './ancestor-filter.ts'
 import { api } from './api.ts'
 import { isRecord, stored } from './stored.ts'
 import { replaceMarks, useTreeData, type LoadedTree } from './tree-data.ts'
-import { plural } from './trees.ts'
+import { messageOf, plural } from './trees.ts'
 
 export const STATE_LOOKS: Record<FieldState, { icon: string; color: string }> = {
   missing: { icon: 'i-lucide-circle-x', color: 'text-error' },
   vague: { icon: 'i-lucide-circle-dashed', color: 'text-warning' },
   complete: { icon: 'i-lucide-circle-check', color: 'text-primary' },
+  ignored: { icon: 'i-lucide-bell-off', color: 'text-dimmed' },
   none: { icon: 'i-lucide-minus', color: 'text-dimmed' },
 }
 
@@ -71,8 +73,35 @@ export function filterOf(treeId: number) {
 }
 export const missingSort = ref<MissingSort>({ by: 'name' })
 
+let lastToast: string | number | undefined
 export function useMissing(treeId: () => number) {
   const { tree } = useTreeData(treeId)
+  const toast = useToast()
+  /** Ignore une information pour ces personnes, ou la signale de nouveau. Pour plusieurs personnes, le message permet d'annuler. */
+  async function mark(ids: readonly number[], field: MissingField, isMarked: boolean): Promise<void> {
+    const id = treeId()
+    try {
+      await api.markField(id, ids, field, isMarked)
+    } catch (cause) {
+      toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+      return
+    }
+    replaceMarks(id, (marks) => {
+      const changed = ids.map((person) => {
+        const others = (marks[person] ?? []).filter((one) => one !== field)
+        return [person, isMarked ? [...others, field] : others]
+      })
+      return { ...marks, ...Object.fromEntries(changed) }
+    })
+    if (ids.length > 1) {
+      // Un seul message à la fois : le bouton « Annuler » porte sur le dernier changement.
+      if (lastToast !== undefined) toast.remove(lastToast)
+      lastToast = toast.add({
+        title: isMarked ? 'Information ignorée' : 'Information de nouveau signalée', description: `${FIELD_LABELS[field]}, ${plural(ids.length, 'personne')}`,
+        color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{ label: 'Annuler', color: 'neutral', variant: 'outline', onClick: () => void mark(ids, field, !isMarked) }],
+      }).id
+    }
+  }
   const statusesOf = computed(() => tree.value && assessedIn(tree.value))
   return {
     tree,
@@ -81,12 +110,6 @@ export function useMissing(treeId: () => number) {
     periodsOf: computed(() => tree.value && periodsIn(tree.value)),
     isSpotlit,
     gapLabels: (id: number) => (statusesOf.value ? gapsOf(statusesOf.value(id), shownFields.value).map((field) => FIELD_LABELS[field]) : []),
-    async mark(id: number, field: MissingField, isMarked: boolean) {
-      await api.markField(treeId(), id, field, isMarked)
-      replaceMarks(treeId(), (marks) => {
-        const others = (marks[id] ?? []).filter((one) => one !== field)
-        return { ...marks, [id]: isMarked ? [...others, field] : others }
-      })
-    },
+    mark,
   }
 }

@@ -17,7 +17,7 @@ const tree = computed(() => trees.value.find(({ id }) => id === treeId))
 
 const ROLE_HELP: Record<ShareRole, string> = {
   reader: 'Consulter les arbres dessinés, les fiches, les photos et la recherche, sans rien changer.',
-  editor: 'La même chose, plus modifier les fiches, choisir l’individu racine et marquer une information « sans objet ». Tu retrouves et annules ses changements dans l’historique.',
+  editor: 'La même chose, plus modifier les fiches, choisir l’individu racine et ignorer une information introuvable. Tu retrouves et annules ses changements dans l’historique.',
 }
 const roleItems = SHARE_ROLES.map((value) => ({ value, label: ACCESS_LABELS[value], description: ROLE_HELP[value] }))
 const roleChoices = SHARE_ROLES.map((value) => ({ value, label: ACCESS_LABELS[value] }))

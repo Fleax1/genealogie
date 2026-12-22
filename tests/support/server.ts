@@ -71,6 +71,7 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
     (await call('GET', `/trees/${id}/people/${personId}`)).body as PersonDetails
   const mark = (id: number, personId: number, field: string, isMarked = true) =>
     call(isMarked ? 'PUT' : 'DELETE', `/trees/${id}/people/${personId}/exemptions/${field}`)
+  const markMany = (id: number, body: unknown) => call('POST', `/trees/${id}/exemptions`, body)
   /** Modifie une personne, ou l'une de ses unions, comme le fait sa fiche. */
   const edit = async (id: number, personId: number, change: RecordEdit, rank = 0) => {
     const { recordId, revision } = (await details(id, personId)).editable![rank]!
@@ -81,7 +82,7 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
   const undo = (id: number, changeId: number) => call('POST', `/trees/${id}/changes/${changeId}/undo`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, edit, history, undo, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, edit, history, undo, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })
