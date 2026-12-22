@@ -22,7 +22,7 @@ const MAX_AGE = 120
 const WORKING_AGE = 30
 
 /** Une date utilisable. « AFT » et « BEF » n'ont qu'une borne et n'en donnent pas. */
-interface Moment {
+export interface Moment {
   min: number
   max: number
   day: number
@@ -52,9 +52,11 @@ export interface Facts {
   moment: (event: Pick<CompactEvent, 'date'> | undefined) => Moment | undefined
   /** Écriture affichée de chaque commune, par clé. */
   communes: ReadonlyMap<string, string>
+  /** Clé de la commune d'un lieu, d'après son rang. */
+  communeAt: (place: number | undefined) => string | undefined
 }
 
-const centuryOf = (day: number) => Math.ceil(jdnToGregorian(Math.floor(day)).year / 100)
+export const centuryOf = (day: number) => Math.ceil(jdnToGregorian(Math.floor(day)).year / 100)
 
 /** Commune d'un lieu : sa première partie, sans l'adresse que certains logiciels mettent devant, entre parenthèses. */
 export function communeOf(place: string): string {
@@ -117,7 +119,7 @@ export function readFacts(tree: TreeIndex): Facts {
       isJobless: jobs.length === 0 && texts.some(({ text }) => isNoJob(text)),
     }
   })
-  return { tree, people, of: new Map(people.map((person) => [person.id, person])), moment, communes }
+  return { tree, people, of: new Map(people.map((person) => [person.id, person])), moment, communes, communeAt }
 }
 
 /** Réglages de l'écran. Tout s'ajoute au filtre « Ancêtres directs ». */
@@ -185,33 +187,31 @@ export interface JobGrid {
   rows: { key: string; cells: Map<string, number[]> }[]
 }
 
-/** Métiers croisés avec les siècles ou les communes. Une case compte des personnes, chacune une fois. */
-export function crossJobs({ people }: Pick<Selection, 'people'>, groups: readonly JobGroup[], axis: JobAxis, maxRows: number, maxColumns: number): JobGrid {
-  const columnOf = (job: JobFact) => String(job[axis] ?? UNKNOWN)
+/** Une personne dans une case. */
+export interface CrossItem {
+  id: number
+  row: string
+  column: string
+}
+
+/** Tableau croisé. Une case compte des personnes, chacune une fois. Les lignes et colonnes en trop sont réunies dans « Autres ». */
+export function crossTable(items: readonly CrossItem[], shownRows: readonly string[], axis: JobAxis, maxColumns: number): JobGrid {
   const totals = new Map<string, Set<number>>()
-  for (const { id, jobs } of people) {
-    for (const job of jobs) {
-      const key = columnOf(job)
-      totals.set(key, (totals.get(key) ?? new Set()).add(id))
-    }
-  }
+  for (const { id, column } of items) totals.set(column, (totals.get(column) ?? new Set()).add(id))
   const known = [...totals.keys()].filter((key) => key !== UNKNOWN)
   known.sort(axis === 'century' ? (a, b) => Number(a) - Number(b) : (a, b) => totals.get(b)!.size - totals.get(a)!.size || a.localeCompare(b, 'fr'))
   // Les siècles gardent tous leur colonne.
   const shown = axis === 'century' || known.length <= maxColumns ? known : known.slice(0, maxColumns)
-  const shownRows = new Set(groups.slice(0, maxRows).map(({ key }) => key))
+  const [keptRows, keptColumns] = [new Set(shownRows), new Set([...shown, UNKNOWN])]
 
   const rows = new Map<string, Map<string, Set<number>>>()
   const columns = new Map<string, Set<number>>()
-  for (const { id, jobs } of people) {
-    for (const job of jobs) {
-      const own = columnOf(job)
-      const column = own === UNKNOWN || shown.includes(own) ? own : OTHERS
-      const row = shownRows.has(job.key) ? job.key : OTHERS
-      const cells = rows.get(row) ?? new Map<string, Set<number>>()
-      rows.set(row, cells.set(column, (cells.get(column) ?? new Set()).add(id)))
-      columns.set(column, (columns.get(column) ?? new Set()).add(id))
-    }
+  for (const item of items) {
+    const column = keptColumns.has(item.column) ? item.column : OTHERS
+    const row = keptRows.has(item.row) ? item.row : OTHERS
+    const cells = rows.get(row) ?? new Map<string, Set<number>>()
+    rows.set(row, cells.set(column, (cells.get(column) ?? new Set()).add(item.id)))
+    columns.set(column, (columns.get(column) ?? new Set()).add(item.id))
   }
   return {
     columns: [...shown, OTHERS, UNKNOWN].flatMap((key) => (columns.has(key) ? [{ key, ids: [...columns.get(key)!] }] : [])),
@@ -219,6 +219,10 @@ export function crossJobs({ people }: Pick<Selection, 'people'>, groups: readonl
       rows.has(key) ? [{ key, cells: new Map([...rows.get(key)!].map(([column, ids]) => [column, [...ids]])) }] : []),
   }
 }
+
+/** Métiers croisés avec les siècles ou les communes. */
+export const crossJobs = ({ people }: Pick<Selection, 'people'>, groups: readonly JobGroup[], axis: JobAxis, maxRows: number, maxColumns: number): JobGrid =>
+  crossTable(people.flatMap(({ id, jobs }) => jobs.map((job) => ({ id, row: job.key, column: String(job[axis] ?? UNKNOWN) }))), groups.slice(0, maxRows).map(({ key }) => key), axis, maxColumns)
 
 export const HANDOVERS = ['father-son', 'father-daughter', 'mother-son', 'mother-daughter'] as const
 export type Handover = (typeof HANDOVERS)[number]
@@ -294,9 +298,26 @@ export interface AgeStatistics {
 type Age = number | 'vague' | 'undated' | 'odd'
 
 /** Années révolues entre deux jours. */
-function completedYears(from: number, to: number): number {
+export function completedYears(from: number, to: number): number {
   const [start, end] = [jdnToGregorian(from), jdnToGregorian(to)]
   return end.year - start.year - (end.month < start.month || (end.month === start.month && end.day < start.day) ? 1 : 0)
+}
+
+/** Enfants d'un couple sans ceux qu'il a seulement adoptés, chacun une fois. */
+export const childrenByBlood = (tree: TreeIndex, family: CompactFamily): number[] =>
+  [...new Set(family.children)].filter((child) => filiationsOf(tree, child).some((filiation) => filiation.family === family && filiation.kind !== 'adoptive'))
+
+/** Frères et sœurs, demi-frères et demi-sœurs par le sang de ces personnes, sans elles. */
+export function siblingsOf(tree: TreeIndex, ids: Iterable<number>): Set<number> {
+  const own = new Set(ids)
+  const siblings = new Set<number>()
+  for (const id of own) {
+    const parentage = parentageOf(tree, id)
+    if (!parentage || parentage.isAdoptive) continue
+    const families = new Set([parentage.family, ...parentage.family.partners.flatMap((parent) => tree.unions.get(parent) ?? [])])
+    for (const family of families) for (const child of childrenByBlood(tree, family)) if (!own.has(child)) siblings.add(child)
+  }
+  return siblings
 }
 
 export function ageStatistics({ facts, people, isKept }: Selection, measure: AgeMeasure, includesVague = false): AgeStatistics {
@@ -359,8 +380,7 @@ export function ageStatistics({ facts, people, isKept }: Selection, measure: Age
       const { event, isSure } = first(unions.flatMap(({ marriage }) => marriage ?? []))
       if (unions.some(({ marriage }) => marriage)) add([id], between(birth, event, isSure), sex, century)
     } else {
-      const children = [...new Set(unions.flatMap((family) => family.children.filter((child) =>
-        child !== id && filiationsOf(tree, child).some((filiation) => filiation.family === family && filiation.kind !== 'adoptive'))))]
+      const children = [...new Set(unions.flatMap((family) => childrenByBlood(tree, family).filter((child) => child !== id)))]
       if (children.length === 0) continue
       const { event, isSure } = first(children.map((child) => tree.personOf.get(child)?.birth))
       add([id], between(birth, event, isSure), sex, century)
@@ -375,14 +395,16 @@ export interface Summary {
   median: number
 }
 
-export function summarize(samples: readonly Pick<AgeSample, 'years'>[]): Summary | undefined {
-  if (samples.length === 0) return undefined
-  const years = samples.map((sample) => sample.years).sort((a, b) => a - b)
-  const middle = years.length / 2
+export const summarize = (samples: readonly Pick<AgeSample, 'years'>[]): Summary | undefined => summarizeValues(samples.map(({ years }) => years))
+
+export function summarizeValues(list: readonly number[]): Summary | undefined {
+  if (list.length === 0) return undefined
+  const values = list.toSorted((a, b) => a - b)
+  const middle = values.length / 2
   return {
-    count: years.length,
-    mean: years.reduce((sum, one) => sum + one, 0) / years.length,
-    median: (years[Math.ceil(middle) - 1]! + years[Math.floor(middle)]!) / 2,
+    count: values.length,
+    mean: values.reduce((sum, one) => sum + one, 0) / values.length,
+    median: (values[Math.ceil(middle) - 1]! + values[Math.floor(middle)]!) / 2,
   }
 }
 

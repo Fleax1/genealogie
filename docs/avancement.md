@@ -6,7 +6,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester. Lot 7 : l'appli est en ligne, les vérifications avec le propriétaire restent à faire.**
 
-Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lots 8, 9 et 10 à tester. Lot 11 pas commencé.**
+Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lots 8 à 11 à tester. Lot 12 pas commencé.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -23,7 +23,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 9. Descendance et roue | Fait le 22 décembre 2026, à vérifier à l'écran |
 | Partage. Personnes vivantes, invitations, pages publiques | Fait le 22 décembre 2026, à vérifier en ligne |
 | 10. Métiers normalisés et premières statistiques | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 11. Toutes les statistiques, comparaison | À faire |
+| 11. Toutes les statistiques, comparaison | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 12. Période probable | À faire |
 
 ## Règles Git
@@ -318,9 +318,31 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Touche une barre ou une case, ouvre une fiche, puis « Retour aux statistiques ».
 - Dans « Âges », regarde les personnes « Non comptées », puis active « Compter les dates imprécises ».
 
+## Lot 11. Toutes les statistiques
+
+**Contenu**
+- Cinq thèmes de plus dans l'onglet « Statistiques » : familles, lieux, noms, calendrier et recherche.
+- Familles : enfants par couple, intervalle entre naissances, mortalité des enfants, veuvages et remariages.
+- Lieux : communes de naissance, naissances des deux conjoints, mobilité par génération.
+- Noms : patronymes, prénoms, prénoms par siècle, prénoms transmis par un parent ou un grand-parent.
+- Calendrier : naissances, mariages et décès par mois.
+- Recherche : complétude par génération, faits auxquels le fichier attache une source.
+- Âge au décès : les ancêtres directs, leurs frères et sœurs, puis tous ensemble, quand le filtre est actif.
+- « Comparer » : une sélection B, avec ses propres réglages, à côté de celle de l'écran.
+- Reportés, faute de données : actes trouvés par mois (phase 6), part de faits prouvés avec un niveau de confiance (phase 3).
+
+**Critères de fin**
+- Chaque calcul a ses tests dans `core/`, avec dates imprécises, adoption, personne masquée et proche écarté par le filtre.
+- Un nombre et sa liste viennent du même objet : ils ne peuvent pas se contredire.
+- Aucun débordement sur téléphone, comparaison comprise. Sur 50 000 individus, chaque thème s'ouvre en moins de 1,5 s en local.
+
+**À vérifier par toi**
+- Parcours les cinq nouveaux thèmes et ouvre quelques nombres : les personnes sont-elles les bonnes ?
+- Dans « Âges », active « Ancêtres directs » : le tableau compare avec leurs frères et sœurs.
+- Touche « Comparer », puis choisis par exemple « Côté paternel » en face de tout l'arbre.
+
 ## Lots suivants de la phase 2
 
-- **Lot 11. Toutes les statistiques** : familles, lieux, noms, calendrier, complétude, comparaison de deux sélections, longévité des ancêtres directs comparée à celle de leurs frères et sœurs (le lot 10 affiche seulement l'avertissement). La part de faits prouvés et les actes trouvés par mois dépendent des phases 3 et 6.
 - **Lot 12. Période probable** : bornes déduites des actes des proches, dans le tableau des lacunes et sur la fiche.
 
 ## Choix techniques
@@ -429,6 +451,16 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
   - « Petit effectif » s'affiche en dessous de 10.
 - **Rapidité mesurée** (lot 10), en local avec 50 000 individus : écran ouvert en 0,3 s, passage aux âges en 0,4 s.
 - **ECharts** (lot 10) : 6.1.0, prévu au cahier des charges, en SVG. La page est chargée à la première ouverture de l'onglet (186 ko compressés) : le reste de l'appli ne s'alourdit pas. Si le site a été mis à jour entre-temps, la page se recharge d'elle-même (`web/src/router.ts`).
+- **Statistiques** (lot 11) : une règle par fichier de `core/` (`family-statistics`, `place-statistics`, `name-statistics`, `calendar-statistics`, `completeness`). `web/src/stat-views.ts` décrit chaque cadre, `StatView.vue` le dessine. Un nouveau cadre s'ajoute là, sans nouveau composant. Précisions choisies par défaut :
+  - pas de distance en kilomètres : le fichier ne donne pas de coordonnées, et l'appli n'a pas de liste des communes. Les lieux sont comparés en quatre niveaux : même commune, même département ou région, plus loin, autre pays ;
+  - la mobilité compare la naissance d'une personne à celle de son père ou de sa mère, le plus proche des deux ;
+  - des naissances à moins de 30 jours sont des jumeaux, et un intervalle de 1 à 5 mois est signalé comme une erreur de date ;
+  - une personne mariée, parent, ou présumée vivante et âgée de plus de 15 ans compte comme ayant atteint 15 ans, même sans décès daté ;
+  - un veuvage demande des dates qui prouvent l'ordre des décès, ou un mariage postérieur ;
+  - une famille dont un enfant est masqué n'entre ni dans le nombre d'enfants ni dans les intervalles ;
+  - le prénom est le premier prénom, comparé à celui d'un parent ou grand-parent du même sexe ;
+  - « Trouvés » compte les places de l'ascendance, sans tenir compte des filtres par sexe, siècle ou commune.
+- **Rapidité mesurée** (lot 11), en local avec 50 000 individus : chaque nouveau thème ouvert en 0,5 s ou moins.
 
 ## Constats sur les fichiers du propriétaire
 
@@ -439,7 +471,6 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 ## À prévoir dans un lot suivant
 
 - **Phase 3** : ouvrir la modification des fiches aux invités « Modification ». Un portrait passe par le masquage des images (`Shield.media`).
-- **Statistiques (lot 11)** : partir de `readFacts` et `selectPeople`, qui écartent déjà les personnes masquées (`isHidden`).
 - **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
 
 ## À décider
@@ -448,6 +479,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## Idées hors lot
 
+- Distance en kilomètres entre les naissances des conjoints : demande une liste des communes avec leurs coordonnées. À faire avec la carte (phase 7).
 - Prévenir l'invité par e-mail : l'appli n'en envoie pas aujourd'hui, le propriétaire copie un message.
 - La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.
 - Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.

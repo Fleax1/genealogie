@@ -12,17 +12,14 @@ const isOpen = defineModel<boolean>('open', { required: true })
 const PAGE = 60
 const shown = ref(PAGE)
 watch(() => props.list?.title, () => (shown.value = PAGE))
-const count = computed(() => {
-  const { entries = [] } = props.list ?? {}
-  return plural(entries.length, (entries[0]?.ids.length ?? 1) > 1 ? 'couple' : 'personne')
-})
+const count = computed(() => (props.list ? plural(props.list.entries.length, props.list.noun) : ''))
 </script>
 
 <template>
   <USlideover v-model:open="isOpen" :title="list?.title ?? 'Liste introuvable'" :description="list ? count : 'Les réglages ont changé.'">
     <template #body>
       <ul v-if="list" class="space-y-2">
-        <li v-for="{ ids, note } in list.entries.slice(0, shown)" :key="ids.join()">
+        <li v-for="({ ids, note }, rank) in list.entries.slice(0, shown)" :key="rank">
           <div v-if="ids.length > 1" class="space-y-1.5 rounded-xl bg-elevated/50 p-2">
             <p v-if="note" class="px-1 text-sm font-medium text-toned">{{ note }}</p>
             <PersonCard v-for="id in ids" :key="id" :tree-id="tree.treeId" :person="tree.personOf.get(id)!" :sosa="formatSosa(sosaOf(id))" />

@@ -1,13 +1,15 @@
 import type { Ref } from 'vue'
+import type { Ancestors, Side } from '../../core/ancestors.ts'
+import type { Statuses } from '../../core/missing.ts'
 import {
-  ageStatistics, AGE_MEASURES, crossJobs, groupJobs, HANDOVERS, jobHandovers, OTHERS, readFacts, UNKNOWN,
+  ageStatistics, AGE_MEASURES, OTHERS, readFacts, selectPeople, siblingsOf, UNKNOWN,
   type AgeMeasure, type AgeSample, type AgeStatistics, type Facts, type Handover, type JobAxis, type Selection, type Sex, type StatisticsFilter,
 } from '../../core/statistics.ts'
 import { isRecord, stored } from './stored.ts'
 import type { LoadedTree } from './tree-data.ts'
 import { plural } from './trees.ts'
 
-export const THEMES = ['jobs', 'ages'] as const
+export const THEMES = ['jobs', 'ages', 'families', 'places', 'names', 'calendar', 'research'] as const
 export type Theme = (typeof THEMES)[number]
 
 const known = new WeakMap<LoadedTree['personOf'], Facts>()
@@ -21,15 +23,49 @@ export function factsIn(tree: LoadedTree): Facts {
 export interface StatisticsSettings extends StatisticsFilter {
   theme: Theme
 }
-const isSettings = (value: unknown): value is StatisticsSettings =>
-  isRecord(value) && THEMES.includes(value.theme as Theme) && typeof value.place === 'string' && [undefined, 'M', 'F', 'U'].includes(value.sex as Sex) &&
+const isFilter = (value: unknown): value is StatisticsFilter =>
+  isRecord(value) && typeof value.place === 'string' && [undefined, 'M', 'F', 'U'].includes(value.sex as Sex) &&
   (value.century === undefined || value.century === 'none' || Number.isInteger(value.century))
+const isSettings = (value: unknown): value is StatisticsSettings => isFilter(value) && THEMES.includes((value as StatisticsSettings).theme)
 const settings = new Map<number, Ref<StatisticsSettings>>()
 export function settingsOf(treeId: number) {
   let own = settings.get(treeId)
   if (!own) settings.set(treeId, (own = stored(`statistiques.${treeId}`, { theme: 'jobs', place: '' }, isSettings)))
   return own
 }
+
+/** Personnes de la seconde sélection, avant ses filtres. « same » suit le bouton « Ancêtres directs », comme la première. */
+export const SCOPES = ['same', 'all', 'direct', 'paternal', 'maternal'] as const
+export type Scope = (typeof SCOPES)[number]
+export const SCOPE_LABELS: Record<Scope, string> = { same: 'Mêmes personnes que A', all: 'Tout l’arbre', direct: 'Ancêtres directs', paternal: 'Côté paternel', maternal: 'Côté maternel' }
+/** Seconde sélection, à comparer à celle de l'écran. */
+export interface Comparison extends StatisticsFilter {
+  isOn: boolean
+  scope: Scope
+}
+const isComparison = (value: unknown): value is Comparison => isFilter(value) && typeof (value as Comparison).isOn === 'boolean' && SCOPES.includes((value as Comparison).scope)
+const comparisons = new Map<number, Ref<Comparison>>()
+export function comparisonOf(treeId: number) {
+  let own = comparisons.get(treeId)
+  if (!own) comparisons.set(treeId, (own = stored(`statistiques.comparaison.${treeId}`, { isOn: false, scope: 'same', place: '' }, isComparison)))
+  return own
+}
+
+/** Tout ce qu'il faut pour calculer une statistique sur une sélection. */
+export interface Source {
+  tree: LoadedTree
+  selection: Selection
+  filter: StatisticsFilter
+  ancestors: Ancestors | undefined
+  /** Côté gardé, quand la sélection se limite aux ancêtres directs. */
+  side: Side | undefined
+  isAncestorsOnly: boolean
+  statusesOf: (id: number) => Statuses
+  /** Jour julien. */
+  today: number
+  axis: JobAxis
+}
+
 export const includesVague = stored<boolean>('statistiques.dates-imprecises', false, (value) => typeof value === 'boolean')
 
 /** En dessous, une moyenne dit peu de chose : l'écran le signale. */
@@ -78,56 +114,31 @@ export const GRID_COLUMNS = 8
 export type ListKey = (string | number)[]
 export interface PeopleList {
   title: string
+  noun: 'personne' | 'couple'
   entries: { ids: readonly number[]; note?: string }[]
 }
 
-/** Personnes derrière un nombre. undefined si l'adresse ne désigne rien. */
-export function readList(key: string, selection: Selection): PeopleList | undefined {
-  const [kind, ...rest] = key.split('|')
-  if (kind === 'age') return readAgeList(rest, selection)
-  const { facts } = selection
-  const groups = groupJobs(selection)
-  const labelOf = (job: string) => (job === OTHERS ? 'Autres métiers' : groups.find((group) => group.key === job)?.label)
-  /** Le texte du fichier, à côté du nom regroupé. */
-  const withTexts = (ids: readonly number[], job?: string) => ids.map((id) => {
-    const texts = facts.of.get(id)!.jobs.filter((one) => job === undefined || job === OTHERS || one.key === job).map(({ text }) => text)
-    return { ids: [id], note: [...new Set(texts)].join(' · ') }
-  })
-
-  if (kind === 'known') return { title: 'Avec un métier connu', entries: withTexts(selection.people.flatMap(({ id, jobs }) => (jobs.length > 0 ? [id] : []))) }
-  if (kind === 'jobless') return { title: 'Sans profession, d’après le fichier', entries: selection.people.flatMap(({ id, isJobless }) => (isJobless ? [{ ids: [id] }] : [])) }
-  if (kind === 'job') {
-    const group = groups.find((one) => one.key === rest[0])
-    return group && { title: group.label, entries: withTexts(group.ids, group.key) }
-  }
-  if (kind === 'grid') {
-    const [axis, row = '', column = ''] = rest as [JobAxis, string?, string?]
-    if (axis !== 'century' && axis !== 'commune') return undefined
-    const ids = crossJobs(selection, groups, axis, GRID_ROWS, GRID_COLUMNS).rows.find((one) => one.key === row)?.cells.get(column)
-    const where = axis === 'century' && column !== UNKNOWN ? `${columnLabel(axis, column, facts)} siècle` : ids && columnLabel(axis, column, facts)
-    return ids && { title: `${labelOf(row)} · ${where}`, entries: withTexts(ids, row) }
-  }
-  if (kind === 'handover') {
-    const which = rest[0] as Handover | 'any'
-    if (which !== 'any' && !HANDOVERS.includes(which)) return undefined
-    const { known: all, same } = jobHandovers(selection)[which]
-    const title = which === 'any' ? 'Métier d’un parent repris' : `Métier repris, ${HANDOVER_LABELS[which].toLowerCase()}`
-    return rest[1] === 'known' ? { title: 'Métier de l’enfant et d’un parent connus', entries: withTexts(all) } : { title, entries: withTexts(same) }
-  }
+/** Longévité des frères et sœurs des ancêtres directs, avec les mêmes filtres. */
+export function siblingSelection({ tree, selection, filter }: Source): Selection {
+  const siblings = siblingsOf(tree, selection.facts.people.flatMap(({ id }) => (selection.isKept(id) ? [id] : [])))
+  return selectPeople(selection.facts, filter, (id) => siblings.has(id))
 }
 
-function readAgeList([name, kind = '', value = '', group = '']: string[], selection: Selection): PeopleList | undefined {
+/** Liste derrière un âge. undefined si l'adresse ne désigne rien. */
+export function readAgeList([name, kind = '', value = '', group = '']: string[], source: Source): PeopleList | undefined {
   const measure = name as AgeMeasure
   if (!AGE_MEASURES.includes(measure)) return undefined
-  const statistics = ageStatistics(selection, measure, includesVague.value)
+  const noun = measure === 'gap' ? 'couple' : 'personne'
+  const isSiblings = kind === 'siblings'
+  const statistics = ageStatistics(isSiblings ? siblingSelection(source) : source.selection, measure, includesVague.value)
   const { title } = MEASURES[measure]
   if (EXCLUSIONS.includes(kind as Exclusion)) {
-    return { title: `${title} : ${EXCLUSION_LABELS[kind as Exclusion]}`, entries: statistics[kind as Exclusion].map((ids) => ({ ids })) }
+    return { title: `${title} : ${EXCLUSION_LABELS[kind as Exclusion]}`, noun, entries: statistics[kind as Exclusion].map((ids) => ({ ids })) }
   }
   const samples = samplesIn(statistics, kind, value, group).toSorted((a, b) => a.years - b.years)
-  const range = kind === 'bin' ? value.replace('-', ' à ') + ' ans' : kind === 'century' ? (value === 'none' ? 'non daté' : `${centuryLabel(Number(value))} siècle`) : ''
+  const range = kind === 'bin' ? value.replace('-', ' à ') + ' ans' : isSiblings ? 'frères et sœurs' : kind === 'century' ? (value === 'none' ? 'non daté' : `${centuryLabel(Number(value))} siècle`) : ''
   const label = group && groupLabels(measure)[group as Sex]?.toLowerCase()
-  return { title: [title, range, label].filter(Boolean).join(' · '), entries: samples.map(({ ids, years: age }) => ({ ids, note: measure === 'gap' ? `${years(age)} d’écart` : years(age) })) }
+  return { title: [title, range, label].filter(Boolean).join(' · '), noun, entries: samples.map(({ ids, years: age }) => ({ ids, note: measure === 'gap' ? `${years(age)} d’écart` : years(age) })) }
 }
 
 /** « bin 20-29 », « century 19 » ou « all », pour un groupe ou pour tous. */

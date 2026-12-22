@@ -8,12 +8,21 @@ import ChartBox from './ChartBox.vue'
 import StatCard from './StatCard.vue'
 
 /** Un âge : médiane, effectif, répartition et détail par siècle. Chaque nombre ouvre sa liste. */
-const props = defineProps<{ measure: AgeMeasure; selection: Selection; includesVague: boolean; note?: string | undefined }>()
+const props = defineProps<{ measure: AgeMeasure; selection: Selection; includesVague: boolean; note?: string | undefined; siblings?: Selection | undefined }>()
 const emit = defineEmits<{ open: [key: ListKey] }>()
 
 const isTable = ref(false)
 const statistics = computed(() => ageStatistics(props.selection, props.measure, props.includesVague))
 const summary = computed(() => summarize(statistics.value.samples))
+/** Les ancêtres, leurs frères et sœurs, puis tous ensemble. */
+const longevity = computed(() => {
+  if (!props.siblings) return []
+  const others = ageStatistics(props.siblings, props.measure, props.includesVague).samples
+  return [
+    { label: 'Ancêtres directs', summary: summary.value, part: 'all' }, { label: 'Leurs frères et sœurs', summary: summarize(others), part: 'siblings' },
+    { label: 'Tous ensemble', summary: summarize([...statistics.value.samples, ...others]), part: undefined },
+  ]
+})
 const labels = computed(() => groupLabels(props.measure))
 const groups = computed(() => GROUPS.filter((group) => statistics.value.samples.some((sample) => sample.group === group)))
 const bins = computed(() =>
@@ -89,6 +98,19 @@ const LINK = 'cursor-pointer rounded-sm underline decoration-(--ui-border-accent
         <UBadge v-if="summary.count < SMALL_COUNT" class="mb-1" color="warning" variant="subtle" icon="i-lucide-triangle-alert">Petit effectif</UBadge>
       </div>
       <UAlert v-if="note" class="mt-3" color="warning" variant="subtle" icon="i-lucide-info" :description="note" />
+      <table v-if="longevity.length > 0" class="mt-3 w-full text-sm tabular-nums" aria-label="Longévité comparée">
+        <tbody>
+          <tr v-for="row in longevity" :key="row.label" class="border-b border-default last:border-0">
+            <th scope="row" class="py-1.5 text-left font-normal text-default">{{ row.label }}</th>
+            <td class="py-1.5 text-right">
+              <component :is="row.part ? 'button' : 'span'" v-if="row.summary" :type="row.part ? 'button' : undefined" :class="row.part && 'cursor-pointer rounded-sm hover:text-primary'" @click="row.part && emit('open', ['age', measure, row.part])">
+                <span class="font-semibold text-highlighted">{{ years(row.summary.median) }}</span> <span :class="row.summary.count < SMALL_COUNT ? 'text-warning' : 'text-muted'">({{ formatNumber(row.summary.count) }})</span>
+              </component>
+              <span v-else class="text-dimmed">aucun âge connu</span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
 
       <ul v-if="groups.length > 1 && !isTable" class="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm text-toned" aria-label="Légende">
         <li v-for="group in groups" :key="group" class="flex items-center gap-1.5"><span class="size-2.5 rounded-[3px]" :style="{ background: `var(--chart-${{ M: 'male', F: 'female', U: 'other' }[group]})` }" /> {{ labels[group] }}</li>

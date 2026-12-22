@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { indexTree, type CompactFamily, type CompactPerson } from './compact.ts'
 import {
-  ageStatistics, binAges, communeOf, crossJobs, groupJobs, jobHandovers, lineage, OTHERS, readFacts, selectPeople, summarize, UNKNOWN,
+  ageStatistics, binAges, communeOf, crossJobs, groupJobs, jobHandovers, lineage, OTHERS, readFacts, selectPeople, siblingsOf, summarize, UNKNOWN,
   type AgeMeasure, type StatisticsFilter,
 } from './statistics.ts'
 
@@ -196,6 +196,13 @@ describe('âges', () => {
       expect(ages('gap', people, [couple])).toEqual(nothing)
       expect(ageStatistics(select([people[0]!, live(2, 'F', '1 JAN 1797')], [couple], {}, (id) => id === 1), 'gap').samples).toEqual([])
     })
+  })
+
+  it('frères et sœurs des ancêtres, sans les adoptés ni les ancêtres eux-mêmes', () => {
+    const everyone = [1, 2, 3, 4, 5, 6, 7].map((id) => one(id, id === 2 ? 'F' : 'M'))
+    const families: CompactFamily[] = [{ id: 10, partners: [1, 2], children: [3, 4, 5], pedigrees: { 5: 'ADOPTED' } }, { id: 11, partners: [1], children: [6] }, { id: 12, partners: [3], children: [7] }]
+    expect([...siblingsOf(treeOf(everyone, families), [1, 2, 3, 7])]).toEqual([4, 6])
+    expect([...siblingsOf(treeOf(everyone, families), [5])]).toEqual([])
   })
 
   it('médiane, moyenne et effectif', () => {

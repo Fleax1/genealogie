@@ -230,6 +230,11 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await expect(guest.getByRole('dialog').getByRole('link')).toHaveText([/menuisier.*Paul/])
   await guest.keyboard.press('Escape')
   await checkBothSizes(guest, 'invite-statistiques-masque')
+  for (const theme of ['Âges', 'Familles', 'Lieux', 'Noms', 'Calendrier', 'Recherche']) {
+    await guest.getByRole('group', { name: 'Thème' }).getByRole('button', { name: theme }).click()
+    await expect(guest.getByRole('main')).toContainText('2 personnes')
+    await expect(guest.getByRole('main')).not.toContainText('Personne vivante')
+  }
   expect(received.join('\n')).toContain('Paul')
   expect(received.join('\n')).not.toMatch(REVEALING)
 

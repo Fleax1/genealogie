@@ -326,3 +326,21 @@
 .heat-cell {
   background: color-mix(in oklab, var(--chart-main) var(--heat), transparent);
 }
+/* Niveaux ordonnés d'une répartition : une seule teinte, de la plus forte à la plus légère. */
+.level {
+  background: color-mix(in oklab, var(--chart-main) var(--strength), var(--ui-bg));
+  color: var(--ui-text-highlighted);
+}
+.level[data-level='0'] {
+  background: color-mix(in oklab, var(--chart-main) 86%, black);
+  color: white;
+}
+.level[data-level='1'] {
+  --strength: 62%;
+}
+.level[data-level='2'] {
+  --strength: 36%;
+}
+.level[data-level='3'] {
+  --strength: 20%;
+}

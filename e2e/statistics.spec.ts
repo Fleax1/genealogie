@@ -128,6 +128,92 @@ test('âges : effectif, dates imprécises, filtres et « Ancêtres directs »', 
   await expectNoSideScroll(page)
 })
 
+/** Un couple, une remariée, un enfant mort petit et des lieux proches ou lointains. */
+const household = file(
+  ...person('I1', 'Jean /Témoin/', '10 JAN 1800'), '2 PLAC Testigny, Eure, France', '2 SOUR @S1@', '1 SEX M', '1 DEAT', '2 DATE 4 MAR 1835',
+  ...person('I2', 'Rose /Fictif/', '5 FEB 1805'), '2 PLAC Villefictive, Eure, France', '1 SEX F', '1 DEAT', '2 DATE 6 MAR 1870',
+  ...person('I3', 'Jean Paul /TEMOIN/', '10 MAR 1826'), '2 PLAC Testigny, Eure, France', '1 SEX M', '1 DEAT', '2 DATE 7 APR 1890',
+  ...person('I4', 'Rose /Témoin/', '10 APR 1828'), '2 PLAC Testigny, Eure, France', '1 SEX F', '1 DEAT', '2 DATE 1 MAY 1828',
+  ...person('I5', 'Louis /Modèle/', '1801'), '2 PLAC Bourg-Modèle, Hainaut, Belgique', '1 SEX M',
+  '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I3@', '1 CHIL @I4@', '1 MARR', '2 DATE 3 FEB 1825',
+  '0 @F2@ FAM', '1 HUSB @I5@', '1 WIFE @I2@', '1 MARR', '2 DATE 8 JUN 1837', '0 @S1@ SOUR', '1 TITL Registre fictif',
+)
+const theme = (page: Page, name: string) => page.getByRole('group', { name: 'Thème' }).getByRole('button', { name }).click()
+
+test('familles, lieux, noms, calendrier et recherche : chaque nombre ouvre sa liste', async ({ page }) => {
+  await openStatistics(page, 'Foyer', household, /Jean Paul/)
+  const close = () => page.keyboard.press('Escape')
+
+  await theme(page, 'Familles')
+  await expect(card(page, 'Enfants par couple')).toContainText('Moyenne2')
+  await card(page, 'Enfants par couple').getByRole('button', { name: '1 sans enfant connu' }).click()
+  await expect(people(page)).toHaveText([/Louis Modèle/, /Rose Fictif/])
+  await close()
+  await expect(card(page, 'Intervalle entre naissances')).toContainText('25 mois')
+  await card(page, 'Mortalité des enfants').getByRole('button', { name: /avant 1 an : 1 personne/ }).click()
+  await expect(people(page)).toHaveText([/Rose Témoin/])
+  await close()
+  await card(page, 'Veuvages et remariages').getByRole('button', { name: 'Veuves remariées' }).click()
+  await expect(people(page)).toHaveText([/Remariage après 2 ans.*Rose Fictif/])
+  await close()
+  await expectNoSideScroll(page)
+
+  await theme(page, 'Lieux')
+  await expect(chart(page, 'Communes de naissance')).toHaveAttribute('aria-label', 'Communes de naissance : Testigny 3, Bourg-Modèle 1, Villefictive 1')
+  await card(page, 'Naissances des deux conjoints').getByRole('button', { name: /autre pays : 1 couple/ }).click()
+  await expect(people(page)).toHaveText([/Louis Modèle/, /Rose Fictif/])
+  await close()
+  await expect(card(page, 'Mobilité par génération').getByRole('button', { name: /Génération 1, même commune : 1 personne/ })).toBeVisible()
+
+  await theme(page, 'Noms')
+  await expect(chart(page, 'Noms de famille')).toHaveAttribute('aria-label', /Témoin 3/)
+  await card(page, 'Prénoms transmis').getByRole('button', { name: 'Garçons nommés comme leur père' }).click()
+  await expect(people(page)).toHaveText([/Jean Paul TEMOIN/])
+  await close()
+
+  await theme(page, 'Calendrier')
+  await card(page, 'Naissances par mois').getByRole('button', { name: '1 sans mois connu' }).click()
+  await expect(people(page)).toHaveText([/Louis Modèle/])
+  await close()
+  await card(page, 'Mariages par mois').getByRole('button', { name: 'Voir le tableau' }).click()
+  await expect(card(page, 'Mariages par mois').getByRole('row', { name: /Juin/ })).toContainText('1')
+
+  await theme(page, 'Recherche')
+  await card(page, 'Complétude par génération').getByRole('button', { name: 'Génération 2, Naissance : 2 sur 2' }).click()
+  await expect(people(page)).toHaveCount(2)
+  await close()
+  await expect(card(page, 'Faits avec une source')).toContainText('1 sur 11 faits')
+  await expectNoSideScroll(page)
+})
+
+test('comparer deux sélections, et la longévité des frères et sœurs', async ({ page }) => {
+  await openStatistics(page, 'Comparer', household, /Jean Paul/)
+  await theme(page, 'Âges')
+  await page.getByRole('button', { name: 'Comparer' }).click()
+  const second = page.getByRole('group', { name: 'Sélection B', exact: true })
+  await second.first().getByLabel('Personnes comparées').click()
+  await page.getByRole('option', { name: 'Ancêtres directs' }).click()
+  const brief = card(page, 'Comparaison en bref')
+  await expect(brief.getByRole('row', { name: /Âge au décès, médiane/ })).toContainText('4 personnes')
+  await expect(brief.getByRole('row', { name: /Âge au décès, médiane/ })).toContainText('3 personnes')
+  const longevity = page.getByRole('table', { name: 'Longévité comparée' })
+  await expect(longevity).toHaveCount(1)
+  await expect(longevity.getByRole('row')).toHaveText([/Ancêtres directs.*\(3\)/, /Leurs frères et sœurs.*\(1\)/, /Tous ensemble.*\(4\)/])
+  await longevity.getByRole('row', { name: /frères et sœurs/ }).getByRole('button').click()
+  await expect(people(page)).toHaveText([/Rose Témoin/])
+  await page.reload()
+  await expect(people(page)).toHaveText([/Rose Témoin/])
+  await page.keyboard.press('Escape')
+  await theme(page, 'Familles')
+  await expect(card(page, 'Mortalité des enfants')).toHaveCount(2)
+  await second.filter({ hasText: 'Mortalité des enfants' }).getByRole('button', { name: /^XIXe siècle, 15 ans ou plus/ }).click()
+  await expect(people(page)).toHaveCount(2)
+  await page.keyboard.press('Escape')
+  await expectNoSideScroll(page)
+  await page.getByRole('button', { name: 'Arrêter la comparaison' }).click()
+  await expect(card(page, 'Mortalité des enfants')).toHaveCount(1)
+})
+
 test('arbre plus grand, en clair et en sombre', async ({ page }) => {
   await openStatistics(page, 'Démo', generateTree({ individuals: 400, seed: 7 }).gedcom, /(Fictif|Modèle|Témoin|Gabarit)/)
   await page.getByRole('button', { name: 'Fermer' }).click()
@@ -139,7 +225,17 @@ test('arbre plus grand, en clair et en sombre', async ({ page }) => {
     await page.getByRole('button', { name: 'Âges' }).click()
     await expect(chart(page, 'Âge au décès').locator('svg')).toBeVisible()
     await shoot(page, `ages-${scheme}`)
+    for (const [name, last] of [['Familles', 'Veuvages et remariages'], ['Lieux', 'Mobilité par génération'], ['Noms', 'Prénoms transmis'], ['Calendrier', 'Décès par mois'], ['Recherche', 'Faits avec une source']] as const) {
+      await theme(page, name)
+      await expect(card(page, last)).toBeVisible()
+      await shoot(page, `${name.toLowerCase()}-${scheme}`)
+      await expectNoSideScroll(page)
+    }
   }
+  await theme(page, 'Familles')
+  await page.getByRole('button', { name: 'Comparer' }).click()
+  await expect(card(page, 'Comparaison en bref')).toBeVisible()
+  await shoot(page, 'comparaison')
   await expectNoSideScroll(page)
 })
 
@@ -159,9 +255,14 @@ test('50 000 individus : l’écran s’ouvre et répond vite', async ({ page })
     requestAnimationFrame(look)
   })`) as Promise<number>
   const jobs = await measure('nav[aria-label="Écrans de l’arbre"] a[href$="/statistiques"]', '.chart-box svg')
-  const ages = await measure('[aria-label="Thème"] button:last-child', 'section[aria-label="Écart d’âge entre conjoints"] svg')
-  console.log(`Statistiques ouvertes en ${jobs} ms, âges en ${ages} ms`)
+  const ages = await measure('[aria-label="Thème"] button:nth-child(2)', 'section[aria-label="Écart d’âge entre conjoints"] svg')
+  const others: number[] = []
+  for (const [rank, last] of ['Veuvages et remariages', 'Mobilité par génération', 'Prénoms transmis', 'Décès par mois', 'Faits avec une source'].entries()) {
+    others.push(await measure(`[aria-label="Thème"] button:nth-child(${rank + 3})`, `section[aria-label="${last}"]`))
+  }
+  console.log(`Statistiques ouvertes en ${jobs} ms, âges en ${ages} ms, familles, lieux, noms, calendrier et recherche en ${others.join(', ')} ms`)
   const margin = process.env.CI ? 4 : 1
   expect(jobs).toBeLessThan(1500 * margin)
   expect(ages).toBeLessThan(1000 * margin)
+  expect(Math.max(...others)).toBeLessThan(1500 * margin)
 })

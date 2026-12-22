@@ -16,14 +16,17 @@ export const STATE_LOOKS: Record<FieldState, { icon: string; color: string }> = 
   none: { icon: 'i-lucide-minus', color: 'text-dimmed' },
 }
 
+/** Aujourd'hui, en jour julien. */
+export function today(): number {
+  const now = new Date()
+  return gregorianToJdn(now.getFullYear(), now.getMonth() + 1, now.getDate())
+}
+
 /** États d'après le fichier, pour chaque import. Un marquage garde les mêmes personnes : rien n'est recalculé. */
 const assessed = new WeakMap<LoadedTree['personOf'], (id: number) => Statuses>()
 function assessedIn(tree: LoadedTree) {
   let factsOf = assessed.get(tree.personOf)
-  if (!factsOf) {
-    const now = new Date()
-    assessed.set(tree.personOf, (factsOf = assessFacts(tree, gregorianToJdn(now.getFullYear(), now.getMonth() + 1, now.getDate()))))
-  }
+  if (!factsOf) assessed.set(tree.personOf, (factsOf = assessFacts(tree, today())))
   return withMarks(factsOf, tree.marks)
 }
 
