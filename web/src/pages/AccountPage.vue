@@ -1,14 +1,12 @@
 <script setup lang="ts">
 import { useToast } from '@nuxt/ui/composables'
 import { computed, onMounted, ref, shallowRef } from 'vue'
-import { useRoute } from 'vue-router'
-import { CONTACT_NAME_MAX, type AccountInfo, type Contact, type Device, type GoogleAccount } from '../../../core/account.ts'
+import { CONTACT_NAME_MAX, type AccountInfo, type Contact, type Device } from '../../../core/account.ts'
 import { api } from '../api.ts'
 import { signOut, useSession } from '../session.ts'
 import { formatDate, messageOf } from '../trees.ts'
 
 const { hasAccount, isOwner } = useSession()
-const route = useRoute()
 const toast = useToast()
 const account = shallowRef<AccountInfo>()
 const error = ref('')
@@ -42,26 +40,6 @@ const load = async () => {
 }
 const disconnect = (id?: string) => run(id ?? 'others', () => api.disconnect(id).finally(load))
 
-/** Retour de Google après avoir voulu relier un compte. */
-const refusal = computed(() => {
-  const { error: code } = route.query
-  if (!code) return ''
-  if (code === 'access_denied') return 'Aucun compte n’a été ajouté : la demande a été annulée.'
-  if (code === 'account_in_use' || code === 'account_already_linked_to_different_user') {
-    return 'Ce compte est déjà relié, ou il a un accès d’invité à l’un de tes arbres. Dans ce cas, retire d’abord cet accès dans « Partager », puis recommence.'
-  }
-  return 'Ce compte n’a pas pu être ajouté. Réessaie.'
-})
-const link = () => run('link', async () => {
-  const { url } = await api.linkGoogle()
-  location.assign(url)
-})
-const leaving = ref<GoogleAccount>()
-const removeGoogle = ({ id }: GoogleAccount) => run('google', async () => {
-  await api.removeGoogle(id).finally(load)
-  leaving.value = undefined
-})
-
 const contact = ref<Contact>({ name: '', email: '' })
 const saveContact = () => run('contact', async () => {
   await api.saveContact(contact.value)
@@ -86,20 +64,9 @@ onMounted(() => (hasAccount.value ? run('load', load) : undefined))
       <UButton v-if="hasAccount" color="neutral" variant="outline" icon="i-lucide-log-out" :loading="busy === 'out'" @click="run('out', signOut)">Se déconnecter</UButton>
     </div>
     <p v-if="!hasAccount" class="text-muted">Sur cet ordinateur, l’application s’ouvre sans connexion.</p>
-    <UAlert v-if="error || refusal" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error || refusal" />
+    <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
 
     <template v-if="account">
-      <section v-if="isOwner" class="space-y-3" aria-labelledby="google">
-        <h2 id="google" class="text-lg font-semibold text-highlighted">Comptes Google</h2>
-        <p class="max-w-prose text-muted">Ces comptes ouvrent tous tes arbres. Pour en changer, ajoute le nouveau, puis retire l’ancien.</p>
-        <ul v-if="account.googleAccounts.length > 0" class="divide-y divide-default rounded-xl bg-default ring ring-default">
-          <li v-for="google in account.googleAccounts" :key="google.id" class="flex min-h-16 items-center gap-4 px-5 py-3">
-            <p class="min-w-0 flex-1 truncate font-medium text-highlighted">{{ google.email }}</p>
-            <UButton v-if="account.googleAccounts.length > 1" color="neutral" variant="outline" size="sm" :aria-label="`Retirer ${google.email}`" @click="leaving = google">Retirer</UButton>
-          </li>
-        </ul>
-        <UButton color="neutral" variant="subtle" icon="i-lucide-plus" :loading="busy === 'link'" @click="link">Ajouter un compte Google</UButton>
-      </section>
       <section class="space-y-3" aria-labelledby="devices">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <h2 id="devices" class="text-lg font-semibold text-highlighted">Appareils connectés</h2>
@@ -141,15 +108,6 @@ onMounted(() => (hasAccount.value ? run('load', load) : undefined))
       <p class="text-sm"><RouterLink :to="{ name: 'privacy' }" class="text-muted underline underline-offset-4 hover:text-default">Politique de confidentialité</RouterLink></p>
     </template>
 
-    <UModal :open="leaving !== undefined" title="Retirer ce compte Google ?" @update:open="!$event && (leaving = undefined)">
-      <template #body><p class="text-default"><strong class="break-words">{{ leaving?.email }}</strong> n’ouvrira plus tes arbres. Tes autres appareils seront déconnectés, celui-ci reste connecté.</p></template>
-      <template #footer>
-        <div class="flex w-full justify-end gap-2">
-          <UButton color="neutral" variant="ghost" @click="leaving = undefined">Annuler</UButton>
-          <UButton color="error" :loading="busy === 'google'" @click="leaving && removeGoogle(leaving)">Retirer ce compte</UButton>
-        </div>
-      </template>
-    </UModal>
     <UModal v-model:open="isQuitting" title="Supprimer ton accès ?" description="Tu ne verras plus les arbres partagés avec toi.">
       <template #footer>
         <div class="flex w-full justify-end gap-2">

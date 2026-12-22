@@ -12,6 +12,7 @@ import PeoplePage from './pages/PeoplePage.vue'
 import PersonPage from './pages/PersonPage.vue'
 import PrivacyPage from './pages/PrivacyPage.vue'
 import SharePage from './pages/SharePage.vue'
+import SignInPage from './pages/SignInPage.vue'
 import TreePage from './pages/TreePage.vue'
 
 export const router = createRouter({
@@ -36,6 +37,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/personnes', name: 'people', component: PeoplePage },
     { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)', name: 'person', component: PersonPage },
     { path: '/compte', name: 'account', component: AccountPage },
+    // Une fois connecté, elle ramène à l'accueil : voir App.vue.
+    { path: '/connexion', name: 'sign-in', component: SignInPage },
     // Lisible par tous, connecté ou non.
     { path: '/confidentialite', name: 'privacy', component: PrivacyPage },
     // Le lien de secours s'ouvre sans être connecté.

@@ -3,7 +3,7 @@ export interface SessionInfo {
   /** « local » : l'application tourne sur l'ordinateur du propriétaire, sans connexion. */
   mode: 'local' | 'google'
   isSignedIn: boolean
-  /** Propriétaire de l'application : lui seul crée des arbres et invite. */
+  /** A son propre espace : il crée des arbres et invite. Faux pour un simple invité. */
   isOwner: boolean
 }
 
@@ -19,15 +19,8 @@ export interface AccountInfo {
   email: string
   devices: Device[]
   /** Ce qui suit est vide pour un invité. */
-  googleAccounts: GoogleAccount[]
   contact: Contact | null
   backup: BackupReport | null
-}
-
-/** Compte Google qui ouvre celui du propriétaire. */
-export interface GoogleAccount {
-  id: string
-  email: string
 }
 
 /** Réponse de `/api/contact`, publique. */

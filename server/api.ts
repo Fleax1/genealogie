@@ -15,7 +15,7 @@ import {
   type ImportAnswers,
   type TreeSummary,
 } from '../core/trees.ts'
-import { AUTH_ROUTES, LINK_ROUTE, type Auth } from './auth/auth.ts'
+import { AUTH_ROUTES, type Auth } from './auth/auth.ts'
 import type { BackupService } from './backup/service.ts'
 import { isLoopback } from './config.ts'
 import { whenFree, type AppDatabase } from './db/database.ts'
@@ -23,7 +23,7 @@ import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
 import { readCompactTree, readMediaFile, readPersonDetails } from './trees/person-queries.ts'
-import { readAccount, readContact, readGoogleAccounts, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, readAccount, readContact, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
@@ -33,8 +33,6 @@ import {
   deleteTree,
   inviteGuest,
   markField,
-  OWNER_ID,
-  removeOwnerAccount,
   removeShare,
   revokeSessions,
   saveContact,
@@ -167,7 +165,7 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   }
   api.get('/session', async (c) => {
     const session = await readSession(c)
-    return c.json<SessionInfo>({ mode: login.mode, isSignedIn: session !== undefined, isOwner: session?.userId === OWNER_ID })
+    return c.json<SessionInfo>({ mode: login.mode, isSignedIn: session !== undefined, isOwner: session !== undefined && hasOwnSpace(db, session.userId) })
   })
   // Affiché sur la page publique de confidentialité, à la demande du propriétaire.
   api.get('/contact', (c) => c.json(readContact(db)))
@@ -191,28 +189,21 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     if (sessionId === undefined) return c.json({ error: 'Il n’y a pas de compte sans connexion.' }, 404)
     const userId = c.get('userId')
     const account = readAccount(db, userId, sessionId)
-    if (userId !== OWNER_ID) return c.json<AccountInfo>({ ...account, googleAccounts: [], contact: null, backup: null })
-    return c.json<AccountInfo>({
-      ...account, googleAccounts: readGoogleAccounts(db, userId), contact: readContact(db), backup: backups?.report() ?? null,
-    })
+    if (!hasOwnSpace(db, userId)) return c.json<AccountInfo>({ ...account, contact: null, backup: null })
+    return c.json<AccountInfo>({ ...account, contact: readContact(db), backup: backups?.report() ?? null })
   })
   // Un invité peut partir de lui-même.
   api.delete('/account', async (c) => {
-    if (c.get('userId') === OWNER_ID) return c.json({ error: 'Le compte du propriétaire ne se supprime pas.' }, 403)
+    if (hasOwnSpace(db, c.get('userId'))) return c.json({ error: 'Le compte du propriétaire ne se supprime pas.' }, 403)
     await whenFree(() => deleteGuest(db, c.get('userId')))
     return c.body(null, 204)
   })
 
   /** Routes de l'application entière, fermées aux invités. */
   const ownerOnly = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
-    if (c.get('userId') !== OWNER_ID) return c.json({ error: 'Seul le propriétaire de l’application peut faire cela.' }, 403)
+    if (!hasOwnSpace(db, c.get('userId'))) return c.json({ error: 'Seul le propriétaire de l’application peut faire cela.' }, 403)
     await next()
   }
-  if (login.mode === 'google') api.post(LINK_ROUTE, ownerOnly, (c) => login.auth.handler(c.req.raw))
-  api.delete('/account/google/:id', ownerOnly, async (c) => {
-    const isDone = await whenFree(() => removeOwnerAccount(db, c.req.param('id') ?? '', c.get('sessionId') ?? ''))
-    return isDone ? c.body(null, 204) : c.json({ error: 'Relie d’abord un autre compte Google : celui-ci est le seul qui ouvre tes arbres.' }, 409)
-  })
   api.put('/account/contact', ownerOnly, async (c) => {
     const body = await readJson(c)
     const name = typeof body.name === 'string' ? body.name.trim() : ''

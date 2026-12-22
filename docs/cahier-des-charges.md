@@ -175,7 +175,7 @@ La connexion se fait avec Google, et le partage se règle arbre par arbre. Un co
 - **Partage d’une branche** : possible à partir d’un individu, sans ouvrir le reste de l’arbre.
 - **Liens entre arbres** : visibles seulement par les personnes ayant accès aux deux.
 - **Contrôle des droits côté serveur**, sur chaque requête. Masquer un bouton ne suffit pas. Ce contrôle existe dès les premières données, avec un propriétaire local tant que la connexion Google n’est pas en place. D’ici là, aucune vraie donnée n’est mise en ligne.
-- **Compte Google** : reconnu par son identifiant stable, pas par son adresse e-mail. Un accès de secours existe pour le propriétaire de l’appli : un lien à usage unique, créé par une commande sur le serveur. Il change de compte Google dans l’appli : il relie le nouveau, puis retire l’ancien, et le dernier ne se retire pas.
+- **Compte Google** : reconnu par son identifiant stable, pas par son adresse e-mail. Un accès de secours existe pour le propriétaire de l’appli : un lien à usage unique, créé par une commande sur le serveur. Plusieurs comptes Google peuvent être autorisés sur le serveur. Chacun a ses propres arbres : ni liaison, ni transfert, ni changement de compte dans l’appli. Les autres personnes n’entrent que sur invitation.
 
 ### Téléchargement par les invités
 

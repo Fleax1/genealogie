@@ -277,18 +277,19 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Masquage des personnes présumées vivantes par le serveur, au choix pour chaque invité. Affichées par défaut.
 - Page « Partager » d'un arbre : invitation par adresse, lecture ou modification, message à copier, changement et retrait immédiats.
 - Écrans d'un invité : ce qu'il ne peut pas faire n'est pas proposé, et le serveur le refuse.
-- « Mon compte » : ajouter un compte Google puis retirer l'ancien, contact public. Un invité peut y supprimer son accès.
+- Plusieurs comptes Google autorisés, chacun avec ses arbres (`OWNER_EMAIL`).
+- « Mon compte » : appareils connectés, contact public. Un invité peut y supprimer son accès.
 - Accueil public et politique de confidentialité (`/confidentialite`).
 
 **Critères de fin**
 - Aucune réponse du serveur ne laisse passer un mot d'une personne masquée : arbre, fiches, racine, recherche, images. Le même test, fait par le propriétaire, trouve bien ces mots.
 - Chaque route d'un arbre est essayée avec chaque droit. Une route ajoutée plus tard est fermée aux invités tant qu'elle n'est pas dans la liste.
 - Un accès retiré ou un réglage changé agit à la demande suivante.
-- Le propriétaire ne peut pas perdre son accès en changeant de compte Google.
+- Deux comptes autorisés ne voient rien l'un de l'autre, sur chaque route. Deux comptes reliés par une version précédente sont séparés, et les arbres restent au premier.
 - La migration garde le compte du propriétaire, ses sessions et ses arbres, après une copie de la base.
 
 **À vérifier par toi**
-- Ajoute ton compte personnel dans « Mon compte », connecte-toi avec, puis retire l'ancien.
+- Ajoute ton adresse personnelle à `OWNER_EMAIL` dans Coolify, à la suite de l'autre, puis connecte-toi avec : l'espace est vide.
 - Invite une adresse Google que tu contrôles, ouvre l'arbre avec elle en navigation privée, coupe « Personnes vivantes visibles » et recharge.
 - Retire l'accès : l'arbre disparaît au rechargement.
 - Lis la politique de confidentialité et choisis le contact à y afficher.
@@ -373,11 +374,12 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Rapidité mesurée** (lot 6), en local avec 50 000 individus : tableau ouvert en 0,6 s, trié en 90 ms, 70 ms au pire par saut de défilement. Seules les lignes proches de l'écran sont dessinées.
 
 - **Connexion** (lot 7) : **Better Auth**, prévu au cahier des charges, dans `server/auth/`. Seules quatre de ses adresses sont servies (`AUTH_ROUTES`). Le compte du propriétaire existe d'avance et la création de compte est coupée : une autre adresse ne laisse aucune trace. Les jetons de Google ne sont pas gardés. **zod**, déjà utilisé par Better Auth, vérifie le lien de secours.
-- **Compte du propriétaire** (lot 7) : c'est le même (`OWNER_ID`) avec ou sans connexion. Ses arbres le suivent donc si sa base passe de son ordinateur au serveur, sans rattachement. Changer `OWNER_EMAIL` délie l'ancien compte Google et ferme les sessions.
+- **Compte du propriétaire** (lot 7) : c'est le même (`OWNER_ID`) avec ou sans connexion. Ses arbres le suivent donc si sa base passe de son ordinateur au serveur, sans rattachement. Voir « Comptes autorisés » pour `OWNER_EMAIL`.
 - **Écritures de la connexion** (lot 7) : Better Auth écrit lui-même ses sessions et ses vérifications. Il ne reçoit que les tables `users`, `sessions`, `accounts` et `verifications`, jamais celles des arbres.
 - **Mode sans connexion** (lot 7) : il exige à la fois l'absence de `NODE_ENV=production`, aucun réglage de connexion et une écoute sur 127.0.0.1. Il refuse aussi toute demande relayée ou faite à un autre nom que localhost. Un réglage incomplet est une erreur, jamais un repli.
 - **Sessions** (lot 7) : 30 jours, sans prolongation, vérifiées en base à chaque demande. Les vérifier n'écrit rien, donc un import en cours ne gêne pas.
 - **Sauvegardes** (lot 7) : `tar.gz` chiffré au format **age**, avec **age-encryption**, la version TypeScript de l'auteur du format. Une archive se lit donc aussi sans l'appli. Elle contient la base sans ses sessions, les fichiers et un inventaire que la restauration compare. Elle est faite dans un processus à part. En ligne, elles sont obligatoires au démarrage.
+- **Restauration corrigée** (22 décembre 2026) : elle s'arrêtait parfois sans rien restaurer ni expliquer, quand `tar` finissait avant la fin de l'envoi. Les sauvegardes elles-mêmes étaient bonnes, il suffisait de relancer.
 - **Conservation** (lot 7) : 2 archives sur le VPS. Le NAS garde les 7 quotidiennes, 4 hebdomadaires et 12 mensuelles avec ses instantanés.
 - **Une seule instance** (lot 7) : Docker Compose arrête l'ancienne avant la nouvelle, et `server/lock.ts` réserve les données. Le système lève ce verrou même après un arrêt brutal.
 - **Image** (lot 7) : GitHub Actions construit l'image, la teste et la publie sur `ghcr.io`, privée. Le VPS du propriétaire a 2 cœurs et environ 1,3 Go de mémoire disponible : une construction y prendrait 600 Mo en pointe et gênerait ses autres sites. Plafond de 1 Go fixé dans `compose.yaml`, d'après les mesures de `docs/mise-en-ligne.md`.
@@ -408,7 +410,8 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Lecture d'un arbre** (partage) : toute lecture passe par `server/trees/person-queries.ts`, qui applique le masquage. Les calculs du navigateur, descendance, roue et statistiques à venir comprises, partent de l'arbre déjà masqué. Une nouvelle route qui lit la base doit passer par `Shields`.
 - **Droits** (partage) : `openTree` donne le droit et la visibilité, relus à chaque demande. `GUEST_ROUTES`, dans `server/api.ts`, liste ce qu'un invité peut demander ; tout le reste est au propriétaire.
 - **Invité** (partage) : son compte est créé à l'invitation, sans possibilité d'inscription. Il est effacé avec son dernier accès. Seuls l'adresse et l'identifiant Google sont gardés, et l'adresse IP des sessions ne l'est plus.
-- **`OWNER_EMAIL`** (partage) : appliqué au premier démarrage, puis seulement si sa valeur change. Le changement de compte fait dans l'appli n'est donc pas annulé, et ce réglage reste un recours.
+- **Comptes autorisés** (partage, demandé par le propriétaire) : `OWNER_EMAIL` accepte plusieurs adresses, et `ensureOwners` prépare un espace pour chacune à chaque démarrage. Ni liaison ni changement de compte dans l'appli. Le premier compte (`OWNER_ID`) garde les arbres d'avant tant que son adresse est dans la liste, quel que soit l'ordre. Si une adresse jamais utilisée la remplace, elle en hérite : c'est le recours.
+- **Accueil public** (partage) : `/` décrit l'appli sans bouton Google, la connexion est sur `/connexion`. Google avait refusé la première version, « accessible que via une page de connexion ». Le texte est dans `web/src/presentation.ts`, et la construction le recopie dans la page pour qui la lit sans JavaScript.
 - **Politique de confidentialité** (partage) : `web/src/pages/PrivacyPage.vue` décrit ce que fait le code. À relire quand la connexion, le partage ou les sauvegardes changent.
 - **Rapidité mesurée** (partage), en local avec 50 000 individus : 2,4 s pour préparer le masquage, une fois par import et par jour, puis 0,15 s de plus par chargement de l'arbre.
 

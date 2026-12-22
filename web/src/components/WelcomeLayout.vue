@@ -3,17 +3,18 @@ import { APP_NAME } from '../../../core/app.ts'
 import PedigreeIllustration from '../PedigreeIllustration.vue'
 
 defineProps<{ title: string }>()
-defineSlots<{ default(): unknown; more?(): unknown }>()
+defineSlots<{ default(): unknown; action?(): unknown; more?(): unknown }>()
 </script>
 
 <template>
   <div class="flex min-h-dvh flex-col">
     <header class="border-b border-default">
-      <UContainer class="flex h-16 items-center gap-3">
+      <UContainer class="flex h-16 items-center justify-between gap-3">
         <RouterLink :to="{ name: 'home' }" class="flex items-center gap-3 rounded-md">
           <img src="/favicon.svg" alt="" class="size-7">
           <span class="font-semibold tracking-tight text-highlighted">{{ APP_NAME }}</span>
         </RouterLink>
+        <slot name="action" />
       </UContainer>
     </header>
     <UContainer as="main" class="grid flex-1 items-center gap-12 py-12 lg:grid-cols-[5fr_6fr] lg:gap-16">

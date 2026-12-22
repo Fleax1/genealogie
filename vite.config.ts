@@ -1,12 +1,35 @@
 import { join } from 'node:path'
 import ui from '@nuxt/ui/vite'
 import vue from '@vitejs/plugin-vue'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
+import { APP_NAME } from './core/app.ts'
+import { PRESENTATION } from './web/src/presentation.ts'
+
+/**
+ * Écrit la présentation dans la page elle-même : un robot, celui de Google par exemple, la lit sans JavaScript.
+ * Un navigateur la cache, puis Vue la remplace au démarrage.
+ */
+function presentation(): Plugin {
+  const { title, intro, sections, account, privacy, signIn } = PRESENTATION
+  const html = [
+    '<style>@media (scripting: enabled) { #presentation { display: none } }</style>',
+    '<main id="presentation">',
+    `<p>${APP_NAME}</p><h1>${title}</h1><p>${intro}</p>`,
+    ...[...sections, account].map((section) => `<h2>${section.title}</h2><p>${section.text}</p>`),
+    ...[privacy, signIn].map(({ path, label }) => `<p><a href="${path}">${label}</a></p>`),
+    '</main>',
+  ].join('\n')
+  return {
+    name: 'presentation',
+    transformIndexHtml: (page) => page.replace('<!-- présentation -->', () => html).replace('%PRESENTATION_INTRO%', () => intro),
+  }
+}
 
 export default defineConfig({
   root: join(import.meta.dirname, 'web'),
   plugins: [
     vue(),
+    presentation(),
     ui({
       autoImport: false,
       ui: { colors: { primary: 'teal', neutral: 'zinc' } },

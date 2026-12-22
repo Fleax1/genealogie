@@ -37,6 +37,8 @@ async function checkBothSizes(page: Page, name: string) {
   }
   await page.setViewportSize(size)
 }
+/** Sur l'accueil public, un simple lien. Le bouton de Google est sur la page suivante. */
+const signInLink = (page: Page) => page.getByRole('link', { name: 'Se connecter', exact: true })
 const signInButton = (page: Page) => page.getByRole('button', { name: 'Se connecter avec Google' })
 
 // Un nouveau lien annule le précédent : ces essais se suivent, et sur une seule taille d'écran.
@@ -56,8 +58,10 @@ test('l’accueil public décrit l’application et mène à la politique de con
   page.on('request', (request) => asked.push(new URL(request.url()).pathname))
   await page.goto('/')
   await expect(page.getByRole('heading', { name: 'Partager avec ses proches' })).toBeVisible()
+  await expect(signInLink(page)).toBeVisible()
+  await expect(signInButton(page)).toHaveCount(0)
   await checkBothSizes(page, 'accueil-public')
-  await page.getByRole('link', { name: 'Politique de confidentialité' }).click()
+  await page.getByRole('link', { name: 'Politique de confidentialité', exact: true }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Politique de confidentialité' })).toBeVisible()
   await expect(page).toHaveTitle(/^Politique de confidentialité/)
   await checkBothSizes(page, 'confidentialite')
@@ -66,16 +70,30 @@ test('l’accueil public décrit l’application et mène à la politique de con
   expect([...new Set(asked.filter((path) => path.startsWith('/api/')))].toSorted()).toEqual(['/api/contact', '/api/session'])
 })
 
+test('la présentation se lit sans JavaScript et sans redirection', async ({ browser }) => {
+  const context = await browser.newContext({ baseURL: ONLINE_URL, javaScriptEnabled: false })
+  const page = await context.newPage()
+  const response = await page.goto('/')
+  expect([response?.status(), response?.request().redirectedFrom()]).toEqual([200, null])
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Les arbres de la famille, réunis au même endroit')
+  await expect(page.getByText('Le propriétaire invite chaque personne')).toBeVisible()
+  await expect(page.getByRole('link', { name: 'Politique de confidentialité' })).toHaveAttribute('href', '/confidentialite')
+  await expect(page.locator('meta[name=description]')).toHaveAttribute('content', /^Généalogie est une application privée/)
+  await context.close()
+})
+
 test('le bouton mène chez Google, avec la bonne adresse de retour', async ({ page }) => {
   await page.route('https://accounts.google.com/**', (route) => route.fulfill({ body: 'Page de Google' }))
   await page.goto('/')
+  await signInLink(page).click()
+  await checkBothSizes(page, 'connexion')
   await signInButton(page).click()
   await page.waitForURL('https://accounts.google.com/**')
   expect(new URL(page.url()).searchParams.get('redirect_uri')).toBe(`${ONLINE_URL}/api/auth/callback/google`)
 })
 
 test('un compte refusé reçoit une explication', async ({ page }) => {
-  await page.goto('/?error=signup_disabled')
+  await page.goto('/connexion?error=signup_disabled')
   await expect(page.getByText('Ce compte Google n’a pas accès à cette application.')).toBeVisible()
 })
 
@@ -86,6 +104,8 @@ test('le lien de secours ouvre le compte une seule fois, et l’appareil peut ê
     if (message.type() === 'error') problems.push(message.text())
   })
   await signIn(page)
+  await expect(page).toHaveURL(`${ONLINE_URL}/`)
+  await page.goto('/connexion')
   await expect(page).toHaveURL(`${ONLINE_URL}/`)
   expect(problems).toEqual([])
 
@@ -116,11 +136,11 @@ test('le lien de secours ouvre le compte une seule fois, et l’appareil peut ê
   }
   // L'autre appareil perd l'accès à sa prochaine demande.
   await other.goto('/')
-  await expect(signInButton(other)).toBeVisible()
+  await expect(signInLink(other)).toBeVisible()
   await other.context().close()
 
   await page.getByRole('button', { name: 'Se déconnecter' }).click()
-  await expect(signInButton(page)).toBeVisible()
+  await expect(signInLink(page)).toBeVisible()
 })
 
 test('une session fermée pendant l’utilisation ramène à la connexion', async ({ page }) => {
@@ -228,10 +248,9 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await guest.context().close()
 })
 
-test('mon compte : ajouter un compte Google et remplir le contact public', async ({ page }) => {
+test('mon compte : remplir le contact public', async ({ page }) => {
   onlyOnce()
   await signIn(page)
-  await page.route('https://accounts.google.com/**', (route) => route.fulfill({ body: 'Page de Google' }))
   await page.goto('/compte')
   await page.getByLabel('Nom').fill('Camille Fictif')
   await page.getByLabel('Adresse de contact').fill('contact@example.com')
@@ -240,8 +259,4 @@ test('mon compte : ajouter un compte Google et remplir le contact public', async
   await checkBothSizes(page, 'mon-compte')
   await page.goto('/confidentialite')
   await expect(page.getByRole('link', { name: 'contact@example.com' })).toBeVisible()
-  await page.goto('/compte?error=account_in_use')
-  await expect(page.getByText('retire d’abord cet accès')).toBeVisible()
-  await page.getByRole('button', { name: 'Ajouter un compte Google' }).click()
-  await page.waitForURL('https://accounts.google.com/**')
 })
