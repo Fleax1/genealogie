@@ -17,7 +17,7 @@ const tree = computed(() => trees.value.find(({ id }) => id === treeId))
 
 const ROLE_HELP: Record<ShareRole, string> = {
   reader: 'Consulter les arbres dessinés, les fiches, les photos et la recherche, sans rien changer.',
-  editor: 'La même chose, plus choisir l’individu racine et marquer une information « sans objet ». La modification des fiches n’existe pas encore : elle s’ajoutera à ce droit.',
+  editor: 'La même chose, plus modifier les fiches, choisir l’individu racine et marquer une information « sans objet ». Tu retrouves et annules ses changements dans l’historique.',
 }
 const roleItems = SHARE_ROLES.map((value) => ({ value, label: ACCESS_LABELS[value], description: ROLE_HELP[value] }))
 const roleChoices = SHARE_ROLES.map((value) => ({ value, label: ACCESS_LABELS[value] }))
@@ -102,6 +102,7 @@ const stateOf = ({ state, expiresAt }: Share) => {
         </UFormField>
         <URadioGroup v-model="role" legend="Ce que cette personne peut faire" :items="roleItems" variant="card" />
         <USwitch v-model="seesLiving" label="Afficher les personnes vivantes" :description="seesLiving ? 'Leurs noms, dates, lieux, notes et photos sont visibles.' : 'Elles apparaissent comme « Personne vivante », sans aucune information.'" />
+        <p v-if="role === 'editor' && !seesLiving" class="text-sm text-muted">Sans les personnes vivantes, cette personne ne peut pas modifier les fiches : une partie lui est cachée.</p>
         <UButton type="submit" size="lg" icon="i-lucide-user-round-plus" :loading="busy === 'invite'" :disabled="!email.trim()">Inviter</UButton>
       </form>
 

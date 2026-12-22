@@ -1,4 +1,5 @@
 import { parseDate } from './dates.ts'
+import type { EditableRecord } from './edit.ts'
 import { childOf, type GedcomStructure } from './gedcom/model.ts'
 import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from './gedcom/project.ts'
 import { eventLabel, nameTypeLabel, qualityLabel, roleLabel } from './labels.ts'
@@ -21,6 +22,8 @@ export interface PersonDetails {
   appearances: Appearance[]
   /** Des informations sont retirées, parce qu'elles concernent des personnes vivantes que l'utilisateur ne peut pas voir. */
   isPartial?: true
+  /** De quoi remplir les formulaires : la personne, puis ses unions. Absent si l'utilisateur ne peut pas modifier. */
+  editable?: EditableRecord[]
 }
 
 export interface Attachments {
@@ -41,6 +44,8 @@ export interface EventDetails extends Attachments {
   label: string
   /** Présent pour un événement d'union. */
   familyId?: number
+  /** Rang dans l'enregistrement, pour le modifier. Absent si l'utilisateur ne le peut pas. */
+  at?: number
   /** Métier, titre, description… */
   value?: string
   /** Texte du fichier. L'affichage en français vient de core/date-format.ts. */
@@ -288,7 +293,7 @@ function readRole(link: GedcomStructure): string {
 }
 
 /** « EVEN » et « FACT » portent leur vrai nom dans TYPE. « NO MARR » dit qu'un événement n'a pas eu lieu. */
-function labelOf(structure: GedcomStructure): string {
+export function labelOf(structure: GedcomStructure): string {
   const { tag, payload } = structure
   if (tag === 'NO') return `N’a pas eu lieu : ${eventLabel(payload ?? '').toLowerCase()}`
   const type = textOf(structure, 'TYPE')
@@ -309,20 +314,20 @@ function appearancesIn({ structure, personIds }: PersonRecords['citedIn'][number
 
 const isEmpty = ({ notes, citations, media }: Attachments) => notes.length + citations.length + media.length === 0
 
-export function describePerson({ id, structure, families, citedIn }: PersonRecords, reader: RecordReader): PersonDetails {
+export function describePerson({ id, structure, families, citedIn }: PersonRecords, reader: RecordReader, isEditable = false): PersonDetails {
   const describer = new Describer(reader)
   const eventsOf = (record: GedcomStructure, tags: ReadonlySet<string>) =>
-    record.children.filter(({ tag }) => tags.has(tag) || tag === 'NO')
+    record.children.map((event, at) => ({ event, at })).filter(({ event: { tag } }) => tags.has(tag) || tag === 'NO')
   const events = [
-    ...eventsOf(structure, INDIVIDUAL_EVENTS).map((event) => ({ event, familyId: undefined as number | undefined })),
-    ...families.flatMap((family) => eventsOf(family.structure, FAMILY_EVENTS).map((event) => ({ event, familyId: family.id }))),
+    ...eventsOf(structure, INDIVIDUAL_EVENTS).map((one) => ({ ...one, familyId: undefined as number | undefined })),
+    ...families.flatMap((family) => eventsOf(family.structure, FAMILY_EVENTS).map((one) => ({ ...one, familyId: family.id }))),
   ].map((one) => ({ ...one, key: sortKey(one.event), stage: stage(one.event.tag) }))
   events.sort((a, b) => (a.key === b.key ? a.stage - b.stage : a.key < b.key ? -1 : 1))
 
   return {
     id,
     names: childrenOf(structure, 'NAME').map((name, position) => describer.name(name, position === 0)),
-    events: events.map(({ event, familyId }) => describer.event(event, familyId)),
+    events: events.map(({ event, familyId, at }) => ({ ...describer.event(event, familyId), ...(isEditable && { at }) })),
     about: describer.attachments(structure),
     unions: families
       .map((family) => ({ familyId: family.id, ...describer.attachments(family.structure) }))

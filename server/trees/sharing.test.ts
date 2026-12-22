@@ -191,11 +191,14 @@ describe('invitation', () => {
 describe('droits d’un invité', () => {
   /** Ce qu'un invité peut demander. Toute autre route d'arbre lui est refusée, même ajoutée plus tard. */
   const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/media/:recordId/:position']
+  const MODIFY = ['POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo']
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field']
 
-  it.each([['reader', READ], ['editor', EDIT]] as const)('%s : chaque route de l’arbre est ouverte ou fermée comme prévu', async (role, open) => {
+  it.each([
+    ['reader', true, READ], ['reader', false, READ], ['editor', true, [...EDIT, ...MODIFY]], ['editor', false, EDIT],
+  ] as const)('%s, personnes vivantes visibles : %s. Chaque route de l’arbre est ouverte ou fermée comme prévu', async (role, seesLiving, open) => {
     const id = await newTree()
-    await invite(id, role)
+    await invite(id, role, seesLiving)
     const guest = await newGuest()
     const before = dumpTree(server.db, id)
     const [personId, recordId] = [idsOf(id, 'INDI')[0], idsOf(id, 'OBJE')[0]]
@@ -210,6 +213,11 @@ describe('droits d’un invité', () => {
     expect(dumpTree(server.db, id)).toEqual(before)
     for (const route of open) {
       const [method = '', path = ''] = route.split(' ')
+      // Ces deux-là demandent une vraie saisie : elles ont leur test dans history.test.ts. Ici, elles ne sont pas interdites.
+      if (method === 'POST') {
+        expect([route, await statusOf(guest, method, path.replace(':treeId', String(id)).replace(/:\w+/g, '1'), {})]).toEqual([route, expect.toBeOneOf([400, 404])])
+        continue
+      }
       const url = path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(':recordId', String(recordId)).replace(':position', '0').replace(':field', 'job')
       expect([route, await statusOf(guest, method, url, method === 'PATCH' ? { rootId: personId } : undefined)]).toEqual([route, expect.toBeOneOf([200, 204])])
     }
@@ -319,7 +327,14 @@ describe('personnes vivantes masquées', () => {
   it('un invité qui les voit reçoit le même arbre que le propriétaire', async () => {
     await invite(id, 'reader', true)
     expect(await get(guest, `/trees/${id}/compact`)).toEqual(await get(owner, `/trees/${id}/compact`))
-    for (const one of idsOf(id, 'INDI')) expect(await get(guest, `/trees/${id}/people/${one}`)).toEqual(await get(owner, `/trees/${id}/people/${one}`))
+    for (const one of idsOf(id, 'INDI')) {
+      const { editable, ...shown } = await get<PersonDetails>(owner, `/trees/${id}/people/${one}`)
+      expect(editable).toBeDefined()
+      // Un lecteur ne reçoit pas de quoi remplir les formulaires.
+      const events = shown.events.map(({ at, ...event }) => [at, event] as const)
+      expect(events.every(([at]) => at !== undefined)).toBe(true)
+      expect(await get(guest, `/trees/${id}/people/${one}`)).toEqual({ ...shown, events: events.map(([, event]) => event) })
+    }
   })
 })
 

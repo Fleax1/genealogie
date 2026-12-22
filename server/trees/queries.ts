@@ -6,7 +6,7 @@ import type { MatchableRecord, MatchableTree } from '../../core/reimport.ts'
 import { isOwner, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, events, exemptions, familyMembers, imports, individuals, names, records, sessions, settings, shares, trees, users } from '../db/schema.ts'
+import { accounts, changes, events, exemptions, familyMembers, imports, individuals, names, records, sessions, settings, shares, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
@@ -69,6 +69,14 @@ export function readCurrentImport(db: Pick<AppDatabase, 'select'>, { treeId }: T
   return db.select().from(imports).where(eq(imports.treeId, treeId)).orderBy(desc(imports.id)).limit(1).get()
 }
 
+/** Change dès que le contenu d'un arbre change : import, modification d'une fiche ou annulation. */
+export function readVersion(db: Pick<AppDatabase, 'select'>, scope: TreeScope): string | undefined {
+  const importId = db.select({ id: imports.id }).from(imports).where(eq(imports.treeId, scope.treeId)).orderBy(desc(imports.id)).limit(1).get()?.id
+  if (importId === undefined) return undefined
+  const last = db.select({ id: changes.id }).from(changes).where(eq(changes.treeId, scope.treeId)).orderBy(desc(changes.id)).limit(1).get()
+  return `${importId}.${last?.id ?? 0}`
+}
+
 export const readReport = (db: AppDatabase, scope: TreeScope): ImportReport | undefined =>
   readCurrentImport(db, scope)?.report
 
@@ -88,6 +96,7 @@ export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): O
     import: current
       ? { fileName: isOwner(scope) ? current.fileName : '', importedAt: current.createdAt, ...readCounts(db, scope) }
       : null,
+    version: readVersion(db, scope) ?? '',
   }
 }
 

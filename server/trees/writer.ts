@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, isNotNull, lte, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Contact } from '../../core/account.ts'
-import type { UnreadableLine } from '../../core/gedcom/model.ts'
-import type { ProjectedTree } from '../../core/gedcom/project.ts'
+import { applyEdit, type RecordEdit } from '../../core/edit.ts'
+import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
+import { associatesOf, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { MissingField } from '../../core/missing.ts'
 import { INVITATION_DAYS, type ShareInput } from '../../core/sharing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
@@ -10,6 +11,8 @@ import type { AppDatabase } from '../db/database.ts'
 import {
   accounts,
   associations,
+  changeRecords,
+  changes,
   events,
   exemptions,
   familyMembers,
@@ -27,7 +30,8 @@ import {
   verifications,
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
-import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readOwnerEmails, readUserByEmail, SETTINGS } from './queries.ts'
+import { findChange, isUndoable, revisionOf } from './history.ts'
+import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, SETTINGS } from './queries.ts'
 
 const DAY = 24 * 3600 * 1000
 
@@ -318,6 +322,96 @@ export function markField(db: AppDatabase, scope: TreeScope, individualId: numbe
   )
 }
 
+/** Ligne de la table `events` pour un événement lu dans une fiche. */
+const eventRow = (event: PersonEvent) => ({
+  tag: event.tag, type: event.type ?? null, value: event.value ?? null, valueKey: event.valueKey ?? null,
+  dateRaw: event.dateRaw ?? null, datePhrase: event.datePhrase ?? null, dateKind: event.dateKind ?? null,
+  dateMin: event.dateMin ?? null, dateMax: event.dateMax ?? null, placeRaw: event.placeRaw ?? null, place: event.place ?? null,
+  hasProof: event.hasProof ?? false,
+})
+
+/** Remplace une fiche et refait sa lecture. Les liens de famille et les fichiers d'images ne changent pas ici. */
+function saveRecord(tx: Writer, { treeId }: TreeScope, recordId: number, structure: GedcomStructure): void {
+  const isRecord = and(eq(records.treeId, treeId), eq(records.id, recordId))
+  tx.update(records).set({ structure }).where(isRecord).run()
+  tx.delete(names).where(and(eq(names.treeId, treeId), eq(names.individualId, recordId))).run()
+  tx.delete(events).where(and(eq(events.treeId, treeId), eq(events.recordId, recordId))).run()
+  tx.delete(associations).where(and(eq(associations.treeId, treeId), eq(associations.recordId, recordId))).run()
+
+  const reading = readRecord(structure)
+  if (structure.tag === 'INDI') {
+    tx.update(individuals).set({ sex: reading.sex ?? null }).where(and(eq(individuals.treeId, treeId), eq(individuals.id, recordId))).run()
+  }
+  for (const [position, { type = null, raw, given, surname, key }] of reading.names.entries()) {
+    tx.insert(names).values({ treeId, individualId: recordId, position, type, raw, given, surname, key }).run()
+  }
+  for (const [position, event] of reading.events.entries()) tx.insert(events).values({ treeId, recordId, position, ...eventRow(event) }).run()
+  for (const xref of associatesOf(structure)) {
+    // Un identifiant en double désigne la première fiche, comme à l'import.
+    const target = tx.select({ id: records.id, kind: records.kind }).from(records)
+      .where(and(eq(records.treeId, treeId), eq(records.xref, xref))).orderBy(records.position).limit(1).get()
+    if (target?.kind === 'INDI') tx.insert(associations).values({ treeId, recordId, individualId: target.id }).run()
+  }
+}
+
+interface RecordChange {
+  recordId: number
+  before: GedcomStructure
+  after: GedcomStructure
+}
+
+/** Applique un changement et le garde dans l'historique. Renvoie son numéro. */
+function saveChange(tx: Writer, scope: TreeScope, importId: number, list: readonly RecordChange[], undoes: number | null = null): number {
+  const { treeId, userId } = scope
+  const now = Date.now()
+  const { id } = tx.insert(changes)
+    .values({ treeId, importId, undoes, authorId: userId, origin: 'manual', status: 'official', createdAt: now })
+    .returning({ id: changes.id }).get()
+  for (const { recordId, before, after } of list) {
+    saveRecord(tx, scope, recordId, after)
+    tx.insert(changeRecords).values({ treeId, changeId: id, recordId, before, after }).run()
+  }
+  tx.update(trees).set({ updatedAt: now, updatedBy: userId }).where(eq(trees.id, treeId)).run()
+  return id
+}
+
+export type EditOutcome = { state: 'missing' | 'stale' | 'unchanged' } | { state: 'done'; changeId: number }
+
+/**
+ * Modifie une personne ou une union. « stale » : la fiche a changé depuis sa lecture, rien n'est écrit.
+ * Lève une EditError si la saisie n'est pas valide.
+ */
+export function editRecord(db: AppDatabase, scope: TreeScope, recordId: number, revision: string, edit: RecordEdit): EditOutcome {
+  return db.transaction(
+    (tx) => {
+      const record = tx.select({ kind: records.kind, structure: records.structure }).from(records)
+        .where(and(eq(records.treeId, scope.treeId), eq(records.id, recordId))).get()
+      const importId = readCurrentImport(tx, scope)?.id
+      if (importId === undefined || !record || (record.kind !== 'INDI' && record.kind !== 'FAM')) return { state: 'missing' }
+      if (revisionOf(record.structure) !== revision) return { state: 'stale' }
+      const after = applyEdit(record.structure, edit)
+      if (after === record.structure) return { state: 'unchanged' }
+      return { state: 'done', changeId: saveChange(tx, scope, importId, [{ recordId, before: record.structure, after }]) }
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Remet les fiches comme avant un changement. « stale » si l'une d'elles a changé depuis : rien n'est écrit. */
+export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number): EditOutcome {
+  return db.transaction(
+    (tx) => {
+      const change = findChange(tx, scope, changeId)
+      const importId = readCurrentImport(tx, scope)?.id
+      if (!change || importId === undefined) return { state: 'missing' }
+      if (!isUndoable(tx, scope, change, importId)) return { state: 'stale' }
+      const list = change.records.flatMap(({ recordId, before, after }) => (before && after ? [{ recordId, before: after, after: before }] : []))
+      return { state: 'done', changeId: saveChange(tx, scope, importId, list, changeId) }
+    },
+    { behavior: 'immediate' },
+  )
+}
+
 export interface StoredMedia {
   storedName: string
   size: number
@@ -405,12 +499,7 @@ export function replaceTreeContent(
 
       const saveEvents = (recordId: number, list: ProjectedTree['families'][number]['events']) =>
         list.forEach((event, position) =>
-          insertEvent.run({
-            recordId, position, tag: event.tag, type: event.type ?? null, value: event.value ?? null,
-            valueKey: event.valueKey ?? null, dateRaw: event.dateRaw ?? null, datePhrase: event.datePhrase ?? null,
-            dateKind: event.dateKind ?? null, dateMin: event.dateMin ?? null, dateMax: event.dateMax ?? null,
-            placeRaw: event.placeRaw ?? null, place: event.place ?? null, hasProof: event.hasProof ?? false,
-          }),
+          insertEvent.run({ recordId, position, ...eventRow(event) }),
         )
       const people = new Set<number>()
       for (const individual of tree.individuals) {

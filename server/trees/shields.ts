@@ -8,7 +8,7 @@ import type { AppDatabase } from '../db/database.ts'
 import { records } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { readFullTree } from './person-queries.ts'
-import { readCurrentImport } from './queries.ts'
+import { readVersion } from './queries.ts'
 
 const PAGE = 1000
 
@@ -37,19 +37,19 @@ function* readRecords(db: Reader, { treeId }: TreeScope, kinds: string[]): Gener
 
 /**
  * Ce qu'il faut retirer d'un arbre pour qui ne voit pas les personnes vivantes. Toute lecture d'un arbre passe par
- * `of`. Le résultat est gardé jusqu'au prochain import ou au lendemain : une personne peut passer les 100 ans.
+ * `of`. Le résultat est gardé jusqu'au prochain import, à la prochaine modification ou au lendemain : une personne peut passer les 100 ans.
  */
 export class Shields {
-  readonly #known = new Map<number, { importId: number; day: number; shield: Shield }>()
+  readonly #known = new Map<number, { version: string; day: number; shield: Shield }>()
 
   /** undefined si l'utilisateur voit tout, ou si l'arbre est vide. */
   of(db: Reader, scope: TreeScope): Shield | undefined {
     if (scope.seesLiving) return undefined
-    const importId = readCurrentImport(db, scope)?.id
-    if (importId === undefined) return undefined
+    const version = readVersion(db, scope)
+    if (version === undefined) return undefined
     const day = today()
     const known = this.#known.get(scope.treeId)
-    if (known?.importId === importId && known.day === day) return known.shield
+    if (known?.version === version && known.day === day) return known.shield
     const tree = indexTree(readFullTree(db, scope)!)
     const shield = buildShield({
       tree,
@@ -57,7 +57,7 @@ export class Shields {
       hosts: () => readRecords(db, scope, ['INDI', 'FAM']),
       shared: () => readRecords(db, scope, ['SOUR', 'OBJE', 'SNOTE']),
     })
-    this.#known.set(scope.treeId, { importId, day, shield })
+    this.#known.set(scope.treeId, { version, day, shield })
     return shield
   }
 }

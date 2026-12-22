@@ -4,7 +4,7 @@ import { parseDate, type CalendarDate, type ParsedDate } from './dates.ts'
 const GREGORIAN_MONTHS = [
   'janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre',
 ]
-const MONTHS: Record<Calendar, readonly string[]> = {
+export const MONTHS: Record<Calendar, readonly string[]> = {
   GREGORIAN: GREGORIAN_MONTHS,
   JULIAN: GREGORIAN_MONTHS,
   FRENCH_R: [
@@ -15,7 +15,7 @@ const MONTHS: Record<Calendar, readonly string[]> = {
     'tichri', 'hechvan', 'kislev', 'tevet', 'chevat', 'adar I', 'adar', 'nissan', 'iyar', 'sivan', 'tamouz', 'av', 'eloul',
   ],
 }
-const REPUBLICAN_YEARS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV']
+export const REPUBLICAN_YEARS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV']
 const FRENCH_EXTRA_DAYS = 13
 
 function yearText({ calendar, year }: CalendarDate): string {

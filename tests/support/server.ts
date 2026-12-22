@@ -3,7 +3,9 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
+import type { TreeHistory } from '../../core/changes.ts'
 import type { CompactTree } from '../../core/compact.ts'
+import type { RecordEdit } from '../../core/edit.ts'
 import { displayName } from '../../core/names.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
 import { buildSearchIndex, searchPeople } from '../../core/search.ts'
@@ -16,7 +18,7 @@ export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
 /** Tables qui portent des données d'arbre, avec leur colonne d'identifiant d'arbre. */
 export const TREE_TABLES = [
-  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'media_files', 'unreadable_lines', 'shares',
+  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records',
 ] as const
 
 /** L'application complète, sans réseau, dans un dossier provisoire. */
@@ -69,9 +71,17 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
     (await call('GET', `/trees/${id}/people/${personId}`)).body as PersonDetails
   const mark = (id: number, personId: number, field: string, isMarked = true) =>
     call(isMarked ? 'PUT' : 'DELETE', `/trees/${id}/people/${personId}/exemptions/${field}`)
+  /** Modifie une personne, ou l'une de ses unions, comme le fait sa fiche. */
+  const edit = async (id: number, personId: number, change: RecordEdit, rank = 0) => {
+    const { recordId, revision } = (await details(id, personId)).editable![rank]!
+    return call('POST', `/trees/${id}/records/${recordId}/edits`, { revision, edit: change })
+  }
+  const history = async (id: number, personId?: number) =>
+    (await call('GET', `/trees/${id}/changes${personId === undefined ? '' : `?person=${personId}`}`)).body as TreeHistory
+  const undo = (id: number, changeId: number) => call('POST', `/trees/${id}/changes/${changeId}/undo`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, edit, history, undo, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

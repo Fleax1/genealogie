@@ -10,6 +10,7 @@ import { backupDatabase, type AppDatabase } from '../db/database.ts'
 import { dataPaths, MEDIA_FOLDER, SOURCE_FILE } from '../files.ts'
 import { extractFiles } from '../gedcom/archive.ts'
 import { readGedcomFile } from '../gedcom/read-file.ts'
+import { countEdited } from '../trees/history.ts'
 import { openTree, type TreeScope } from '../trees/access.ts'
 import { readCounts, readCurrentImport, readMatchable, readMarkedIds, readPerson, readRootId } from '../trees/queries.ts'
 import { replaceTreeContent, type StoredMedia } from '../trees/writer.ts'
@@ -154,7 +155,7 @@ export async function runImport(db: AppDatabase, request: ImportRequest, onProgr
     comparison = compareWithCurrent(db, scope, tree, request.answers)
     if (!request.isConfirmed || comparison.isPending) {
       const after = { individuals: report.individuals, families: report.families, sources: report.sources, media: report.media.records }
-      return { state: 'confirm', preview: { ...comparison.preview, after, isSameFile: current.fileHash === fileHash } }
+      return { state: 'confirm', preview: { ...comparison.preview, after, isSameFile: current.fileHash === fileHash, edited: countEdited(db, scope, current.id) } }
     }
   }
 

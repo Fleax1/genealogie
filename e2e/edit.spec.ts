@@ -1,0 +1,148 @@
+import { expect, test, type Page } from '@playwright/test'
+import { file, witnesses } from '../tests/support/family.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+
+test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
+
+const title = (page: Page) => page.getByRole('heading', { level: 1 })
+const eventItem = (page: Page, name: string | RegExp) =>
+  page.getByRole('listitem').filter({ has: page.getByRole('heading', { level: 4, name }) }).filter({ has: page.getByRole('button', { name: /^Modifier : / }) })
+const expectNoOverflow = async (page: Page) =>
+  expect(await page.evaluate('document.documentElement.scrollWidth - innerWidth')).toBeLessThanOrEqual(0)
+/** SHOTS=<dossier> garde des captures. */
+const shot = async (page: Page, name: string) => {
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}-${test.info().project.name}.png` })
+}
+
+async function openJean(page: Page, label: string) {
+  await createTree(page, treeName(label))
+  await chooseFile(page, file(...witnesses, '0 @S1@ SOUR', '1 TITL Registre fictif'))
+  await expect(counter(page, 'Individus')).toHaveText('4')
+  await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name: 'Personnes' }).click()
+  await page.getByRole('main').getByRole('link', { name: /Jean Témoin/ }).click()
+  await expect(title(page)).toHaveText('Jean Témoin')
+}
+const dialog = (page: Page) => page.getByRole('dialog')
+const save = (page: Page) => dialog(page).getByRole('button', { name: 'Enregistrer' }).click()
+
+test('corriger une naissance, puis l’annuler depuis l’historique', async ({ page }) => {
+  await openJean(page, 'Corriger')
+  await page.evaluate('window.sameDocument = true')
+  await eventItem(page, 'Naissance').getByRole('button', { name: 'Modifier : Naissance' }).click()
+  const date = dialog(page).getByLabel('Date')
+  await expect(date).toHaveValue('12 mars 1802')
+  await date.fill('à la Saint-Jean')
+  await expect(dialog(page).getByText(/Date non comprise/)).toBeVisible()
+  await date.fill('14 brumaire an 9')
+  await expect(dialog(page).getByText('Compris : 14 brumaire an IX (5 novembre 1800)')).toBeVisible()
+  await dialog(page).getByLabel('Lieu').fill('Testigny')
+  await dialog(page).getByRole('button', { name: 'Ajouter une note' }).click()
+  await dialog(page).getByLabel('Note', { exact: true }).fill('Relu sur le registre')
+  await expectNoOverflow(page)
+  await shot(page, 'evenement')
+  await save(page)
+
+  await expect(dialog(page)).toBeHidden()
+  await expect(eventItem(page, 'Naissance')).toContainText('14 brumaire an IX')
+  await expect(eventItem(page, 'Naissance')).toContainText('Relu sur le registre')
+  await expect(eventItem(page, 'Naissance')).toContainText('Marraine : Rose Modèle')
+  await expect(page.getByText('° 1800').first()).toBeVisible()
+  await shot(page, 'fiche')
+
+  await page.getByRole('link', { name: 'Historique' }).click()
+  await expect(title(page)).toHaveText('Historique de Jean Témoin')
+  await expect(page.getByText('14 brumaire an IX (5 novembre 1800), Testigny')).toBeVisible()
+  await expectNoOverflow(page)
+  await shot(page, 'historique')
+  await page.getByRole('button', { name: 'Annuler', exact: true }).last().click()
+  await expect(page.getByRole('button', { name: 'Rétablir' })).toBeVisible()
+  await expect(page.getByText('Annulé', { exact: true })).toBeVisible()
+  await page.getByRole('link', { name: 'Retour à la fiche' }).click()
+  await expect(eventItem(page, 'Naissance')).toContainText('12 mars 1802')
+  await expect(page.getByText('Relu sur le registre')).toBeHidden()
+  expect(await page.evaluate('window.sameDocument')).toBe(true)
+})
+
+test('ajouter un métier et un mariage, changer le nom, supprimer', async ({ page }) => {
+  await openJean(page, 'Ajouter')
+  await page.getByRole('button', { name: 'Ajouter un événement' }).click()
+  await dialog(page).getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Profession' }).click()
+  await dialog(page).getByLabel('Métier').fill('meunier')
+  await dialog(page).getByLabel('Date').fill('vers 1830')
+  await save(page)
+  await expect(eventItem(page, /Profession/)).toContainText('Vers 1830')
+  // Le message propose d'annuler aussitôt.
+  await page.getByRole('button', { name: 'Annuler', exact: true }).first().click()
+  await expect(eventItem(page, /Profession/)).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Modifier le nom' }).click()
+  await dialog(page).getByLabel('Prénoms').fill('Gaspard')
+  await dialog(page).getByLabel('Surnom ou prénom d’usage').fill('Petit-Jean')
+  await shot(page, 'nom')
+  await save(page)
+  await expect(title(page)).toHaveText('Gaspard Témoin')
+  await expect(page.getByText('dit « Petit-Jean »')).toBeVisible()
+
+  await page.getByRole('button', { name: 'Ajouter une note' }).click()
+  await dialog(page).getByLabel('Note', { exact: true }).fill('Première ligne\nSeconde ligne')
+  await save(page)
+  await expect(page.getByText('Première ligne')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Modifier les notes' })).toBeVisible()
+
+  await page.getByRole('region', { name: 'Famille' }).getByRole('link', { name: /Anne/ }).click()
+  await expect(title(page)).toHaveText('Anne Fictif')
+  await page.getByRole('button', { name: 'Ajouter un événement' }).click()
+  await dialog(page).getByRole('combobox').click()
+  await page.getByRole('option', { name: 'Divorce' }).click()
+  await dialog(page).getByLabel('Date').fill('1810')
+  await save(page)
+  await expect(eventItem(page, 'Divorce')).toContainText('Avec Pierre Témoin')
+
+  await eventItem(page, 'Mariage').getByRole('button', { name: 'Modifier : Mariage' }).click()
+  await dialog(page).getByRole('button', { name: 'Supprimer' }).click()
+  await expect(dialog(page).getByText('Supprimer cet événement ?')).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Supprimer' }).click()
+  await expect(eventItem(page, 'Mariage')).toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Famille' }).getByRole('link', { name: /Gaspard Témoin/ })).toBeVisible()
+})
+
+test('une fiche changée ailleurs n’est pas écrasée', async ({ page, context }) => {
+  await openJean(page, 'Conflit')
+  const other = await context.newPage()
+  await other.goto(page.url())
+  for (const one of [page, other]) await one.getByRole('button', { name: 'Modifier le nom' }).click()
+  await dialog(other).getByLabel('Prénoms').fill('Gaspard')
+  await save(other)
+  await expect(title(other)).toHaveText('Gaspard Témoin')
+
+  await dialog(page).getByLabel('Prénoms').fill('Jeannot')
+  // Une saisie commencée ne se perd pas en cliquant à côté.
+  await page.mouse.click(5, 5)
+  await expect(dialog(page)).toBeVisible()
+  await save(page)
+  await expect(dialog(page).getByText(/a changé entre-temps/)).toBeVisible()
+  await dialog(page).getByRole('button', { name: 'Annuler' }).click()
+  await expect(title(page)).toHaveText('Gaspard Témoin')
+})
+
+test('un réimport prévient que les modifications seront remplacées', async ({ page }) => {
+  await openJean(page, 'Réimport')
+  await page.getByRole('button', { name: 'Modifier le nom' }).click()
+  await dialog(page).getByLabel('Prénoms').fill('Gaspard')
+  await save(page)
+  await expect(title(page)).toHaveText('Gaspard Témoin')
+
+  await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name: 'Accueil' }).click()
+  await page.getByRole('link', { name: 'Remplacer par un nouveau fichier' }).click()
+  await chooseFile(page, file(...witnesses, '0 @S1@ SOUR', '1 TITL Registre fictif'))
+  await expect(page.getByText('1 fiche modifiée dans l’appli')).toBeVisible()
+  await expectNoOverflow(page)
+  await page.getByRole('button', { name: 'Remplacer l’arbre' }).click()
+  await expect(counter(page, 'Individus')).toHaveText('4')
+
+  // L'historique reste lisible, sans retour arrière possible.
+  await page.getByRole('link', { name: 'Historique' }).click()
+  await expect(page.getByText('Gaspard')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0)
+})

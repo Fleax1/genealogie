@@ -4,6 +4,7 @@ import AscentPage from './pages/AscentPage.vue'
 import DescentPage from './pages/DescentPage.vue'
 import EmergencyPage from './pages/EmergencyPage.vue'
 import FamilyPage from './pages/FamilyPage.vue'
+import HistoryPage from './pages/HistoryPage.vue'
 import HomePage from './pages/HomePage.vue'
 import ImportPage from './pages/ImportPage.vue'
 import LinkPage from './pages/LinkPage.vue'
@@ -24,6 +25,7 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)', name: 'tree', component: TreePage },
     { path: '/arbres/:treeId(\\d+)/import', name: 'import', component: ImportPage },
     { path: '/arbres/:treeId(\\d+)/partage', name: 'share', component: SharePage },
+    { path: '/arbres/:treeId(\\d+)/historique', name: 'history', component: HistoryPage },
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.
     { path: '/arbres/:treeId(\\d+)/famille/:personId(\\d+)?', name: 'family', component: FamilyPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/ascendance', name: 'ascent', component: AscentPage, meta: { isCanvas: true } },

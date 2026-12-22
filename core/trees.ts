@@ -44,8 +44,16 @@ export interface TreeSummary {
   root: PersonSummary | null
   /** null tant qu'aucun fichier n'a été importé. */
   import: ImportSummary | null
+  /** Change à chaque import et à chaque modification d'une fiche. */
+  version: string
   /** null quand aucun import n'est en cours ni à regarder, et pour un invité. */
   job: ImportJob | null
+}
+
+/** Réponse à une modification. `changeId` est null si rien n'a changé. */
+export interface EditAnswer {
+  tree: TreeSummary
+  changeId: number | null
 }
 
 export interface TreeInput {
@@ -97,6 +105,8 @@ export interface ImportPreview {
   questions: ImportQuestion[]
   /** Vrai si c'est exactement le fichier déjà en place. */
   isSameFile: boolean
+  /** Fiches modifiées dans l'application, que le fichier remplacera. */
+  edited: number
 }
 
 export type ImportJob = { fileName: string } & (

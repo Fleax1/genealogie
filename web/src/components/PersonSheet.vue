@@ -6,6 +6,7 @@ import { FIELD_LABELS } from '../../../core/missing.ts'
 import { PERIOD_FIELDS } from '../../../core/periods.ts'
 import { GALLERY, mediaKey } from '../media-viewer.ts'
 import { useMissing } from '../missing.ts'
+import type { EditTarget } from '../editing.ts'
 import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
 import AttachmentList from './AttachmentList.vue'
 import EventItem from './EventItem.vue'
@@ -13,6 +14,7 @@ import MediaViewer from './MediaViewer.vue'
 import PeriodClues from './PeriodClues.vue'
 import PersonFamily from './PersonFamily.vue'
 import PersonLink from './PersonLink.vue'
+import RecordEditor from './RecordEditor.vue'
 
 /** Contenu d'une fiche. La famille vient de l'arbre déjà chargé ; le reste arrive juste après. */
 const props = defineProps<{ tree: LoadedTree; personId: number }>()
@@ -39,6 +41,27 @@ const isEmpty = computed(() => {
   return one && one.events.length + one.associates.length + one.appearances.length + one.unions.length + names.value.length === 0 && !hasAbout.value
 })
 
+// Formulaires. Sans `editable`, l'utilisateur consulte seulement.
+const target = ref<EditTarget>()
+const person = computed(() => details.value?.editable?.[0])
+const recordOf = (familyId: number | undefined) =>
+  familyId === undefined ? person.value : details.value?.editable?.find(({ recordId }) => recordId === familyId)
+function editEvent({ familyId, at }: PersonDetails['events'][number]) {
+  const record = recordOf(familyId)
+  const input = record?.events.find((one) => one.at === at)?.input
+  if (record && at !== undefined) target.value = { kind: 'event', record, at, input }
+}
+const editIdentity = () => {
+  if (person.value) target.value = { kind: 'identity', record: person.value }
+}
+const editNotes = () => {
+  if (person.value) target.value = { kind: 'notes', record: person.value }
+}
+const addEvent = () => {
+  if (details.value?.editable) target.value = { kind: 'new-event', records: details.value.editable }
+}
+defineExpose({ editIdentity })
+
 const broken = reactive(new Set<string>())
 function imagesOf(one: PersonDetails): Media[] {
   // Dans l'ordre de la page.
@@ -63,6 +86,9 @@ provide(GALLERY, {
 watch([() => props.tree, () => props.personId], () => {
   broken.clear()
   shown.value = undefined
+})
+watch(() => props.personId, () => {
+  target.value = undefined
 })
 </script>
 
@@ -104,10 +130,13 @@ watch([() => props.tree, () => props.personId], () => {
           </div>
         </section>
 
-        <section v-if="details.events.length > 0">
-          <h3 class="mb-4 text-lg font-semibold text-highlighted">Événements</h3>
+        <section v-if="details.events.length > 0 || person">
+          <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h3 class="text-lg font-semibold text-highlighted">Événements</h3>
+            <UButton v-if="person" color="neutral" variant="subtle" icon="i-lucide-plus" @click="addEvent">Ajouter un événement</UButton>
+          </div>
           <ol>
-            <EventItem v-for="(event, position) in details.events" :key="position" :tree="tree" :event="event" :partner-ids="partnersOf(event.familyId)" />
+            <EventItem v-for="(event, position) in details.events" :key="position" :tree="tree" :event="event" :partner-ids="partnersOf(event.familyId)" :can-edit="event.at !== undefined" @edit="editEvent(event)" />
           </ol>
         </section>
 
@@ -136,12 +165,16 @@ watch([() => props.tree, () => props.personId], () => {
           </ul>
         </section>
 
-        <section v-if="hasAbout">
-          <h3 class="mb-3 text-lg font-semibold text-highlighted">Notes et sources</h3>
+        <section v-if="hasAbout || person">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h3 class="text-lg font-semibold text-highlighted">Notes et sources</h3>
+            <UButton v-if="person" color="neutral" variant="subtle" :icon="person.notes.length > 0 ? 'i-lucide-pencil' : 'i-lucide-plus'" @click="editNotes">{{ person.notes.length > 0 ? 'Modifier les notes' : 'Ajouter une note' }}</UButton>
+          </div>
           <AttachmentList :tree-id="tree.treeId" :content="details.about" />
         </section>
       </template>
     </div>
+    <RecordEditor v-model:target="target" :tree="tree" :partners-of="partnersOf" />
     <MediaViewer v-model:current="shown" :tree-id="tree.treeId" :images="images" />
   </div>
 </template>

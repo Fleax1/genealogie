@@ -3,13 +3,16 @@ import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactSig
 import { LIFE_TAGS, presencesIn } from '../../core/life-signs.ts'
 import { lifespan, yearLabel } from '../../core/lifespan.ts'
 import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core/missing.ts'
+import { readEditable } from '../../core/edit.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { describePerson, type PersonDetails, type RecordReader, type StoredRecord } from '../../core/person-details.ts'
 import { hideLiving } from '../../core/privacy.ts'
+import { canModify } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { associations, events, exemptions, familyMembers, individuals, mediaFiles, names, records } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
+import { revisionOf } from './history.ts'
 import { readCurrentImport } from './queries.ts'
 import type { Shields } from './shields.ts'
 
@@ -226,10 +229,16 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number,
           .orderBy(asc(mediaFiles.position))
           .all(),
     }
+    const unions = unionsOf(tx, scope, id)
+    const isEditable = canModify(scope)
     const details = describePerson(
-      { id, structure: clean(person.structure, id), families: keepShown(unionsOf(tx, scope, id)), citedIn: keepShown(citedIn) },
+      { id, structure: clean(person.structure, id), families: keepShown(unions), citedIn: keepShown(citedIn) },
       reader,
+      isEditable,
     )
+    if (isEditable) {
+      details.editable = [person, ...unions].map(({ id: recordId, structure }) => ({ recordId, revision: revisionOf(structure), ...readEditable(structure) }))
+    }
     return isPartial ? { ...details, isPartial } : details
   })
 }

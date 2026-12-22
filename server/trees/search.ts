@@ -5,17 +5,17 @@ import type { GlobalSearchResults } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import type { TreeScope } from './access.ts'
 import { readCompactTree } from './person-queries.ts'
-import { readCurrentImport } from './queries.ts'
+import { readVersion } from './queries.ts'
 import type { Shields } from './shields.ts'
 
 const RESULT_LIMIT = 30
 
-/** Recherche dans plusieurs arbres, avec la même règle que le navigateur. Garde un index par arbre, refait après un import. */
+/** Recherche dans plusieurs arbres, avec la même règle que le navigateur. Garde un index par arbre, refait après un import ou une modification. */
 export class TreeSearch {
   readonly #db: AppDatabase
   readonly #shields: Shields
   /** Un index à part pour qui ne voit pas les personnes vivantes : elles n'y sont pas. */
-  readonly #indexes = new Map<string, { importId: number; shield: Shield | undefined; index: SearchIndex }>()
+  readonly #indexes = new Map<string, { version: string; shield: Shield | undefined; index: SearchIndex }>()
 
   constructor(db: AppDatabase, shields: Shields) {
     this.#db = db
@@ -45,17 +45,17 @@ export class TreeSearch {
 
   #indexOf(scope: TreeScope): SearchIndex | undefined {
     const key = `${scope.treeId}.${scope.seesLiving ? 'entier' : 'masqué'}`
-    const current = readCurrentImport(this.#db, scope)
+    const version = readVersion(this.#db, scope)
     const shield = this.#shields.of(this.#db, scope)
     const known = this.#indexes.get(key)
-    if (known && known.importId === current?.id && known.shield === shield) return known.index
-    const tree = current && readCompactTree(this.#db, scope, this.#shields)
-    if (!tree) {
+    if (known && known.version === version && known.shield === shield) return known.index
+    const tree = version === undefined ? undefined : readCompactTree(this.#db, scope, this.#shields)
+    if (version === undefined || !tree) {
       this.#indexes.delete(key)
       return undefined
     }
     const index = buildSearchIndex(tree.people)
-    this.#indexes.set(key, { importId: current.id, shield, index })
+    this.#indexes.set(key, { version, shield, index })
     return index
   }
 }

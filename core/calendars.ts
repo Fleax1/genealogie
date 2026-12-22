@@ -54,6 +54,9 @@ export function monthNumber(calendar: Calendar, tag: string): number | undefined
   return index < 0 ? undefined : index + 1
 }
 
+/** Tag du mois, à partir de 1, ou undefined s'il n'existe pas. */
+export const monthTag = (calendar: Calendar, rank: number): string | undefined => MONTHS[calendar][rank - 1]
+
 // Le calendrier républicain civil s'arrête le 10 nivôse an XIV.
 const FRENCH_LAST_YEAR = 14
 const FRENCH_LEAP_YEARS = [3, 7, 11]

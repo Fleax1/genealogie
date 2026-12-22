@@ -41,3 +41,6 @@ const PEDIGREES: Record<string, string> = {
 /** Rien pour BIRTH : la norme précise qu'il ne garantit pas un lien biologique. */
 export const pedigreeLabel = (pedigree: string | undefined): string | undefined =>
   pedigree === undefined || pedigree === 'BIRTH' ? undefined : (PEDIGREES[pedigree] ?? pedigree)
+
+const SEX_LABELS: Record<string, string> = { M: 'Homme', F: 'Femme', X: 'Autre', U: 'Inconnu' }
+export const sexLabel = (sex: string): string => SEX_LABELS[sex] ?? (sex === '' ? 'Non précisé' : sex)

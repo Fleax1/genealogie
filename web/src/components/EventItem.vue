@@ -6,7 +6,8 @@ import type { LoadedTree } from '../tree-data.ts'
 import AttachmentList from './AttachmentList.vue'
 import PersonLink from './PersonLink.vue'
 
-const props = defineProps<{ tree: LoadedTree; event: EventDetails; partnerIds: number[] }>()
+const props = defineProps<{ tree: LoadedTree; event: EventDetails; partnerIds: number[]; canEdit?: boolean }>()
+defineEmits<{ edit: [] }>()
 const date = computed(() => (props.event.date ? formatDate(props.event.date) : props.event.datePhrase))
 </script>
 
@@ -14,7 +15,8 @@ const date = computed(() => (props.event.date ? formatDate(props.event.date) : p
   <li class="relative pb-7 pl-6 last:pb-0">
     <span class="absolute top-2 left-0 size-2.5 rounded-full bg-primary ring-4 ring-(--ui-bg)" aria-hidden="true" />
     <span class="absolute top-6 -bottom-1 left-[4.5px] w-px bg-accented in-[li:last-child]:hidden" aria-hidden="true" />
-    <h4 class="font-semibold text-highlighted">
+    <UButton v-if="canEdit" class="absolute -top-1.5 right-0" color="neutral" variant="ghost" icon="i-lucide-pencil" :aria-label="`Modifier : ${event.label}`" title="Modifier" @click="$emit('edit')" />
+    <h4 class="font-semibold text-highlighted" :class="canEdit && 'pr-10'">
       {{ event.label }}<template v-if="event.value">&nbsp;: <span class="font-normal break-words whitespace-pre-line">{{ event.value }}</span></template>
     </h4>
     <p v-if="date" class="text-default" :title="event.date && event.date !== date ? `Dans le fichier : ${event.date}` : undefined">

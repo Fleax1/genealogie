@@ -1,9 +1,11 @@
 import type { AccountInfo, AuthorizedAccount, Contact, SessionInfo } from '../../core/account.ts'
+import type { TreeHistory } from '../../core/changes.ts'
 import type { CompactTree } from '../../core/compact.ts'
+import type { RecordEdit } from '../../core/edit.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Share, ShareInput } from '../../core/sharing.ts'
-import type { GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
+import type { EditAnswer, GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
 
 /** Refus du serveur ou panne. Le message est prêt à afficher. */
 export class ApiError extends Error {
@@ -78,6 +80,13 @@ export const api = {
   readPerson: (treeId: number, id: number) => call<PersonDetails>('GET', `/trees/${treeId}/people/${id}`),
   markField: (treeId: number, personId: number, field: MissingField, isMarked: boolean) =>
     call<void>(isMarked ? 'PUT' : 'DELETE', `/trees/${treeId}/people/${personId}/exemptions/${field}`),
+  editRecord: (treeId: number, recordId: number, revision: string, edit: RecordEdit) =>
+    call<EditAnswer>('POST', `/trees/${treeId}/records/${recordId}/edits`, { revision, edit }),
+  readHistory: (treeId: number, { person, before }: { person?: number | undefined; before?: number | undefined }) => {
+    const query = new URLSearchParams({ ...(person !== undefined && { person: String(person) }), ...(before !== undefined && { before: String(before) }) })
+    return call<TreeHistory>('GET', `/trees/${treeId}/changes?${query}`)
+  },
+  undoChange: (treeId: number, changeId: number) => call<EditAnswer>('POST', `/trees/${treeId}/changes/${changeId}/undo`),
   searchAllTrees: (query: string) => call<GlobalSearchResults>('GET', `/search?q=${encodeURIComponent(query)}`),
   confirmImport: (id: number, answers: ImportAnswers) =>
     call<TreeSummary>('POST', `/trees/${id}/import/confirm`, { answers }),

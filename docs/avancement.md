@@ -8,6 +8,8 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 
 Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Tous les lots sont faits. Lots 8 à 12 à tester.**
 
+Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lot 13 à tester.**
+
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
 | Lot | État |
@@ -25,6 +27,12 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 10. Métiers normalisés et premières statistiques | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 11. Toutes les statistiques, comparaison | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 12. Période probable | Fait le 22 décembre 2026, à vérifier à l'écran |
+| 13. Modifier une fiche, historique | Fait le 22 décembre 2026, à vérifier à l'écran |
+| 14. Ajouter et relier des proches | À faire |
+| 15. Photos et portrait | À faire |
+| 16. Actes, sources et transcriptions | À faire |
+| 17. Export GEDCOM 7, GDZ et 5.5.1 | À faire |
+| 18. Réimport avec comparaison | À faire |
 
 ## Règles Git
 
@@ -359,6 +367,54 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Ouvre la fiche d'une personne dont le décès est noté « avant… » : la période a maintenant un début.
 - Exporte en CSV : les périodes sont dans les dernières colonnes.
 
+## Lot 13. Modifier une fiche, historique
+
+**Contenu**
+- Sur une fiche : noms, surnom, autres noms, sexe, notes, événements, métiers et résidences, ceux des unions compris. Ajouter, corriger, supprimer.
+- Date saisie en français, « vers 1780 » ou « 14 brumaire an IX », avec ce que l'appli a compris affiché dessous. Une date non comprise est gardée en toutes lettres.
+- Historique par arbre et par personne : qui, quand, avant et après. Chaque changement s'annule, et l'annulation aussi.
+- Un invité « Modification » qui voit les personnes vivantes peut faire la même chose.
+- Avant un réimport, l'appli dit combien de fiches modifiées seront remplacées. La comparaison fine arrive au lot 18.
+
+**Critères de fin**
+- Ce que le formulaire ne montre pas (sources, images, témoins, tags inconnus) reste intact après une modification.
+- Annuler redonne la fiche d'avant, à l'identique, dans toutes les tables.
+- Deux personnes qui modifient la même fiche ne s'effacent pas : la seconde est prévenue.
+- Un invité en lecture, ou qui ne voit pas les personnes vivantes, ne modifie rien et ne lit pas l'historique.
+- Lacunes, statistiques, recherche et arbres suivent aussitôt.
+
+**À vérifier par toi**
+- Sur une fiche, touche le crayon d'un événement, change la date et enregistre : la fiche et l'arbre suivent.
+- Ajoute un métier, puis annule depuis le message ou depuis « Historique ».
+- Écris une date à ta façon, et lis ce que l'appli a compris.
+
+## Lot 14. Ajouter et relier des proches
+
+- Toucher « Père inconnu » ou « Mère inconnue » dans la vue famille ouvre la saisie de ce parent, déjà relié (demande du propriétaire).
+- Depuis une fiche : ajouter un parent, un conjoint, un enfant, un frère ou une sœur, nouveau ou déjà dans l'arbre.
+- Filiation de naissance, adoptive, reconnue ou incertaine. Délier deux personnes, supprimer une fiche, commencer un arbre sans fichier.
+
+## Lot 15. Photos et portrait
+
+- Ajouter des photos à une personne, les légender, les retirer, en choisir une comme portrait (demande du propriétaire).
+- Le portrait remplace les initiales dans tous les arbres et suit le masquage des personnes vivantes.
+- Utilisable au téléphone. Les photos entrent dans les sauvegardes et survivent à un réimport.
+
+## Lot 16. Actes, sources et transcriptions
+
+- Citer un acte pour chaque information : dépôt, cote, vue, lien, image, transcription, niveau de confiance.
+- Saisir un acte sur un seul écran, avec les personnes citées, reliées ou créées, et « vivant » ou « décédé » pour chaque parent cité.
+- Déposer plusieurs images d'actes à la fois, à rattacher ensuite.
+
+## Lot 17. Export GEDCOM
+
+- GEDCOM 7, GDZ avec les images, et 5.5.1 avec la liste de ce qui est perdu. Arbre entier ou branche.
+- Un fichier exporté puis réimporté redonne le même arbre.
+
+## Lot 18. Réimport avec comparaison
+
+- Aperçu des ajouts, modifications, disparitions et conflits avec les saisies faites dans l'appli, au choix du propriétaire. L'état précédent reste restaurable.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -486,6 +542,18 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
   - rien n'est affiché si la période n'apprend rien de plus que la date du fichier, ou si seule la naissance ou le décès de la personne est connu ;
   - avec plusieurs unions, la période du mariage porte sur celle que décrit la colonne « Mariage ».
 
+- **Modification d'une fiche** (lot 13) : `core/edit.ts` change seulement les champs touchés dans la structure GEDCOM de l'enregistrement, puis le serveur relit cet enregistrement avec le même code que l'import. Tout le reste de la fiche est donc gardé tel quel. `core/date-input.ts` comprend les dates en français.
+- **Historique** (lot 13) : tables `changes` et `change_records`, migration `0005_historique` qui ajoute sans rien toucher. Chaque changement garde la fiche entière avant et après. La version d'un arbre (`importId.numéro du changement`) dit au navigateur quand recharger.
+- Choix par défaut du lot 13, à confirmer par le propriétaire :
+  - un invité « Modification » doit voir les personnes vivantes pour modifier. Sinon, il pourrait effacer sans le savoir ce qui lui est caché ;
+  - les changements d'une même fiche s'annulent du plus récent au plus ancien. Après un réimport, l'historique reste lisible, mais ne s'annule plus ;
+  - rien ne se modifie pendant qu'un import tourne ou attend une confirmation ;
+  - une date non comprise est gardée en toutes lettres, et une année de deux chiffres n'est jamais devinée ;
+  - changer un lieu retire ses anciennes coordonnées, changer une date retire l'heure et la date de tri ;
+  - pas encore modifiables, mais conservés : adresses, âges, témoins, sources, notes mises en forme ou partagées. Une mention « n'a pas eu lieu » (`NO`) se supprime seulement ;
+  - l'adresse d'un invité n'apparaît dans l'historique que pour le propriétaire.
+- **Rapidité mesurée** (lot 13), en local avec 50 000 individus : une modification est enregistrée et visible partout en 1,7 à 3,4 s, car le navigateur relit tout l'arbre. Sur un arbre de quelques centaines de personnes, c'est immédiat.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -494,7 +562,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## À prévoir dans un lot suivant
 
-- **Phase 3** : ouvrir la modification des fiches aux invités « Modification ». Un portrait passe par le masquage des images (`Shield.media`).
+- **Phase 3** : un portrait passe par le masquage des images (`Shield.media`).
 - **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
 
 - **Phase 3** : à la saisie d'un acte, noter pour chaque parent cité « vivant » ou « décédé ». La période probable s'en servirait directement (`core/life-signs.ts`), alors que cette information est aujourd'hui dans le texte des notes.

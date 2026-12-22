@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { computed, watchEffect } from 'vue'
+import { computed, useTemplateRef, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
 import { displayName } from '../../../core/names.ts'
-import { canEdit } from '../../../core/sharing.ts'
+import { canEdit, canModify } from '../../../core/sharing.ts'
 import MissingTree from '../components/MissingTree.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import RootLink from '../components/RootLink.vue'
@@ -25,6 +25,8 @@ const person = computed(() => tree.value?.personOf.get(personId.value))
 const { ancestors, kept } = useAncestorFilter(() => treeId)
 const sosa = computed(() => formatSosa(ancestors.value?.numbers.get(personId.value)))
 const { chooseRoot } = useRoot(treeId)
+const sheet = useTemplateRef('sheet')
+const mayModify = computed(() => summary.value && canModify(summary.value.access))
 const isRoot = computed(() => summary.value?.root?.id === personId.value)
 
 /** Écran d'où l'on vient, quand c'est une autre fiche ou la liste de cet arbre. */
@@ -42,6 +44,7 @@ const previous = computed(() => {
   if (name === 'wheel') return 'Retour à la roue'
   if (name === 'descent') return 'Retour à la descendance'
   if (name === 'link') return 'Retour au lien de parenté'
+  if (name === 'history') return 'Retour à l’historique'
   const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined
   return from && `Retour à ${displayName(from)}`
 })
@@ -70,11 +73,13 @@ watchEffect(() => {
           <UButton icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Voir sa famille en arbre</UButton>
           <UButton v-if="hasChildren(tree, personId)" color="neutral" variant="subtle" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId } }">Voir sa descendance</UButton>
           <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
+          <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
+          <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
         </div>
         <UAlert v-if="kept && !kept.has(personId)" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-list-filter" description="Cette personne est hors du filtre « Ancêtres directs ». Sa fiche reste consultable." />
       </header>
-      <PersonSheet :tree="tree" :person-id="personId" />
+      <PersonSheet ref="sheet" :tree="tree" :person-id="personId" />
     </template>
     <div v-else-if="tree || !summary.import" class="py-8 text-center">
       <h1 class="text-2xl font-semibold text-highlighted">Cette personne n’est pas dans l’arbre</h1>

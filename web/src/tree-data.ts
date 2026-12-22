@@ -8,6 +8,8 @@ import { messageOf, useTrees } from './trees.ts'
 /** Arbre chargé dans le navigateur. Les écrans calculent dessus, sans aller-retour avec le serveur. */
 export interface LoadedTree extends TreeIndex {
   treeId: number
+  /** Change à chaque import et à chaque modification d'une fiche. */
+  version: string
   /** Construit à la première recherche, ou juste après le chargement si l'appareil est libre. */
   searchIndex: () => SearchIndex
 }
@@ -18,26 +20,30 @@ const KEPT_DETAILS = 200
 const loaded = shallowReactive(new Map<number, LoadedTree>())
 const errors = shallowReactive(new Map<number, string>())
 const pending = new Map<string, Promise<void>>()
+/** Dernière version demandée : une réponse plus ancienne, arrivée en retard, est ignorée. */
+const wanted = new Map<number, string>()
 
-async function load(treeId: number, importedAt: number): Promise<void> {
-  if (loaded.get(treeId)?.importedAt === importedAt) return
-  const key = `${treeId}.${importedAt}`
+async function load(treeId: number, version: string): Promise<void> {
+  wanted.set(treeId, version)
+  if (loaded.get(treeId)?.version === version) return
+  const key = `${treeId}.${version}`
   let request = pending.get(key)
   if (!request) {
-    request = read(treeId).finally(() => pending.delete(key))
+    request = read(treeId, version).finally(() => pending.delete(key))
     pending.set(key, request)
   }
   await request
 }
 
-async function read(treeId: number) {
+async function read(treeId: number, version: string) {
   try {
     const compact = await api.readCompactTree(treeId)
-    if (!compact) return
+    if (!compact || wanted.get(treeId) !== version) return
     let searchIndex: SearchIndex | undefined
     const tree: LoadedTree = {
       ...indexTree(compact),
       treeId,
+      version,
       searchIndex: () => (searchIndex ??= buildSearchIndex(compact.people)),
     }
     // Remis en dernier : les premiers de la liste sont ceux qui partent.
@@ -57,15 +63,15 @@ export function replaceMarks(treeId: number, change: (marks: Marks) => Marks) {
   if (tree) loaded.set(treeId, { ...tree, marks: change(tree.marks) })
 }
 
-/** Charge l'arbre demandé et le recharge après chaque import. L'ancienne version reste affichée en attendant. */
+/** Charge l'arbre demandé et le recharge après chaque import ou modification. L'ancienne version reste affichée en attendant. */
 export function useTreeData(treeId: () => number | undefined) {
   const { trees } = useTrees()
-  const importedAt = computed(() => trees.value.find(({ id }) => id === treeId())?.import?.importedAt)
+  const version = computed(() => trees.value.find(({ id }) => id === treeId())?.version)
   const reload = () => {
     const id = treeId()
-    return id !== undefined && importedAt.value !== undefined ? load(id, importedAt.value) : undefined
+    return id !== undefined && version.value ? load(id, version.value) : undefined
   }
-  watch([treeId, importedAt], reload, { immediate: true })
+  watch([treeId, version], reload, { immediate: true })
   return {
     tree: computed(() => loaded.get(treeId() ?? 0)),
     error: computed(() => errors.get(treeId() ?? 0)),
@@ -80,14 +86,18 @@ export function usePersonDetails(tree: () => LoadedTree, personId: () => number)
   const current: ShallowRef<PersonDetails | undefined> = shallowRef()
   const error = shallowRef('')
   let latest = 0
+  let shown = ''
   const read = async () => {
     const request = ++latest
-    const { treeId, importedAt } = tree()
+    const { treeId, version } = tree()
     const id = personId()
-    const key = `${treeId}.${importedAt}.${id}`
+    const key = `${treeId}.${version}.${id}`
     error.value = ''
-    current.value = details.get(key)
-    if (current.value) return
+    const known = details.get(key)
+    // Après une modification, l'ancienne version reste affichée le temps de lire la nouvelle.
+    current.value = known ?? (shown === `${treeId}.${id}` ? current.value : undefined)
+    shown = `${treeId}.${id}`
+    if (known) return
     try {
       const found = await api.readPerson(treeId, id)
       details.set(key, found)

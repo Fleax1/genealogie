@@ -12,6 +12,11 @@ export interface TreeAccess {
 }
 /** Choisir la racine et marquer une information « sans objet ». */
 export const canEdit = ({ role }: TreeAccess): boolean => role !== 'reader'
+/**
+ * Modifier les fiches et lire leur historique. Il faut voir les personnes vivantes : sinon on corrigerait une fiche dont une
+ * partie est cachée, et une fausse date pourrait révéler un proche masqué.
+ */
+export const canModify = (access: TreeAccess): boolean => canEdit(access) && access.seesLiving
 /** Importer, renommer, supprimer et partager. */
 export const isOwner = ({ role }: TreeAccess): boolean => role === 'owner'
 

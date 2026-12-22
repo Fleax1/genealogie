@@ -36,6 +36,13 @@
       "when": 1797945998638,
       "tag": "0004_partage",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1797958247456,
+      "tag": "0005_historique",
+      "breakpoints": true
     }
   ]
 }

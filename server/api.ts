@@ -6,12 +6,14 @@ import type { ReadableStream } from 'node:stream/web'
 import { Hono, type Context } from 'hono'
 import { compress } from 'hono/compress'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
+import { EditError, readEdit } from '../core/edit.ts'
 import { isMissingField } from '../core/missing.ts'
-import { canEdit, isOwner, isShareRole, readEmail, type ShareInput, type TreeAccess } from '../core/sharing.ts'
+import { canEdit, canModify, isOwner, isShareRole, readEmail, type ShareInput, type TreeAccess } from '../core/sharing.ts'
 import {
   isTreeColor,
   isTreeStatus,
   readTreeName,
+  type EditAnswer,
   type ImportAnswers,
   type TreeSummary,
 } from '../core/trees.ts'
@@ -22,6 +24,7 @@ import { whenFree, type AppDatabase } from './db/database.ts'
 import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
+import { readHistory } from './trees/history.ts'
 import { readCompactTree, readMediaFile, readPersonDetails } from './trees/person-queries.ts'
 import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readContact, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
@@ -32,13 +35,16 @@ import {
   createTree,
   deleteGuest,
   deleteTree,
+  editRecord,
   inviteGuest,
   markField,
   removeShare,
   revokeSessions,
   saveContact,
+  undoChange,
   updateTree,
   withdrawAccount,
+  type EditOutcome,
   type TreeChange,
 } from './trees/writer.ts'
 
@@ -68,6 +74,9 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['PATCH', /^$/, canEdit],
   ['PUT', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['DELETE', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
+  ['POST', /^\/records\/\d+\/edits$/, canModify],
+  ['GET', /^\/changes$/, canModify],
+  ['POST', /^\/changes\/\d+\/undo$/, canModify],
 ]
 
 const readId = (text: string): number | undefined => (/^\d{1,15}$/.test(text) ? Number(text) : undefined)
@@ -329,6 +338,39 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     return isDone ? c.body(null, 204) : c.json({ error: 'Cette personne n’est pas dans l’arbre.' }, 404)
   })
 
+  /** Réponse à une modification ou à une annulation. */
+  const answerEdit = (c: Context<{ Variables: Variables }>, outcome: EditOutcome, stale: string) => {
+    if (outcome.state === 'missing') return c.json({ error: 'Cette fiche n’est plus dans l’arbre.' }, 404)
+    if (outcome.state === 'stale') return c.json({ error: stale }, 409)
+    return c.json<EditAnswer>({ tree: summary(c.get('scope')), changeId: outcome.state === 'done' ? outcome.changeId : null })
+  }
+  /** Un import remplace tout l'arbre : une saisie faite pendant qu'il se prépare serait perdue sans être annoncée. */
+  const refuseDuringImport = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
+    const job = jobs.get(c.get('scope'))
+    if (job && job.state !== 'failed') return c.json({ error: 'Un import est en cours pour cet arbre. Termine-le ou annule-le avant de modifier une fiche.' }, 409)
+    await next()
+  }
+
+  // Modifie une personne ou une union.
+  api.post('/trees/:treeId/records/:recordId/edits', refuseDuringImport, async (c) => {
+    const [id, body] = [readId(c.req.param('recordId') ?? ''), await readJson(c)]
+    const edit = readEdit(body.edit)
+    if (!edit || typeof body.revision !== 'string') return c.json({ error: 'Ce changement n’est pas valide.' }, 400)
+    const { revision } = body
+    const outcome: EditOutcome = id === undefined ? { state: 'missing' } : await whenFree(() => editRecord(db, c.get('scope'), id, revision, edit))
+    return answerEdit(c, outcome, 'Cette fiche a changé entre-temps. Ferme la fenêtre, relis la fiche, puis recommence.')
+  })
+
+  api.get('/trees/:treeId/changes', (c) => {
+    const [personId, before] = [readId(c.req.query('person') ?? ''), readId(c.req.query('before') ?? '')]
+    return c.json(readHistory(db, c.get('scope'), { personId, before }))
+  })
+  api.post('/trees/:treeId/changes/:changeId/undo', refuseDuringImport, async (c) => {
+    const id = readId(c.req.param('changeId') ?? '')
+    const outcome: EditOutcome = id === undefined ? { state: 'missing' } : await whenFree(() => undoChange(db, c.get('scope'), id))
+    return answerEdit(c, outcome, 'Cette fiche a changé depuis. Annule d’abord les changements plus récents.')
+  })
+
   api.get('/trees/:treeId/media/:recordId/:position', async (c) => {
     const [recordId, position] = [readId(c.req.param('recordId')), readId(c.req.param('position'))]
     const scope = c.get('scope')
@@ -378,6 +420,7 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   })
 
   api.onError((error, c) => {
+    if (error instanceof EditError) return c.json({ error: error.message }, 400)
     if (error instanceof ImportConflict) return c.json({ error: error.message }, 409)
     // Le message d'origine peut citer des données : seul le type d'erreur est journalisé.
     console.error(`Erreur inattendue : ${error.name} ${(error as NodeJS.ErrnoException).code ?? ''}`)

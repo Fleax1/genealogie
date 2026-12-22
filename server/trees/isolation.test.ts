@@ -78,6 +78,10 @@ describe('étanchéité', () => {
       await server.mark(id, jean, 'death')
       await server.mark(id, jean, 'death', false)
     }
+    await server.edit(id, (await server.people(id, 'jean'))[0]!.id, { kind: 'delete-event', at: 1 })
+    const [change] = (await server.history(id)).changes
+    expect((await server.undo(id, change!.id)).status).toBe(200)
+    await server.history(id, (await server.people(id, 'anne'))[0]!.id)
     await server.call('GET', '/trees')
     const scope = openTree(server.db, 'local', id)!
     inviteGuest(server.db, scope, 'cousine@example.com', { role: 'reader', seesLiving: false })

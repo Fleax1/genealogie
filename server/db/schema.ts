@@ -299,6 +299,47 @@ export const exemptions = sqliteTable(
   ],
 )
 
+/** Historique : un changement fait dans l'application. L'import n'en est pas un, il est dans `imports`. */
+export const changes = sqliteTable(
+  'changes',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    treeId: treeId(),
+    /** Import en place au moment du changement. Après un réimport, il ne s'annule plus. */
+    importId: integer('import_id').notNull(),
+    /** Changement que celui-ci annule. */
+    undoes: integer(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    unique('changes_tree_id').on(table.treeId, table.id),
+    check('changes_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('changes_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
+/** Enregistrements touchés par un changement, avant et après. Sans lien vers `records` : l'historique survit à un réimport. */
+export const changeRecords = sqliteTable(
+  'change_records',
+  {
+    treeId: treeId(),
+    changeId: integer('change_id').notNull(),
+    recordId: integer('record_id').notNull(),
+    /** null si l'enregistrement n'existait pas avant. */
+    before: text({ mode: 'json' }).$type<GedcomStructure>(),
+    /** null s'il n'existe plus après. */
+    after: text({ mode: 'json' }).$type<GedcomStructure>(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.changeId, table.recordId] }),
+    index('change_records_record').on(table.treeId, table.recordId),
+    foreignKey({ columns: [table.treeId, table.changeId], foreignColumns: [changes.treeId, changes.id] }).onDelete('cascade'),
+  ],
+)
+
 export const mediaFiles = sqliteTable(
   'media_files',
   {

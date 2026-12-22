@@ -2,7 +2,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { canEdit, isOwner } from '../../../core/sharing.ts'
+import { canEdit, canModify, isOwner } from '../../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport as Report, type TreeStatus } from '../../../core/trees.ts'
 import { api } from '../api.ts'
 import ImportReport from '../components/ImportReport.vue'
@@ -95,6 +95,7 @@ async function removeTree() {
       <div v-else class="flex flex-wrap items-center gap-2 sm:ml-auto">
         <USelect :model-value="tree.status" :items="statusItems" class="w-32" aria-label="État de l’arbre" @update:model-value="changeStatus($event as TreeStatus)" />
         <UButton color="neutral" variant="subtle" icon="i-lucide-user-round-plus" :to="{ name: 'share', params: { treeId } }">Partager</UButton>
+        <UButton v-if="tree.import" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId } }">Historique</UButton>
         <UButton color="neutral" variant="subtle" icon="i-lucide-pencil" @click="isEditing = true">Modifier</UButton>
         <UButton color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer</UButton>
       </div>
@@ -102,7 +103,9 @@ async function removeTree() {
 
     <p v-if="!owns" class="max-w-prose text-muted">
       Cet arbre est partagé avec toi.
-      {{ mayEdit ? 'Tu peux tout consulter, choisir l’individu racine et marquer une information « sans objet ». La modification des fiches viendra plus tard.' : 'Tu peux tout consulter, sans rien modifier.' }}
+      <template v-if="canModify(tree.access)">Tu peux tout consulter, modifier les fiches, choisir l’individu racine et marquer une information « sans objet ». Tes changements sont gardés dans l’<RouterLink :to="{ name: 'history', params: { treeId } }" class="text-primary underline underline-offset-4">historique</RouterLink>.</template>
+      <template v-else-if="mayEdit">Tu peux tout consulter, choisir l’individu racine et marquer une information « sans objet ».</template>
+      <template v-else>Tu peux tout consulter, sans rien modifier.</template>
       <template v-if="!tree.access.seesLiving">Les informations des personnes vivantes sont masquées.</template>
     </p>
 

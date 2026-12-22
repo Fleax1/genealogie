@@ -138,6 +138,18 @@ function readEvent(structure: GedcomStructure): PersonEvent {
   }
 }
 
+/** Ce que la base range d'une personne ou d'une famille : noms et sexe pour la première, événements pour les deux. */
+export function readRecord(structure: GedcomStructure): Pick<ProjectedIndividual, 'sex' | 'names' | 'events'> {
+  const { tag: kind, children } = structure
+  const tags = kind === 'INDI' ? INDIVIDUAL_EVENTS : kind === 'FAM' ? FAMILY_EVENTS : new Set<string>()
+  const sex = kind === 'INDI' ? childOf(structure, 'SEX')?.payload : undefined
+  return {
+    ...(sex && { sex }),
+    names: kind === 'INDI' ? children.filter(({ tag }) => tag === 'NAME').map(readName) : [],
+    events: [...children.filter(({ tag }) => tags.has(tag)), ...children.filter(isDenial)].map(readEvent),
+  }
+}
+
 /** Lit un GEDCOM en version 7 et en sort ce que la base range. */
 export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
   const tree: ProjectedTree = { records: [], individuals: [], families: [], links: [], media: [], associations: [] }
@@ -153,14 +165,10 @@ export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
     const base = { key, ...(xref && { xref }) }
     tree.records.push({ ...base, kind, structure })
 
-    const eventsAmong = (tags: ReadonlySet<string>) =>
-      [...children.filter(({ tag }) => tags.has(tag)), ...children.filter(isDenial)].map(readEvent)
     if (kind === 'INDI') {
-      const sex = childOf(structure, 'SEX')?.payload
-      const names = children.filter(({ tag }) => tag === 'NAME').map(readName)
-      tree.individuals.push({ ...base, ...(sex && { sex }), names, events: eventsAmong(INDIVIDUAL_EVENTS) })
+      tree.individuals.push({ ...base, ...readRecord(structure) })
     } else if (kind === 'FAM') {
-      tree.families.push({ ...base, events: eventsAmong(FAMILY_EVENTS) })
+      tree.families.push({ ...base, events: readRecord(structure).events })
     } else if (kind === 'OBJE') {
       children
         .filter(({ tag, payload }) => tag === 'FILE' && payload)
@@ -191,7 +199,8 @@ export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
   return tree
 }
 
-function associatesOf(structure: GedcomStructure, found = new Set<string>()): Set<string> {
+/** Identifiants des personnes que cite une fiche, à tout niveau. */
+export function associatesOf(structure: GedcomStructure, found = new Set<string>()): Set<string> {
   for (const child of structure.children) {
     if (child.tag === 'ASSO' && child.pointer !== undefined) found.add(child.pointer)
     associatesOf(child, found)

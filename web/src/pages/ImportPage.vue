@@ -134,7 +134,13 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
           <h2 class="text-lg font-semibold text-highlighted">Remplacer l’arbre par ce fichier ?</h2>
           <p class="mt-1 truncate text-sm text-muted">{{ job.fileName }}</p>
         </div>
-        <UAlert v-if="preview.isSameFile" color="info" variant="subtle" icon="i-lucide-info" description="C’est exactement le fichier déjà en place : rien ne changera." />
+        <UAlert v-if="preview.isSameFile && preview.edited === 0" color="info" variant="subtle" icon="i-lucide-info" description="C’est exactement le fichier déjà en place : rien ne changera." />
+
+        <UAlert
+          v-if="preview.edited > 0" color="warning" variant="subtle" icon="i-lucide-triangle-alert"
+          :title="`${plural(preview.edited, 'fiche modifiée', 'fiches modifiées')} dans l’appli`"
+          description="Le contenu du fichier remplacera ces modifications. Elles resteront lisibles dans l’historique, mais ne pourront plus être reprises d’un clic."
+        />
 
         <table class="w-full text-sm">
           <thead class="text-left text-muted">
@@ -209,7 +215,7 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
         />
         <p class="text-sm text-muted">
           {{ tree.import
-            ? 'Rien n’est remplacé sans ta confirmation. La racine et les marquages « sans objet » sont conservés.'
+            ? 'Rien n’est remplacé sans ta confirmation. Les modifications faites dans l’appli sont remplacées par le fichier. La racine et les marquages « sans objet » sont conservés.'
             : 'Le fichier reste dans l’appli. Il n’est envoyé à aucun service extérieur.' }}
         </p>
       </template>
