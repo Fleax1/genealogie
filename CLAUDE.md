@@ -19,6 +19,11 @@ Appli web de généalogie multi-arbres. La référence fonctionnelle est
 5. Termine un lot par : tests, typage et lint au vert, mise à jour de
    `docs/avancement.md`, un commit.
 6. Conclus avec une liste courte de choses à vérifier à l'écran.
+7. Pour une petite correction qui n'ajoute aucune fonction, termine le message
+   de commit par la ligne `Retouche: oui`, à côté de `Co-Authored-By`. GitHub
+   Actions ne lance alors que les contrôles rapides et les indispensables. Dans
+   le doute, ne la mets pas : la série complète est lancée. Règle détaillée dans
+   `docs/avancement.md`, « Contrôles ».
 
 Ne fais rien qui soit hors du lot. Note l'idée dans `docs/avancement.md`.
 Si le cahier des charges se contredit ou ne dit rien, demande.

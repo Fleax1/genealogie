@@ -32,6 +32,31 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 - Fusion sur `main` quand GitHub Actions est au vert. Le propriétaire teste ensuite l'appli.
 - Aucun fichier de `data/private/` n'est suivi. À vérifier avant chaque commit.
 
+## Contrôles
+
+Décision du propriétaire, 22 décembre 2026 : une petite correction ne lance que les contrôles rapides et les indispensables. La série complète passe avant chaque nouveauté mise en ligne. Aucun test n'est supprimé.
+
+| | Rapides | Série complète |
+| --- | --- | --- |
+| Lint, typage, tous les tests Vitest (import, masquage, droits, restauration compris) | oui | oui |
+| Écrans d'accueil, d'import, de connexion et de partage, plus les tests à l'écran modifiés | oui | oui |
+| Image : démarrage, import, redémarrage, sauvegarde et restauration | oui | oui |
+| Tous les écrans, sur ordinateur et téléphone, en local et dans l'image | non | oui |
+| Windows | non | oui |
+
+`scripts/ci-scope.ts` choisit, et la série complète est la règle. Les contrôles rapides suffisent seulement si tout est vrai depuis une version déjà au vert :
+
+- chaque commit se termine par la ligne `Retouche: oui` ;
+- aucun fichier n'est ajouté, supprimé ou renommé ;
+- tous les fichiers modifiés sont dans la liste sans risque du script : documents, affichage dans `web/src`, dessin des arbres dans `core/`, tests à l'écran. La base, l'import, les accès, le masquage, les sauvegardes, les dépendances et GitHub Actions n'y sont pas, même avec l'annonce.
+
+À savoir :
+
+- `main` ne refait pas la série complète pour une version déjà au vert sur sa branche. Attends donc le vert de la branche, puis avance `main` sur le même commit, sans créer de commit de fusion.
+- Si `main` a bougé entre-temps, intègre-le dans la branche et attends de nouveau le vert.
+- `core/missing.ts` demande la série complète : le masquage des personnes vivantes s'en sert.
+- La raison du choix est écrite dans le résumé de chaque lancement. « Run workflow », dans l'onglet Actions, lance la série complète à la main.
+
 ## Critères communs
 
 Pour chaque lot : tests, typage et lint au vert, `docs/avancement.md` à jour, un commit, et une liste courte de vérifications à l'écran.

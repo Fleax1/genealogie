@@ -52,6 +52,8 @@ Pour un fichier rangé ailleurs : `npm run gedcom -- chemin/vers/arbre.gdz`.
 | `npm run gedcom:spec` | Régénère les tables de la norme GEDCOM 7 |
 | `npm run test:container` | Construit l'image, teste la page et la persistance du volume (Docker nécessaire) |
 
+GitHub Actions lance une série rapide pour une petite correction et la série complète pour le reste : voir « Contrôles » dans [docs/avancement.md](docs/avancement.md).
+
 Avant le premier `npm run check`, installe le navigateur de test avec `npx playwright install chromium`.
 
 La version de Node est fixée par `.nvmrc`. Un test vérifie que `package.json`, le `Dockerfile` et GitHub Actions utilisent la même.
