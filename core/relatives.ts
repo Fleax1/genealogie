@@ -130,6 +130,14 @@ function birthOf(person: GedcomStructure): number | undefined {
   return undefined
 }
 
+/** Le même lien, sans fiche au bout : un témoin ou un parrain garde son nom en toutes lettres. */
+export function citeByName(link: GedcomStructure, name: string): GedcomStructure {
+  if (link.tag !== 'ASSO' && link.tag !== 'ALIA') return { ...link, pointer: VOID_POINTER }
+  const known = childOf(link, 'PHRASE')
+  const phrase = known ? `${known.payload ?? ''} (${name})` : name
+  return { ...link, pointer: VOID_POINTER, children: [structure('PHRASE', phrase), ...link.children.filter((child) => child !== known)] }
+}
+
 /** Une personne effacée reste citée en toutes lettres comme témoin, parrain… */
 function forget(parent: GedcomStructure, xref: string, name: string): GedcomStructure {
   let isChanged = false
@@ -141,10 +149,7 @@ function forget(parent: GedcomStructure, xref: string, name: string): GedcomStru
     }
     isChanged = true
     if (parent.xref !== undefined && [...MEMBER_TAGS, 'FAMC', 'FAMS'].includes(child.tag)) return []
-    const at = next.children.findIndex(({ tag }) => tag === 'PHRASE')
-    if (child.tag !== 'ASSO' && child.tag !== 'ALIA') return [{ ...next, pointer: VOID_POINTER }]
-    const phrase = at < 0 ? name : `${next.children[at]!.payload ?? ''} (${name})`
-    return [{ ...next, pointer: VOID_POINTER, children: [structure('PHRASE', phrase), ...next.children.filter((_, rank) => rank !== at)] }]
+    return [citeByName(next, name)]
   })
   return isChanged ? { ...parent, children } : parent
 }

@@ -107,7 +107,8 @@ export function archivePath(file: string): string {
   return path.normalize('NFC').replace(/^(\.\/)+/, '')
 }
 
-export function reportOn(dataset: GedcomDataset, archiveEntries?: readonly string[]): GedcomReport {
+/** `knownTags` : extensions que l'application sait lire. */
+export function reportOn(dataset: GedcomDataset, archiveEntries?: readonly string[], knownTags: ReadonlySet<string> = new Set()): GedcomReport {
   const { records } = dataset
   const { byId, duplicateIds } = indexRecords(records)
 
@@ -152,6 +153,11 @@ export function reportOn(dataset: GedcomDataset, archiveEntries?: readonly strin
     const { tag } = structure
     const type = substructureTypes.get(parentType)?.get(tag)
     const path = parentPath ? `${parentPath}.${tag}` : tag
+    if (type === undefined && knownTags.has(tag)) {
+      interpreted += countLines(structure)
+      checkUnknownPointers(structure)
+      return
+    }
     if (type === undefined) {
       kept += countLines(structure)
       checkUnknownPointers(structure)

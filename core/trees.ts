@@ -1,3 +1,5 @@
+import type { ExportFormat, PreparedExport } from './gedcom/export.ts'
+import type { Loss } from './gedcom/to551.ts'
 import type { GedcomReport } from './gedcom/report.ts'
 import type { TreeAccess } from './sharing.ts'
 
@@ -119,6 +121,25 @@ export type ImportJob = { fileName: string } & (
   | { state: 'queued' }
   | { state: 'running'; step: ImportStep; done?: number; total?: number }
   | { state: 'confirm'; preview: ImportPreview }
+  | { state: 'failed'; message: string }
+)
+
+/** Fichier préparé pour être téléchargé. */
+export interface ExportResult {
+  fileName: string
+  size: number
+  counts: PreparedExport['counts']
+  /** Images citées dont le fichier manque déjà dans l'arbre. */
+  missing: number
+  /** Images laissées de côté, parce que le format n'en contient pas. */
+  leftOut: number
+  /** Lignes illisibles du fichier importé, qui ne sont pas réécrites. */
+  unreadable: number
+  losses: Loss[]
+}
+export type ExportJob = { id: string; format: ExportFormat } & (
+  | { state: 'running' }
+  | { state: 'ready'; result: ExportResult }
   | { state: 'failed'; message: string }
 )
 

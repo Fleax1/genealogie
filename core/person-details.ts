@@ -7,7 +7,7 @@ import { eventLabel, nameTypeLabel, qualityLabel, roleLabel } from './labels.ts'
 import { displayName } from './names.ts'
 import { readPortrait, type Crop } from './photos.ts'
 import { readLife } from './life-signs.ts'
-import { cleanPlace } from './text.ts'
+import { cleanPlace, htmlText } from './text.ts'
 
 /** Détails d'une fiche, chargés à son ouverture. Les proches viennent de la version compacte de l'arbre. */
 export interface PersonDetails {
@@ -157,18 +157,9 @@ const childrenOf = (parent: GedcomStructure, tag: string) => parent.children.fil
 const textOf = (parent: GedcomStructure, tag: string) => childOf(parent, tag)?.payload?.trim() || undefined
 
 /** Une note peut être en HTML : seul son texte est gardé. */
-function noteText(structure: GedcomStructure): string {
+const noteText = (structure: GedcomStructure): string => {
   const text = structure.payload ?? ''
-  if (textOf(structure, 'MIME') !== 'text/html') return text.trim()
-  return text
-    .replace(/<br\s*\/?>|<\/p>/gi, '\n')
-    .replace(/<[^>]*>/g, '')
-    .replaceAll('&lt;', '<')
-    .replaceAll('&gt;', '>')
-    .replaceAll('&quot;', '"')
-    .replaceAll('&nbsp;', ' ')
-    .replaceAll('&amp;', '&')
-    .trim()
+  return textOf(structure, 'MIME') === 'text/html' ? htmlText(text) : text.trim()
 }
 
 /** Ordre dans une vie, pour les événements sans date ou du même jour. */

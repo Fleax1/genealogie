@@ -3,6 +3,7 @@ import { BackupService } from './backup/service.ts'
 import type { Access, BackupConfig } from './config.ts'
 import { openDatabase, type AppDatabase, type ConnectOptions } from './db/database.ts'
 import { createApi } from './api.ts'
+import { ExportJobs } from './exports/jobs.ts'
 import { tidyAllFiles } from './files.ts'
 import { ImportJobs } from './imports/jobs.ts'
 import { readTreeFiles } from './trees/photos.ts'
@@ -21,7 +22,8 @@ export async function startServices(dataDir: string, { access = { mode: 'local' 
   forgetExpired(db)
   await tidyAllFiles(dataDir, (treeId) => readTreeFiles(db, treeId))
   const jobs = new ImportJobs(db, dataDir)
+  const exports = new ExportJobs(dataDir)
   const backups = backup && new BackupService(backup)
   const login = isOnline ? { mode: 'google' as const, auth: createAuth(db, access) } : { mode: 'local' as const, owner }
-  return { db, jobs, backups, api: createApi({ db, dataDir, jobs, login, backups }) }
+  return { db, jobs, backups, api: createApi({ db, dataDir, jobs, exports, login, backups }) }
 }

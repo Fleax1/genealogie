@@ -75,6 +75,8 @@ export const STATUS_LABELS: Record<TreeStatus, string> = { active: 'En cours', p
 
 const number = new Intl.NumberFormat('fr-FR')
 export const formatNumber = (value: number | bigint) => number.format(value)
+/** « 12,5 Mo », ou « 53 ko » pour un petit fichier. */
+export const formatSize = (bytes: number) => (bytes < 1e5 ? `${formatNumber(Math.max(1, Math.round(bytes / 1000)))} ko` : `${(bytes / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`)
 export const plural = (value: number, one: string, many = `${one}s`) => `${formatNumber(value)} ${value < 2 ? one : many}`
 
 const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })

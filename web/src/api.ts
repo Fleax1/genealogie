@@ -2,15 +2,17 @@ import type { AccountInfo, AuthorizedAccount, Contact, SessionInfo } from '../..
 import type { ActEdit } from '../../core/act-entry.ts'
 import type { ActDetails, ActList } from '../../core/acts.ts'
 import type { TreeHistory } from '../../core/changes.ts'
+import type { BranchChoice } from '../../core/branch.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import type { Position } from '../../core/gazetteer.ts'
+import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { Share, ShareInput } from '../../core/sharing.ts'
-import type { EditAnswer, GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
+import type { EditAnswer, ExportJob, GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
 
 /** Refus du serveur ou panne. Le message est prêt à afficher. */
 export class ApiError extends Error {
@@ -128,8 +130,12 @@ export const api = {
   confirmImport: (id: number, answers: ImportAnswers) =>
     call<TreeSummary>('POST', `/trees/${id}/import/confirm`, { answers }),
   cancelImport: (id: number) => call<TreeSummary>('DELETE', `/trees/${id}/import`),
+  startExport: (id: number, format: ExportFormat, branch: BranchChoice) => call<ExportJob>('POST', `/trees/${id}/export`, { format, branch }),
+  /** null si rien n'est préparé. */
+  readExport: (id: number) => call<ExportJob | null>('GET', `/trees/${id}/export`),
 }
 
+export const exportUrl = (treeId: number, id: string) => `/api/trees/${treeId}/export/${id}`
 export const mediaUrl = (treeId: number, { recordId, position }: Media) => `/api/trees/${treeId}/media/${recordId}/${position}`
 
 /** Envoie un fichier. XMLHttpRequest est le seul à donner l'avancement d'un envoi. */

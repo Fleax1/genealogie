@@ -41,12 +41,12 @@ const SAFE = [
   'e2e/*.spec.ts',
   // Dessin des arbres et mots affichés. Le serveur n'utilise aucun de ces fichiers, un test le vérifie.
   'core/{ascent,descent,family,link,wheel}-view{,.test}.ts',
-  'core/{descendants,family-block,kinship,missing-list,relationship,tree-drawing}{,.test}.ts',
+  'core/{family-block,kinship,missing-list,relationship,tree-drawing}{,.test}.ts',
 ]
 /** Écrans de l'import et des accès, et ce qui relie la page au serveur. */
 const SENSITIVE = [
   'web/src/{App.vue,api.ts,main.ts,router.ts,session.ts,tree-data.ts,trees.ts}',
-  'web/src/pages/{Account,Emergency,Import,Privacy,Share,SignIn}Page.vue',
+  'web/src/pages/{Account,Emergency,Export,Import,Privacy,Share,SignIn}Page.vue',
   'web/src/components/{ImportReport,JobProgress}.vue',
 ]
 

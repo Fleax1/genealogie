@@ -22,17 +22,19 @@ const ROLES: Record<string, string> = {
   godparent: 'GODP', godfather: 'GODP', godmother: 'GODP', parrain: 'GODP', marraine: 'GODP',
   friend: 'FRIEND', ami: 'FRIEND', amie: 'FRIEND',
   neighbor: 'NGHBR', neighbour: 'NGHBR', voisin: 'NGHBR', voisine: 'NGHBR',
+  parent: 'PARENT', officiant: 'OFFICIATOR', 'plusieurs rôles': 'MULTIPLE',
+  'parrain ou marraine': 'GODP', 'ami ou amie': 'FRIEND', 'voisin ou voisine': 'NGHBR', 'prêtre ou pasteur': 'CLERGY',
   priest: 'CLERGY', clergy: 'CLERGY', prêtre: 'CLERGY', curé: 'CLERGY',
 }
 
-const MIME_TYPES: Record<string, string> = {
+export const MIME_TYPES: Record<string, string> = {
   bmp: 'image/bmp', gif: 'image/gif', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png',
   tif: 'image/tiff', tiff: 'image/tiff', webp: 'image/webp', pcx: 'image/vnd.zbrush.pcx',
   ole: 'application/ole', pdf: 'application/pdf', wav: 'audio/wav', mp3: 'audio/mpeg',
   mp4: 'video/mp4', txt: 'text/plain',
 }
 
-const LANGUAGES: Record<string, string> = {
+export const LANGUAGES: Record<string, string> = {
   afrikaans: 'af', albanian: 'sq', 'anglo-saxon': 'ang', arabic: 'ar', armenian: 'hy', belorusian: 'be',
   bulgarian: 'bg', catalan: 'ca', catalan_spn: 'ca', czech: 'cs', danish: 'da', dutch: 'nl', english: 'en',
   esperanto: 'eo', estonian: 'et', faroese: 'fo', finnish: 'fi', french: 'fr', français: 'fr', georgian: 'ka',
@@ -43,7 +45,7 @@ const LANGUAGES: Record<string, string> = {
   wendic: 'wen', yiddish: 'yi',
 }
 
-const TRANSLITERATIONS: Record<string, string> = {
+export const TRANSLITERATIONS: Record<string, string> = {
   hangul: 'ko-hang', kana: 'ja-hrkt', pinyin: 'und-Latn-pinyin', romaji: 'ja-Latn', wadegiles: 'zh-Latn-wadegile',
 }
 

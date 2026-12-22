@@ -6,6 +6,7 @@ import ActsPage from './pages/ActsPage.vue'
 import AscentPage from './pages/AscentPage.vue'
 import DescentPage from './pages/DescentPage.vue'
 import EmergencyPage from './pages/EmergencyPage.vue'
+import ExportPage from './pages/ExportPage.vue'
 import FamilyPage from './pages/FamilyPage.vue'
 import HistoryPage from './pages/HistoryPage.vue'
 import HomePage from './pages/HomePage.vue'
@@ -27,6 +28,7 @@ export const router = createRouter({
     { path: '/', name: 'home', component: HomePage },
     { path: '/arbres/:treeId(\\d+)', name: 'tree', component: TreePage },
     { path: '/arbres/:treeId(\\d+)/import', name: 'import', component: ImportPage },
+    { path: '/arbres/:treeId(\\d+)/export', name: 'export', component: ExportPage },
     { path: '/arbres/:treeId(\\d+)/partage', name: 'share', component: SharePage },
     { path: '/arbres/:treeId(\\d+)/historique', name: 'history', component: HistoryPage },
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.

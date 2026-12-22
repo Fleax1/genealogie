@@ -12,6 +12,8 @@ import { EditError, readEdit, readLine } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
 import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit } from '../core/photos.ts'
+import { readBranch } from '../core/branch.ts'
+import { isExportFormat } from '../core/gedcom/export.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
 import { canEdit, canModify, isOwner, isShareRole, readEmail, type ShareInput, type TreeAccess } from '../core/sharing.ts'
 import {
@@ -26,6 +28,7 @@ import { AUTH_ROUTES, type Auth } from './auth/auth.ts'
 import type { BackupService } from './backup/service.ts'
 import { isLoopback } from './config.ts'
 import { whenFree, type AppDatabase } from './db/database.ts'
+import type { ExportJobs } from './exports/jobs.ts'
 import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
@@ -65,6 +68,7 @@ export interface ApiOptions {
   db: AppDatabase
   dataDir: string
   jobs: ImportJobs
+  exports: ExportJobs
   login: Login
   backups?: BackupService | undefined
 }
@@ -164,7 +168,7 @@ interface Variables {
   scope: TreeScope
 }
 
-export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
+export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOptions) {
   const api = new Hono<{ Variables: Variables }>()
   const shields = new Shields()
   const search = new TreeSearch(db, shields)
@@ -321,6 +325,7 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   api.delete('/trees/:treeId', async (c) => {
     const scope = c.get('scope')
     await jobs.cancel(scope)
+    await exports.discard(scope.treeId)
     await whenFree(() => deleteTree(db, scope))
     await tidyTreeFiles(dataDir, scope.treeId, { folders: [], photos: new Set() })
     return c.body(null, 204)
@@ -515,14 +520,14 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   })
 
   /** Envoie un fichier. Le navigateur le garde, mais redemande à chaque fois : les droits sont donc toujours vérifiés. */
-  const sendFile = async (c: Context, path: string, tag: string, title: string) => {
+  const sendFile = async (c: Context, path: string, tag: string, title: string, isDownload = false) => {
     const size = (await stat(path).catch(() => undefined))?.size
     if (size === undefined) return c.json({ error: 'Ce fichier n’est pas dans l’arbre.' }, 404)
     c.header('Cache-Control', 'private, no-cache')
     c.header('ETag', tag)
     c.header('X-Content-Type-Options', 'nosniff')
     if (c.req.header('if-none-match') === tag) return c.body(null, 304)
-    const type = displayedType(path)
+    const type = isDownload ? undefined : displayedType(path)
     c.header('Content-Type', type ?? 'application/octet-stream')
     c.header('Content-Length', String(size))
     c.header('Content-Disposition', `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeFileName(title)}`)
@@ -543,6 +548,21 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     const paths = dataPaths(dataDir)
     const folder = file.folder === null ? paths.photos(scope.treeId) : join(paths.import(scope.treeId, file.folder), MEDIA_FOLDER)
     return sendFile(c, join(folder, file.storedName), `"${file.folder ?? 'photo'}-${file.storedName}"`, file.path)
+  })
+
+  // Export. Le fichier contient tout le monde, personnes vivantes comprises : il est réservé au propriétaire.
+  api.get('/trees/:treeId/export', (c) => c.json(exports.get(c.get('scope').treeId)))
+  api.post('/trees/:treeId/export', refuseDuringImport, async (c) => {
+    const { format, branch } = await readJson(c)
+    const [scope, people] = [c.get('scope'), readBranch(branch)]
+    if (!isExportFormat(format) || !people) return c.json({ error: 'Cette demande n’est pas valide.' }, 400)
+    if (!readReport(db, scope)) return c.json({ error: 'Cet arbre est encore vide.' }, 409)
+    return c.json(await exports.start(scope, format, people), 202)
+  })
+  api.get('/trees/:treeId/export/:exportId', async (c) => {
+    const file = exports.file(c.get('scope').treeId, c.req.param('exportId'))
+    if (!file) return c.json({ error: 'Ce fichier n’est plus disponible. Prépare-le de nouveau.' }, 404)
+    return sendFile(c, file.path, `"${c.req.param('exportId')}"`, file.fileName, true)
   })
 
   // Recherche dans tous les arbres de l'utilisateur. Celle de l'arbre actif se fait dans le navigateur.

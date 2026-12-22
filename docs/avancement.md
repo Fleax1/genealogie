@@ -8,7 +8,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 
 Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Tous les lots sont faits. Lots 8 à 12 à tester.**
 
-Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lots 13 à 16 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
+Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lots 13 à 17 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -32,7 +32,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 15. Photos et portrait | Fait le 22 décembre 2026, à vérifier à l'écran |
 | Carte. Événements, déplacements animés, distances | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 16. Actes, sources et transcriptions | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 17. Export GEDCOM 7, GDZ et 5.5.1 | À faire |
+| 17. Export GEDCOM 7, GDZ et 5.5.1 | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 18. Réimport avec comparaison | À faire |
 
 ## Règles Git
@@ -478,8 +478,19 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 
 ## Lot 17. Export GEDCOM
 
-- GEDCOM 7, GDZ avec les images, et 5.5.1 avec la liste de ce qui est perdu. Arbre entier ou branche.
-- Un fichier exporté puis réimporté redonne le même arbre.
+**Contenu**
+- « Exporter » depuis l'accueil de l'arbre, pour son propriétaire seulement. Trois fichiers : GDZ avec les images, GEDCOM 7 seul, GEDCOM 5.5.1 seul.
+- Tout l'arbre, une personne et ses ancêtres, ou une personne et ses descendants avec leurs conjoints. Le nombre de personnes d'une branche s'affiche avant de préparer le fichier.
+- Le fichier se prépare en arrière-plan. L'appli affiche ensuite les nombres, la taille, ce qui manque et ce qui est écrit autrement, puis propose le téléchargement.
+
+**Critères de fin**
+- Un GDZ réimporté dans un nouvel arbre redonne le même arbre : fiches, liens, images, photos, portraits, actes, racine, informations ignorées et lieux placés à la main.
+
+**À vérifier par toi**
+- Exporter un arbre en GDZ, l'importer dans un nouvel arbre, et comparer les nombres, une photo, un portrait et un acte.
+- Exporter en 5.5.1, lire la liste de ce qui change, et ouvrir le fichier dans un autre logiciel.
+- Exporter les ancêtres d'une personne.
+- La même chose sur téléphone.
 
 ## Lot 18. Réimport avec comparaison
 
@@ -679,6 +690,19 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
   - les dépôts sont propres à chaque arbre. Pas de neuvième onglet : les actes s'ouvrent depuis l'accueil de l'arbre et les fiches ;
   - l'âge donné par un acte ne se saisit pas encore.
 
+- **Export** (lot 17) : `core/gedcom/export.ts` choisit et prépare les fiches, `to551.ts` les convertit, `serialize.ts` écrit les lignes. `server/exports/` lit la base en une fois dans un fil séparé et écrit le fichier dans `staging/`. Le ZIP est écrit sans dépendance : images non compressées de nouveau, 4 Go et 20 000 fichiers au plus, comme à l'import. Aucune migration.
+- Ce que la norme ne prévoit pas garde sa ligne propre à l'appli (`_REGISTER`, `_VIEW`, `_LINK`, `_LIFE`, `_PORTRAIT`, `_ROOT`, `_IGNORED`, `_PLACE`) et reçoit un double que tout logiciel lit : note, image ou coordonnées. L'import retire le double s'il n'a pas changé (`core/gedcom/app-lines.ts`, les deux sens au même endroit).
+- Une photo ajoutée s'appelle `images/photo-…` dans le fichier. Relue, elle devient une image importée comme les autres. Le portrait est la première image de la fiche, celle que les logiciels montrent.
+- Un lien vers une fiche absente devient `@VOID@`, comme la norme le demande. Un identifiant non conforme est renommé.
+- Choix par défaut du lot 17, à confirmer par le propriétaire :
+  - GDZ proposé en premier. Les deux `.ged` ne contiennent ni images ni portraits, et l'écran le dit ;
+  - les personnes vivantes sont dans le fichier, avec un avertissement. Seul le propriétaire exporte ;
+  - dans une branche, un témoin resté en dehors garde son nom en toutes lettres ;
+  - un lieu approximatif placé à la main n'est pas écrit dans les fiches, pour qu'un autre logiciel ne le prenne pas pour un point exact ;
+  - en 5.5.1, un témoin d'événement, une heure ou un événement qui n'a pas eu lieu passent dans une note ;
+  - les lignes illisibles du fichier importé ne sont pas réécrites. Leur nombre s'affiche ;
+  - le fichier préparé reste disponible une heure, un seul par arbre.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -687,8 +711,7 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 
 ## À prévoir dans un lot suivant
 
-- **Lot 17** : l'export doit traduire `_PORTRAIT` et renommer les fichiers `photos/…`, propres à l'appli. Sans cela, réimporter son propre export mélangerait les photos ajoutées et celles du fichier.
-- **Lot 17** : l'export doit aussi traduire `_REGISTER`, `_VIEW`, `_LINK` et `_LIFE` (en `PAGE`, `NOTE` ou texte), sinon un autre logiciel les ignorera.
+- **Lot 18** : réimporter dans le même arbre un fichier exporté par l'appli double les photos et les actes ajoutés, déjà remis par ailleurs. L'écran d'export conseille un nouvel arbre d'ici là. Les identifiants du fichier sont ceux de l'arbre, ce qui permet de les reconnaître.
 - **Lot 18** : les actes gardés après un réimport (`takeAdditions`, `restoreAdditions`) seraient en double si le fichier vient de l'export de l'appli.
 - **Lot 18** : la comparaison doit traiter à part les photos ajoutées et le portrait, qui sont déjà remis après un réimport (`restoreAlbum`).
 - **Photos** : relier une même photo de groupe à plusieurs personnes, et préparer des vignettes sur le serveur. Aujourd'hui, la fiche charge les photos entières.

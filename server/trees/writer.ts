@@ -3,6 +3,7 @@ import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, notExi
 import type { Contact } from '../../core/account.ts'
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
 import { applyEdit, EditError, rebuild, type RecordEdit } from '../../core/edit.ts'
+import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
 import { childOf, type GedcomStructure, type UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { Position } from '../../core/gazetteer.ts'
@@ -686,6 +687,16 @@ export interface StoredMedia {
   size: number
 }
 
+export interface ImportedState {
+  /** Personne racine, pour un premier import. */
+  root?: string | undefined
+  ignored: ReadonlyMap<string, readonly MissingField[]>
+  /** Lieux placés à la main, pour un premier import. */
+  places: readonly ManualPlace[]
+  /** Personnes dont le portrait est rangé avec les photos de l'arbre. */
+  portraits: ReadonlySet<string>
+}
+
 export interface TreeContent {
   tree: ProjectedTree
   unreadable: readonly UnreadableLine[]
@@ -694,6 +705,8 @@ export interface TreeContent {
   rootId: number | null
   /** Fichiers extraits, par nom d'entrée dans l'archive. */
   media: ReadonlyMap<string, StoredMedia>
+  /** Réglages repris d'un fichier exporté par l'application. Les clés sont celles des enregistrements. */
+  state?: ImportedState | undefined
   import: { folder: string; fileName: string; fileHash: string; report: ImportReport }
 }
 
@@ -760,6 +773,24 @@ function restoreAdditions(tx: Writer, scope: TreeScope, { acts, albums, photos, 
       path === undefined ? undefined : structure.children.find(({ tag, pointer }) => tag === 'OBJE' && pointer !== undefined && readImagePath(tx, scope, pointer) === path)?.pointer
     saveRecord(tx, scope, personId, restoreAlbum(structure, album, (xref) => renamed.get(xref) ?? imageWith(paths.get(xref))))
   }
+}
+
+/** Reprend les réglages d'un fichier exporté par l'application. Ceux d'une personne déjà dans l'arbre ne changent pas. Renvoie la racine. */
+function restoreState(tx: Writer, scope: TreeScope, { state, tree, keptIds, rootId }: TreeContent, ids: ReadonlyMap<string, number>, now: number): number | null {
+  const { treeId, userId } = scope
+  const { root, ignored, places, portraits } = state!
+  const base = { treeId, authorId: userId, origin: 'import', status: 'official', createdAt: now } as const
+  for (const { key, structure } of tree.records) if (portraits.has(key)) saveRecord(tx, scope, ids.get(key)!, structure)
+  const people = new Map(tree.individuals.map(({ key }) => [key, ids.get(key)!]))
+  for (const [key, fields] of ignored) {
+    const individualId = keptIds.has(key) ? undefined : people.get(key)
+    if (individualId !== undefined) for (const field of new Set(fields)) tx.insert(exemptions).values({ ...base, individualId, field }).run()
+  }
+  const cited = new Set(tx.select({ place: events.place }).from(events).where(eq(events.treeId, treeId)).groupBy(events.place).all().map(({ place }) => place))
+  for (const { place, latitude, longitude, isApproximate } of places) {
+    if (cited.has(place)) tx.insert(placePositions).values({ ...base, place, latitude, longitude, isApproximate }).onConflictDoNothing().run()
+  }
+  return rootId ?? (root === undefined ? null : (people.get(root) ?? null))
 }
 
 /** Remplace tout le contenu d'un arbre, en une seule transaction. */
@@ -864,11 +895,12 @@ export function replaceTreeContent(
         const state = archivePath === undefined ? 'external' : stored ? 'stored' : 'missing'
         tx.insert(mediaFiles).values({ treeId, recordId: idOf(record), position, path, state, ...stored }).run()
       }
+      const rootId = content.state ? restoreState(tx, scope, content, ids, now) : content.rootId
       restoreAdditions(tx, scope, additions, people)
       for (const { line, text } of content.unreadable) tx.insert(unreadableLines).values({ treeId, line, text }).run()
 
       tx.insert(imports).values({ treeId, ...content.import, authorId: userId, createdAt: content.import.report.importedAt }).run()
-      tx.update(trees).set({ rootId: content.rootId, updatedAt: now, updatedBy: userId }).where(eq(trees.id, treeId)).run()
+      tx.update(trees).set({ rootId, updatedAt: now, updatedBy: userId }).where(eq(trees.id, treeId)).run()
     },
     { behavior: 'immediate' },
   )

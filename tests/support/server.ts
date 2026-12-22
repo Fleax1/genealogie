@@ -13,7 +13,7 @@ import type { PersonDetails } from '../../core/person-details.ts'
 import type { PhotoEdit } from '../../core/photos.ts'
 import type { RelativeEdit } from '../../core/relatives.ts'
 import { buildSearchIndex, searchPeople } from '../../core/search.ts'
-import type { EditAnswer, ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
+import type { EditAnswer, ExportJob, ExportResult, ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import { createApp } from '../../server/app.ts'
 import type { AppDatabase } from '../../server/db/database.ts'
 import { startServices, type ServiceOptions } from '../../server/start.ts'
@@ -119,8 +119,22 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
     (await call('GET', `/trees/${id}/changes${personId === undefined ? '' : `?person=${personId}`}`)).body as TreeHistory
   const undo = (id: number, changeId: number) => call('POST', `/trees/${id}/changes/${changeId}/undo`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
+  /** Prépare un export, attend qu'il soit prêt et le télécharge. */
+  const exportTree = async (id: number, format = 'gdz', branch: unknown = { kind: 'all' }): Promise<{ content: Uint8Array; result: ExportResult; headers: Headers }> => {
+    const answer = await call('POST', `/trees/${id}/export`, { format, branch })
+    if (answer.status !== 202) throw new Error(`Export refusé : ${answer.status}`)
+    for (;;) {
+      const job = (await call('GET', `/trees/${id}/export`)).body as ExportJob
+      if (job.state === 'failed') throw new Error(job.message)
+      if (job.state === 'ready') {
+        const response = await app.request(`/api/trees/${id}/export/${job.id}`)
+        return { content: new Uint8Array(await response.arrayBuffer()), result: job.result, headers: response.headers }
+      }
+      await wait(10)
+    }
+  }
   return {
-    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, saveAct, acts, act, history, undo, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, exportTree, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, saveAct, acts, act, history, undo, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

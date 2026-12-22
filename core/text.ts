@@ -21,3 +21,16 @@ export function cleanPlace(text: string): string {
     .filter((part) => part !== '')
     .join(', ')
 }
+
+/** Texte d'une note écrite en HTML. */
+export function htmlText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>|<\/p>/gi, '\n')
+    .replace(/<[^>]*>/g, '')
+    .replaceAll('&lt;', '<')
+    .replaceAll('&gt;', '>')
+    .replaceAll('&quot;', '"')
+    .replaceAll('&nbsp;', ' ')
+    .replaceAll('&amp;', '&')
+    .trim()
+}
