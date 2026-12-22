@@ -39,10 +39,12 @@ sudo install -d -m 700 -o nas -g nas /home/nas/.ssh
 
 ## 5. Application dans Coolify
 
+Fait le 22 décembre 2026, avec Coolify 4.7.13.
+
 L'image est construite par GitHub Actions, quand tous les contrôles sont au vert. Le VPS la télécharge, il ne construit rien.
 
-1. Accès à l'image, qui est privée. Sur <https://github.com/settings/tokens>, crée un jeton « classic » avec le seul droit `read:packages`. Dans Coolify, menu « Registries », « Log in » : choisis le serveur, « GHCR », ton identifiant GitHub et ce jeton. Si ta version n'a pas ce menu, lance sur le VPS `docker login ghcr.io -u Fleax1` et colle le jeton quand il est demandé.
-2. Nouvelle ressource, « Docker Compose Empty », et non une application créée depuis le dépôt Git : elle serait construite sur le VPS et perdrait ses données à chaque mise à jour. Colle le contenu de [`compose.yaml`](../compose.yaml).
+1. Accès à l'image, qui est privée. Sur <https://github.com/settings/tokens>, crée un jeton « classic » avec le seul droit `read:packages`. Dans Coolify, « Integrations », « Registries », « Log in » : choisis le serveur, « GHCR », ton identifiant GitHub et ce jeton. Si ta version n'a pas ce menu, lance sur le VPS `docker login ghcr.io -u Fleax1` et colle le jeton quand il est demandé.
+2. Nouvelle ressource, « Docker Compose » (« Docker Compose Empty » selon la version), et non une application créée depuis le dépôt Git : elle serait construite sur le VPS et perdrait ses données à chaque mise à jour. Colle le contenu de [`compose.yaml`](../compose.yaml).
 3. Domaine du service `app` : `https://genealogie.antoineratieuville.fr:3000`. Le `:3000` indique le port du conteneur ; le site s'ouvre sans lui.
 4. « Environment Variables », ces cinq-là seulement. N'importe pas `.env.example`, qui sert sur un ordinateur :
 

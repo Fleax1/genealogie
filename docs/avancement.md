@@ -4,7 +4,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester. Lot 7 : le code est prêt, la mise en ligne reste à faire avec le propriétaire.**
+Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester. Lot 7 : l'appli est en ligne, les vérifications avec le propriétaire restent à faire.**
 
 | Lot | État |
 | --- | --- |
@@ -14,7 +14,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 | 4. Fiches et recherche | Fait, navigation validée le 22 décembre 2026 |
 | 5. Vue famille, ascendance, Sosa, filtre « Ancêtres directs » | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 6. Informations manquantes | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 7. Connexion Google, sauvegardes, mise en ligne | En cours : code fait le 22 décembre 2026, déploiement à faire (`docs/mise-en-ligne.md`) |
+| 7. Connexion Google, sauvegardes, mise en ligne | En ligne le 22 décembre 2026, sans vrais arbres. Vérifications à faire (`docs/mise-en-ligne.md`, étape 7) |
 
 ## Règles Git
 
@@ -190,7 +190,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Constate la sauvegarde sur le NAS le lendemain et fais une restauration avec ta clé privée.
 
 **Reste à faire, avec le propriétaire**
-- Suivre `docs/mise-en-ligne.md` : domaine, Google, Coolify, NAS, Uptime Kuma.
+- Suivre la suite de `docs/mise-en-ligne.md` : vérifications, NAS, Uptime Kuma.
 - Mesurer la rapidité sur le VPS avec `npm run test:online`.
 - Faire une vraie restauration depuis le NAS avec la clé privée.
 - Cocher les critères d'acceptation de la phase 1.
