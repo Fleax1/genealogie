@@ -85,6 +85,34 @@ test('vue famille : choisir, recentrer, ouvrir la fiche et revenir au même endr
   await expect(title(page)).toHaveText('Vue famille de Zoé Gabarit')
 })
 
+test('le bouton « Sosa 1 » ramène à la racine depuis la vue famille et l’ascendance', async ({ page }) => {
+  await openFamily(page, 'Sosa 1')
+  const root = page.getByRole('button', { name: 'Revenir au Sosa 1, Jean Témoin' })
+  await card(page, 'Pierre Témoin').click()
+  await panel(page).getByRole('button', { name: 'Centrer' }).click()
+  await expect(title(page)).toHaveText('Vue famille de Pierre Témoin')
+  // Reste accessible quand une personne est choisie.
+  await settled(page)
+  await card(page, 'Pierre Témoin').click()
+  await expect(panel(page)).toBeVisible()
+  await root.click()
+  await expect(title(page)).toHaveText('Vue famille de Jean Témoin')
+
+  // Déjà au centre, ou dans l'ascendance : l'arbre se replace à l'écran.
+  for (const screen of ['Famille', 'Ascendance']) {
+    await tab(page, screen).click()
+    await settled(page)
+    await root.click()
+    const centered = await settled(page)
+    await surface(page).focus()
+    for (let turn = 0; turn < 3; turn++) await page.keyboard.press('ArrowLeft')
+    expect((await transform(page)).x).toBeGreaterThan(centered.x + 100)
+    await root.click()
+    expect((await settled(page)).x).toBeCloseTo(centered.x, 0)
+  }
+  await expect(title(page)).toHaveText('Ascendance de Jean Témoin')
+})
+
 test('vue famille : couleurs de branche, générations et collatéraux', async ({ page }) => {
   await openFamily(page, 'Couleurs')
   await page.getByRole('button', { name: 'Tout voir' }).click()
@@ -184,6 +212,34 @@ test('vue famille : glisser et pincer au doigt', async ({ page }) => {
   await expect(panel(page)).toContainText('Personne centrale')
 })
 
+test('« Tout voir » va au bout même si la fenêtre change de taille en route', async ({ page }) => {
+  await openFamily(page, 'Taille')
+  const { width, height } = page.viewportSize()!
+  const isWhole = async () => {
+    await settled(page)
+    const boxes = await page.evaluate(`[...document.querySelectorAll('.tree-place')].map((one) => one.getBoundingClientRect().toJSON())`) as { left: number; right: number }[]
+    expect(boxes.length).toBeGreaterThanOrEqual(12)
+    expect(Math.min(...boxes.map(({ left }) => left))).toBeGreaterThanOrEqual(0)
+    expect(Math.max(...boxes.map(({ right }) => right))).toBeLessThanOrEqual(page.viewportSize()!.width)
+  }
+  for (let turn = 0; turn < 4; turn++) await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  await settled(page)
+  // La taille change pendant l'animation, comme quand le bandeau du filtre apparaît.
+  await page.evaluate(`new Promise((resolve) => {
+    document.querySelector('[aria-label="Tout voir"]').click()
+    setTimeout(() => { document.querySelector('main').style.marginTop = '40px'; resolve() }, 100)
+  })`)
+  await isWhole()
+  await page.setViewportSize({ width: width - 60, height })
+  await isWhole()
+
+  // Après un geste, un changement de taille garde l'endroit regardé.
+  await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  const { k } = await settled(page)
+  await page.setViewportSize({ width, height })
+  expect((await settled(page)).k).toBeCloseTo(k, 5)
+})
+
 test('ascendance : numéros, suite des générations et changement de racine', async ({ page }) => {
   await openFamily(page, 'Ascendance')
   await tab(page, 'Ascendance').click()
@@ -200,7 +256,7 @@ test('ascendance : numéros, suite des générations et changement de racine', a
   await page.getByRole('button', { name: 'Afficher la génération suivante' }).first().click()
   await expect(cards).toHaveCount(7)
 
-  await page.getByRole('button', { name: 'Racine', exact: true }).click()
+  await page.getByRole('button', { name: 'Changer de racine' }).click()
   await page.getByLabel('Chercher une personne').fill('luc')
   await page.getByRole('button', { name: /Luc Témoin.*Choisir/ }).click()
   await expect(title(page)).toHaveText('Ascendance de Luc Témoin')
@@ -273,8 +329,8 @@ test('50 000 individus : filtre et dix générations dans les temps', async ({ p
   await expect(counter(page, 'Individus')).toHaveText(/^50.000$/, { timeout: 90_000 })
   await page.getByLabel('Chercher une personne').fill('rose1')
   await page.getByRole('button', { name: /^Rose1 / }).click()
-  // La racine est enregistrée : sans elle, le filtre demanderait d'abord d'en choisir une.
-  await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
+  // Sans racine enregistrée, le bouton du filtre renvoie à l'accueil de l'arbre.
+  await expect(page.getByRole('link', { name: 'Ouvrir la fiche' })).toBeVisible()
   await tab(page, 'Personnes').click()
   await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
 

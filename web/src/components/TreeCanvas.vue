@@ -37,7 +37,7 @@ const START_SCALE = 0.9
 /** Bord de l'arbre qui reste toujours visible. */
 const HOLD = 90
 /** Place laissée autour de l'arbre, boutons compris. Sur téléphone, ils prennent plus de hauteur. */
-const marginsOf = (width: number) => (width < 640 ? { side: 12, top: 124, bottom: 84 } : { side: 28, top: 84, bottom: 24 })
+const marginsOf = (width: number) => (width < 640 ? { side: 12, top: 168, bottom: 84 } : { side: 28, top: 84, bottom: 24 })
 const DURATION = 420
 
 const { colorOf } = useBranchColors()
@@ -70,7 +70,7 @@ const behavior = zoom<SVGSVGElement, unknown>()
   .extent(() => [[0, 0], [size.width, size.height]])
   .constrain((transform) => hold(transform))
   .on('start', (event: D3ZoomEvent<SVGSVGElement, unknown>) => {
-    if (event.sourceEvent) stop()
+    if (event.sourceEvent) release()
     isDragging.value = event.sourceEvent?.type === 'mousedown'
   })
   .on('zoom', ({ transform }: D3ZoomEvent<SVGSVGElement, unknown>) => place(transform))
@@ -118,6 +118,12 @@ const selection = (): Selection<SVGSVGElement, unknown, null, undefined> => sele
 const isStill = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 let animation = 0
 const stop = () => cancelAnimationFrame(animation)
+/** Dernière vue demandée par un bouton : refaite si la taille change, jusqu'au prochain geste. */
+let aim: ((isAnimated: boolean) => void) | undefined
+function release() {
+  stop()
+  aim = undefined
+}
 
 /** Amène un point du dessin à l'endroit voulu de l'écran. */
 function show(center: { x: number; y: number }, k: number, isAnimated: boolean, at = { x: size.width / 2, y: size.height / 2 }) {
@@ -141,17 +147,25 @@ function show(center: { x: number; y: number }, k: number, isAnimated: boolean, 
 }
 
 const middleOf = ({ x, y, width, height }: Box) => ({ x: x + width / 2, y: y + height / 2 })
-const fit = (isAnimated = true) => show(middleOf(props.bounds), Math.max(0.02, fitScale()), isAnimated, freeMiddle())
-const center = (box = props.focus, isAnimated = true) => {
-  const at = { x: size.width * (box === props.focus ? (props.anchor ?? 0.5) : 0.5), y: freeMiddle().y }
-  show(middleOf(box), Math.max(current.k, START_SCALE), isAnimated, at)
+function fit(isAnimated = true) {
+  aim = fit
+  show(middleOf(props.bounds), fitScale(), isAnimated, freeMiddle())
+}
+/** Endroit de l'écran où se place une carte amenée par un bouton. */
+const spotOf = (box: Box) => ({ x: size.width * (box === props.focus ? (props.anchor ?? 0.5) : 0.5), y: freeMiddle().y })
+function center(box = props.focus, isAnimated = true) {
+  const k = Math.max(current.k, START_SCALE)
+  aim = (isAnimatedAgain) => show(middleOf(box), k, isAnimatedAgain, spotOf(box))
+  aim(isAnimated)
 }
 function restart(isAnimated: boolean) {
   behavior.scaleExtent([smallest(), MAX_SCALE])
-  if (fitScale() >= READABLE_SCALE) fit(isAnimated)
-  else show(middleOf(props.focus), START_SCALE, isAnimated, { x: size.width * (props.anchor ?? 0.5), y: freeMiddle().y })
+  aim = restart
+  if (fitScale() >= READABLE_SCALE) show(middleOf(props.bounds), fitScale(), isAnimated, freeMiddle())
+  else show(middleOf(props.focus), START_SCALE, isAnimated, spotOf(props.focus))
 }
 const zoomBy = (factor: number) => {
+  release()
   const k = Math.min(MAX_SCALE, Math.max(smallest(), current.k * factor))
   show(middleOf(view.value), k, true)
 }
@@ -160,7 +174,7 @@ function onKeydown(event: KeyboardEvent) {
   const step = { ArrowLeft: [80, 0], ArrowRight: [-80, 0], ArrowUp: [0, 80], ArrowDown: [0, -80] }[event.key]
   if (step) {
     event.preventDefault()
-    stop()
+    release()
     behavior.translateBy(selection(), step[0]! / current.k, step[1]! / current.k)
   } else if (event.key === '+') zoomBy(1.3)
   else if (event.key === '-') zoomBy(1 / 1.3)
@@ -173,13 +187,16 @@ function onFocusin({ target }: FocusEvent) {
   const [card, screen] = [target.getBoundingClientRect(), frame.value!.getBoundingClientRect()]
   const isVisible = card.left >= screen.left && card.right <= screen.right && card.top >= screen.top && card.bottom <= screen.bottom
   const [x, y] = [card.left + card.width / 2 - screen.left, card.top + card.height / 2 - screen.top]
-  if (!isVisible) show({ x: (x - current.x) / current.k, y: (y - current.y) / current.k }, current.k, false)
+  if (isVisible) return
+  release()
+  show({ x: (x - current.x) / current.k, y: (y - current.y) / current.k }, current.k, false)
 }
 
 const map = useTemplateRef('map')
 function onMap(event: PointerEvent) {
   if (event.type === 'pointerdown') map.value!.setPointerCapture(event.pointerId)
   else if (event.buttons === 0) return
+  release()
   const matrix = map.value!.getScreenCTM()
   if (matrix) show(new DOMPoint(event.clientX, event.clientY).matrixTransform(matrix.inverse()), current.k, false)
 }
@@ -216,7 +233,8 @@ onMounted(() => {
     measure()
     if (size.width === before.width && size.height === before.height) return
     behavior.scaleExtent([smallest(), MAX_SCALE])
-    show(middle, current.k, false)
+    if (aim) aim(false)
+    else show(middle, current.k, false)
   })
   observer.observe(frame.value!)
 })
