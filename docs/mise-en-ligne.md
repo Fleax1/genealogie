@@ -35,16 +35,18 @@ sudo adduser --disabled-password --gecos "" nas
 sudo install -d -m 700 -o nas -g nas /home/nas/.ssh
 ```
 
-`1000` est l'utilisateur qui fait tourner l'appli dans son conteneur.
+`1000` est l'utilisateur qui fait tourner l'appli dans son conteneur. Les deux dernières lignes ne servent qu'au NAS.
 
 ## 5. Application dans Coolify
 
+Fait le 22 décembre 2026, avec Coolify 4.7.13.
+
 L'image est construite par GitHub Actions, quand tous les contrôles sont au vert. Le VPS la télécharge, il ne construit rien.
 
-1. Accès à l'image, qui est privée. Sur <https://github.com/settings/tokens>, crée un jeton « classic » avec le seul droit `read:packages`. Dans Coolify, menu « Registries », « Log in » : choisis le serveur, « GHCR », ton identifiant GitHub et ce jeton. Si ta version n'a pas ce menu, lance sur le VPS `docker login ghcr.io -u Fleax1` et colle le jeton quand il est demandé.
-2. Nouvelle ressource, « Docker Compose Empty ». Colle le contenu de [`compose.yaml`](../compose.yaml).
+1. Accès à l'image, qui est privée. Sur <https://github.com/settings/tokens>, crée un jeton « classic » avec le seul droit `read:packages`. Dans Coolify, « Integrations », « Registries », « Log in » : choisis le serveur, « GHCR », ton identifiant GitHub et ce jeton. Si ta version n'a pas ce menu, lance sur le VPS `docker login ghcr.io -u Fleax1` et colle le jeton quand il est demandé.
+2. Nouvelle ressource, « Docker Compose » (« Docker Compose Empty » selon la version), et non une application créée depuis le dépôt Git : elle serait construite sur le VPS et perdrait ses données à chaque mise à jour. Colle le contenu de [`compose.yaml`](../compose.yaml).
 3. Domaine du service `app` : `https://genealogie.antoineratieuville.fr:3000`. Le `:3000` indique le port du conteneur ; le site s'ouvre sans lui.
-4. « Environment Variables » :
+4. « Environment Variables », ces cinq-là seulement. N'importe pas `.env.example`, qui sert sur un ordinateur :
 
 | Variable | Valeur |
 | --- | --- |
@@ -54,7 +56,7 @@ L'image est construite par GitHub Actions, quand tous les contrôles sont au ver
 | `GOOGLE_CLIENT_SECRET` | étape 2 |
 | `BACKUP_PUBLIC_KEY` | étape 3, elle commence par `age1` |
 
-Coolify crée lui-même le secret des sessions (`SERVICE_BASE64_64_SESSION`). Ne définis ni `HOST`, ni `NODE_ENV`, ni `DATA_DIR`.
+Coolify crée lui-même le secret des sessions (`SERVICE_BASE64_64_SESSION`). Ne définis ni `HOST`, ni `PORT`, ni `NODE_ENV`, ni `DATA_DIR`, ni `BACKUP_DIR` : l'image les fixe.
 
 5. Déploie. S'il manque un réglage, l'appli refuse de démarrer et le journal dit lequel.
 
@@ -73,6 +75,8 @@ Mesuré le 22 décembre 2026 hors du VPS, serveur et sauvegarde ensemble :
 - **Disque** : compte environ 600 Mo par fichier de 50 Mo réimporté plusieurs fois, sauvegardes comprises. Garde au moins 5 Go libres.
 
 ## 6. NAS TrueNAS SCALE
+
+Cette étape peut attendre. Sans elle, les sauvegardes restent sur le VPS et disparaîtraient avec lui : garde tes fichiers GEDCOM d'origine ailleurs.
 
 1. « Credentials », « Backup Credentials » : crée une paire de clés SSH, puis une connexion SSH « Manual » vers le VPS, utilisateur `nas`.
 2. Sur le VPS, colle la clé **publique** du NAS dans `/home/nas/.ssh/authorized_keys`, sur une seule ligne, précédée de cette restriction :

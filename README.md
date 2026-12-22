@@ -66,4 +66,4 @@ Le guide complet est dans [docs/mise-en-ligne.md](docs/mise-en-ligne.md). En lig
 | `npm run backup:restore -- archive dossier-vide` | Restaure et vérifie une sauvegarde |
 | `npm run test:online` | Mesure la rapidité de l'appli en ligne avec un lien de secours |
 
-L'image Docker garde ses données dans le volume `/data` et ses sauvegardes dans `/backups`. Elle ne démarre qu'avec tous les réglages de connexion, listés dans `.env.example`.
+L'image Docker garde ses données dans le volume `/data` et ses sauvegardes dans `/backups`. Elle ne démarre qu'avec tous les réglages de connexion, listés à l'étape 5 du guide.
