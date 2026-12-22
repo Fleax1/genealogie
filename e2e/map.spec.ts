@@ -127,6 +127,8 @@ test('suivre le parcours d’une personne, et mesurer les distances dans les sta
   await expect(summary(page)).toBeVisible()
 
   await tab(page, 'Statistiques').click()
+  // La carte a aussi un bouton « Lieux » : attendre l'autre écran avant de cliquer.
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistiques')
   await button(page, 'Lieux').click()
   const card = page.getByRole('region', { name: 'Distance entre les conjoints' })
   await expect(card).toContainText('Médiane')
