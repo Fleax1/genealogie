@@ -7,8 +7,8 @@ const TODAY = gregorianToJdn(2026, 12, 22)
 type Someone = Partial<CompactPerson> & { id: number }
 const people = (...list: Someone[]) => list.map((one) => ({ given: `P${one.id}`, surname: 'Fictif', ...one }))
 
-function status(field: MissingField, list: Someone[], families: CompactFamily[] = [], rest: Partial<CompactTree> = {}, id = 1): FieldStatus {
-  return assess(indexTree({ importedAt: 1, people: people(...list), families, ...rest }), TODAY)(id)[field]
+function status(field: MissingField, list: Someone[], families: CompactFamily[] = [], rest: Partial<CompactTree> = {}, id = 1, today = TODAY): FieldStatus {
+  return assess(indexTree({ importedAt: 1, people: people(...list), families, ...rest }), today)(id)[field]
 }
 
 describe('naissance', () => {
@@ -167,6 +167,50 @@ describe('métier et parents', () => {
   })
   it('supporte une filiation en boucle', () => {
     expect(parents([{ id: 9, partners: [1, 3], children: [1] }])[1]!.state).toBe('complete')
+  })
+})
+
+describe('enfant vivant de moins de 15 ans', () => {
+  const child = { state: 'none', note: 'Moins de 15 ans' }
+  const job = (one: Partial<CompactPerson>, today = TODAY, others: Someone[] = [], families: CompactFamily[] = []) =>
+    status('job', [{ id: 1, ...one }, ...others], families, {}, 1, today)
+
+  it('le métier est sans objet, même avec une année seule', () => {
+    expect(job({ birth: { date: '2021' } })).toEqual(child)
+    expect(job({ birth: { date: '3 MAR 2021' } })).toEqual(child)
+    expect(job({ birth: { tag: 'CHR', date: 'ABT 2020' } })).toEqual(child)
+    expect(job({ birth: { date: 'AFT 2015' } })).toEqual(child)
+  })
+  it('le métier redevient utile à 15 ans', () => {
+    const birth = { date: '10 JUN 2011' }
+    expect(job({ birth }, gregorianToJdn(2026, 6, 8))).toEqual(child)
+    expect(job({ birth }, gregorianToJdn(2026, 6, 12))).toEqual({ state: 'missing' })
+    expect(job({ birth: { date: '2021' } }, gregorianToJdn(2037, 1, 1))).toEqual({ state: 'missing' })
+  })
+  it('un métier connu reste affiché', () => {
+    expect(job({ birth: { date: '2021' }, job: 'apprentie' })).toEqual({ state: 'complete', text: 'apprentie' })
+  })
+  it('« avant » ne prouve pas la jeunesse', () => {
+    expect(job({ birth: { date: 'BEF 2021' } })).toEqual({ state: 'missing' })
+    expect(job({ birth: { date: 'AFT 1960' } })).toEqual({ state: 'missing' })
+  })
+  it('sans date, l’âge est estimé d’après les proches', () => {
+    const asChild: CompactFamily = { id: 9, partners: [2, 3], children: [1] }
+    expect(job({}, TODAY, [{ id: 2, birth: { date: '1990' } }, { id: 3 }], [asChild])).toEqual({ state: 'none', note: 'Moins de 15 ans, d’après ses proches' })
+    expect(job({}, TODAY, [{ id: 2, birth: { date: '1960' } }, { id: 3 }], [asChild])).toEqual({ state: 'missing' })
+  })
+  it('un décès sans date, né il y a moins de 15 ans, est celui d’un enfant', () => {
+    expect(job({ birth: { date: '2018' }, death: {} })).toEqual({ state: 'none', note: 'Décès avant 15 ans' })
+    expect(job({ birth: { date: '1950' }, death: {} })).toEqual({ state: 'missing' })
+  })
+  it('ni mariage ni décès ne sont réclamés, la naissance et les parents le restent', () => {
+    const of = (field: MissingField) => status(field, [{ id: 1, birth: { date: '2021' } }])
+    expect(of('marriage')).toEqual(child)
+    expect(of('death')).toEqual({ state: 'none', note: 'Personne présumée vivante' })
+    expect(of('birth').state).toBe('vague')
+    expect(of('places')).toEqual({ state: 'missing', note: 'Sans lieu : naissance' })
+    expect(of('record')).toEqual({ state: 'missing', note: 'Sans acte : naissance' })
+    expect(of('father').state).toBe('missing')
   })
 })
 

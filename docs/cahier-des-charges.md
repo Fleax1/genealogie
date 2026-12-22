@@ -123,7 +123,7 @@ Un écran dédié montre en un coup d’œil ce qui manque à chaque personne : 
 - **Colonnes** : naissance, mariage, décès, lieux, métier, père, mère, acte. Chacune se masque et se trie.
 - **Quatre états** : complet, imprécis (« vers 1780 »), manquant, sans objet. Ils se distinguent par une icône en plus de la couleur.
 - **Filtres combinables** : « sans décès » et « né à Rouen » et « ancêtres directs », par exemple. Un filtre s’enregistre.
-- **Sans objet** : pas de décès réclamé pour une personne présumée vivante, ni de mariage pour un enfant mort avant 15 ans. L’utilisateur peut aussi le marquer à la main, et ce marquage survit à un réimport.
+- **Sans objet** : pas de décès réclamé pour une personne présumée vivante, ni de mariage ou de métier pour un enfant mort avant 15 ans ou qui a moins de 15 ans aujourd’hui. L’utilisateur peut aussi le marquer à la main, et ce marquage survit à un réimport.
 - **Mariage** : « manquant » seulement si une union ou un enfant est connu. Sinon « sans objet », avec la mention « aucune union connue ». Pour plusieurs unions, la colonne affiche l’état le moins complet.
 - **Personne sans date** : dans ce tableau, son époque est estimée d’après ses parents, conjoints et enfants. Sans aucun indice, le décès est « manquant ». La règle stricte de présomption de vie reste réservée à la confidentialité.
 - **Lieux et acte** : ces deux colonnes portent sur la naissance, le mariage et le décès connus. « Lieux » est complet si chacun a un lieu, « acte » si chacun a une source ou une image. L’état est imprécis si c’est partiel, manquant si aucun n’en a, et sans objet si aucun de ces événements n’est connu.

@@ -132,6 +132,38 @@ test('pastilles dans les arbres et mise en évidence', async ({ page }) => {
   await expect(page.locator('[data-sosa="1"]')).toHaveClass(/has-no-gap/)
 })
 
+test('enfant vivant : ni métier ni mariage réclamé avant ses 15 ans', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 11, 22, 12))
+  await createTree(page, treeName('Enfant'))
+  await chooseFile(page, file(
+    ...born('I1', 'Lou /Témoin/', 'F', '2021', 'Testigny'), ...born('I2', 'Paul /Témoin/', 'M', '1990', 'Testigny'),
+    '0 @F1@ FAM', '1 HUSB @I2@', '1 CHIL @I1@',
+  ))
+  await page.getByRole('button', { name: /Lou Témoin/ }).click()
+  await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
+  await tab(page, 'Lacunes').click()
+  await expect(cell(page, 'Lou', 'Métier')).toHaveAttribute('aria-label', 'Métier : sans objet, Moins de 15 ans')
+  await expect(cell(page, 'Lou', 'Mariage')).toHaveAttribute('aria-label', 'Mariage : sans objet, Moins de 15 ans')
+  await expect(cell(page, 'Paul', 'Métier')).toHaveAttribute('aria-label', 'Métier : manquant')
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Exporter en CSV' }).click()
+  const [header, ...lines] = (await readFile(await (await downloading).path(), 'utf8')).split('\r\n').map((line) => line.split(';'))
+  const lou = lines.find((line) => line[1] === 'Lou')!
+  expect(lou.slice(header!.indexOf('Métier'), header!.indexOf('Métier') + 2)).toEqual(['', 'Sans objet (moins de 15 ans)'])
+
+  await tab(page, 'Famille').click()
+  const card = page.locator('[data-person]').filter({ hasText: 'Lou' })
+  const panel = page.getByRole('complementary', { name: 'Personne choisie' })
+  await card.click()
+  await expect(panel).toContainText('Manque : mère, acte')
+  await expect(card.locator('.gap-badge')).toContainText('2')
+
+  await page.clock.setFixedTime(new Date(2037, 0, 1, 12))
+  await page.reload()
+  await card.click()
+  await expect(panel).toContainText('Manque : métier, mère, acte')
+})
+
 test('50 000 individus : le tableau reste fluide', async ({ page }) => {
   test.skip(test.info().project.name !== 'ordinateur', 'Mesure faite une fois.')
   test.setTimeout(120_000)
