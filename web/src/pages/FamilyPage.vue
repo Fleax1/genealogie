@@ -2,6 +2,7 @@
 import { computed, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
+import { hasChildren } from '../../../core/compact.ts'
 import { FAMILY_CARD, layoutFamily, type FamilyNode } from '../../../core/family-view.ts'
 import { displayName } from '../../../core/names.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
@@ -112,7 +113,7 @@ watchEffect(() => {
       <LinkPrompt v-if="linkFrom !== undefined" :tree-id="treeId" :person-id="linkFrom" :name="displayName(tree.personOf.get(linkFrom))" @cancel="linkFrom = undefined" />
       <PersonPanel
         v-else-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation" :color="colorOf(chosenNode.branch)"
-        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" can-link @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
+        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" can-link :has-descent="hasChildren(tree, chosenPerson.id)" @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
       >
         <template v-if="!chosenNode.isCenter" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-locate-fixed" @click="open(chosenPerson.id)">Centrer</UButton>

@@ -27,8 +27,12 @@ const props = defineProps<{
   focus: Box
   /** Place de cet endroit dans la largeur de l'écran : 0,5 au milieu. */
   anchor?: number
+  /** Cet endroit se place en haut : le dessin continue vers le bas. */
+  isFromTop?: boolean
   /** Petit dessin, montré en entier dès que possible, sans bouton par-dessus le haut ni mini-carte. */
   isBare?: boolean
+  /** Le premier affichage montre tout le dessin, même quand le texte devient petit. */
+  isWhole?: boolean
 }>()
 const emit = defineEmits<{ clear: [] }>()
 
@@ -155,17 +159,21 @@ function fit(isAnimated = true) {
   show(middleOf(props.bounds), fitScale(), isAnimated, freeMiddle())
 }
 /** Endroit de l'écran où se place une carte amenée par un bouton. */
-const spotOf = (box: Box) => ({ x: size.width * (box === props.focus ? (props.anchor ?? 0.5) : 0.5), y: freeMiddle().y })
-function center(box = props.focus, isAnimated = true) {
+const spotOf = (box: Box, k: number) => ({
+  x: size.width * (box === props.focus ? (props.anchor ?? 0.5) : 0.5),
+  y: props.isFromTop && box === props.focus ? marginsOf(size.width).top + 10 + (box.height * k) / 2 : freeMiddle().y,
+})
+/** `hasPanel` : une personne est choisie. Sur téléphone, son panneau couvre le bas de l'écran. */
+function center(box = props.focus, isAnimated = true, hasPanel = false) {
   const k = Math.max(current.k, START_SCALE)
-  aim = (isAnimatedAgain) => show(middleOf(box), k, isAnimatedAgain, spotOf(box))
+  aim = (isAnimatedAgain) => show(middleOf(box), k, isAnimatedAgain, hasPanel && size.width < 640 ? { x: size.width / 2, y: 0.43 * size.height } : spotOf(box, k))
   aim(isAnimated)
 }
 function restart(isAnimated: boolean) {
   behavior.scaleExtent([smallest(), MAX_SCALE])
   aim = restart
-  if (fitScale() >= (props.isBare ? 0.3 : READABLE_SCALE)) show(middleOf(props.bounds), fitScale(), isAnimated, freeMiddle())
-  else show(middleOf(props.focus), START_SCALE, isAnimated, spotOf(props.focus))
+  if (props.isWhole || fitScale() >= (props.isBare ? 0.3 : READABLE_SCALE)) show(middleOf(props.bounds), fitScale(), isAnimated, freeMiddle())
+  else show(middleOf(props.focus), START_SCALE, isAnimated, spotOf(props.focus, START_SCALE))
 }
 const zoomBy = (factor: number) => {
   release()
@@ -196,6 +204,19 @@ function onFocusin({ target }: FocusEvent) {
 }
 
 const map = useTemplateRef('map')
+/** Un seul tracé par couleur : la mini-carte d'un grand arbre reste légère. */
+const mapShapes = computed(() => {
+  const paths = new Map<string, string[]>()
+  for (const { x, y, width, height, color, isMain } of props.cards) {
+    const fill = isMain ? 'var(--ui-primary)' : (color ?? 'var(--ui-border-accented)')
+    const [w, h] = [width - 28, height - 28]
+    const path = `M${x + 14} ${y}h${w}a14 14 0 0 1 14 14v${h}a14 14 0 0 1-14 14h${-w}a14 14 0 0 1-14-14v${-h}a14 14 0 0 1 14-14z`
+    const list = paths.get(fill)
+    if (list) list.push(path)
+    else paths.set(fill, [path])
+  }
+  return [...paths].map(([fill, list]) => [fill, list.join('')] as const)
+})
 function onMap(event: PointerEvent) {
   if (event.type === 'pointerdown') map.value!.setPointerCapture(event.pointerId)
   else if (event.buttons === 0) return
@@ -288,10 +309,8 @@ defineExpose({ center })
       @pointerdown="onMap"
       @pointermove="onMap"
     >
-      <rect
-        v-for="(card, index) in cards" :key="index" :x="card.x" :y="card.y" :width="card.width" :height="card.height" rx="14"
-        :style="{ fill: card.isMain ? 'var(--ui-primary)' : (card.color ?? 'var(--ui-border-accented)') }"
-      />
+      <slot name="map" />
+      <path v-for="[fill, path] in mapShapes" :key="fill" :d="path" :style="{ fill }" />
       <rect class="fill-primary/10 stroke-primary" :x="view.x" :y="view.y" :width="view.width" :height="view.height" rx="14" stroke-width="1.5" vector-effect="non-scaling-stroke" />
     </svg>
   </div>

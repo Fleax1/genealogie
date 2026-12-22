@@ -10,11 +10,12 @@ import GapBadge from './GapBadge.vue'
 import PersonDisc from './PersonDisc.vue'
 
 const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean }>()
-defineEmits<{ choose: [] }>()
+defineEmits<{ choose: []; more: [] }>()
 
 const { width, height } = FAMILY_CARD
 const middle = width / 2
 const room = width - 20
+const MAX_NUMBER = 17
 const texts = computed(() => {
   const { given = '', surname = '', life = '' } = props.person ?? {}
   return {
@@ -23,15 +24,22 @@ const texts = computed(() => {
     life: fitText([life, shortLife(life)], room, '400 12px'),
   }
 })
+/** Numéro d'Aboville, au bas de la carte. Trop long, il garde sa fin : elle distingue les frères et sœurs. */
+const tag = computed(() => {
+  const { number } = props.node
+  if (!number) return undefined
+  const text = number.length > MAX_NUMBER ? `…${number.slice(1 - MAX_NUMBER)}` : number
+  return { text, width: Math.max(26, text.length * 6.4 + 14) }
+})
 const unknown = computed(() => props.node.relation.split(' '))
-const label = computed(() => (props.person ? [displayName(props.person), props.person.life, props.node.relation].filter(Boolean).join(', ') : ''))
+const label = computed(() => (props.person ? [displayName(props.person), props.person.life, props.node.relation, props.node.number && `n° ${props.node.number}`].filter(Boolean).join(', ') : ''))
 </script>
 
 <template>
   <g
     v-if="person"
     class="tree-card"
-    :class="{ 'is-center': node.isCenter, 'is-selected': isSelected, 'has-gaps': isSpotlit && gaps?.length, 'has-no-gap': isSpotlit && !gaps?.length }"
+    :class="{ 'is-center': node.isCenter, 'is-selected': isSelected, 'has-gaps': isSpotlit && gaps?.length, 'has-no-gap': isSpotlit && !gaps?.length, 'is-outside': node.isOutside }"
     role="button"
     tabindex="0"
     :aria-label="label"
@@ -46,7 +54,7 @@ const label = computed(() => (props.person ? [displayName(props.person), props.p
     <rect class="halo" x="-6" y="-6" :width="width + 12" :height="height + 12" rx="22" />
     <rect class="shadow" x="1" y="5" :width="width - 2" :height="height" rx="16" />
     <rect class="shadow" y="2" :width="width" :height="height" rx="16" />
-    <rect class="surface" :width="width" :height="height" rx="16" />
+    <rect class="surface" :width="width" :height="height" rx="16" :stroke-dasharray="node.firstNumber ? '5 5' : undefined" />
     <rect v-if="color" class="band" :width="width" :height="height" rx="16" clip-path="url(#family-band)" :fill="color" />
     <PersonDisc :person="person" :sex="node.sex" :cx="middle" :cy="42" :r="29" />
     <g v-if="node.isRepeated" class="twin" :transform="`translate(${middle + 24} 64)`">
@@ -56,6 +64,9 @@ const label = computed(() => (props.person ? [displayName(props.person), props.p
     <text class="given" :x="middle" y="91" text-anchor="middle">{{ texts.given }}</text>
     <text class="surname" :x="middle" y="107" text-anchor="middle">{{ texts.surname }}</text>
     <text class="life" :x="middle" y="125" text-anchor="middle">{{ texts.life }}</text>
+    <g v-if="tag" class="number" :data-number="node.number" :transform="`translate(${middle} ${height})`">
+      <rect :x="-tag.width / 2" y="-9" :width="tag.width" height="18" rx="9" /><text text-anchor="middle" dominant-baseline="central">{{ tag.text }}</text>
+    </g>
     <GapBadge v-if="gaps?.length" :gaps="gaps" :x="width - 6" :y="6" />
   </g>
   <g v-else class="tree-card is-unknown">
@@ -63,5 +74,9 @@ const label = computed(() => (props.person ? [displayName(props.person), props.p
     <PersonDisc :cx="middle" :cy="42" :r="29" />
     <text class="life" :x="middle" y="95" text-anchor="middle">{{ unknown[0] }}</text>
     <text class="life" :x="middle" y="111" text-anchor="middle">{{ unknown[1] }}</text>
+  </g>
+  <g v-if="node.hasMore" class="tree-more" role="button" tabindex="0" aria-label="Afficher la génération suivante" :transform="`translate(${middle} ${height + 27})`" @click="$emit('more')" @keydown.enter.prevent="$emit('more')" @keydown.space.prevent="$emit('more')">
+    <title>Afficher la génération suivante</title>
+    <circle r="12" /><path d="M-4 -2L0 2L4 -2" />
   </g>
 </template>

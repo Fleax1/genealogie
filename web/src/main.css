@@ -180,6 +180,44 @@
   stroke: var(--tree-line);
   stroke-dasharray: 5 5;
 }
+.tree-card .number rect {
+  fill: var(--tree-card);
+  stroke: var(--ui-border-accented);
+}
+.tree-card .number text,
+.tree-card.is-center .number text {
+  fill: var(--ui-primary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+/* Roue d'ascendance : des secteurs qui se touchent, séparés par un trait de la couleur du fond. */
+.wheel-card .surface {
+  stroke: var(--tree-ground);
+  stroke-width: 2.5;
+  transition: filter 150ms;
+}
+.wheel-card:hover:not(.is-unknown) .surface {
+  stroke: var(--tree-ground);
+  filter: brightness(0.94);
+}
+.dark .wheel-card:hover:not(.is-unknown) .surface {
+  filter: brightness(1.2);
+}
+.wheel-card:focus-visible .surface {
+  stroke: var(--ui-primary);
+}
+.wheel-card.is-unknown .surface {
+  stroke-width: 1;
+  stroke-dasharray: 3 5;
+}
+.wheel-halo {
+  fill: none;
+  stroke: var(--ui-primary);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
 .gap-badge circle {
   fill: var(--ui-bg);
   stroke: var(--ui-warning);

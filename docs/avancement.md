@@ -6,7 +6,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester. Lot 7 : le code est prêt, la mise en ligne reste à faire avec le propriétaire.**
 
-Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lot 8 à tester. Lot 9 pas commencé.**
+Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lots 8 et 9 à tester. Lot 10 pas commencé.**
 
 | Lot | État |
 | --- | --- |
@@ -18,7 +18,7 @@ Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propri�
 | 6. Informations manquantes | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 7. Connexion Google, sauvegardes, mise en ligne | En cours : code fait le 22 décembre 2026, déploiement à faire (`docs/mise-en-ligne.md`) |
 | 8. Lien de parenté | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 9. Descendance et roue | À faire |
+| 9. Descendance et roue | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 10. Métiers normalisés et premières statistiques | À faire |
 | 11. Toutes les statistiques, comparaison | À faire |
 | 12. Période probable | À faire |
@@ -222,9 +222,28 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Depuis la vue famille, choisis quelqu'un, « Lien avec… », puis une autre personne.
 - Essaie un beau-frère, et deux personnes liées de plusieurs façons si tu en connais.
 
+## Lot 9. Descendance et roue
+
+**Contenu**
+- Descendance dans `core/`, avec les numéros d'Aboville, les conjoints, l'arrêt sur les boucles et une seule fois la descendance de cousins mariés.
+- Onglet « Descendance », dans la disposition et avec les gestes de la vue famille. Départ d'une personne choisie, sinon du plus lointain ancêtre de la racine en remontant de père en père.
+- Roue d'ascendance, dans l'onglet « Ascendance », avec un choix « Arbre » ou « Roue ». Dix générations au plus, parents inconnus en pointillé.
+- Filtre « Ancêtres directs », couleurs de branche, lacunes, lien de parenté et fiche accessibles depuis les deux dessins.
+- Arbre mixte : pas de nouvel écran. La vue famille montre déjà jusqu'à 5 générations au-dessus et 4 en dessous.
+
+**Critères de fin**
+- Numéros d'Aboville exacts avec unions multiples, enfants dans le désordre, dates absentes, adoption, implexe et boucle.
+- Roue : angles, parents inconnus, implexe, boucle et filtre testés dans `core/`.
+- Aucune barre de défilement, en taille ordinateur et téléphone. Molette et pincement testés sur la roue.
+- Roue de 10 générations complètes et descendance de 3 279 personnes en moins de 300 ms, en local.
+
+**À vérifier par toi**
+- Ouvre « Descendance » : l'ordre des enfants et les numéros sont justes. Touche « Sosa 1 » pour te retrouver.
+- Pars d'une autre personne avec le bouton à son nom, ou avec « Sa descendance » depuis une carte.
+- Dans « Ascendance », passe à la roue : le père est à gauche, la mère à droite. Zoome, puis touche un secteur.
+
 ## Lots suivants de la phase 2
 
-- **Lot 9. Descendance et roue** : arbre de descendance numéroté (d'Aboville), roue d'ascendance, arbre mixte s'il apporte plus que la vue famille.
 - **Lot 10. Métiers normalisés et premières statistiques** : regroupement des métiers avec texte d'origine conservé, écran de statistiques avec ECharts, métiers et âges, filtres, effectifs, clic vers les fiches.
 - **Lot 11. Toutes les statistiques** : familles, lieux, noms, calendrier, complétude, comparaison de deux sélections, biais de longévité. La part de faits prouvés et les actes trouvés par mois dépendent des phases 3 et 6.
 - **Lot 12. Période probable** : bornes déduites des actes des proches, dans le tableau des lacunes et sur la fiche.
@@ -298,6 +317,17 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Rapidité mesurée** (lot 8), en local avec 50 000 individus et une racine : fiche 30 ms, lien compris dans la foulée.
 - **Limites du calcul** (lot 8) : 50 liens affichés, 32 chemins par ancêtre. Le plus proche est toujours trouvé, et l'écran dit quand d'autres peuvent exister.
 
+- **Descendance** (lot 9) : `core/descendants.ts` est la seule règle pour les numéros, `core/descent-view.ts` place les cartes. `core/family-block.ts` contient la disposition commune avec la vue famille. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - la personne de départ porte le numéro 1, et la numérotation des enfants continue d'une union à la suivante ;
+  - les enfants sont rangés par naissance, car les fichiers du propriétaire ne suivent pas toujours l'ordre que demande la norme. Sans date, un enfant reste derrière celui qu'il suit dans le fichier ;
+  - les unions sont rangées par date de mariage, sinon par première naissance ;
+  - une adoption, ou une autre filiation possible, est montrée en pointillé, sans numéro ni descendance, comme pour les numéros Sosa. Cette personne compte quand même parmi les descendants ;
+  - le filtre ne change pas les numéros ;
+  - 30 générations au plus par dessin.
+- **Roue** (lot 9) : `core/wheel-view.ts`. Même écran et mêmes réglages que l'ascendance. Contrairement à l'arbre, un ancêtre présent sur plusieurs branches est dessiné à chacune de ses places. Au-delà de dix générations, un secteur est trop fin pour un nom.
+- **Rapidité mesurée** (lot 9), en local : roue de 10 générations complètes 230 ms, descendance de 3 279 personnes 220 ms.
+- **Base de données** (lot 9) : aucun changement, donc aucune migration.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -314,6 +344,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## Idées hors lot
 
+- La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.
 - Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.
 - Garder les filtres enregistrés sur le serveur, pour les retrouver sur un autre appareil.
 - Miniatures des images, si l'ouverture d'une fiche très illustrée paraît lente une fois en ligne.

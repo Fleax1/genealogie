@@ -86,6 +86,8 @@ export function indexTree({ importedAt, people, families, places = [], marks = {
   return { importedAt, people, personOf: new Map(people.map((person) => [person.id, person])), parentFamilies, unions, places, marks }
 }
 
+export const hasChildren = ({ unions }: TreeIndex, id: number) => (unions.get(id) ?? []).some(({ children }) => children.length > 0)
+
 export interface Relatives {
   /** Une entrée par famille d'origine : naissance, adoption… */
   parents: { familyId: number; people: CompactPerson[]; pedigree?: string }[]
