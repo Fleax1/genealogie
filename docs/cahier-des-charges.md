@@ -47,6 +47,7 @@ Un seul bouton, au même endroit sur tous les écrans, limite l’affichage aux 
 ### Individus et familles
 
 - Saisie et modification complètes : individus, unions, filiations, événements, professions, résidences.
+- Ajout direct depuis l’arbre (phase 3) : un clic sur « Père inconnu » ou « Mère inconnue », dans la vue famille, ouvre la saisie de ce parent, déjà relié à son enfant.
 - Filiations biologique, adoptive, reconnue ou incertaine. Unions multiples et enfants naturels.
 - Variantes de patronymes et recherche phonétique adaptée au français.
 - Témoins, parrains et marraines reliés aux fiches, avec leur rôle dans l’acte.
