@@ -11,6 +11,7 @@ import { dataPaths, MEDIA_FOLDER, SOURCE_FILE } from '../files.ts'
 import { extractFiles } from '../gedcom/archive.ts'
 import { readGedcomFile } from '../gedcom/read-file.ts'
 import { countEdited } from '../trees/history.ts'
+import { readAlbums, readPhotoXrefs } from '../trees/photos.ts'
 import { openTree, type TreeScope } from '../trees/access.ts'
 import { readCounts, readCurrentImport, readMatchable, readMarkedIds, readPerson, readRootId } from '../trees/queries.ts'
 import { replaceTreeContent, type StoredMedia } from '../trees/writer.ts'
@@ -49,7 +50,8 @@ function compareWithCurrent(
   const current = readMatchable(db, scope)
   const rootId = readRootId(db, scope)
   const marked = new Set(readMarkedIds(db, scope).map(String))
-  const anchored = new Set([...(rootId === null ? [] : [String(rootId)]), ...marked])
+  const pictured = new Set(readAlbums(db, scope).map(({ personId }) => String(personId)))
+  const anchored = new Set([...(rootId === null ? [] : [String(rootId)]), ...marked, ...pictured])
   const { matches, doubts, lost } = matchIndividuals(current.tree, next, anchored)
   const byKey = new Map(next.individuals.map((individual) => [individual.key, individual]))
   const xrefs = new Map(current.tree.individuals.map(({ key, xref }) => [key, xref]))
@@ -65,6 +67,7 @@ function compareWithCurrent(
       person: readPerson(db, scope, Number(key))!,
       isRoot: key === String(rootId),
       isMarked: marked.has(key),
+      hasPhotos: pictured.has(key),
       candidates: candidates.map((candidate) => {
         const { names, events, xref } = byKey.get(candidate)!
         const dateOf = (tag: string) => events.find((event) => event.tag === tag && event.dateRaw)?.dateRaw
@@ -154,7 +157,9 @@ export async function runImport(db: AppDatabase, request: ImportRequest, onProgr
     onProgress('comparing')
     comparison = compareWithCurrent(db, scope, tree, request.answers)
     if (!request.isConfirmed || comparison.isPending) {
-      const after = { individuals: report.individuals, families: report.families, sources: report.sources, media: report.media.records }
+      // Les photos ajoutées dans l'application s'ajoutent à celles du fichier.
+      const media = report.media.records + readPhotoXrefs(db, scope).size
+      const after = { individuals: report.individuals, families: report.families, sources: report.sources, media }
       return { state: 'confirm', preview: { ...comparison.preview, after, isSameFile: current.fileHash === fileHash, edited: countEdited(db, scope, current.id) } }
     }
   }

@@ -9,10 +9,12 @@ import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { describePerson, type PersonDetails, type RecordReader, type StoredRecord } from '../../core/person-details.ts'
 import { hideLiving } from '../../core/privacy.ts'
 import { canModify } from '../../core/sharing.ts'
+import { isPhotoName } from '../../core/photos.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { associations, events, exemptions, familyMembers, individuals, mediaFiles, names, records } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { revisionOf } from './history.ts'
+import { readPortraits } from './photos.ts'
 import { readCurrentImport } from './queries.ts'
 import type { Shields } from './shields.ts'
 
@@ -22,7 +24,14 @@ export function readCompactTree(db: AppDatabase, scope: TreeScope, shields: Shie
   return db.transaction((tx) => {
     const tree = readFullTree(tx, scope)
     const shield = shields.of(tx, scope)
-    return tree && shield ? hideLiving(tree, shield.living, shield.isRevealing) : tree
+    const shown = tree && shield ? hideLiving(tree, shield.living, shield.isRevealing) : tree
+    const portraits = readPortraits(tx, scope, shield)
+    for (const person of shown?.people ?? []) {
+      const name = portraits.get(person.id)
+      // Le nom du fichier change avec le portrait : le navigateur ne montre pas l'ancien.
+      if (name) person.portrait = `/api/trees/${scope.treeId}/people/${person.id}/portrait?v=${name.slice(0, 8)}`
+    }
+    return shown
   })
 }
 
@@ -223,11 +232,12 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number,
       },
       filesOf: (recordId) =>
         tx
-          .select({ position: mediaFiles.position, path: mediaFiles.path, state: mediaFiles.state })
+          .select({ position: mediaFiles.position, path: mediaFiles.path, state: mediaFiles.state, storedName: mediaFiles.storedName })
           .from(mediaFiles)
           .where(and(eq(mediaFiles.treeId, treeId), eq(mediaFiles.recordId, recordId)))
           .orderBy(asc(mediaFiles.position))
-          .all(),
+          .all()
+          .map(({ storedName, ...file }) => ({ ...file, ...(storedName !== null && isPhotoName(storedName) && { isPhoto: true }) })),
     }
     const unions = unionsOf(tx, scope, id)
     const isEditable = canModify(scope)
@@ -248,7 +258,14 @@ const hiddenDetails = (id: number): PersonDetails => {
   return { id, names: [{ text: HIDDEN_NAME, ...nothing }], events: [], about: nothing, unions: [], associates: [], appearances: [], isPartial: true }
 }
 
-/** Image ou document rangé avec le dernier import. undefined s'il est absent, hébergé ailleurs ou retiré à cet utilisateur. */
+/** Portrait d'une personne. undefined si elle n'en a pas, ou s'il est retiré à cet utilisateur. */
+export const readPortraitFile = (db: AppDatabase, scope: TreeScope, personId: number, shields: Shields): string | undefined =>
+  readPortraits(db, scope, shields.of(db, scope)).get(personId)
+
+/**
+ * Image ou document rangé avec le dernier import, ou photo ajoutée : `folder` est alors null. undefined s'il est absent,
+ * hébergé ailleurs ou retiré à cet utilisateur.
+ */
 export function readMediaFile(db: AppDatabase, scope: TreeScope, recordId: number, position: number, shields: Shields) {
   const { treeId } = scope
   const shield = shields.of(db, scope)
@@ -258,6 +275,7 @@ export function readMediaFile(db: AppDatabase, scope: TreeScope, recordId: numbe
     .from(mediaFiles)
     .where(and(eq(mediaFiles.treeId, treeId), eq(mediaFiles.recordId, recordId), eq(mediaFiles.position, position)))
     .get()
+  if (file?.storedName && isPhotoName(file.storedName)) return { path: file.path, storedName: file.storedName, folder: null }
   const folder = readCurrentImport(db, scope)?.folder
   return file?.storedName && folder ? { path: file.path, storedName: file.storedName, folder } : undefined
 }

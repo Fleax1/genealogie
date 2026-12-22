@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, existsSync } from 'node:fs'
 import { copyFile, link, mkdir, open, readdir, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
@@ -47,6 +47,7 @@ async function gather(dataDir: string, folder: string, now: number): Promise<Man
     forgetSessions(copy)
     for (const { treeId, folders } of listImportFolders(copy)) {
       for (const name of folders) await duplicateFolder(dataPaths(dataDir).import(treeId, name), dataPaths(folder).import(treeId, name))
+      if (existsSync(dataPaths(dataDir).photos(treeId))) await duplicateFolder(dataPaths(dataDir).photos(treeId), dataPaths(folder).photos(treeId))
     }
     const manifest: Manifest = { version: 1, createdAt: now, trees: countContents(copy, folder) }
     await writeFile(join(folder, MANIFEST), JSON.stringify(manifest, null, 2))

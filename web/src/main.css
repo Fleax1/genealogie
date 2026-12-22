@@ -356,3 +356,8 @@
 .level[data-level='3'] {
   --strength: 20%;
 }
+
+/* Assombrit ce qui restera hors du portrait. Le cadre, autour, coupe l'ombre. */
+.portrait-mask {
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5), inset 0 0 0 2px #fff;
+}

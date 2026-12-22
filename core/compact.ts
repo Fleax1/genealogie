@@ -62,6 +62,8 @@ export interface CompactPerson {
   jobs?: CompactJob[]
   /** Pour la période probable. */
   signs?: CompactSign[]
+  /** Adresse de son portrait. Elle change avec lui. */
+  portrait?: string
   /** Le fichier dit que cette personne ne s'est jamais mariée. */
   isNeverMarried?: true
   /** Personne vivante que l'utilisateur n'a pas le droit de voir : seule sa place dans l'arbre est envoyée. */

@@ -7,6 +7,7 @@ import { displayName } from '../../../core/names.ts'
 import { canEdit, canModify } from '../../../core/sharing.ts'
 import DeletePerson from '../components/DeletePerson.vue'
 import MissingTree from '../components/MissingTree.vue'
+import PersonDisc from '../components/PersonDisc.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import RootLink from '../components/RootLink.vue'
 import { formatSosa, UNCERTAIN_FILIATION, useAncestorFilter } from '../ancestor-filter.ts'
@@ -63,19 +64,25 @@ watchEffect(() => {
     <UAlert v-if="error && !tree" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     <template v-else-if="tree && person">
       <header>
-        <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <h1 class="min-w-0 text-3xl font-semibold tracking-tight text-balance break-words text-highlighted sm:text-4xl">{{ displayName(person) }}</h1>
-          <UBadge v-if="isRoot" variant="subtle">Individu racine</UBadge>
+        <div class="flex items-center gap-4 sm:gap-5">
+          <svg class="size-20 shrink-0 sm:size-24" viewBox="0 0 56 56" aria-hidden="true"><PersonDisc :person="person" :sex="person.sex" :cx="28" :cy="28" :r="28" /></svg>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <h1 class="min-w-0 text-3xl font-semibold tracking-tight text-balance break-words text-highlighted sm:text-4xl">{{ displayName(person) }}</h1>
+              <UBadge v-if="isRoot" variant="subtle">Individu racine</UBadge>
+            </div>
+            <p v-if="person.life" class="mt-1 text-lg text-muted tabular-nums">{{ person.life }}</p>
+            <p v-if="sosa" class="mt-1 font-medium text-primary tabular-nums">{{ sosa }}</p>
+            <p v-if="ancestors?.uncertain.has(personId)" class="mt-1 text-sm text-muted">{{ UNCERTAIN_FILIATION }}</p>
+            <RootLink v-if="summary.root && !isRoot" :tree="tree" :person-id="personId" :root-id="summary.root.id" />
+          </div>
         </div>
-        <p v-if="person.life" class="mt-1 text-lg text-muted tabular-nums">{{ person.life }}</p>
-        <p v-if="sosa" class="mt-1 font-medium text-primary tabular-nums">{{ sosa }}</p>
-        <p v-if="ancestors?.uncertain.has(personId)" class="mt-1 text-sm text-muted">{{ UNCERTAIN_FILIATION }}</p>
-        <RootLink v-if="summary.root && !isRoot" :tree="tree" :person-id="personId" :root-id="summary.root.id" />
         <div class="mt-4 flex flex-wrap gap-2">
           <UButton icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Voir sa famille en arbre</UButton>
           <UButton v-if="hasChildren(tree, personId)" color="neutral" variant="subtle" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId } }">Voir sa descendance</UButton>
           <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
+          <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-image-plus" @click="sheet?.addPhoto()">Ajouter une photo</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
           <UButton v-if="mayModify" color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer la fiche</UButton>

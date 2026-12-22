@@ -42,7 +42,7 @@ async function remove() {
     <template #body>
       <p v-if="isLocked" class="text-default">Les numéros Sosa partent de cette personne. Choisis d’abord une autre racine, puis supprime cette fiche.</p>
       <p v-else class="text-default">
-        Ses événements, ses notes et ses liens de famille partent avec elle. Ses proches restent dans l’arbre. Tu pourras annuler depuis l’historique.
+        Ses événements, ses notes, ses photos et ses liens de famille partent avec elle. Ses proches restent dans l’arbre. Tu pourras annuler depuis l’historique.
       </p>
       <UAlert v-if="error" class="mt-4" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
     </template>

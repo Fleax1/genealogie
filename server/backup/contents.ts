@@ -1,8 +1,9 @@
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { asc, count, desc, eq } from 'drizzle-orm'
+import { and, asc, count, desc, eq, isNotNull } from 'drizzle-orm'
+import { isPhotoName } from '../../core/photos.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { imports, mediaFiles, records, trees } from '../db/schema.ts'
+import { imports, individuals, mediaFiles, records, trees } from '../db/schema.ts'
 import { dataPaths, KEPT_SOURCE_FILES, MEDIA_FOLDER, SOURCE_FILE } from '../files.ts'
 
 export const MANIFEST = 'inventaire.json'
@@ -53,17 +54,23 @@ export function countContents(db: AppDatabase, folder: string): TreeCounts[] {
       .where(eq(mediaFiles.treeId, id)).all().flatMap(({ name, size }) => (name === null ? [] : [{ name, size }]))
     let fileBytes = 0
     for (const { name, size } of names) {
-      const found = current && statSync(join(paths.import(id, current), MEDIA_FOLDER, name), { throwIfNoEntry: false })
-      if (!found || found.size !== size) throw new IncompleteContents(`Arbre ${id} : une image est absente ou incomplète.`)
+      const isPhoto = isPhotoName(name)
+      const folder = isPhoto ? paths.photos(id) : current && join(paths.import(id, current), MEDIA_FOLDER)
+      const found = folder && statSync(join(folder, name), { throwIfNoEntry: false })
+      if (!found || (!isPhoto && found.size !== size)) throw new IncompleteContents(`Arbre ${id} : une image est absente ou incomplète.`)
       fileBytes += found.size
     }
+    // Un portrait se refait depuis sa photo : son absence ne doit pas empêcher toute sauvegarde.
+    const portraits = db.select({ name: individuals.portrait }).from(individuals).where(and(eq(individuals.treeId, id), isNotNull(individuals.portrait))).all()
+      .flatMap(({ name }) => statSync(join(paths.photos(id), name!), { throwIfNoEntry: false }) ?? [])
+    for (const { size } of portraits) fileBytes += size
     return {
       id,
       individuals: kinds.get('INDI') ?? 0,
       families: kinds.get('FAM') ?? 0,
       sources: kinds.get('SOUR') ?? 0,
       media: kinds.get('OBJE') ?? 0,
-      files: names.length,
+      files: names.length + portraits.length,
       fileBytes,
     }
   })

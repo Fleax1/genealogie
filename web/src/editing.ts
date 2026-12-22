@@ -1,5 +1,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import type { EditableRecord, EventInput, RecordEdit } from '../../core/edit.ts'
+import type { Media } from '../../core/person-details.ts'
+import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { EditAnswer } from '../../core/trees.ts'
 import { api, ApiError } from './api.ts'
@@ -11,6 +13,14 @@ export type EditTarget =
   | { kind: 'identity' | 'notes'; record: EditableRecord }
   | { kind: 'event'; record: EditableRecord; at: number; input: EventInput | undefined }
   | { kind: 'new-event'; records: EditableRecord[] }
+
+/** Image à cadrer pour en faire le portrait d'une personne. */
+export interface PortraitTarget {
+  record: EditableRecord
+  image: Media
+  /** Cadrage déjà choisi sur cette image. */
+  crop?: Crop | undefined
+}
 
 /** Message du dernier changement. Le suivant le remplace : une série d'ajouts ne recouvre pas la fiche. */
 let notice: string | number | undefined
@@ -59,5 +69,10 @@ export function useEditing(treeId: () => number) {
   /** Ajoute, relie, détache ou supprime, à partir de l'arbre affiché. */
   const relate = ({ version }: LoadedTree, edit: RelativeEdit, title: string) => send(() => api.editRelatives(treeId(), version, edit), title)
   const start = (person: NewPerson) => send(() => api.startTree(treeId(), person), 'Arbre commencé')
-  return { save, relate, start, undo }
+  const addPhoto = (personId: number, photo: Blob, caption: string) => send(() => api.addPhoto(treeId(), personId, photo, caption), 'Photo ajoutée')
+  const choosePortrait = ({ recordId, revision }: EditableRecord, portrait: Blob, imageId: number, crop: Crop) =>
+    send(() => api.choosePortrait(treeId(), recordId, revision, portrait, imageId, crop), 'Portrait enregistré')
+  const editPhotos = ({ recordId, revision }: EditableRecord, edit: PhotoEdit) =>
+    send(() => api.editPhotos(treeId(), recordId, revision, edit), { caption: 'Légende enregistrée', remove: 'Photo retirée', 'no-portrait': 'Portrait retiré' }[edit.kind])
+  return { save, relate, start, undo, addPhoto, choosePortrait, editPhotos }
 }

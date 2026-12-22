@@ -179,7 +179,15 @@ export const records = sqliteTable(
 
 export const individuals = sqliteTable(
   'individuals',
-  { treeId: treeId(), id: integer().notNull(), sex: text() },
+  {
+    treeId: treeId(),
+    id: integer().notNull(),
+    sex: text(),
+    /** Fichier du portrait, dans le dossier des photos de l'arbre. */
+    portrait: text(),
+    /** Image d'où il vient : le masquage des personnes vivantes en dépend. null si elle n'est plus dans l'arbre. */
+    portraitOf: integer('portrait_of'),
+  },
   (table) => [
     primaryKey({ columns: [table.treeId, table.id] }),
     foreignKey({ columns: [table.treeId, table.id], foreignColumns: [records.treeId, records.id] }).onDelete('cascade'),
@@ -361,8 +369,9 @@ export const mediaFiles = sqliteTable(
     /** Valeur FILE du GEDCOM, telle quelle. */
     path: text().notNull(),
     state: text({ enum: ['stored', 'missing', 'external'] }).notNull(),
-    /** Nom dans le dossier de l'import. */
+    /** Nom dans le dossier de l'import, ou dans celui des photos pour une photo ajoutée : core/photos.ts, `isPhotoName`. */
     storedName: text('stored_name'),
+    /** Inconnue pour une photo ajoutée. */
     size: integer(),
   },
   (table) => [

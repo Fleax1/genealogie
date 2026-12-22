@@ -5,6 +5,9 @@ import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { MissingField } from '../../core/missing.ts'
+import {
+  addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, restoreAlbum, setCaption, setPortrait, type Crop, type PhotoEdit,
+} from '../../core/photos.ts'
 import { applyRelativeEdit, type NewPerson, type RelativeEdit } from '../../core/relatives.ts'
 import { INVITATION_DAYS, type ShareInput } from '../../core/sharing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
@@ -33,6 +36,7 @@ import {
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { findChange, isUndoable, revisionOf } from './history.ts'
+import { findPhoto, readAlbums, readImagePath, readPhotoRecords } from './photos.ts'
 import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, readVersion, SETTINGS } from './queries.ts'
 import { findRecord, findXref, linkPrint, memberRank, openRecordStore, readFamilyLinks } from './record-store.ts'
 
@@ -336,7 +340,7 @@ const eventRow = (event: PersonEvent) => ({
   hasProof: event.hasProof ?? false,
 })
 
-/** Remplace une fiche et refait sa lecture. Les liens de famille se refont à part, et les fichiers d'images ne changent pas ici. */
+/** Remplace une fiche et refait sa lecture. Les liens de famille se refont à part. Les images importées ne passent jamais ici. */
 function saveRecord(tx: Writer, scope: TreeScope, recordId: number, structure: GedcomStructure): void {
   const { treeId } = scope
   const isRecord = and(eq(records.treeId, treeId), eq(records.id, recordId))
@@ -345,9 +349,18 @@ function saveRecord(tx: Writer, scope: TreeScope, recordId: number, structure: G
   tx.delete(events).where(and(eq(events.treeId, treeId), eq(events.recordId, recordId))).run()
   tx.delete(associations).where(and(eq(associations.treeId, treeId), eq(associations.recordId, recordId))).run()
 
+  if (structure.tag === 'OBJE') {
+    tx.delete(mediaFiles).where(and(eq(mediaFiles.treeId, treeId), eq(mediaFiles.recordId, recordId))).run()
+    for (const [position, { path, name }] of photoFiles(structure).entries()) {
+      tx.insert(mediaFiles).values({ treeId, recordId, position, path, state: 'stored', storedName: name }).run()
+    }
+  }
   const reading = readRecord(structure)
   if (structure.tag === 'INDI') {
-    tx.update(individuals).set({ sex: reading.sex ?? null }).where(and(eq(individuals.treeId, treeId), eq(individuals.id, recordId))).run()
+    const portrait = readPortrait(structure)
+    const source = portrait?.source === undefined ? undefined : findXref(tx, scope, portrait.source)
+    const portraitOf = source?.kind === 'OBJE' ? source.id : null
+    tx.update(individuals).set({ sex: reading.sex ?? null, portrait: portrait?.name ?? null, portraitOf }).where(and(eq(individuals.treeId, treeId), eq(individuals.id, recordId))).run()
   }
   for (const [position, { type = null, raw, given, surname, key }] of reading.names.entries()) {
     tx.insert(names).values({ treeId, individualId: recordId, position, type, raw, given, surname, key }).run()
@@ -531,6 +544,58 @@ export function addFirstPerson(db: AppDatabase, scope: TreeScope, person: NewPer
   )
 }
 
+/** Ajoute une photo à une personne. Le fichier est déjà dans le dossier des photos, sous ce nom. */
+export function addPhoto(db: AppDatabase, scope: TreeScope, personId: number, name: string, caption: string): EditOutcome {
+  return db.transaction(
+    (tx) => {
+      const person = findRecord(tx, scope, personId)
+      const importId = readCurrentImport(tx, scope)?.id
+      if (importId === undefined || person?.kind !== 'INDI') return { state: 'missing' }
+      const { id, xref } = openRecordStore(tx, scope).reserve('OBJE')
+      const changeId = saveChange(tx, scope, importId, [
+        { recordId: id, before: null, after: newPhotoRecord(xref, name) },
+        { recordId: personId, before: person.structure, after: addPhotoLink(person.structure, xref, caption) },
+      ])
+      return { state: 'done', changeId }
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Portrait à enregistrer : son fichier, déjà dans le dossier des photos, et l'image de la fiche dont il est tiré. */
+export interface NewPortrait {
+  kind: 'portrait'
+  recordId: number
+  name: string
+  crop: Crop
+}
+
+/** Change la légende, le portrait ou les photos d'une personne. « stale » : la fiche a changé depuis sa lecture, rien n'est écrit. */
+export function editPhotos(db: AppDatabase, scope: TreeScope, personId: number, revision: string, edit: PhotoEdit | NewPortrait): EditOutcome {
+  return db.transaction(
+    (tx) => {
+      const person = findRecord(tx, scope, personId)
+      const importId = readCurrentImport(tx, scope)?.id
+      if (importId === undefined || person?.kind !== 'INDI') return { state: 'missing' }
+      const { structure: before } = person
+      if (revisionOf(before) !== revision) return { state: 'stale' }
+      const save = (after: GedcomStructure, others: readonly RecordChange[] = []): EditOutcome =>
+        (after === before ? { state: 'unchanged' } : { state: 'done', changeId: saveChange(tx, scope, importId, [...others, { recordId: personId, before, after }]) })
+      if (edit.kind === 'no-portrait') return save(setPortrait(before, null))
+
+      const image = findRecord(tx, scope, edit.recordId)
+      if (image?.kind !== 'OBJE' || image.xref === null) throw new EditError('Cette photo n’est plus dans l’arbre.')
+      const { xref } = image
+      if (edit.kind === 'portrait') return save(setPortrait(before, { name: edit.name, source: xref, crop: edit.crop }))
+      if (findPhoto(tx, scope, xref) !== image.id) throw new EditError('Cette image vient du fichier importé : elle ne se modifie pas ici.')
+      if (edit.kind === 'caption') return save(setCaption(before, xref, edit.caption))
+      const isShared = openRecordStore(tx, scope).citing(xref).some((id) => id !== personId)
+      return save(removePhotoLink(before, xref), isShared ? [] : [{ recordId: image.id, before: image.structure, after: null }])
+    },
+    { behavior: 'immediate' },
+  )
+}
+
 /** Remet les fiches comme avant un changement. « stale » si l'une d'elles a changé depuis : rien n'est écrit. */
 export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number): EditOutcome {
   return db.transaction(
@@ -562,13 +627,49 @@ export interface TreeContent {
   import: { folder: string; fileName: string; fileHash: string; report: ImportReport }
 }
 
+/** Photos et portraits d'un arbre, lus avant qu'un import efface ses fiches. */
+function takePhotos(tx: Writer, scope: TreeScope) {
+  const albums = readAlbums(tx, scope)
+  const photos = readPhotoRecords(tx, scope)
+  const own = new Set(photos.map(({ xref }) => xref))
+  // Une image importée se retrouve par son nom de fichier : son identifiant peut changer d'un export à l'autre.
+  const sources = albums.flatMap(({ album }) => album.portrait?.source ?? []).filter((xref) => !own.has(xref))
+  return { albums, photos, paths: new Map(sources.map((xref) => [xref, readImagePath(tx, scope, xref)])) }
+}
+
+/** Remet les photos et les portraits sur les personnes retrouvées, une fois les nouvelles fiches en place. */
+function restorePhotos(tx: Writer, scope: TreeScope, { albums, photos, paths }: ReturnType<typeof takePhotos>, people: ReadonlySet<number>): void {
+  const { treeId } = scope
+  const store = openRecordStore(tx, scope)
+  const kept = albums.filter(({ personId }) => people.has(personId))
+  const cited = new Set(kept.flatMap(({ album }) => album.links.map(({ pointer }) => pointer)))
+  const renamed = new Map<string, string>()
+  let position = tx.select({ last: max(records.position) }).from(records).where(eq(records.treeId, treeId)).get()?.last ?? -1
+  for (const photo of photos) {
+    if (photo.xref === null || !cited.has(photo.xref)) continue
+    // Le nouveau fichier peut utiliser le même identifiant.
+    const xref = store.idOf(photo.xref) === undefined ? photo.xref : store.freeXref('OBJE', photo.id)
+    renamed.set(photo.xref, xref)
+    const structure = { ...photo.structure, xref }
+    tx.insert(records).values({ ...photo, xref, structure, position: ++position }).run()
+    saveRecord(tx, scope, photo.id, structure)
+  }
+  for (const { personId, album } of kept) {
+    const { structure } = findRecord(tx, scope, personId)!
+    const imageWith = (path: string | undefined) =>
+      path === undefined ? undefined : structure.children.find(({ tag, pointer }) => tag === 'OBJE' && pointer !== undefined && readImagePath(tx, scope, pointer) === path)?.pointer
+    saveRecord(tx, scope, personId, restoreAlbum(structure, album, (xref) => renamed.get(xref) ?? imageWith(paths.get(xref))))
+  }
+}
+
 /** Remplace tout le contenu d'un arbre, en une seule transaction. */
 export function replaceTreeContent(
   db: AppDatabase,
-  { treeId, userId }: TreeScope,
+  scope: TreeScope,
   content: TreeContent,
   onProgress: (done: number, total: number) => void = () => {},
 ): void {
+  const { treeId, userId } = scope
   const { tree, keptIds, media } = content
   const now = Date.now()
   const total = tree.records.length + tree.individuals.length + tree.families.length
@@ -581,6 +682,7 @@ export function replaceTreeContent(
     (tx) => {
       // Effacées avec les anciennes fiches, elles reviennent sur les personnes retrouvées.
       const marks = tx.select().from(exemptions).where(eq(exemptions.treeId, treeId)).all()
+      const photos = takePhotos(tx, scope)
       tx.delete(records).where(eq(records.treeId, treeId)).run()
       tx.delete(unreadableLines).where(eq(unreadableLines.treeId, treeId)).run()
 
@@ -662,6 +764,7 @@ export function replaceTreeContent(
         const state = archivePath === undefined ? 'external' : stored ? 'stored' : 'missing'
         tx.insert(mediaFiles).values({ treeId, recordId: idOf(record), position, path, state, ...stored }).run()
       }
+      restorePhotos(tx, scope, photos, people)
       for (const { line, text } of content.unreadable) tx.insert(unreadableLines).values({ treeId, line, text }).run()
 
       tx.insert(imports).values({ treeId, ...content.import, authorId: userId, createdAt: content.import.report.importedAt }).run()

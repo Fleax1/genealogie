@@ -6,6 +6,7 @@ import { livingPeople } from '../../core/privacy.ts'
 import type { RecordStore } from '../../core/relatives.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { familyMembers, records } from '../db/schema.ts'
+import { findPhoto } from './photos.ts'
 import type { TreeScope } from './access.ts'
 import { readFullTree } from './person-queries.ts'
 import { today } from './shields.ts'
@@ -26,8 +27,8 @@ export function openRecordStore(tx: Reader, scope: TreeScope): RecordStore {
   const { treeId } = scope
   const idOf = (xref: string) => findXref(tx, scope, xref)?.id
   /** « N » pour les fiches nées dans l'appli : le logiciel d'origine ne donnera pas le même identifiant à quelqu'un d'autre. */
-  const freeXref = (kind: 'INDI' | 'FAM', id: number) => {
-    const base = `N${kind === 'INDI' ? 'I' : 'F'}${id}`
+  const freeXref = (kind: 'INDI' | 'FAM' | 'OBJE', id: number) => {
+    const base = `N${kind[0]}${id}`
     for (let rank = 1; ; rank++) {
       const xref = `@${rank === 1 ? base : `${base}X${rank}`}@`
       if (idOf(xref) === undefined) return xref
@@ -55,6 +56,7 @@ export function openRecordStore(tx: Reader, scope: TreeScope): RecordStore {
       tx.select({ id: records.id }).from(records)
         .where(and(eq(records.treeId, treeId), sql`instr(${records.structure}, ${`"pointer":${JSON.stringify(xref)}`}) > 0`))
         .orderBy(asc(records.position)).all().map(({ id }) => id),
+    photoOf: (xref) => findPhoto(tx, scope, xref),
     isLiving(personId) {
       living ??= livingPeople(indexTree(readFullTree(tx, scope)!), today())
       return living.has(personId)

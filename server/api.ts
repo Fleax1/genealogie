@@ -4,10 +4,12 @@ import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
 import { Hono, type Context } from 'hono'
+import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
-import { EditError, readEdit } from '../core/edit.ts'
+import { EditError, readEdit, readLine } from '../core/edit.ts'
 import { isMissingField } from '../core/missing.ts'
+import { readCrop, readPhotoEdit } from '../core/photos.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
 import { canEdit, canModify, isOwner, isShareRole, readEmail, type ShareInput, type TreeAccess } from '../core/sharing.ts'
 import {
@@ -25,18 +27,21 @@ import { whenFree, type AppDatabase } from './db/database.ts'
 import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
+import { discardPhoto, MAX_PHOTO_SIZE, PhotoError, storePhoto } from './photo-files.ts'
 import { readHistory } from './trees/history.ts'
-import { readCompactTree, readMediaFile, readPersonDetails } from './trees/person-queries.ts'
+import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
 import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readContact, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
   addFirstPerson,
+  addPhoto,
   authorizeAccount,
   changeShare,
   createTree,
   deleteGuest,
   deleteTree,
+  editPhotos,
   editRecord,
   editRelatives,
   inviteGuest,
@@ -74,12 +79,14 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['GET', /^\/compact$/, () => true],
   ['GET', /^\/people\/\d+$/, () => true],
   ['GET', /^\/media\/\d+\/\d+$/, () => true],
+  ['GET', /^\/people\/\d+\/portrait$/, () => true],
   ['PATCH', /^$/, canEdit],
   ['PUT', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['DELETE', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['POST', /^\/exemptions$/, canEdit],
   ['POST', /^\/records\/\d+\/edits$/, canModify],
   ['POST', /^\/relatives$/, canModify],
+  ['POST', /^\/people\/\d+\/(photos|photo-edits|portrait)$/, canModify],
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
 ]
@@ -296,7 +303,7 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     const scope = c.get('scope')
     await jobs.cancel(scope)
     await whenFree(() => deleteTree(db, scope))
-    await tidyTreeFiles(dataDir, scope.treeId, [])
+    await tidyTreeFiles(dataDir, scope.treeId, { folders: [], photos: new Set() })
     return c.body(null, 204)
   })
 
@@ -390,6 +397,52 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     return answerEdit(c, outcome, 'L’arbre a changé entre-temps. Vérifie ses liens de famille, puis recommence.')
   })
 
+  // Photos d'une personne. Le navigateur les a déjà réduites, ce qui retire aussi leur lieu et leur appareil.
+  const photoLimit = bodyLimit({ maxSize: MAX_PHOTO_SIZE + 64 * 1024, onError: (c) => c.json({ error: 'Cette photo est trop lourde.' }, 413) })
+  const readForm = async (c: Context) => {
+    const form = await c.req.parseBody().catch(() => ({}) as Record<string, string | File>)
+    const { photo } = form
+    return { form, photo: photo instanceof File ? new Uint8Array(await photo.arrayBuffer()) : undefined }
+  }
+  /** Range l'image, puis l'écrit dans la base. Elle ne reste pas sur le disque si l'écriture n'a pas lieu. */
+  const savePhoto = async (scope: TreeScope, content: Uint8Array, write: (name: string) => EditOutcome): Promise<EditOutcome> => {
+    const name = await storePhoto(dataDir, scope.treeId, content)
+    let isDone = false
+    try {
+      const outcome = await whenFree(() => write(name))
+      isDone = outcome.state === 'done'
+      return outcome
+    } finally {
+      if (!isDone) await discardPhoto(dataDir, scope.treeId, name)
+    }
+  }
+  const STALE_PHOTOS = 'Cette fiche a changé entre-temps. Regarde ses photos, puis recommence.'
+  api.post('/trees/:treeId/people/:personId/photos', refuseDuringImport, photoLimit, async (c) => {
+    const [scope, id, { form, photo }] = [c.get('scope'), readId(c.req.param('personId') ?? ''), await readForm(c)]
+    const caption = readLine(form.caption ?? '')
+    if (!photo || caption === undefined) return c.json({ error: 'Cette photo n’est pas valide.' }, 400)
+    const outcome: EditOutcome = id === undefined ? { state: 'missing' } : await savePhoto(scope, photo, (name) => addPhoto(db, scope, id, name, caption))
+    return answerEdit(c, outcome, STALE_PHOTOS)
+  })
+  api.post('/trees/:treeId/people/:personId/portrait', refuseDuringImport, photoLimit, async (c) => {
+    const [scope, id, { form, photo }] = [c.get('scope'), readId(c.req.param('personId') ?? ''), await readForm(c)]
+    const { revision, recordId, left, top, size } = form
+    const image = typeof recordId === 'string' ? readId(recordId) : undefined
+    const crop = readCrop({ left: Number(left), top: Number(top), size: Number(size) })
+    if (!photo || typeof revision !== 'string' || image === undefined || !crop) return c.json({ error: 'Ce portrait n’est pas valide.' }, 400)
+    const outcome: EditOutcome = id === undefined ? { state: 'missing' }
+      : await savePhoto(scope, photo, (name) => editPhotos(db, scope, id, revision, { kind: 'portrait', recordId: image, name, crop }))
+    return answerEdit(c, outcome, STALE_PHOTOS)
+  })
+  api.post('/trees/:treeId/people/:personId/photo-edits', refuseDuringImport, async (c) => {
+    const [scope, id, body] = [c.get('scope'), readId(c.req.param('personId') ?? ''), await readJson(c)]
+    const edit = readPhotoEdit(body.edit)
+    if (!edit || typeof body.revision !== 'string') return c.json({ error: 'Ce changement n’est pas valide.' }, 400)
+    const { revision } = body
+    const outcome: EditOutcome = id === undefined ? { state: 'missing' } : await whenFree(() => editPhotos(db, scope, id, revision, edit))
+    return answerEdit(c, outcome, STALE_PHOTOS)
+  })
+
   // Commence un arbre sans fichier, par une première personne.
   api.post('/trees/:treeId/start', refuseDuringImport, async (c) => {
     const [scope, person] = [c.get('scope'), readNewPerson((await readJson(c)).person)]
@@ -409,25 +462,35 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     return answerEdit(c, outcome, 'Cette fiche a changé depuis. Annule d’abord les changements plus récents.')
   })
 
-  api.get('/trees/:treeId/media/:recordId/:position', async (c) => {
-    const [recordId, position] = [readId(c.req.param('recordId')), readId(c.req.param('position'))]
-    const scope = c.get('scope')
-    const file = recordId === undefined || position === undefined ? undefined : readMediaFile(db, scope, recordId, position, shields)
-    const path = file && join(dataPaths(dataDir).import(scope.treeId, file.folder), MEDIA_FOLDER, file.storedName)
-    const size = path && (await stat(path).catch(() => undefined))?.size
-    if (!file || !path || size === undefined) return c.json({ error: 'Ce fichier n’est pas dans l’arbre.' }, 404)
-
-    // Le navigateur garde l'image, mais redemande à chaque fois : les droits sont donc toujours vérifiés.
-    const tag = `"${file.folder}-${file.storedName}"`
+  /** Envoie un fichier. Le navigateur le garde, mais redemande à chaque fois : les droits sont donc toujours vérifiés. */
+  const sendFile = async (c: Context, path: string, tag: string, title: string) => {
+    const size = (await stat(path).catch(() => undefined))?.size
+    if (size === undefined) return c.json({ error: 'Ce fichier n’est pas dans l’arbre.' }, 404)
     c.header('Cache-Control', 'private, no-cache')
     c.header('ETag', tag)
     c.header('X-Content-Type-Options', 'nosniff')
     if (c.req.header('if-none-match') === tag) return c.body(null, 304)
-    const type = displayedType(file.storedName)
+    const type = displayedType(path)
     c.header('Content-Type', type ?? 'application/octet-stream')
     c.header('Content-Length', String(size))
-    c.header('Content-Disposition', `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeFileName(file.path)}`)
+    c.header('Content-Disposition', `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeFileName(title)}`)
     return c.body(Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>)
+  }
+  api.get('/trees/:treeId/people/:personId/portrait', async (c) => {
+    const [scope, id] = [c.get('scope'), readId(c.req.param('personId'))]
+    const name = id === undefined ? undefined : readPortraitFile(db, scope, id, shields)
+    if (name === undefined) return c.json({ error: 'Cette personne n’a pas de portrait.' }, 404)
+    return sendFile(c, join(dataPaths(dataDir).photos(scope.treeId), name), `"${name}"`, 'portrait.jpg')
+  })
+
+  api.get('/trees/:treeId/media/:recordId/:position', async (c) => {
+    const [recordId, position] = [readId(c.req.param('recordId')), readId(c.req.param('position'))]
+    const scope = c.get('scope')
+    const file = recordId === undefined || position === undefined ? undefined : readMediaFile(db, scope, recordId, position, shields)
+    if (!file) return c.json({ error: 'Ce fichier n’est pas dans l’arbre.' }, 404)
+    const paths = dataPaths(dataDir)
+    const folder = file.folder === null ? paths.photos(scope.treeId) : join(paths.import(scope.treeId, file.folder), MEDIA_FOLDER)
+    return sendFile(c, join(folder, file.storedName), `"${file.folder ?? 'photo'}-${file.storedName}"`, file.path)
   })
 
   // Recherche dans tous les arbres de l'utilisateur. Celle de l'arbre actif se fait dans le navigateur.
@@ -458,6 +521,7 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
   })
 
   api.onError((error, c) => {
+    if (error instanceof PhotoError) return c.json({ error: error.message }, 400)
     if (error instanceof EditError) return c.json({ error: error.message }, 400)
     if (error instanceof ImportConflict) return c.json({ error: error.message }, 409)
     // Le message d'origine peut citer des données : seul le type d'erreur est journalisé.

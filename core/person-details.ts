@@ -4,6 +4,7 @@ import { childOf, type GedcomStructure } from './gedcom/model.ts'
 import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from './gedcom/project.ts'
 import { eventLabel, nameTypeLabel, qualityLabel, roleLabel } from './labels.ts'
 import { displayName } from './names.ts'
+import { readPortrait, type Crop } from './photos.ts'
 import { cleanPlace } from './text.ts'
 
 /** Détails d'une fiche, chargés à son ouverture. Les proches viennent de la version compacte de l'arbre. */
@@ -20,6 +21,8 @@ export interface PersonDetails {
   associates: Associate[]
   /** Actes d'autres personnes où celle-ci est citée. */
   appearances: Appearance[]
+  /** D'où vient le portrait. Absent sans portrait, ou si sa photo n'est plus là. */
+  portrait?: { recordId: number; crop?: Crop }
   /** Des informations sont retirées, parce qu'elles concernent des personnes vivantes que l'utilisateur ne peut pas voir. */
   isPartial?: true
   /** De quoi remplir les formulaires : la personne, puis ses unions. Absent si l'utilisateur ne peut pas modifier. */
@@ -87,6 +90,8 @@ export interface Media {
   state: 'stored' | 'missing' | 'external'
   /** Adresse d'origine d'un fichier resté sur le web. */
   url?: string
+  /** Légende d'une photo ajoutée dans l'application, vide si elle n'en a pas. Absente pour une image importée. */
+  caption?: string
 }
 
 export interface Associate {
@@ -113,6 +118,8 @@ export interface StoredFile {
   position: number
   path: string
   state: Media['state']
+  /** Vrai pour une photo ajoutée dans l'application. */
+  isPhoto?: boolean
 }
 
 /** Accès aux enregistrements d'un seul arbre. */
@@ -183,11 +190,12 @@ class Describer {
       const record = this.#target(link, 'OBJE')
       if (!record) return []
       const files = childrenOf(record.structure, 'FILE').filter(({ payload }) => payload)
-      return this.#reader.filesOf(record.id).map(({ position, path, state }): Media => {
+      return this.#reader.filesOf(record.id).map(({ position, path, state, isPhoto }): Media => {
         const file = files[position]
-        const title = textOf(link, 'TITL') ?? (file && textOf(file, 'TITL')) ?? path.split(/[\\/]/).at(-1) ?? path
+        const caption = textOf(link, 'TITL')
+        const title = caption ?? (file && textOf(file, 'TITL')) ?? (isPhoto ? 'Photo sans légende' : (path.split(/[\\/]/).at(-1) ?? path))
         const url = state === 'external' && /^https?:/i.test(path) ? path : undefined
-        return { recordId: record.id, position, title, kind: mediaKind(path), state, ...(url && { url }) }
+        return { recordId: record.id, position, title, kind: mediaKind(path), state, ...(url && { url }), ...(isPhoto && { caption: caption ?? '' }) }
       })
     })
   }
@@ -322,6 +330,8 @@ export function describePerson({ id, structure, families, citedIn }: PersonRecor
     ...eventsOf(structure, INDIVIDUAL_EVENTS).map((one) => ({ ...one, familyId: undefined as number | undefined })),
     ...families.flatMap((family) => eventsOf(family.structure, FAMILY_EVENTS).map((one) => ({ ...one, familyId: family.id }))),
   ].map((one) => ({ ...one, key: sortKey(one.event), stage: stage(one.event.tag) }))
+  const portrait = readPortrait(structure)
+  const source = portrait?.source === undefined ? undefined : reader.find(portrait.source)
   events.sort((a, b) => (a.key === b.key ? a.stage - b.stage : a.key < b.key ? -1 : 1))
 
   return {
@@ -329,6 +339,7 @@ export function describePerson({ id, structure, families, citedIn }: PersonRecor
     names: childrenOf(structure, 'NAME').map((name, position) => describer.name(name, position === 0)),
     events: events.map(({ event, familyId, at }) => ({ ...describer.event(event, familyId), ...(isEditable && { at }) })),
     about: describer.attachments(structure),
+    ...(source && { portrait: { recordId: source.id, ...(portrait?.crop && { crop: portrait.crop }) } }),
     unions: families
       .map((family) => ({ familyId: family.id, ...describer.attachments(family.structure) }))
       .filter((union) => !isEmpty(union)),

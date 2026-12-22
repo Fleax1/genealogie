@@ -47,13 +47,15 @@ export interface RecordStore {
   /** Première fiche qui porte cet identifiant : c'est elle que vise un lien. */
   idOf: (xref: string) => number | undefined
   /** Numéro et identifiant libres, pour une nouvelle fiche. */
-  reserve: (kind: 'INDI' | 'FAM') => { id: number; xref: string }
+  reserve: (kind: 'INDI' | 'FAM' | 'OBJE') => { id: number; xref: string }
   /** Identifiant libre pour une fiche qui n'en a pas, ou qui partage le sien. */
-  freeXref: (kind: 'INDI' | 'FAM', id: number) => string
+  freeXref: (kind: 'INDI' | 'FAM' | 'OBJE', id: number) => string
   members: (familyId: number) => { id: number; role: 'partner' | 'child' }[]
   familiesOf: (personId: number) => { id: number; role: 'partner' | 'child' }[]
   /** Fiches qui visent cet identifiant, à tout niveau. */
   citing: (xref: string) => number[]
+  /** Enregistrement d'une photo ajoutée dans l'application. undefined pour une image importée. */
+  photoOf: (xref: string) => number | undefined
   /** Son nom ne doit pas passer dans la fiche d'un autre. */
   isLiving: (personId: number) => boolean
 }
@@ -342,8 +344,17 @@ class Draft {
     this.set(id, null)
   }
 
+  /** Les photos ajoutées à cette personne partent avec elle, sauf si une autre fiche les montre. */
+  #removePhotos(id: number) {
+    for (const { tag, pointer } of this.get(id, 'INDI').children) {
+      const photo = tag === 'OBJE' && pointer !== undefined ? this.#store.photoOf(pointer) : undefined
+      if (photo !== undefined && this.#store.citing(pointer!).every((one) => one === id)) this.set(photo, null)
+    }
+  }
+
   deletePerson(id: number) {
     const name = nameOf(this.get(id, 'INDI'))
+    this.#removePhotos(id)
     const families = this.#store.familiesOf(id)
     for (const { id: familyId, role } of families) this.unlink(familyId, id, role)
     for (const familyId of new Set(families.map((family) => family.id))) this.tidy(familyId)

@@ -1,5 +1,6 @@
-import { mkdir, readdir, rm } from 'node:fs/promises'
+import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
+import { PHOTO_FOLDER } from '../core/photos.ts'
 
 /** Imports d'un arbre dont le fichier d'origine est gardé. Les images ne le sont que pour le dernier. */
 export const KEPT_SOURCE_FILES = 3
@@ -13,6 +14,8 @@ export const dataPaths = (dataDir: string) => ({
   trees: join(dataDir, 'trees'),
   tree: (treeId: number) => join(dataDir, 'trees', String(treeId)),
   import: (treeId: number, folder: string) => join(dataDir, 'trees', String(treeId), folder),
+  /** Photos et portraits ajoutés dans l'application. Un import n'y touche pas. */
+  photos: (treeId: number) => join(dataDir, 'trees', String(treeId), PHOTO_FOLDER),
 })
 
 /**
@@ -31,13 +34,31 @@ export const MEDIA_FOLDER = 'media'
 
 const list = (folder: string) => readdir(folder).catch(() => [])
 
+/** Une photo est écrite juste avant d'entrer dans la base : un fichier récent et inconnu n'est pas encore un reste. */
+const PHOTO_GRACE = 3600 * 1000
+
+/** Ce qu'un arbre garde sur le disque. */
+export interface TreeFiles {
+  /** Dossiers d'import, du plus récent au plus ancien. */
+  folders: readonly string[]
+  /** Photos que la base cite, historique annulable compris. */
+  photos: ReadonlySet<string>
+}
+
 /**
  * Met le dossier d'un arbre en accord avec la base : un dossier d'import
- * inconnu vient d'un import interrompu. `folders` va du plus récent au plus ancien.
+ * inconnu vient d'un import interrompu, une photo inconnue a été retirée avant le dernier import.
  */
-export async function tidyTreeFiles(dataDir: string, treeId: number, folders: readonly string[]): Promise<void> {
+export async function tidyTreeFiles(dataDir: string, treeId: number, { folders, photos }: TreeFiles, now = Date.now()): Promise<void> {
   const root = dataPaths(dataDir).tree(treeId)
   for (const folder of await list(root)) {
+    if (folder === PHOTO_FOLDER) {
+      for (const name of await list(join(root, folder))) {
+        const path = join(root, folder, name)
+        if (!photos.has(name) && now - ((await stat(path).catch(() => undefined))?.mtimeMs ?? now) > PHOTO_GRACE) await rm(path, { force: true })
+      }
+      continue
+    }
     const rank = folders.indexOf(folder)
     if (rank < 0 || rank >= KEPT_SOURCE_FILES) await rm(join(root, folder), { recursive: true, force: true })
     else if (rank > 0) await rm(join(root, folder, MEDIA_FOLDER), { recursive: true, force: true })
@@ -46,11 +67,11 @@ export async function tidyTreeFiles(dataDir: string, treeId: number, folders: re
 }
 
 /** Au démarrage : retire ce qu'un arrêt brutal a pu laisser. */
-export async function tidyAllFiles(dataDir: string, foldersOf: ReadonlyMap<number, readonly string[]>): Promise<void> {
+export async function tidyAllFiles(dataDir: string, filesOf: (treeId: number) => TreeFiles): Promise<void> {
   const paths = dataPaths(dataDir)
   await rm(paths.staging, { recursive: true, force: true })
   await mkdir(paths.staging, { recursive: true })
   for (const name of await list(paths.trees)) {
-    if (/^\d+$/.test(name)) await tidyTreeFiles(dataDir, Number(name), foldersOf.get(Number(name)) ?? [])
+    if (/^\d+$/.test(name)) await tidyTreeFiles(dataDir, Number(name), filesOf(Number(name)))
   }
 }

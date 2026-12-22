@@ -75,8 +75,8 @@ const unanswered = computed(
 )
 
 /** Ce que perd l'arbre si la personne n'est pas retrouvée. */
-const lossOf = ({ isRoot, isMarked }: ImportQuestion) =>
-  [isRoot && 'Tu choisiras une nouvelle racine après l’import.', isMarked && 'Ses informations ignorées seront de nouveau signalées.'].filter(Boolean).join(' ')
+const lossOf = ({ isRoot, isMarked, hasPhotos }: ImportQuestion) =>
+  [isRoot && 'Tu choisiras une nouvelle racine après l’import.', isMarked && 'Ses informations ignorées seront de nouveau signalées.', hasPhotos && 'Les photos ajoutées à sa fiche disparaîtront.'].filter(Boolean).join(' ')
 
 async function act(action: () => Promise<unknown>) {
   isWaiting.value = true
@@ -165,7 +165,7 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
           <fieldset v-if="question.candidates.length > 0" class="space-y-3 rounded-lg bg-warning/10 p-4">
             <legend class="sr-only">Retrouver {{ question.person.name }}</legend>
             <p class="text-default">
-              {{ question.isRoot ? 'La racine de l’arbre est' : 'Tu as ignoré des informations pour' }}
+              {{ question.isRoot ? 'La racine de l’arbre est' : question.hasPhotos ? 'Tu as ajouté des photos à' : 'Tu as ignoré des informations pour' }}
               <strong>{{ question.person.name }}</strong> <span class="text-muted">{{ question.person.life }}</span>.
               Qui est-ce dans le nouveau fichier ?
             </p>

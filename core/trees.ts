@@ -96,6 +96,8 @@ export interface ImportQuestion {
   isRoot: boolean
   /** Vrai si une information y est ignorée. */
   isMarked: boolean
+  /** Vrai si des photos ou un portrait y ont été ajoutés. */
+  hasPhotos: boolean
   /** Vide si personne ne lui ressemble dans le nouveau fichier. */
   candidates: ImportCandidate[]
 }

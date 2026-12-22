@@ -190,8 +190,8 @@ describe('invitation', () => {
 
 describe('droits d’un invité', () => {
   /** Ce qu'un invité peut demander. Toute autre route d'arbre lui est refusée, même ajoutée plus tard. */
-  const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/media/:recordId/:position']
-  const MODIFY = ['POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives']
+  const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/people/:personId/portrait', 'GET /trees/:treeId/media/:recordId/:position']
+  const MODIFY = ['POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits']
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions']
 
   it.each([
@@ -213,9 +213,10 @@ describe('droits d’un invité', () => {
     expect(dumpTree(server.db, id)).toEqual(before)
     for (const route of open) {
       const [method = '', path = ''] = route.split(' ')
-      // Celles-là demandent une vraie saisie : elles ont leur test dans history.test.ts et relatives.test.ts. Ici, elles ne sont pas interdites.
-      if (method === 'POST') {
-        expect([route, await statusOf(guest, method, path.replace(':treeId', String(id)).replace(/:\w+/g, '1'), {})]).toEqual([route, expect.toBeOneOf([400, 404])])
+      // Celles-là demandent une vraie saisie, ou un portrait : elles ont leur test dans history.test.ts, relatives.test.ts et photos.test.ts.
+      // Ici, elles ne sont pas interdites.
+      if (method === 'POST' || path.endsWith('/portrait')) {
+        expect([route, await statusOf(guest, method, path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(/:\w+/g, '1'), method === 'POST' ? {} : undefined)]).toEqual([route, expect.toBeOneOf([400, 404])])
         continue
       }
       const url = path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(':recordId', String(recordId)).replace(':position', '0').replace(':field', 'job')

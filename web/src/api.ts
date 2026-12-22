@@ -4,6 +4,7 @@ import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
+import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { Share, ShareInput } from '../../core/sharing.ts'
 import type { EditAnswer, GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
@@ -37,7 +38,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   try {
     response = await fetch(`/api${path}`, {
       method,
-      ...(body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
+      // Le navigateur écrit lui-même l'en-tête d'un formulaire.
+      ...(body instanceof FormData ? { body } : body !== undefined && { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }),
     })
   } catch {
     throw new ApiError(UNREACHABLE)
@@ -47,6 +49,13 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   const text = await response.text()
   if (!response.ok) throw readError(text, response.status)
   return (text ? JSON.parse(text) : undefined) as T
+}
+
+const formOf = (photo: Blob, fields: Record<string, string>) => {
+  const form = new FormData()
+  form.set('photo', photo, 'photo.jpg')
+  for (const [key, value] of Object.entries(fields)) form.set(key, value)
+  return form
 }
 
 export const api = {
@@ -87,6 +96,13 @@ export const api = {
   /** `version` : l'arbre que l'utilisateur a sous les yeux. */
   editRelatives: (treeId: number, version: string, edit: RelativeEdit) =>
     call<EditAnswer>('POST', `/trees/${treeId}/relatives`, { version, edit }),
+  addPhoto: (treeId: number, personId: number, photo: Blob, caption: string) =>
+    call<EditAnswer>('POST', `/trees/${treeId}/people/${personId}/photos`, formOf(photo, { caption })),
+  /** `portrait` est l'image déjà découpée, `recordId` et `crop` disent d'où elle vient. */
+  choosePortrait: (treeId: number, personId: number, revision: string, portrait: Blob, recordId: number, { left, top, size }: Crop) =>
+    call<EditAnswer>('POST', `/trees/${treeId}/people/${personId}/portrait`, formOf(portrait, { revision, recordId: String(recordId), left: String(left), top: String(top), size: String(size) })),
+  editPhotos: (treeId: number, personId: number, revision: string, edit: PhotoEdit) =>
+    call<EditAnswer>('POST', `/trees/${treeId}/people/${personId}/photo-edits`, { revision, edit }),
   startTree: (treeId: number, person: NewPerson) => call<EditAnswer>('POST', `/trees/${treeId}/start`, { person }),
   readHistory: (treeId: number, { person, before }: { person?: number | undefined; before?: number | undefined }) => {
     const query = new URLSearchParams({ ...(person !== undefined && { person: String(person) }), ...(before !== undefined && { before: String(before) }) })

@@ -39,6 +39,9 @@ export const tinyPng = Buffer.from(
   'base64',
 )
 
+/** De quoi passer pour un JPEG aux yeux du serveur, avec un contenu reconnaissable. */
+export const tinyJpeg = (label = 'photo') => Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.from(label), Buffer.from([0xff, 0xd9])])
+
 /** Un GDZ fictif, dont chaque image a un contenu reconnaissable. */
 export function fictionalArchive(individuals: number, seed: number) {
   const { gedcom: content, mediaFiles, expected } = generateTree({ individuals, seed })

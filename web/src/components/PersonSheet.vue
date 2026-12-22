@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, provide, reactive, ref, watch } from 'vue'
+import { computed, provide, reactive, ref, useTemplateRef, watch } from 'vue'
 import { formatDate } from '../../../core/date-format.ts'
 import type { Attachments, Media, PersonDetails } from '../../../core/person-details.ts'
 import { FIELD_LABELS } from '../../../core/missing.ts'
@@ -16,6 +16,7 @@ import MediaViewer from './MediaViewer.vue'
 import PeriodClues from './PeriodClues.vue'
 import PersonFamily from './PersonFamily.vue'
 import PersonGaps from './PersonGaps.vue'
+import PersonPhotos from './PersonPhotos.vue'
 import PersonLink from './PersonLink.vue'
 import RecordEditor from './RecordEditor.vue'
 
@@ -41,10 +42,14 @@ const names = computed(
 )
 const isHidden = computed(() => props.tree.personOf.get(props.personId)?.isHidden)
 const size = ({ notes, citations, media }: Attachments) => notes.length + citations.length + media.length
-const hasAbout = computed(() => details.value && size(details.value.about) > 0)
+const isPhoto = ({ kind, state }: Media) => kind === 'image' && state === 'stored'
+const photos = computed(() => details.value?.about.media.filter(isPhoto) ?? [])
+/** Le reste : notes, sources et documents. */
+const about = computed(() => details.value && { ...details.value.about, media: details.value.about.media.filter((one) => !isPhoto(one)) })
+const hasAbout = computed(() => about.value && size(about.value) > 0)
 const isEmpty = computed(() => {
   const one = details.value
-  return one && one.events.length + one.associates.length + one.appearances.length + one.unions.length + names.value.length === 0 && !hasAbout.value
+  return one && one.events.length + one.associates.length + one.appearances.length + one.unions.length + names.value.length + photos.value.length === 0 && !hasAbout.value
 })
 
 // Formulaires. Sans `editable`, l'utilisateur consulte seulement.
@@ -66,17 +71,18 @@ const editNotes = () => {
 const addEvent = () => {
   if (details.value?.editable) target.value = { kind: 'new-event', records: details.value.editable }
 }
-defineExpose({ editIdentity })
+const gallery = useTemplateRef('gallery')
+defineExpose({ editIdentity, addPhoto: () => gallery.value?.add() })
 
 const broken = reactive(new Set<string>())
 function imagesOf(one: PersonDetails): Media[] {
   // Dans l'ordre de la page.
   const parts = [...one.names, ...one.events, ...one.unions, one.about]
-  const all = parts.flatMap(({ media, citations, notes }) => [
+  const all = [...one.about.media.filter(isPhoto), ...parts.flatMap(({ media, citations, notes }) => [
     ...notes.flatMap((note) => note.citations.flatMap((citation) => citation.media)),
     ...media,
     ...citations.flatMap((citation) => citation.media),
-  ])
+  ])]
   // Une même image est souvent citée par plusieurs informations.
   const unique = new Map(all.map((media) => [mediaKey(media), media]))
   return [...unique].flatMap(([key, media]) => (media.state === 'stored' && media.kind === 'image' && !broken.has(key) ? [media] : []))
@@ -129,6 +135,8 @@ watch(() => props.personId, () => {
         </p>
         <p v-else-if="isEmpty" class="text-muted">Cette fiche ne contient aucune autre information.</p>
 
+        <PersonPhotos v-if="photos.length > 0 || person" ref="gallery" :tree="tree" :person-id="personId" :details="details" :photos="photos" :record="person" />
+
         <section v-if="names.length > 0" aria-label="Noms" class="space-y-3">
           <div v-for="(name, position) in names" :key="position" class="space-y-2">
             <p class="text-default">
@@ -178,7 +186,7 @@ watch(() => props.personId, () => {
             <h3 class="text-lg font-semibold text-highlighted">Notes et sources</h3>
             <UButton v-if="person" color="neutral" variant="subtle" :icon="person.notes.length > 0 ? 'i-lucide-pencil' : 'i-lucide-plus'" @click="editNotes">{{ person.notes.length > 0 ? 'Modifier les notes' : 'Ajouter une note' }}</UButton>
           </div>
-          <AttachmentList :tree-id="tree.treeId" :content="details.about" />
+          <AttachmentList v-if="about" :tree-id="tree.treeId" :content="about" />
         </section>
       </template>
     </div>

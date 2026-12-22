@@ -37,6 +37,10 @@ async function fill() {
   const local = await startTestServer({ dataDir: server.dataDir })
   const first = await local.createTree('Avec images')
   await local.importFile(first, fictionalArchive(40, 1).archive, 'arbre.gdz')
+  const { id } = (await local.compact(first)).people[0]!
+  await local.addPhoto(first, id, 'Au moulin')
+  const photo = (await local.details(first, id)).about.media.find(({ caption }) => caption !== undefined)!
+  expect((await local.choosePortrait(first, id, photo.recordId)).status).toBe(200)
   const second = await local.createTree('Sans fichier')
   local.db.$client.close()
   server = await startTestServer({ dataDir: server.dataDir, access })
@@ -90,6 +94,17 @@ describe('sauvegarde et restauration', () => {
     expect(readFileSync(join(target, 'genealogie.sqlite'), 'utf8')).toBe('précieux')
   })
 
+  it('échoue si une photo ajoutée manque, pas si c’est seulement un portrait', async () => {
+    const [id] = await fill()
+    const photos = join(server.dataDir, 'trees', String(id), 'photos')
+    const portrait = server.db.$client.prepare('SELECT portrait FROM individuals WHERE portrait IS NOT NULL').pluck().get() as string
+    const { manifest } = await backup()
+    rmSync(join(photos, portrait))
+    expect((await backup(Date.now() + 1000)).manifest.trees[0]!.files).toBe(manifest.trees[0]!.files - 1)
+    rmSync(join(photos, readdirSync(photos)[0]!))
+    await expect(backup(Date.now() + 2000)).rejects.toThrow(/absente/)
+  })
+
   it('refuse une archive coupée, sans rien laisser', async () => {
     await fill()
     const { path, size } = await backup()
@@ -101,7 +116,7 @@ describe('sauvegarde et restauration', () => {
   it('échoue si une image annoncée manque, et garde les archives d’avant', async () => {
     const [id] = await fill()
     const { path } = await backup(Date.now() - 86_400_000)
-    const [importFolder] = readdirSync(join(server.dataDir, 'trees', String(id)))
+    const importFolder = readdirSync(join(server.dataDir, 'trees', String(id))).find((name) => name !== 'photos')
     const media = join(server.dataDir, 'trees', String(id), importFolder!, 'media')
     rmSync(join(media, readdirSync(media)[0]!))
     await expect(backup()).rejects.toThrow(/absente/)

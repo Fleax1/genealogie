@@ -8,6 +8,7 @@ import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '..
 import type { AppDatabase } from '../db/database.ts'
 import { accounts, changes, events, exemptions, familyMembers, imports, individuals, names, records, sessions, settings, shares, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
+import { readPhotoXrefs } from './photos.ts'
 import type { Shields } from './shields.ts'
 
 /**
@@ -107,26 +108,11 @@ export const readRootId = (db: AppDatabase, { treeId }: TreeScope): number | nul
 export const readMarkedIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>
   db.selectDistinct({ id: exemptions.individualId }).from(exemptions).where(eq(exemptions.treeId, treeId)).all().map(({ id }) => id)
 
-/** Dossiers des imports, du plus récent au plus ancien. */
-export const readImportFolders = (db: AppDatabase, { treeId }: TreeScope): string[] =>
-  db
-    .select({ folder: imports.folder })
-    .from(imports)
-    .where(eq(imports.treeId, treeId))
-    .orderBy(desc(imports.id))
-    .all()
-    .map(({ folder }) => folder)
-
-/** Dossiers de tous les arbres, tous propriétaires confondus. Pour le ménage au démarrage, jamais pour une réponse. */
-export function readAllImportFolders(db: AppDatabase): Map<number, string[]> {
-  const rows = db.select({ treeId: imports.treeId, folder: imports.folder }).from(imports).orderBy(desc(imports.id)).all()
-  const byTree = new Map<number, string[]>()
-  for (const { treeId, folder } of rows) byTree.set(treeId, [...(byTree.get(treeId) ?? []), folder])
-  return byTree
-}
-
 /** L'arbre en place, sous la forme que compare core/reimport.ts. Les clés sont les identifiants internes. */
-export function readMatchable(db: AppDatabase, { treeId }: TreeScope): { tree: MatchableTree; records: MatchableRecord[] } {
+export function readMatchable(db: AppDatabase, scope: TreeScope): { tree: MatchableTree; records: MatchableRecord[] } {
+  const { treeId } = scope
+  // Les photos ajoutées ne viennent pas du fichier : elles se remettent en place à part.
+  const photos = readPhotoXrefs(db, scope)
   const allRecords = db
     .select({ id: records.id, kind: records.kind, xref: records.xref })
     .from(records)
@@ -179,7 +165,7 @@ export function readMatchable(db: AppDatabase, { treeId }: TreeScope): { tree: M
       })),
     },
     records: allRecords
-      .filter(({ kind }) => kind !== 'INDI')
+      .filter(({ kind, xref }) => kind !== 'INDI' && !(kind === 'OBJE' && xref !== null && photos.has(xref)))
       .map(({ id, kind, xref }) => {
         const family = membersOf.get(id) ?? []
         const withRole = (role: string) => family.filter((one) => one.role === role).map((one) => String(one.individualId))

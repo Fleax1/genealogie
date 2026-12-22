@@ -28,8 +28,8 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 11. Toutes les statistiques, comparaison | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 12. Période probable | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 13. Modifier une fiche, historique | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 14. Ajouter et relier des proches | À faire |
-| 15. Photos et portrait | À faire |
+| 14. Ajouter et relier des proches | Fait le 22 décembre 2026, à vérifier à l'écran |
+| 15. Photos et portrait | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 16. Actes, sources et transcriptions | À faire |
 | 17. Export GEDCOM 7, GDZ et 5.5.1 | À faire |
 | 18. Réimport avec comparaison | À faire |
@@ -412,9 +412,22 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## Lot 15. Photos et portrait
 
+**Contenu**
 - Ajouter des photos à une personne, les légender, les retirer, en choisir une comme portrait (demande du propriétaire).
-- Le portrait remplace les initiales dans tous les arbres et suit le masquage des personnes vivantes.
+- Le portrait se cadre dans un rond. Il remplace les initiales dans tous les arbres et suit le masquage des personnes vivantes.
 - Utilisable au téléphone. Les photos entrent dans les sauvegardes et survivent à un réimport.
+
+**Critères de fin**
+- Ajouter, légender, retirer une photo ou changer de portrait s'annule depuis l'historique. Annuler la suppression d'une fiche rend aussi ses photos et son portrait.
+- Un invité qui ne voit pas les personnes vivantes ne reçoit ni leurs photos ni leur portrait, même en demandant l'image directement.
+- Une photo enregistrée ne contient plus le lieu ni l'appareil notés par le téléphone.
+- Une sauvegarde restaurée contient les photos et les portraits.
+
+**À vérifier par toi**
+- Sur une fiche, « Ajouter une photo » : choisis-en une, écris une légende, puis cadre le visage.
+- Ouvre la vue famille et l'ascendance : le portrait a remplacé les initiales.
+- Sur ton téléphone, ajoute une photo prise avec l'appareil.
+- Les trois points sur une photo : change la légende, retire-la, puis annule depuis le message.
 
 ## Lot 16. Actes, sources et transcriptions
 
@@ -583,6 +596,16 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
   - un changement de lien préparé sur un arbre qui a changé entre-temps est refusé, et l'écran se met à jour ;
   - un nouveau message d'annulation remplace le précédent. Les changements plus anciens s'annulent depuis « Historique ».
 - **Rapidité mesurée** (lot 14), au serveur avec 50 000 individus : ajouter ou annuler prend 0,2 s, supprimer une fiche 1,5 s, car tout l'arbre est parcouru pour trouver où elle est citée. Le navigateur relit ensuite l'arbre, comme au lot 13.
+- **Photos et portraits** (lot 15) : une photo ajoutée est un document `OBJE` de l'arbre, relié à la personne avec sa légende (`TITL` du lien). Le portrait est une ligne `_PORTRAIT` de la fiche, qui garde l'image d'origine et le cadrage (`CROP`). Historique, annulation et masquage marchent donc comme pour le reste. Règles dans `core/photos.ts`, écriture dans `server/trees/writer.ts`, fichiers dans `data/trees/<arbre>/photos/`. Migration `0007_photos` : deux colonnes ajoutées à `individuals`.
+- Le navigateur réduit chaque photo (2 000 pixels au plus) et la réenregistre en JPEG avant l'envoi. Le portrait est un carré de 320 pixels. Un format qu'il ne sait pas lire est refusé avec un message (HEIC, sauf sur les appareils Apple).
+- Choix par défaut du lot 15, à confirmer par le propriétaire :
+  - 8 Mo par photo et 500 Mo par arbre, photos encore récupérables comprises. Ajout refusé s'il reste moins de 2 Go sur le disque, partagé avec d'autres sites ;
+  - une photo retirée reste récupérable jusqu'au prochain import, puis son fichier est effacé ;
+  - au réimport, photos, légendes et portrait reviennent sur les personnes retrouvées. L'appli demande qui est qui quand elle n'est pas sûre ;
+  - une image du fichier importé peut servir de portrait, mais ne se légende pas et ne se retire pas ici. Aucun portrait n'est choisi tout seul ;
+  - après la première photo d'une personne, le cadrage du portrait s'ouvre. Il se ferme sans rien changer ;
+  - pour un invité qui ne voit pas les personnes vivantes, une photo dont la légende nomme l'une d'elles est retirée, portrait compris. Une photo de groupe sans légende n'est pas reconnue ;
+  - un invité « Modification » qui voit les personnes vivantes peut ajouter des photos.
 
 ## Constats sur les fichiers du propriétaire
 
@@ -592,9 +615,9 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 ## À prévoir dans un lot suivant
 
-- **Phase 3** : un portrait passe par le masquage des images (`Shield.media`).
-- **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
-
+- **Lot 17** : l'export doit traduire `_PORTRAIT` et renommer les fichiers `photos/…`, propres à l'appli. Sans cela, réimporter son propre export mélangerait les photos ajoutées et celles du fichier.
+- **Lot 18** : la comparaison doit traiter à part les photos ajoutées et le portrait, qui sont déjà remis après un réimport (`restoreAlbum`).
+- **Photos** : relier une même photo de groupe à plusieurs personnes, et préparer des vignettes sur le serveur. Aujourd'hui, la fiche charge les photos entières.
 - **Phase 3** : à la saisie d'un acte, noter pour chaque parent cité « vivant » ou « décédé ». La période probable s'en servirait directement (`core/life-signs.ts`), alors que cette information est aujourd'hui dans le texte des notes.
 - **Contrôles de cohérence** : signaler les dates qui se contredisent, que `core/periods.ts` écarte aujourd'hui sans rien dire.
 

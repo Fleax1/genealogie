@@ -8,12 +8,14 @@ import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import { displayName } from '../../core/names.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
+import type { PhotoEdit } from '../../core/photos.ts'
 import type { RelativeEdit } from '../../core/relatives.ts'
 import { buildSearchIndex, searchPeople } from '../../core/search.ts'
-import type { ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
+import type { EditAnswer, ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import { createApp } from '../../server/app.ts'
 import type { AppDatabase } from '../../server/db/database.ts'
 import { startServices, type ServiceOptions } from '../../server/start.ts'
+import { tinyJpeg } from './family.ts'
 
 export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
@@ -21,6 +23,13 @@ export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 export const TREE_TABLES = [
   'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records',
 ] as const
+
+/** Formulaire d'envoi d'une photo, comme celui du navigateur. */
+export function photoForm(fields: Record<string, string | Uint8Array>): FormData {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(fields)) form.set(key, typeof value === 'string' ? value : new File([Buffer.from(value)], 'photo.jpg', { type: 'image/jpeg' }))
+  return form
+}
 
 /** L'application complète, sans réseau, dans un dossier provisoire. */
 export async function startTestServer(options: ServiceOptions & { dataDir?: string } = {}) {
@@ -81,12 +90,25 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
   /** Ajoute, relie, détache ou supprime une personne, comme le fait sa fiche. */
   const relate = async (id: number, change: RelativeEdit) =>
     call('POST', `/trees/${id}/relatives`, { version: (await tree(id)).version, edit: change })
+  const sendForm = async (path: string, fields: Record<string, string | Uint8Array>, headers: Record<string, string> = {}) => {
+    const response = await app.request(`/api${path}`, { method: 'POST', headers, body: photoForm(fields) })
+    return { status: response.status, body: (await response.json()) as EditAnswer & { error?: string } }
+  }
+  const addPhoto = (id: number, personId: number, caption = '', photo: Uint8Array = tinyJpeg()) =>
+    sendForm(`/trees/${id}/people/${personId}/photos`, { photo, caption })
+  /** Choisit un portrait, ou change les photos d'une personne, comme le fait sa fiche. */
+  const choosePortrait = async (id: number, personId: number, recordId: number, photo: Uint8Array = tinyJpeg()) =>
+    sendForm(`/trees/${id}/people/${personId}/portrait`, {
+      photo, revision: (await details(id, personId)).editable![0]!.revision, recordId: String(recordId), left: '0', top: '10', size: '200',
+    })
+  const editPhotos = async (id: number, personId: number, change: PhotoEdit) =>
+    call('POST', `/trees/${id}/people/${personId}/photo-edits`, { revision: (await details(id, personId)).editable![0]!.revision, edit: change })
   const history = async (id: number, personId?: number) =>
     (await call('GET', `/trees/${id}/changes${personId === undefined ? '' : `?person=${personId}`}`)).body as TreeHistory
   const undo = (id: number, changeId: number) => call('POST', `/trees/${id}/changes/${changeId}/undo`)
   const report = async (id: number) => (await call('GET', `/trees/${id}/report`)).body as ImportReport
   return {
-    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, edit, relate, history, undo, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, api, app, call, createTree, tree, compact, people, details, mark, markMany, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, history, undo, report, upload, settle, importFile, confirm,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

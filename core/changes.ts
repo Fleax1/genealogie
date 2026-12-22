@@ -5,6 +5,7 @@ import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from './gedcom/project.ts'
 import { nameTypeLabel, pedigreeLabel, sexLabel } from './labels.ts'
 import { displayName } from './names.ts'
 import { labelOf } from './person-details.ts'
+import { PORTRAIT_TAG } from './photos.ts'
 import { cleanPlace } from './text.ts'
 
 /** Ce qu'un changement a modifié, ligne par ligne. */
@@ -67,6 +68,8 @@ function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
     return [displayName(readName(structure)), nickname && `dit « ${nickname} »`, type && nameTypeLabel(type).toLowerCase()].filter(Boolean).join(', ')
   }
   if (tag === 'SEX') return sexLabel(payload)
+  if (tag === 'OBJE') return textOf(structure, 'TITL') ? `« ${textOf(structure, 'TITL')} »` : 'sans légende'
+  if (tag === PORTRAIT_TAG) return 'image choisie'
   if (!EVENTS.has(tag)) return payload.trim()
   const parts = [payload === 'Y' ? '' : payload.trim(), dateText(structure), cleanPlace(textOf(structure, 'PLAC')), textOf(structure, 'CAUS')]
   return parts.filter(Boolean).join(', ') || 'sans date ni lieu'
@@ -76,6 +79,8 @@ function nameOf(structure: GedcomStructure): string {
   if (structure.tag === 'NAME') return 'Nom'
   if (structure.tag === 'SEX') return 'Sexe'
   if (structure.tag === 'NOTE') return 'Note'
+  if (structure.tag === 'OBJE') return 'Photo'
+  if (structure.tag === PORTRAIT_TAG) return 'Portrait'
   if (structure.tag === 'FAMC') return 'Filiation'
   if (structure.tag in MEMBERS) return MEMBERS[structure.tag]!
   return EVENTS.has(structure.tag) || structure.tag === 'NO' ? labelOf(structure) : 'Autre information'
@@ -116,6 +121,10 @@ function compare(before: readonly GedcomStructure[], after: readonly GedcomStruc
     const next = index < 0 ? undefined : added.splice(index, 1)[0]
     if (!next) {
       lines.push({ label: label(old), before: summaryOf(old, nameFor) })
+      continue
+    }
+    if (old.tag === PORTRAIT_TAG) {
+      lines.push({ label: label(next), before: 'ancienne image', after: 'nouvelle image' })
       continue
     }
     const [from, to] = [summaryOf(old, nameFor), summaryOf(next, nameFor)]

@@ -4,11 +4,13 @@ import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm'
 import { describeChange, type ChangedRecord, type TreeChange, type TreeHistory } from '../../core/changes.ts'
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
+import { withoutPhotos } from '../../core/photos.ts'
 import { displayName } from '../../core/names.ts'
 import { isOwner } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { changeRecords, changes, familyMembers, records, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
+import { readPhotoXrefs } from './photos.ts'
 import { readCurrentImport } from './queries.ts'
 
 /** Lecture de l'historique d'un arbre. Il cite tout, personnes vivantes comprises : core/sharing.ts, `canModify`, dit qui le lit. */
@@ -49,16 +51,23 @@ export function isUndoable(db: Reader, scope: TreeScope, change: StoredChange, i
   return change.records.every(({ recordId, after }) => isDeepStrictEqual(now.get(recordId) ?? null, after))
 }
 
-/** Fiches modifiées depuis l'import en place, et différentes de ce qu'il contenait. */
+/** Fiches modifiées depuis l'import en place, et différentes de ce qu'il contenait. Les photos ajoutées ne comptent pas : un import les garde. */
 export function countEdited(db: Reader, scope: TreeScope, importId: number): number {
-  const rows = db.select({ recordId: changeRecords.recordId, before: changeRecords.before }).from(changeRecords)
+  const rows = db.select({ recordId: changeRecords.recordId, before: changeRecords.before, after: changeRecords.after }).from(changeRecords)
     .innerJoin(changes, and(eq(changes.treeId, changeRecords.treeId), eq(changes.id, changeRecords.changeId)))
     .where(and(eq(changeRecords.treeId, scope.treeId), eq(changes.importId, importId))).orderBy(asc(changes.id)).all()
   const first = new Map<number, GedcomStructure | null>()
-  for (const { recordId, before } of rows) if (!first.has(recordId)) first.set(recordId, before)
+  const photos = readPhotoXrefs(db, scope)
+  for (const { recordId, before, after } of rows) {
+    // Seule une photo ajoutée est un enregistrement OBJE de l'historique.
+    const { tag, xref } = (before ?? after)!
+    if (tag === 'OBJE') photos.add(xref!)
+    else if (!first.has(recordId)) first.set(recordId, before)
+  }
   if (first.size === 0) return 0
+  const plain = (one: GedcomStructure | null) => (one?.tag === 'INDI' ? withoutPhotos(one, (xref) => photos.has(xref)) : one)
   const now = structuresOf(db, scope, [...first.keys()])
-  return [...first].filter(([id, before]) => !isDeepStrictEqual(now.get(id) ?? null, before)).length
+  return [...first].filter(([id, before]) => !isDeepStrictEqual(plain(now.get(id) ?? null), plain(before))).length
 }
 
 interface Cited {
@@ -98,6 +107,8 @@ function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly Store
 /** Une fiche touchée, en français. Rien si seul le lien vers une famille y a changé : la famille le dit déjà. */
 function describeRecord({ changeId, recordId, before, after }: StoredChange['records'][number], people: ReadonlyMap<number, ReadonlyMap<string, Cited>>): ChangedRecord[] {
   const record = (after ?? before)!
+  // La fiche de la personne dit déjà quelle photo est ajoutée ou retirée.
+  if (record.tag === 'OBJE') return []
   const known = people.get(changeId)!
   const isPerson = record.tag === 'INDI'
   const fate = isPerson && !before ? 'added' : isPerson && !after ? 'removed' : undefined

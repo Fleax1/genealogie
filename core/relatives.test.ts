@@ -10,6 +10,7 @@ class Tree {
   records: Map<number, GedcomStructure>
   #next = 100
   living = new Set<number>()
+  photos = new Map<string, number>()
   /** Fiches écrites par un changement : les autres restent comme dans le fichier, qui peut ne noter un lien que d'un côté. */
   #written = new Set<string | undefined>()
   constructor(...lines: string[]) {
@@ -29,6 +30,7 @@ class Tree {
       members: (id) => this.links().filter((one) => one.family === id).map(({ individual, role }) => ({ id: individual, role })),
       familiesOf: (id) => this.links().filter((one) => one.individual === id).map(({ family: own, role }) => ({ id: own, role })),
       citing: (xref) => [...this.records].filter(([, one]) => text(one).includes(`"pointer":"${xref}"`)).map(([id]) => id),
+      photoOf: (xref) => this.photos.get(xref),
       isLiving: (id) => this.living.has(id),
     }
   }

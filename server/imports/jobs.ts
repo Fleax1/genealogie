@@ -10,7 +10,8 @@ import type { ImportAnswers, ImportJob } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { dataPaths, SOURCE_FILE, tidyTreeFiles } from '../files.ts'
 import type { TreeScope } from '../trees/access.ts'
-import { readCurrentImport, readImportFolders } from '../trees/queries.ts'
+import { readTreeFiles } from '../trees/photos.ts'
+import { readCurrentImport } from '../trees/queries.ts'
 import { explainImportError } from './errors.ts'
 import type { ImportRequest } from './run-import.ts'
 import type { WorkerMessage } from './worker.ts'
@@ -146,7 +147,7 @@ export class ImportJobs {
   /** Retire le fichier reçu et tout dossier que la base ne connaît pas. */
   async #discardFiles(entry: Entry): Promise<void> {
     await rm(this.#stagedFolder(entry), { recursive: true, force: true })
-    await tidyTreeFiles(this.#dataDir, entry.scope.treeId, readImportFolders(this.#db, entry.scope))
+    await tidyTreeFiles(this.#dataDir, entry.scope.treeId, readTreeFiles(this.#db, entry.scope.treeId))
   }
 
   #enqueue(entry: Entry): void {

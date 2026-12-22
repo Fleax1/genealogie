@@ -115,7 +115,11 @@ export function buildShield({ tree, living, hosts, shared }: ShieldSource): Shie
     return names.isIn(words) || close.some((name) => contains(words, name))
   }
   const isSafe = ({ tag, payload, pointer, children }: GedcomStructure, close: readonly string[][] | undefined): boolean => {
-    if (pointer !== undefined) return !hiddenXrefs.has(pointer) && !withheld.has(pointer)
+    if (pointer !== undefined) {
+      // Une photo part avec sa légende : si le texte nomme quelqu'un, il est sans doute dessus.
+      const isNamed = tag === 'OBJE' && children.some((child) => child.tag === 'TITL' && child.payload && reveals(child.payload, close))
+      return !hiddenXrefs.has(pointer) && !withheld.has(pointer) && !isNamed
+    }
     if (payload && !PLAIN_TAGS.has(tag) && reveals(payload, close)) return false
     // Un événement nommé d'après quelqu'un, « Naissance de Léa », ne garde pas sa date.
     return children.every((child) => child.tag !== 'TYPE' || !child.payload || !reveals(child.payload, close))

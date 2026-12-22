@@ -51,7 +51,7 @@ onMounted(async () => {
 
       <h2>Si tu figures dans un arbre</h2>
       <p>
-        Un arbre peut contenir des noms, des dates, des lieux, des métiers, des liens de famille, des notes, des sources et des photos. Ils viennent d’un fichier importé par le propriétaire, pour l’histoire de sa famille.
+        Un arbre peut contenir des noms, des dates, des lieux, des métiers, des liens de famille, des notes, des sources et des photos. Ils viennent d’un fichier importé, ou d’une saisie dans l’application, pour l’histoire de sa famille.
         Seules les personnes qu’il invite peuvent les voir, après connexion.
       </p>
       <p>Pour chaque invité, le propriétaire choisit si les informations des personnes vivantes sont visibles ou masquées. Tu peux lui demander de masquer, corriger ou retirer ce qui te concerne, même si tu n’as pas de compte.</p>
