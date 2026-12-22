@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dateInputText, readDateInput } from './date-input.ts'
+import { dateInputText, readDateInput, typeDate } from './date-input.ts'
 
 describe('readDateInput', () => {
   it.each([
@@ -32,5 +32,38 @@ describe('readDateInput', () => {
     expect(dateInputText('HEBREW 5600')).toBe('HEBREW 5600')
     expect(dateInputText('un jour de 1802')).toBe('un jour de 1802')
     expect(dateInputText('abt  1802')).toBe('vers 1802')
+  })
+})
+
+describe('typeDate', () => {
+  /** Valeur du champ après chaque touche. */
+  const type = (keys: string, start = '') => [...keys].reduce((text, key) => typeDate(text, text + key), start)
+
+  it('met les « / » dès que les chiffres ne peuvent plus être une année', () => {
+    expect(type('1203')).toBe('1203')
+    expect(type('12031')).toBe('12/03/1')
+    expect(type('12031845')).toBe('12/03/1845')
+    expect(typeDate('', '12031845')).toBe('12/03/1845')
+  })
+  it.each([
+    ['vers 12031845', 'vers 12/03/1845'], ['avant le 01121845', 'avant le 01/12/1845'], ['entre 12031845 et 14041850', 'entre 12/03/1845 et 14/04/1850'],
+    ['12/031845', '12/03/1845'], ['12/101845', '12/10/1845'],
+  ])('« %s » devient « %s »', (keys, expected) => expect(type(keys)).toBe(expected))
+
+  it.each([
+    '1780', 'vers 1780', '12/03/1845', '3/1845', '12/1845', '12.03.1845', '1845-03-12', '1812-1820', '1812/1820', 'entre 1812 et 1820', '12 mars 1845', '12 mars 18450',
+    '14 brumaire an 9', '45031845', '12131845', 'acte 12031',
+  ])('laisse « %s » tel quel', (keys) => expect(type(keys)).toBe(keys))
+
+  // Neuf chiffres collés d'un coup ne sont pas une date.
+  it('laisse un numéro collé tel quel', () => expect(typeDate('', '120318455')).toBe('120318455'))
+
+  it('ne gêne ni l’effacement ni une correction au milieu', () => {
+    expect(typeDate('12/03/1845', '12/03/184')).toBe('12/03/184')
+    expect(typeDate('12/03/1', '12/03/')).toBe('12/03/')
+    expect(typeDate('12/03/1845', '1203/1845')).toBe('1203/1845')
+    expect(typeDate('2031845', '12031845')).toBe('12031845')
+    // Après avoir effacé jusqu'au mois, la frappe reprend normalement.
+    expect(type('41846', '12/0')).toBe('12/04/1846')
   })
 })

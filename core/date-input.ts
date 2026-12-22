@@ -121,3 +121,19 @@ export function dateInputText(raw: string): string {
   const text = formatDate(raw)
   return readDateInput(text) === raw.trim().toUpperCase().replace(/\s+/g, ' ') ? text : raw
 }
+
+/** Mots après lesquels une date commence. Après un mois ou un autre mot, des chiffres ne sont pas un jour. */
+const BEFORE_DATE = /(?:^|[ '])(?:le|du|au|de|a|et|vers|environ|env\.?|avant|apres|entre|depuis)$/
+
+/**
+ * Texte du champ après une frappe : 12031845 devient 12/03/1845. Quatre chiffres peuvent être une année,
+ * les « / » arrivent donc au cinquième. Seul un ajout à la fin compte : effacer ou corriger au milieu ne change rien d'autre.
+ */
+export function typeDate(before: string, after: string): string {
+  if (after.length <= before.length || !after.startsWith(before)) return after
+  const [, words = '', day = '', month = '', year = ''] =
+    /^(.*?)(\d{1,2})\/(0\d|\d{2}(?=\d{3}))(\d{1,4})$/.exec(after) ?? /^(.*?)(\d{2})(\d{2})(\d{1,4})$/.exec(after) ?? []
+  const isDate = Number(day) >= 1 && Number(day) <= 31 && Number(month) >= 1 && Number(month) <= 12
+  const canStart = words === '' || (words.endsWith(' ') && BEFORE_DATE.test(normalize(words)))
+  return isDate && canStart ? `${words}${day}/${month}/${year}` : after
+}
