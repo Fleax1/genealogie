@@ -146,3 +146,28 @@ test('un réimport prévient que les modifications seront remplacées', async ({
   await expect(page.getByText('Gaspard')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0)
 })
+
+test('les « / » d’une date se mettent tout seuls, sans gêner une correction', async ({ page }) => {
+  await openJean(page, 'Barres')
+  await eventItem(page, 'Naissance').getByRole('button', { name: 'Modifier : Naissance' }).click()
+  const date = dialog(page).getByLabel('Date')
+  await date.fill('')
+  await date.pressSequentially('1780')
+  await expect(date).toHaveValue('1780')
+  await date.fill('')
+  await date.pressSequentially('12031845')
+  await expect(date).toHaveValue('12/03/1845')
+  await expect(dialog(page).getByText('Compris : 12 mars 1845')).toBeVisible()
+  await shot(page, 'barres')
+
+  // Corriger le mois au milieu : le curseur reste où il est.
+  for (let step = 0; step < 5; step++) await date.press('ArrowLeft')
+  await date.press('Backspace')
+  await date.pressSequentially('4')
+  await expect(date).toHaveValue('12/04/1845')
+  for (let step = 0; step < 5; step++) await date.press('Delete')
+  await date.pressSequentially('1846')
+  await expect(date).toHaveValue('12/04/1846')
+  await save(page)
+  await expect(eventItem(page, 'Naissance')).toContainText('12 avril 1846')
+})
