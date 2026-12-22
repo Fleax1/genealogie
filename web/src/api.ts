@@ -1,4 +1,4 @@
-import type { AccountInfo, Contact, SessionInfo } from '../../core/account.ts'
+import type { AccountInfo, AuthorizedAccount, Contact, SessionInfo } from '../../core/account.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
@@ -57,6 +57,8 @@ export const api = {
   /** Page publique de confidentialité : lisible sans être connecté. */
   readContact: () => call<Contact>('GET', '/contact'),
   saveContact: (contact: Contact) => call<void>('PUT', '/account/contact', contact),
+  authorizeAccount: (email: string) => call<AuthorizedAccount[]>('POST', '/account/authorized', { email }),
+  withdrawAccount: (email: string) => call<AuthorizedAccount[]>('DELETE', `/account/authorized/${encodeURIComponent(email)}`),
   deleteAccount: () => call<void>('DELETE', '/account'),
   /** Un appareil, ou tous les autres que celui-ci. */
   disconnect: (deviceId?: string) => call<void>('DELETE', `/account/devices${deviceId === undefined ? '' : `/${encodeURIComponent(deviceId)}`}`),

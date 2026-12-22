@@ -1,5 +1,5 @@
 import { and, asc, count, desc, eq, gt, inArray } from 'drizzle-orm'
-import { describeDevice, type AccountInfo, type Contact } from '../../core/account.ts'
+import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact } from '../../core/account.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import type { MatchableRecord, MatchableTree } from '../../core/reimport.ts'
@@ -21,6 +21,8 @@ export const SETTINGS = {
   firstOwner: 'configured-owner-email',
   /** Adresses d'OWNER_EMAIL au dernier démarrage, séparées par des virgules. */
   owners: 'owner-emails',
+  /** Adresses ajoutées dans l'application par le propriétaire, séparées par des virgules. */
+  addedOwners: 'added-owner-emails',
   contactName: 'contact-name',
   contactEmail: 'contact-email',
 }
@@ -202,15 +204,26 @@ export const hasOpenInvitation = (db: AppDatabase, userId: string, now = Date.no
 export const hasGoogleAccount = (db: AppDatabase, userId: string): boolean =>
   db.select({ id: accounts.id }).from(accounts).where(eq(accounts.userId, userId)).get() !== undefined
 
-/** Adresses qui ont leur propre espace. */
-export const readOwnerEmails = (db: Pick<AppDatabase, 'select'>): string[] =>
-  db.select({ value: settings.value }).from(settings).where(eq(settings.key, SETTINGS.owners)).get()?.value.split(',') ?? []
+const readEmails = (db: Pick<AppDatabase, 'select'>, key: string): string[] =>
+  db.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).get()?.value.split(',').filter(Boolean) ?? []
+export const readAddedOwners = (db: Pick<AppDatabase, 'select'>) => readEmails(db, SETTINGS.addedOwners)
 
-/** Vrai si cette personne a son propre espace : elle crée des arbres et invite. Faux pour un simple invité. */
-export function hasOwnSpace(db: Pick<AppDatabase, 'select'>, userId: string): boolean {
+/** Adresses qui ont leur propre espace : celles du serveur, puis celles ajoutées dans l'application. */
+export const readOwnerEmails = (db: Pick<AppDatabase, 'select'>): string[] => [...new Set([...readEmails(db, SETTINGS.owners), ...readAddedOwners(db)])]
+
+const isListed = (db: Pick<AppDatabase, 'select'>, userId: string, emails: readonly string[]): boolean => {
   if (userId === OWNER_ID) return true
-  const user = db.select({ email: users.email }).from(users).where(eq(users.id, userId)).get()
-  return !!user?.email && readOwnerEmails(db).includes(user.email)
+  const email = db.select({ email: users.email }).from(users).where(eq(users.id, userId)).get()?.email
+  return !!email && emails.includes(email)
+}
+/** Vrai si cette personne a son propre espace : elle crée des arbres et invite. Faux pour un simple invité. */
+export const hasOwnSpace = (db: Pick<AppDatabase, 'select'>, userId: string): boolean => isListed(db, userId, readOwnerEmails(db))
+/** Vrai si son adresse est réglée sur le serveur : elle seule autorise d'autres comptes et règle le contact public. */
+export const isAdmin = (db: Pick<AppDatabase, 'select'>, userId: string): boolean => isListed(db, userId, readEmails(db, SETTINGS.owners))
+
+export const readAuthorizedAccounts = (db: AppDatabase): AuthorizedAccount[] => {
+  const fixed = readEmails(db, SETTINGS.owners)
+  return readOwnerEmails(db).map((email) => ({ email, isRemovable: !fixed.includes(email) }))
 }
 
 export const readUserByEmail = (db: Pick<AppDatabase, 'select'>, email: string) =>

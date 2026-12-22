@@ -23,10 +23,11 @@ import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
 import { readCompactTree, readMediaFile, readPersonDetails } from './trees/person-queries.ts'
-import { hasOwnSpace, readAccount, readContact, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readContact, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
+  authorizeAccount,
   changeShare,
   createTree,
   deleteGuest,
@@ -37,6 +38,7 @@ import {
   revokeSessions,
   saveContact,
   updateTree,
+  withdrawAccount,
   type TreeChange,
 } from './trees/writer.ts'
 
@@ -189,8 +191,8 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     if (sessionId === undefined) return c.json({ error: 'Il n’y a pas de compte sans connexion.' }, 404)
     const userId = c.get('userId')
     const account = readAccount(db, userId, sessionId)
-    if (!hasOwnSpace(db, userId)) return c.json<AccountInfo>({ ...account, contact: null, backup: null })
-    return c.json<AccountInfo>({ ...account, contact: readContact(db), backup: backups?.report() ?? null })
+    if (!isAdmin(db, userId)) return c.json<AccountInfo>({ ...account, authorized: null, contact: null, backup: null })
+    return c.json<AccountInfo>({ ...account, authorized: readAuthorizedAccounts(db), contact: readContact(db), backup: backups?.report() ?? null })
   })
   // Un invité peut partir de lui-même.
   api.delete('/account', async (c) => {
@@ -199,12 +201,29 @@ export function createApi({ db, dataDir, jobs, login, backups }: ApiOptions) {
     return c.body(null, 204)
   })
 
-  /** Routes de l'application entière, fermées aux invités. */
+  /** Fermé aux simples invités. */
   const ownerOnly = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
     if (!hasOwnSpace(db, c.get('userId'))) return c.json({ error: 'Seul le propriétaire de l’application peut faire cela.' }, 403)
     await next()
   }
-  api.put('/account/contact', ownerOnly, async (c) => {
+  /** Réglages de l'application entière : seulement les adresses réglées sur le serveur. */
+  const adminOnly = async (c: Context<{ Variables: Variables }>, next: () => Promise<void>) => {
+    if (!isAdmin(db, c.get('userId'))) return c.json({ error: 'Seul le propriétaire de l’application peut faire cela.' }, 403)
+    await next()
+  }
+  if (login.mode === 'google') {
+    api.post('/account/authorized', adminOnly, async (c) => {
+      const email = readEmail((await readJson(c)).email)
+      if (email === undefined) return c.json({ error: 'Cette adresse n’est pas valide.' }, 400)
+      const isDone = await whenFree(() => authorizeAccount(db, email))
+      return isDone ? c.json(readAuthorizedAccounts(db), 201) : c.json({ error: 'Cette adresse est déjà autorisée.' }, 409)
+    })
+    api.delete('/account/authorized/:email', adminOnly, async (c) => {
+      const isDone = await whenFree(() => withdrawAccount(db, c.req.param('email') ?? ''))
+      return isDone ? c.json(readAuthorizedAccounts(db)) : c.json({ error: 'Cette adresse ne peut pas être retirée ici.' }, 409)
+    })
+  }
+  api.put('/account/contact', adminOnly, async (c) => {
     const body = await readJson(c)
     const name = typeof body.name === 'string' ? body.name.trim() : ''
     const email = body.email === '' ? '' : readEmail(body.email)

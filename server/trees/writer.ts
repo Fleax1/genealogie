@@ -27,7 +27,7 @@ import {
   verifications,
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
-import { hasIndividual, hasOwnSpace, OWNER_ID, readOwnerEmails, readUserByEmail, SETTINGS } from './queries.ts'
+import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readOwnerEmails, readUserByEmail, SETTINGS } from './queries.ts'
 
 const DAY = 24 * 3600 * 1000
 
@@ -50,6 +50,47 @@ function disconnectGoogle(tx: Writer, userId: string): void {
   tx.delete(sessions).where(eq(sessions.userId, userId)).run()
 }
 
+/** Prépare l'espace d'une adresse autorisée. Un invité garde son compte, et les arbres partagés avec lui. */
+function openSpace(tx: Writer, email: string): void {
+  if (readUserByEmail(tx, email)) return
+  tx.insert(users).values({ id: randomUUID(), name: 'Propriétaire', email, emailVerified: true, createdAt: new Date() }).run()
+}
+
+/** À appeler une fois l'adresse retirée de la liste. Ses arbres restent, et ceux qu'on partage avec elle aussi. */
+function closeSpace(tx: Writer, email: string): void {
+  const user = readUserByEmail(tx, email)
+  if (user && !tx.select({ one: sql`1` }).from(shares).where(eq(shares.userId, user.id)).get()) disconnectGoogle(tx, user.id)
+  forgetGuestsWithoutTree(tx)
+}
+
+/** Donne son propre espace à une adresse. Faux si elle en a déjà un. */
+export function authorizeAccount(db: AppDatabase, email: string): boolean {
+  return db.transaction(
+    (tx) => {
+      if (readOwnerEmails(tx).includes(email)) return false
+      saveSetting(tx, SETTINGS.addedOwners, [...readAddedOwners(tx), email].join(','))
+      openSpace(tx, email)
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Retire une adresse ajoutée dans l'application. Faux si elle n'y est pas, ou si elle est réglée sur le serveur. */
+export function withdrawAccount(db: AppDatabase, email: string): boolean {
+  return db.transaction(
+    (tx) => {
+      const added = readAddedOwners(tx)
+      if (!added.includes(email)) return false
+      saveSetting(tx, SETTINGS.addedOwners, added.filter((one) => one !== email).join(','))
+      if (readOwnerEmails(tx).includes(email)) return false
+      closeSpace(tx, email)
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
 /**
  * Prépare un espace pour chaque adresse réglée sur le serveur, sans jamais mélanger leurs arbres. Le premier compte garde
  * les siens tant que son adresse est dans la liste. Si elle est remplacée par une nouvelle, celle-ci en hérite : c'est le
@@ -66,7 +107,7 @@ export function ensureOwners(db: AppDatabase, emails?: readonly string[]): strin
       const before = readSetting(tx, SETTINGS.owners)?.split(',') ?? (first === undefined ? [] : [first])
       const isFree = (email: string) => {
         const known = readUserByEmail(tx, email)
-        return !before.includes(email) && !(known && known.id !== OWNER_ID && ownsTree(tx, known.id))
+        return !before.includes(email) && !readAddedOwners(tx).includes(email) && !(known && known.id !== OWNER_ID && ownsTree(tx, known.id))
       }
       const address = first !== undefined && emails.includes(first) ? first : (emails.find(isFree) ?? first)
       if (address !== undefined && address !== current) {
@@ -82,15 +123,9 @@ export function ensureOwners(db: AppDatabase, emails?: readonly string[]): strin
 
       if (address !== undefined) saveSetting(tx, SETTINGS.firstOwner, address)
       saveSetting(tx, SETTINGS.owners, emails.join(','))
-      for (const email of emails) {
-        // Un invité garde son compte, et les arbres partagés avec lui.
-        if (!readUserByEmail(tx, email)) tx.insert(users).values({ id: randomUUID(), name: 'Propriétaire', email, emailVerified: true, createdAt: now }).run()
-      }
-      for (const email of before.filter((one) => !emails.includes(one))) {
-        const removed = readUserByEmail(tx, email)
-        const isGuest = removed && tx.select({ one: sql`1` }).from(shares).where(eq(shares.userId, removed.id)).get()
-        if (removed && !isGuest) disconnectGoogle(tx, removed.id)
-      }
+      for (const email of emails) openSpace(tx, email)
+      const authorized = readOwnerEmails(tx)
+      for (const email of before) if (!authorized.includes(email)) closeSpace(tx, email)
       forgetGuestsWithoutTree(tx)
     },
     { behavior: 'immediate' },

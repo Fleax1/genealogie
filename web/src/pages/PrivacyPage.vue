@@ -61,6 +61,7 @@ onMounted(async () => {
         <li>Les données sont sur un serveur loué par le propriétaire. La liaison avec ton navigateur est chiffrée.</li>
         <li>Une invitation sans réponse est effacée après {{ INVITATION_DAYS }} jours. Une connexion se termine au bout de 30 jours.</li>
         <li>Ton compte est effacé dès que plus aucun arbre n’est partagé avec toi, ou quand tu choisis « Supprimer mon accès » dans « Mon compte ».</li>
+        <li>Si le propriétaire t’a autorisé à créer tes propres arbres, ton compte et ces arbres restent enregistrés jusqu’à ce que tu les supprimes ou que tu lui demandes de les effacer.</li>
         <li>Des copies de secours sont faites pour réparer une panne. Elles sont remplacées par les suivantes : une donnée effacée peut donc y rester quelque temps. Les sauvegardes de chaque nuit sont chiffrées.</li>
       </ul>
 

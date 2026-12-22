@@ -230,7 +230,7 @@ describe('droits d’un invité', () => {
     const guest = await newGuest()
     expect(await statusOf(guest, 'POST', '/trees', { name: 'Le mien', color: 'teal' })).toBe(403)
     expect(await statusOf(guest, 'PUT', '/account/contact', { name: 'Pirate', email: '' })).toBe(403)
-    expect(await get<AccountInfo>(guest, '/account')).toMatchObject({ email: guestProfile.email, contact: null, backup: null })
+    expect(await get<AccountInfo>(guest, '/account')).toMatchObject({ email: guestProfile.email, authorized: null, contact: null, backup: null })
   })
 
   it('ne voit pas le nom du fichier importé, qui peut citer quelqu’un', async () => {
@@ -469,6 +469,97 @@ describe('plusieurs comptes, chacun avec ses arbres', () => {
   it('ne relie plus un second compte Google', async () => {
     expect(await statusOf(owner, 'POST', '/auth/link-social', { provider: 'google', callbackURL: '/compte' })).toBe(404)
     expect(await statusOf(owner, 'DELETE', '/account/google/1')).toBe(404)
+  })
+})
+
+describe('comptes autorisés dans l’application', () => {
+  const perso = { sub: 'google-perso', email: 'perso@example.com' }
+  const authorize = (one: Browser, email: string) => statusOf(one, 'POST', '/account/authorized', { email })
+  const withdraw = (one: Browser, email: string) => statusOf(one, 'DELETE', `/account/authorized/${encodeURIComponent(email)}`)
+  const authorized = async () => (await get<AccountInfo>(owner, '/account')).authorized
+  const treesOf = async (one: Browser) => (await get<TreeSummary[]>(one, '/trees')).map(({ name }) => name)
+  const create = (one: Browser, name: string) => statusOf(one, 'POST', '/trees', { name, color: 'teal' })
+
+  it('une adresse ajoutée reçoit un espace vide, et le garde au redémarrage', async () => {
+    await newTree('Arbre du premier')
+    expect(await authorize(owner, ' Perso@Example.com ')).toBe(201)
+    expect(await authorized()).toEqual([{ email: ownerProfile.email, isRemovable: false }, { email: perso.email, isRemovable: true }])
+    const second = await newGuest(perso)
+    expect(await treesOf(second)).toEqual([])
+    expect(await create(second, 'À moi')).toBe(201)
+    ensureOwners(server.db, [ownerProfile.email])
+    forgetExpired(server.db)
+    expect([await treesOf(owner), await treesOf(second)]).toEqual([['Arbre du premier'], ['À moi']])
+  })
+
+  it('seul le propriétaire réglé sur le serveur autorise, retire et règle le contact', async () => {
+    const id = await newTree()
+    await invite(id, 'editor')
+    await authorize(owner, perso.email)
+    for (const one of [await newGuest(), await newGuest(perso)]) {
+      expect(await authorize(one, 'ami@example.com')).toBe(403)
+      expect(await withdraw(one, perso.email)).toBe(403)
+      expect(await statusOf(one, 'PUT', '/account/contact', { name: 'Pris', email: '' })).toBe(403)
+      expect(await get<AccountInfo>(one, '/account')).toMatchObject({ authorized: null, contact: null, backup: null })
+    }
+    expect(await authorize(new Browser(server), 'ami@example.com')).toBe(401)
+    expect(await authorized()).toHaveLength(2)
+  })
+
+  it('refuse une adresse non valide ou déjà autorisée, et de retirer celle du serveur', async () => {
+    for (const email of ['perso', 'a@example.com,b@example.com', '']) expect(await authorize(owner, email)).toBe(400)
+    expect(await authorize(owner, ownerProfile.email)).toBe(409)
+    await authorize(owner, perso.email)
+    expect(await authorize(owner, perso.email)).toBe(409)
+    expect(await withdraw(owner, ownerProfile.email)).toBe(409)
+    expect(await withdraw(owner, 'inconnu@example.com')).toBe(409)
+    expect(await owner.isSignedIn()).toBe(true)
+  })
+
+  it('retirer une adresse ferme ses arbres sans les effacer', async () => {
+    await authorize(owner, perso.email)
+    const second = await newGuest(perso)
+    await create(second, 'À moi')
+    expect(await withdraw(owner, perso.email)).toBe(200)
+    expect(await second.isSignedIn()).toBe(false)
+    expect(await (await newGuest(perso)).isSignedIn()).toBe(false)
+    expect(rows('trees')).toHaveLength(1)
+    await authorize(owner, perso.email)
+    expect(await treesOf(await newGuest(perso))).toEqual(['À moi'])
+  })
+
+  it('un compte retiré garde ce qu’on partage avec lui, pas ses propres arbres', async () => {
+    const id = await newTree('Partagé')
+    await invite(id, 'reader', true, perso.email)
+    await authorize(owner, perso.email)
+    const second = await newGuest(perso)
+    await create(second, 'À moi')
+    await withdraw(owner, perso.email)
+    expect(await treesOf(second)).toEqual(['Partagé'])
+    expect(await create(second, 'Encore')).toBe(403)
+    const own = rows('trees').find(({ name }) => name === 'À moi')!.id as number
+    expect(await statusOf(second, 'GET', `/trees/${own}`)).toBe(404)
+  })
+
+  it('une adresse déjà ajoutée dans Coolify continue de marcher', async () => {
+    ensureOwners(server.db, [ownerProfile.email, perso.email])
+    const second = await newGuest(perso)
+    await create(second, 'À moi')
+    expect(await authorize(owner, perso.email)).toBe(409)
+    expect(await authorized()).toContainEqual({ email: perso.email, isRemovable: false })
+    // Retirée de Coolify, puis autorisée dans l'application : elle retrouve ses arbres.
+    ensureOwners(server.db, [ownerProfile.email])
+    await authorize(owner, perso.email)
+    expect(await treesOf(await newGuest(perso))).toEqual(['À moi'])
+  })
+
+  it('régler sur le serveur une adresse ajoutée ici ne lui donne pas les arbres du premier', async () => {
+    await newTree('Arbre du premier')
+    await authorize(owner, perso.email)
+    ensureOwners(server.db, [perso.email])
+    expect(await treesOf(await newGuest(perso))).toEqual([])
+    ensureOwners(server.db, [ownerProfile.email])
+    expect(await treesOf(await newGuest(ownerProfile))).toEqual(['Arbre du premier'])
   })
 })
 

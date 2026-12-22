@@ -18,9 +18,17 @@ export interface Device {
 export interface AccountInfo {
   email: string
   devices: Device[]
-  /** Ce qui suit est vide pour un invité. */
+  /** Ce qui suit est réservé aux adresses réglées sur le serveur. */
+  authorized: AuthorizedAccount[] | null
   contact: Contact | null
   backup: BackupReport | null
+}
+
+/** Compte Google qui a ses propres arbres. */
+export interface AuthorizedAccount {
+  email: string
+  /** Faux pour une adresse réglée sur le serveur. */
+  isRemovable: boolean
 }
 
 /** Réponse de `/api/contact`, publique. */

@@ -51,7 +51,7 @@ L'image est construite par GitHub Actions, quand tous les contrôles sont au ver
 | Variable | Valeur |
 | --- | --- |
 | `PUBLIC_URL` | `https://genealogie.antoineratieuville.fr` |
-| `OWNER_EMAIL` | l'adresse de ton compte Google, ou plusieurs séparées par des virgules : chacune a ses propres arbres (étape 11) |
+| `OWNER_EMAIL` | l'adresse de ton compte Google. Les autres s'ajoutent dans l'appli (étape 11) |
 | `GOOGLE_CLIENT_ID` | étape 2 |
 | `GOOGLE_CLIENT_SECRET` | étape 2 |
 | `BACKUP_PUBLIC_KEY` | étape 3, elle commence par `age1` |
@@ -171,7 +171,7 @@ Sans l'appli, une archive se lit aussi avec les outils courants : `age -d -i cle
 
 ## 11. Ajouter un compte et inviter
 
-**Ajouter un compte à toi.** Dans Coolify, garde l'adresse actuelle dans `OWNER_EMAIL` et ajoute la nouvelle après une virgule : `premiere@exemple.fr,seconde@exemple.fr`. Redéploie. Le nouveau compte part d'un espace vide, le premier garde ses arbres. L'ordre ne compte pas. Ne remplace pas l'adresse actuelle par la nouvelle : les arbres changeraient de compte. Retirer une adresse lui coupe l'accès, mais ses arbres restent enregistrés et reviennent si tu la remets.
+**Ajouter un compte à toi.** Connecté avec le compte réglé dans `OWNER_EMAIL`, ouvre « Mon compte », « Comptes autorisés », et saisis l'adresse. Le nouveau compte part d'un espace vide, et le premier garde ses arbres. Rien à changer dans Coolify : ne remplace pas l'adresse de `OWNER_EMAIL`. Retirer une adresse lui ferme ses arbres, qui restent enregistrés et reviennent si tu la remets. `OWNER_EMAIL` accepte aussi plusieurs adresses séparées par des virgules : chacune peut alors en autoriser d'autres.
 
 **Inviter.** Dans un arbre, « Partager » : saisis l'adresse exacte du compte Google de la personne, puis envoie-lui le message affiché. L'appli n'envoie pas d'e-mail.
 

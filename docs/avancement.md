@@ -278,7 +278,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Page « Partager » d'un arbre : invitation par adresse, lecture ou modification, message à copier, changement et retrait immédiats.
 - Écrans d'un invité : ce qu'il ne peut pas faire n'est pas proposé, et le serveur le refuse.
 - Plusieurs comptes Google autorisés, chacun avec ses arbres (`OWNER_EMAIL`).
-- « Mon compte » : appareils connectés, contact public. Un invité peut y supprimer son accès.
+- « Mon compte » : appareils connectés, comptes autorisés, contact public. Un invité peut y supprimer son accès.
 - Accueil public et politique de confidentialité (`/confidentialite`).
 
 **Critères de fin**
@@ -289,7 +289,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - La migration garde le compte du propriétaire, ses sessions et ses arbres, après une copie de la base.
 
 **À vérifier par toi**
-- Ajoute ton adresse personnelle à `OWNER_EMAIL` dans Coolify, à la suite de l'autre, puis connecte-toi avec : l'espace est vide.
+- Autorise ton adresse personnelle dans « Mon compte », puis connecte-toi avec : l'espace est vide.
 - Invite une adresse Google que tu contrôles, ouvre l'arbre avec elle en navigation privée, coupe « Personnes vivantes visibles » et recharge.
 - Retire l'accès : l'arbre disparaît au rechargement.
 - Lis la politique de confidentialité et choisis le contact à y afficher.
@@ -390,7 +390,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Lecture d'un arbre** (partage) : toute lecture passe par `server/trees/person-queries.ts`, qui applique le masquage. Les calculs du navigateur, descendance, roue et statistiques à venir comprises, partent de l'arbre déjà masqué. Une nouvelle route qui lit la base doit passer par `Shields`.
 - **Droits** (partage) : `openTree` donne le droit et la visibilité, relus à chaque demande. `GUEST_ROUTES`, dans `server/api.ts`, liste ce qu'un invité peut demander ; tout le reste est au propriétaire.
 - **Invité** (partage) : son compte est créé à l'invitation, sans possibilité d'inscription. Il est effacé avec son dernier accès. Seuls l'adresse et l'identifiant Google sont gardés, et l'adresse IP des sessions ne l'est plus.
-- **Comptes autorisés** (partage, demandé par le propriétaire) : `OWNER_EMAIL` accepte plusieurs adresses, et `ensureOwners` prépare un espace pour chacune à chaque démarrage. Ni liaison ni changement de compte dans l'appli. Le premier compte (`OWNER_ID`) garde les arbres d'avant tant que son adresse est dans la liste, quel que soit l'ordre. Si une adresse jamais utilisée la remplace, elle en hérite : c'est le recours.
+- **Comptes autorisés** (partage, demandé par le propriétaire) : `OWNER_EMAIL` accepte plusieurs adresses, et `ensureOwners` prépare un espace pour chacune à chaque démarrage. Ni liaison ni changement de compte dans l'appli. Le premier compte (`OWNER_ID`) garde les arbres d'avant tant que son adresse est dans la liste, quel que soit l'ordre. Si une adresse jamais utilisée la remplace, elle en hérite : c'est le recours. Les adresses d'`OWNER_EMAIL` en autorisent d'autres dans « Mon compte » (`added-owner-emails`), qui ont leur espace mais ni ce droit, ni le contact public. Une adresse retirée n'ouvre plus ses arbres, qui restent en base.
 - **Accueil public** (partage) : `/` décrit l'appli sans bouton Google, la connexion est sur `/connexion`. Google avait refusé la première version, « accessible que via une page de connexion ». Le texte est dans `web/src/presentation.ts`, et la construction le recopie dans la page pour qui la lit sans JavaScript.
 - **Politique de confidentialité** (partage) : `web/src/pages/PrivacyPage.vue` décrit ce que fait le code. À relire quand la connexion, le partage ou les sauvegardes changent.
 - **Rapidité mesurée** (partage), en local avec 50 000 individus : 2,4 s pour préparer le masquage, une fois par import et par jour, puis 0,15 s de plus par chargement de l'arbre.

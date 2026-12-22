@@ -122,7 +122,7 @@ test('le lien de secours ouvre le compte une seule fois, et l’appareil peut ê
   await expect(other.getByRole('link', { name: 'Mon compte' })).toBeVisible()
 
   await page.getByRole('link', { name: 'Mon compte' }).click()
-  await expect(page.getByText('proprietaire@example.com')).toBeVisible()
+  await expect(page.getByRole('main').getByText('proprietaire@example.com').first()).toBeVisible()
   await expect(page.getByText('Cet appareil')).toHaveCount(1)
   const size = page.viewportSize()!
   await page.setViewportSize({ width: 360, height: 740 })
@@ -252,4 +252,22 @@ test('mon compte : remplir le contact public', async ({ page }) => {
   await checkBothSizes(page, 'mon-compte')
   await page.goto('/confidentialite')
   await expect(page.getByRole('link', { name: 'contact@example.com' })).toBeVisible()
+})
+
+test('mon compte : autoriser une adresse, puis la retirer', async ({ page }) => {
+  onlyOnce()
+  await signIn(page)
+  await page.goto('/compte')
+  await expect(page.getByText('Réglé sur le serveur')).toBeVisible()
+  await page.getByLabel('Adresse du compte Google').fill('Second@example.com')
+  await page.getByRole('button', { name: 'Autoriser' }).click()
+  const withdraw = page.getByRole('button', { name: 'Retirer second@example.com' })
+  await expect(withdraw).toBeVisible()
+  await checkBothSizes(page, 'comptes-autorises')
+  await page.getByLabel('Adresse du compte Google').fill('second@example.com')
+  await page.getByRole('button', { name: 'Autoriser' }).click()
+  await expect(page.getByText('Cette adresse est déjà autorisée.')).toBeVisible()
+  await withdraw.click()
+  await page.getByRole('button', { name: 'Retirer ce compte' }).click()
+  await expect(withdraw).toHaveCount(0)
 })

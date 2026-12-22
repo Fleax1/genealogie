@@ -2,6 +2,7 @@ import { and, eq } from 'drizzle-orm'
 import type { TreeAccess } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { shares, trees } from '../db/schema.ts'
+import { hasOwnSpace } from './queries.ts'
 
 declare const granted: unique symbol
 
@@ -22,7 +23,8 @@ const OWNER: TreeAccess = { role: 'owner', seesLiving: true }
 /** undefined si l'arbre n'existe pas ou n'est pas ouvert à cet utilisateur : la différence n'est jamais révélée. Relu à chaque demande. */
 export function openTree(db: AppDatabase, userId: string, treeId: number): TreeScope | undefined {
   const own = db.select({ id: trees.id }).from(trees).where(and(eq(trees.id, treeId), eq(trees.ownerId, userId))).get()
-  if (own) return grant(treeId, userId, OWNER)
+  // Un compte qui n'est plus autorisé garde ses arbres en base, sans pouvoir les ouvrir.
+  if (own && hasOwnSpace(db, userId)) return grant(treeId, userId, OWNER)
   const share = db
     .select({ role: shares.role, seesLiving: shares.seesLiving })
     .from(shares)
@@ -33,7 +35,7 @@ export function openTree(db: AppDatabase, userId: string, treeId: number): TreeS
 
 /** Ses arbres, puis ceux qu'on partage avec lui. */
 export function openAllTrees(db: AppDatabase, userId: string): TreeScope[] {
-  const own = db.select({ id: trees.id }).from(trees).where(eq(trees.ownerId, userId)).orderBy(trees.id).all()
+  const own = hasOwnSpace(db, userId) ? db.select({ id: trees.id }).from(trees).where(eq(trees.ownerId, userId)).orderBy(trees.id).all() : []
   const shared = db.select().from(shares).where(eq(shares.userId, userId)).orderBy(shares.treeId).all()
   return [...own.map(({ id }) => grant(id, userId, OWNER)), ...shared.map(({ treeId, role, seesLiving }) => grant(treeId, userId, { role, seesLiving }))]
 }
