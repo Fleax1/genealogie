@@ -11,6 +11,7 @@ import TreeForm from './components/TreeForm.vue'
 import TreeNav from './components/TreeNav.vue'
 import TreeSwitcher from './components/TreeSwitcher.vue'
 import EmergencyPage from './pages/EmergencyPage.vue'
+import LandingPage from './pages/LandingPage.vue'
 import PrivacyPage from './pages/PrivacyPage.vue'
 import SignInPage from './pages/SignInPage.vue'
 import { useSession } from './session.ts'
@@ -40,6 +41,7 @@ watch([active, () => route.fullPath], ([tree]) => {
 })
 onMounted(async () => {
   await load()
+  if (route.name === 'sign-in' && !mustSignIn.value) await router.replace({ name: 'home' })
   if (!mustSignIn.value) await refresh()
 })
 
@@ -50,6 +52,7 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
   <UApp :locale="fr" :toaster="{ position: 'bottom-center' }">
     <EmergencyPage v-if="route.name === 'emergency'" />
     <PrivacyPage v-else-if="route.name === 'privacy'" />
+    <LandingPage v-else-if="mustSignIn && route.name === 'home'" />
     <SignInPage v-else-if="mustSignIn" />
     <div v-else-if="isLoaded" class="flex flex-col" :class="route.meta.isCanvas ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh'">
       <header class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">

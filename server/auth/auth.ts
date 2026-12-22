@@ -115,7 +115,7 @@ export function createAuth(db: AppDatabase, access: GoogleAccess) {
       disableOriginCheck: false,
       disableCSRFCheck: false,
     },
-    onAPIError: { errorURL: `${access.publicUrl}/` },
+    onAPIError: { errorURL: `${access.publicUrl}/connexion` },
     telemetry: { enabled: false },
     // Ses messages peuvent contenir une adresse ou une requête : seul leur niveau est journalisé.
     logger: { level: 'error', log: (level) => console.error(`Connexion : ${level}`) },

@@ -50,7 +50,7 @@ export const api = {
   readSession: () => call<SessionInfo>('GET', '/session'),
   /** Adresse de la page de connexion de Google. */
   startGoogle: (callbackURL: string) =>
-    call<{ url: string }>('POST', '/auth/sign-in/social', { provider: 'google', callbackURL, errorCallbackURL: '/' }),
+    call<{ url: string }>('POST', '/auth/sign-in/social', { provider: 'google', callbackURL, errorCallbackURL: '/connexion' }),
   useEmergencyLink: (token: string) => call<unknown>('POST', EMERGENCY, { token }),
   signOut: () => call<unknown>('POST', '/auth/sign-out', {}),
   readAccount: () => call<AccountInfo>('GET', '/account'),

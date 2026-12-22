@@ -389,6 +389,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - **Droits** (partage) : `openTree` donne le droit et la visibilité, relus à chaque demande. `GUEST_ROUTES`, dans `server/api.ts`, liste ce qu'un invité peut demander ; tout le reste est au propriétaire.
 - **Invité** (partage) : son compte est créé à l'invitation, sans possibilité d'inscription. Il est effacé avec son dernier accès. Seuls l'adresse et l'identifiant Google sont gardés, et l'adresse IP des sessions ne l'est plus.
 - **`OWNER_EMAIL`** (partage) : appliqué au premier démarrage, puis seulement si sa valeur change. Le changement de compte fait dans l'appli n'est donc pas annulé, et ce réglage reste un recours.
+- **Accueil public** (partage) : `/` décrit l'appli sans bouton Google, la connexion est sur `/connexion`. Google avait refusé la première version, « accessible que via une page de connexion ». Le texte est dans `web/src/presentation.ts`, et la construction le recopie dans la page pour qui la lit sans JavaScript.
 - **Politique de confidentialité** (partage) : `web/src/pages/PrivacyPage.vue` décrit ce que fait le code. À relire quand la connexion, le partage ou les sauvegardes changent.
 - **Rapidité mesurée** (partage), en local avec 50 000 individus : 2,4 s pour préparer le masquage, une fois par import et par jour, puis 0,15 s de plus par chargement de l'arbre.
 
