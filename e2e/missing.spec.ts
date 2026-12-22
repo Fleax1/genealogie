@@ -155,8 +155,9 @@ test('enfant vivant : ni métier ni mariage réclamé avant ses 15 ans', async (
   const card = page.locator('[data-person]').filter({ hasText: 'Lou' })
   const panel = page.getByRole('complementary', { name: 'Personne choisie' })
   await card.click()
-  await expect(panel).toContainText('Manque : mère, acte')
-  await expect(card.locator('.gap-badge')).toContainText('2')
+  await expect(panel).toContainText('Manque : mère')
+  await expect(panel).not.toContainText('acte')
+  await expect(card.locator('.gap-badge')).toContainText('1')
 
   await page.clock.setFixedTime(new Date(2037, 0, 1, 12))
   await page.reload()

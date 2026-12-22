@@ -41,7 +41,7 @@ export const DEATH_TAGS = ['DEAT', 'BURI', 'CREM']
 const YEAR = 365.2425
 /** Une personne sans décès connu est présumée vivante en dessous de cet âge. */
 const LIFE_YEARS = 100
-/** En dessous, ni mariage ni métier ne sont réclamés. */
+/** En dessous, ni mariage ni métier ne sont réclamés, ni acte pour un enfant vivant. */
 const ADULT_AGE = 15
 /** Écarts moyens, pour situer une personne sans date d'après ses proches. */
 const GENERATION_YEARS = 30
@@ -225,7 +225,10 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
       job: job ? { state: 'complete', text: job } : youth ? { state: 'none', note: youth } : { state: 'missing' },
       father: parent(parentage?.father),
       mother: parent(parentage?.mother),
-      record: { ...partsStatus(events, ({ hasProof }) => hasProof === true, 'acte'), ...(proven > 0 && { text: `${proven} sur ${events.length}` }) },
+      // L'acte d'un enfant vivant n'est pas à chercher.
+      record: youth && !death && proven === 0
+        ? { state: 'none', note: youth }
+        : { ...partsStatus(events, ({ hasProof }) => hasProof === true, 'acte'), ...(proven > 0 && { text: `${proven} sur ${events.length}` }) },
     }
   }
 

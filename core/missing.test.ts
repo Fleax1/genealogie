@@ -203,14 +203,20 @@ describe('enfant vivant de moins de 15 ans', () => {
     expect(job({ birth: { date: '2018' }, death: {} })).toEqual({ state: 'none', note: 'Décès avant 15 ans' })
     expect(job({ birth: { date: '1950' }, death: {} })).toEqual({ state: 'missing' })
   })
-  it('ni mariage ni décès ne sont réclamés, la naissance et les parents le restent', () => {
+  it('ni mariage, ni décès, ni acte ne sont réclamés, la naissance et les parents le restent', () => {
     const of = (field: MissingField) => status(field, [{ id: 1, birth: { date: '2021' } }])
     expect(of('marriage')).toEqual(child)
     expect(of('death')).toEqual({ state: 'none', note: 'Personne présumée vivante' })
     expect(of('birth').state).toBe('vague')
     expect(of('places')).toEqual({ state: 'missing', note: 'Sans lieu : naissance' })
-    expect(of('record')).toEqual({ state: 'missing', note: 'Sans acte : naissance' })
+    expect(of('record')).toEqual(child)
     expect(of('father').state).toBe('missing')
+  })
+  it('l’acte déjà cité reste affiché, et redevient à chercher à 15 ans ou après un décès', () => {
+    const record = (one: Partial<CompactPerson>, today = TODAY) => status('record', [{ id: 1, ...one }], [], {}, 1, today)
+    expect(record({ birth: { date: '2021', hasProof: true } })).toEqual({ state: 'complete', text: '1 sur 1' })
+    expect(record({ birth: { date: '2021' } }, gregorianToJdn(2037, 1, 1)).state).toBe('missing')
+    expect(record({ birth: { date: '1800' }, death: { date: '1803' } }).state).toBe('missing')
   })
 })
 

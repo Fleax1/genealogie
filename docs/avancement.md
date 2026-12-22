@@ -287,6 +287,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
   - si la naissance est moins précise que le baptême, c'est la date du baptême qui est affichée, avec sa mention, et de même pour le décès avec l'inhumation ou la crémation ;
   - un décès connu sans date est manquant, avec la mention « Événement connu, date inconnue » ;
   - le métier est sans objet pour un enfant mort avant 15 ans, ou qui a moins de 15 ans aujourd'hui (demande du propriétaire, 22 décembre 2026). Il redevient utile à 15 ans. Sans date de naissance, l'âge est estimé d'après les proches ;
+  - l'acte n'est pas réclamé non plus pour un enfant vivant de moins de 15 ans (décision du propriétaire, 22 décembre 2026) ;
   - un père ou une mère sans nom, seulement par adoption, ou parmi plusieurs filiations possibles, est imprécis ;
   - `NO MARR` sans période vaut « sans objet ». Selon la norme, un événement vide, sans date, lieu ni `Y`, n'est pas un événement connu ;
   - une source ou une image compte comme acte si elle est citée par l'événement, même dans une note, pas si elle est citée par la fiche entière.
