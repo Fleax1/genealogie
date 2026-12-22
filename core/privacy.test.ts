@@ -115,6 +115,13 @@ describe('arbre masqué', () => {
     expect(JSON.stringify(result)).not.toMatch(/nourrice|secret|Léa/)
   })
 
+  it('ne dit pas qu’un défunt était témoin d’une personne masquée, ni quand', () => {
+    const own = { tag: 'RESI', date: '1931' }
+    const signs = [own, { tag: 'MARR', date: '1978', role: 'WITN', of: 11 }, { tag: 'BIRT', date: '1950', role: 'GODP', of: 3 }, { tag: 'MARR', date: '1925', role: 'WITN', of: 10 }]
+    const seen = hideLiving({ ...whole, people: [...people, born(6, '1890', { signs }), born(7, '1890', { signs: signs.slice(1, 3) })] }, new Set([3, 4, 5]))
+    expect(seen.people.slice(-2)).toEqual([born(6, '1890', { signs: [own, signs[3]!] }), born(7, '1890')])
+  })
+
   it('ne change rien à l’arbre reçu', () => {
     expect(whole.people[2]!.given).toBe('Prénom3')
     expect(whole.places).toHaveLength(4)

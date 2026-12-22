@@ -35,6 +35,7 @@ declare module 'vue' {
     MissingTree: typeof import('./src/components/MissingTree.vue')['default']
     NoteText: typeof import('./src/components/NoteText.vue')['default']
     PeopleSlideover: typeof import('./src/components/PeopleSlideover.vue')['default']
+    PeriodClues: typeof import('./src/components/PeriodClues.vue')['default']
     PersonCard: typeof import('./src/components/PersonCard.vue')['default']
     PersonDisc: typeof import('./src/components/PersonDisc.vue')['default']
     PersonFamily: typeof import('./src/components/PersonFamily.vue')['default']

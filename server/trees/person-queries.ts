@@ -1,5 +1,6 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
-import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactTree } from '../../core/compact.ts'
+import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactSign, CompactTree } from '../../core/compact.ts'
+import { LIFE_TAGS, presencesIn } from '../../core/life-signs.ts'
 import { lifespan, yearLabel } from '../../core/lifespan.ts'
 import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core/missing.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
@@ -57,10 +58,18 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
       place: events.place, hasProof: events.hasProof,
     })
     .from(events)
-    .where(and(eq(events.treeId, treeId), inArray(events.tag, [...BIRTH_TAGS, ...DEATH_TAGS, 'MARR', 'OCCU', 'NO'])))
+    .where(and(eq(events.treeId, treeId), inArray(events.tag, [...BIRTH_TAGS, ...DEATH_TAGS, ...LIFE_TAGS, 'MARR', 'OCCU', 'NO'])))
     .orderBy(asc(events.recordId), asc(events.position))
     .all()
+  const addSign = (id: number, sign: CompactSign) => {
+    const person = people.get(id)
+    if (person) (person.signs ??= []).push(sign)
+  }
   for (const { id, tag, value, date, phrase, place, hasProof } of rows) {
+    if (LIFE_TAGS.includes(tag)) {
+      if (date) addSign(id, { tag, date })
+      continue
+    }
     // La norme : une date, un lieu ou « Y » affirment qu'un événement a eu lieu. Sinon, le fichier en parle seulement.
     if (tag !== 'OCCU' && tag !== 'NO' && !date && !phrase && !place && value !== 'Y') continue
     if (place && !places.has(place)) places.set(place, places.size)
@@ -71,6 +80,7 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     })
     eventsOf.set(id, list)
   }
+  for (const { personId, sign } of readPresences(tx, scope)) addSign(personId, sign)
   /** La première date de chaque sorte l'emporte, comme partout : c'est celle que le fichier préfère. */
   const firstDate = (id: number, tag: string) => eventsOf.get(id)?.find((event) => event.tag === tag && event.isDated)?.date
   const denies = (id: number, tag: string) => eventsOf.get(id)?.some((event) => event.tag === 'NO' && event.value === tag) ?? false
@@ -120,6 +130,23 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     (marks[id] ??= []).push(field)
   }
   return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()], places: [...places.keys()], marks }
+}
+
+/** Témoins, parrains et officiants des événements datés, par personne. Seules les fiches qui citent quelqu'un sont lues. */
+function readPresences(tx: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): { personId: number; sign: CompactSign }[] {
+  const hosts = tx
+    .select({ id: records.id, structure: records.structure })
+    .from(records)
+    .where(and(eq(records.treeId, treeId), inArray(records.id, tx.select({ id: associations.recordId }).from(associations).where(eq(associations.treeId, treeId)))))
+    .orderBy(asc(records.position))
+    .all()
+  const presences = hosts.flatMap(({ id, structure }) => presencesIn(structure, id))
+  if (presences.length === 0) return []
+  const ids = new Map<string, number>()
+  const known = tx.select({ id: records.id, xref: records.xref }).from(records).where(and(eq(records.treeId, treeId), eq(records.kind, 'INDI'))).orderBy(asc(records.position)).all()
+  // Un identifiant en double désigne la première fiche, comme partout.
+  for (const { id, xref } of known) if (xref !== null && !ids.has(xref)) ids.set(xref, id)
+  return presences.flatMap(({ xref, sign }) => (ids.has(xref) ? [{ personId: ids.get(xref)!, sign }] : []))
 }
 
 /** Familles où une personne est conjoint, dans l'ordre du fichier. */

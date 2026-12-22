@@ -6,7 +6,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 à tester. Lot 7 : l'appli est en ligne, les vérifications avec le propriétaire restent à faire.**
 
-Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Lots 8 à 11 à tester. Lot 12 pas commencé.**
+Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Tous les lots sont faits. Lots 8 à 12 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -24,7 +24,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | Partage. Personnes vivantes, invitations, pages publiques | Fait le 22 décembre 2026, à vérifier en ligne |
 | 10. Métiers normalisés et premières statistiques | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 11. Toutes les statistiques, comparaison | Fait le 22 décembre 2026, à vérifier à l'écran |
-| 12. Période probable | À faire |
+| 12. Période probable | Fait le 22 décembre 2026, à vérifier à l'écran |
 
 ## Règles Git
 
@@ -341,9 +341,23 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Dans « Âges », active « Ancêtres directs » : le tableau compare avec leurs frères et sœurs.
 - Touche « Comparer », puis choisis par exemple « Côté paternel » en face de tout l'arbre.
 
-## Lots suivants de la phase 2
+## Lot 12. Période probable
 
-- **Lot 12. Période probable** : bornes déduites des actes des proches, dans le tableau des lacunes et sur la fiche.
+**Contenu**
+- Période probable d'une naissance, d'un mariage ou d'un décès manquant ou imprécis, déduite des dates des proches et des propres actes de la personne.
+- Onglet « Lacunes » : la période sous l'état, et les deux indices qui la bornent en touchant la case. Colonnes ajoutées à la fin de l'export CSV.
+- Fiche : cadre « Périodes probables », avec les mêmes indices et un lien vers chaque proche cité.
+- Recensements, résidences et présences comme témoin, parrain ou officiant sont envoyés au navigateur avec leur date. Aucune migration : ils étaient déjà en base.
+
+**Critères de fin**
+- L'exemple du cahier des charges, 1812 et 1820, a son test, dans `core/` et à l'écran.
+- Chaque règle a ses tests, avec baptême, père mort avant la naissance, adoption, filiation incertaine, remariage, dates contradictoires et boucle.
+- Rien n'est annoncé pour une personne présumée vivante, masquée ou marquée « sans objet ». Un invité qui ne voit pas les vivants ne reçoit pas la date d'un acte où un défunt était leur témoin.
+
+**À vérifier par toi**
+- Dans « Lacunes », lis quelques périodes sous « Manquant », puis touche une case : les deux indices sont-ils justes ?
+- Ouvre la fiche d'une personne dont le décès est noté « avant… » : la période a maintenant un début.
+- Exporte en CSV : les périodes sont dans les dernières colonnes.
 
 ## Choix techniques
 
@@ -462,6 +476,16 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
   - « Trouvés » compte les places de l'ascendance, sans tenir compte des filtres par sexe, siècle ou commune.
 - **Rapidité mesurée** (lot 11), en local avec 50 000 individus : chaque nouveau thème ouvert en 0,5 s ou moins.
 
+- **Période probable** (lot 12) : `core/periods.ts` est la seule règle, `core/life-signs.ts` dit quels événements montrent une personne en vie. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - seules les dates du fichier servent, jamais le texte d'une note ni une autre période probable. « Dit décédé au mariage de son fils » compte donc par la date `BEF` du décès ;
+  - une date de métier ne prouve pas que la personne vivait : elle vient souvent d'un acte postérieur, « en son vivant cultivateur » ;
+  - âge minimal au mariage et à la naissance d'un enfant : 12 ans pour une femme, 14 pour un homme. Âge maximal à la naissance d'un enfant : 50 et 70 ans. 100 ans de vie au plus ;
+  - un père a pu mourir jusqu'à 300 jours avant la naissance. Un baptême compte à 30 jours près ;
+  - le remariage du conjoint borne le décès seulement si le divorce n'existait pas en France, donc hors de 1792-1816 et avant 1884 ;
+  - les habitudes (âge maximal, enfants après le mariage, 100 ans) s'effacent devant un fait qui les contredit. Si deux faits se contredisent, aucune période n'est donnée ;
+  - rien n'est affiché si la période n'apprend rien de plus que la date du fichier, ou si seule la naissance ou le décès de la personne est connu ;
+  - avec plusieurs unions, la période du mariage porte sur celle que décrit la colonne « Mariage ».
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -472,6 +496,9 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 
 - **Phase 3** : ouvrir la modification des fiches aux invités « Modification ». Un portrait passe par le masquage des images (`Shield.media`).
 - **Phase 3** : le portrait d'une personne prend la place des initiales dans `web/src/components/PersonDisc.vue`, commun à tous les arbres.
+
+- **Phase 3** : à la saisie d'un acte, noter pour chaque parent cité « vivant » ou « décédé ». La période probable s'en servirait directement (`core/life-signs.ts`), alors que cette information est aujourd'hui dans le texte des notes.
+- **Contrôles de cohérence** : signaler les dates qui se contredisent, que `core/periods.ts` écarte aujourd'hui sans rien dire.
 
 ## À décider
 

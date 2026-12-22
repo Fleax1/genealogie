@@ -73,6 +73,20 @@ export function eventFrom(events: readonly (CompactEvent & { tag: string })[], t
   }
 }
 
+/** Une fiche de famille réduite à cette seule personne ne prouve pas une union. */
+const unionsOf = (tree: TreeIndex, id: number): readonly CompactFamily[] =>
+  (tree.unions.get(id) ?? []).filter(({ partners, children, marriage, isUnmarried }) => partners.length > 1 || children.length > 0 || marriage || isUnmarried)
+/** Unions où un mariage est à chercher, ou déjà trouvé. */
+const marriagesOf = (tree: TreeIndex, id: number) =>
+  tree.personOf.get(id)?.isNeverMarried ? [] : unionsOf(tree, id).filter(({ isUnmarried }) => !isUnmarried)
+
+/** Union dont le mariage est le moins complet : celle que décrit la colonne « Mariage ». */
+export function weakestUnion(tree: TreeIndex, id: number): CompactFamily | undefined {
+  const [first, ...others] = marriagesOf(tree, id)
+  const rank = ({ marriage }: CompactFamily) => FIELD_STATES.indexOf(dateState(marriage ?? {}))
+  return first && others.reduce((worst, one) => (rank(one) < rank(worst) ? one : worst), first)
+}
+
 const middle = (date: ParsedDate | null) => (date && date.min !== null && date.max !== null ? (date.min + date.max) / 2 : undefined)
 
 type StatusesOf = (id: number) => Statuses
@@ -114,12 +128,9 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
     return { state, text: parsed ? formatParsedDate(parsed) : (event.date ?? event.phrase!), ...via, ...(day !== undefined && { day }) }
   }
 
-  /** Une fiche de famille réduite à cette seule personne ne prouve pas une union. */
-  const unionsOf = (id: number): readonly CompactFamily[] =>
-    (tree.unions.get(id) ?? []).filter(({ partners, children, marriage, isUnmarried }) => partners.length > 1 || children.length > 0 || marriage || isUnmarried)
   const bornOf = (id: number) => read(tree.personOf.get(id)?.birth)
   const marriageClues = (id: number) =>
-    unionsOf(id).flatMap(({ marriage }) => {
+    unionsOf(tree, id).flatMap(({ marriage }) => {
       const day = middle(read(marriage))
       return day === undefined ? [] : [day - AGE_AT_MARRIAGE * YEAR]
     })
@@ -170,24 +181,23 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
     }
     const born = bornAbout(id)
     if (!born || !isUnder(born.day, today)) return undefined
-    if (born.isGuess) return unionsOf(id).length > 0 ? undefined : 'Moins de 15 ans, d’après ses proches'
+    if (born.isGuess) return unionsOf(tree, id).length > 0 ? undefined : 'Moins de 15 ans, d’après ses proches'
     // « Avant 2021 » ne dit pas l'âge.
     return bornOf(id)?.min == null ? undefined : 'Moins de 15 ans'
   }
 
   function marriageStatus(id: number, youth: string | undefined): FieldStatus {
-    const unions = unionsOf(id)
-    const possible = tree.personOf.get(id)?.isNeverMarried ? [] : unions.filter(({ isUnmarried }) => !isUnmarried)
-    if (possible.length === 0) {
-      const isDenied = unions.length > 0 || tree.personOf.get(id)?.isNeverMarried
+    const family = weakestUnion(tree, id)
+    if (!family) {
+      const isDenied = unionsOf(tree, id).length > 0 || tree.personOf.get(id)?.isNeverMarried
       return { state: 'none', note: isDenied ? 'Pas de mariage, d’après le fichier' : (youth ?? 'Aucune union connue') }
     }
-    const all = possible.map((family) => ({ family, status: eventStatus(family.marriage) }))
-    const { family, status } = all.reduce((worst, one) => (FIELD_STATES.indexOf(one.status.state) < FIELD_STATES.indexOf(worst.status.state) ? one : worst))
-    if (all.length === 1 || status.state === 'complete') return status
+    const status = eventStatus(family.marriage)
+    const count = marriagesOf(tree, id).length
+    if (count === 1 || status.state === 'complete') return status
     const partner = family.partners.find((one) => one !== id)
     const other = partner === undefined ? 'un conjoint inconnu' : displayName(tree.personOf.get(partner))
-    return { ...status, note: [`${all.length} unions, dont celle avec ${other}`, status.note].filter(Boolean).join('. ') }
+    return { ...status, note: [`${count} unions, dont celle avec ${other}`, status.note].filter(Boolean).join('. ') }
   }
 
   function partsStatus(events: readonly (readonly [label: string, event: CompactEvent])[], isKnown: (event: CompactEvent) => boolean, word: string): FieldStatus {
@@ -205,7 +215,7 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
 
     const events = [
       ...(birth ? [['naissance', birth] as const] : []),
-      ...unionsOf(id).flatMap(({ marriage }) => (marriage ? [['mariage', marriage] as const] : [])),
+      ...unionsOf(tree, id).flatMap(({ marriage }) => (marriage ? [['mariage', marriage] as const] : [])),
       ...(death ? [['décès', death] as const] : []),
     ]
     const places = [...new Set(events.flatMap(([, { place }]) => (place === undefined ? [] : [tree.places[place]!])))]

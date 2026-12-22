@@ -1,5 +1,6 @@
 import type { CompactEvent, CompactPerson, TreeIndex } from './compact.ts'
 import { FIELD_LABELS, FIELD_STATES, MISSING_FIELDS, STATE_LABELS, type FieldState, type FieldStatus, type MissingField, type Statuses } from './missing.ts'
+import { PERIOD_FIELDS, type Periods } from './periods.ts'
 import { listByName, searchPeople, type SearchIndex } from './search.ts'
 import { searchKey } from './text.ts'
 
@@ -98,13 +99,16 @@ export interface CsvOptions {
   fields: readonly MissingField[]
   statusesOf: (id: number) => Statuses
   sosaOf: (id: number) => readonly bigint[] | undefined
+  /** Ajoute une colonne de périodes probables par information datée. */
+  periodsOf?: (id: number) => Periods
 }
 
 const CSV_NUMBERS = 3
 
 /** Point-virgule, fins de ligne Windows et marque UTF-8 : ce qu'attend un tableur en français. */
-export function missingCsv(people: readonly Pick<CompactPerson, 'id' | 'given' | 'surname'>[], { fields, statusesOf, sosaOf }: CsvOptions): string {
-  const head = ['Nom', 'Prénoms', 'Sosa', ...fields.flatMap((field) => [FIELD_LABELS[field], `${FIELD_LABELS[field]} : état`])]
+export function missingCsv(people: readonly Pick<CompactPerson, 'id' | 'given' | 'surname'>[], { fields, statusesOf, sosaOf, periodsOf }: CsvOptions): string {
+  const dated = periodsOf ? PERIOD_FIELDS.filter((field) => fields.includes(field)) : []
+  const head = ['Nom', 'Prénoms', 'Sosa', ...fields.flatMap((field) => [FIELD_LABELS[field], `${FIELD_LABELS[field]} : état`]), ...dated.map((field) => `${FIELD_LABELS[field]} : période probable`)]
   const rows = people.map(({ id, given, surname }) => {
     const statuses = fields.length > 0 ? statusesOf(id) : undefined
     const columns = fields.flatMap((field) => {
@@ -113,7 +117,8 @@ export function missingCsv(people: readonly Pick<CompactPerson, 'id' | 'given' |
       const reason = detail && ` (${detail.charAt(0).toLowerCase()}${detail.slice(1)})`
       return [status.text ?? '', `${STATE_LABELS[status.state]}${reason}`]
     })
-    return [surname, given, (sosaOf(id) ?? []).slice(0, CSV_NUMBERS).join(', '), ...columns]
+    const periods = dated.length > 0 ? periodsOf!(id) : {}
+    return [surname, given, (sosaOf(id) ?? []).slice(0, CSV_NUMBERS).join(', '), ...columns, ...dated.map((field) => periods[field]?.text ?? '')]
   })
   return `\uFEFF${[head, ...rows].map((row) => `${row.map(cell).join(';')}\r\n`).join('')}`
 }

@@ -41,6 +41,7 @@ export function livingPeople(tree: TreeIndex, today: number): Set<number> {
  */
 export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRevealing: (text: string) => boolean = () => false): CompactTree {
   const index = indexTree(tree)
+  const hiddenFamilies = new Set([...living].flatMap((id) => (index.unions.get(id) ?? []).map((family) => family.id)))
   // Seuls les lieux encore cités sont envoyés : les autres diraient où vivent les personnes masquées.
   const ranks = new Map<number, number>()
   const places: string[] = []
@@ -49,14 +50,18 @@ export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRev
     if (place !== undefined && !ranks.has(place)) ranks.set(place, places.push(tree.places![place]!) - 1)
     return { ...rest, ...(phrase && !isRevealing(phrase) && { phrase }), ...(place !== undefined && { place: ranks.get(place)! }) }
   }
+  const isHiddenHost = (id: number) => living.has(id) || hiddenFamilies.has(id)
   const people = tree.people.map((person): CompactPerson => {
-    const { id, sex, birth, death, job, jobs, ...rest } = person
+    const { id, sex, birth, death, job, jobs, signs, ...rest } = person
     // Le sexe ne sert qu'à distinguer le père de la mère.
     if (living.has(id)) return { id, given: HIDDEN_NAME, surname: '', ...(sex && index.unions.has(id) && { sex }), isHidden: true }
     const shownJobs = jobs?.filter(({ text }) => !isRevealing(text))
+    // Être témoin d'une personne masquée daterait son acte.
+    const shownSigns = signs?.filter(({ of }) => of === undefined || !isHiddenHost(of))
     const firstJob = shownJobs ? shownJobs[0]?.text : job && !isRevealing(job) ? job : undefined
     return {
       id, ...rest, ...(sex && { sex }), ...(birth && { birth: readEvent(birth) }), ...(death && { death: readEvent(death) }),
+      ...(shownSigns?.length && { signs: shownSigns }),
       ...(firstJob && { job: firstJob }),
       ...(shownJobs?.length && { jobs: shownJobs.map(({ text, ...where }) => ({ text, ...readEvent(where) })) }),
     }
@@ -74,7 +79,7 @@ export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRev
     const children = family.children.filter((child) => !living.has(child) || bloodFamilies.get(child)!.has(id))
     if (partners.length + children.length === 0) return []
     const kept = Object.entries(pedigrees ?? {}).filter(([child]) => !living.has(Number(child)))
-    const isShown = !partners.some((partner) => living.has(partner))
+    const isShown = !hiddenFamilies.has(id)
     return [{
       id, partners, children,
       ...(kept.length > 0 && { pedigrees: Object.fromEntries(kept) }),

@@ -2,6 +2,7 @@ import { computed, ref, type Ref } from 'vue'
 import type { AncestorFilter } from '../../core/ancestors.ts'
 import { gregorianToJdn } from '../../core/calendars.ts'
 import { assessFacts, FIELD_LABELS, FIELD_STATES, gapsOf, isMissingField, MISSING_FIELDS, type FieldState, type MissingField, type Statuses, withMarks } from '../../core/missing.ts'
+import { searchPeriods, type Periods } from '../../core/periods.ts'
 import { PLACE_EVENTS, type MissingFilter, type MissingSort, type PlaceEvent } from '../../core/missing-list.ts'
 import { isSettings } from './ancestor-filter.ts'
 import { api } from './api.ts'
@@ -28,6 +29,14 @@ function assessedIn(tree: LoadedTree) {
   let factsOf = assessed.get(tree.personOf)
   if (!factsOf) assessed.set(tree.personOf, (factsOf = assessFacts(tree, today())))
   return withMarks(factsOf, tree.marks)
+}
+
+const searched = new WeakMap<LoadedTree['personOf'], ReturnType<typeof searchPeriods>>()
+function periodsIn(tree: LoadedTree): (id: number) => Periods {
+  let search = searched.get(tree.personOf)
+  if (!search) searched.set(tree.personOf, (search = searchPeriods(tree, today())))
+  const statusesOf = assessedIn(tree)
+  return (id) => search(id, statusesOf(id))
 }
 
 /** Colonnes affichées. Une colonne masquée ne compte pas dans les pastilles des arbres. */
@@ -68,6 +77,8 @@ export function useMissing(treeId: () => number) {
   return {
     tree,
     statusesOf,
+    /** Où chercher ce qui manque ou reste imprécis. */
+    periodsOf: computed(() => tree.value && periodsIn(tree.value)),
     isSpotlit,
     gapLabels: (id: number) => (statusesOf.value ? gapsOf(statusesOf.value(id), shownFields.value).map((field) => FIELD_LABELS[field]) : []),
     async mark(id: number, field: MissingField, isMarked: boolean) {

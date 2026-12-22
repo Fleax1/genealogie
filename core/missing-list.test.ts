@@ -3,6 +3,7 @@ import { gregorianToJdn } from './calendars.ts'
 import { indexTree, type CompactPerson } from './compact.ts'
 import { assess } from './missing.ts'
 import { countStates, listMissing, missingCsv, type MissingFilter, type MissingSort } from './missing-list.ts'
+import { searchPeriods } from './periods.ts'
 import { buildSearchIndex } from './search.ts'
 
 const people: CompactPerson[] = [
@@ -65,6 +66,14 @@ describe('missingCsv', () => {
   })
   it('donne l’explication de l’état', () => {
     expect(csv([4], ['marriage'])).toContain('Sans objet (aucune union connue)')
+  })
+  it('ajoute les périodes probables à la fin, si on les demande', () => {
+    const search = searchPeriods(tree, gregorianToJdn(2026, 12, 22))
+    const text = missingCsv([people[1]!, people[3]!], { fields: ['death', 'job'], statusesOf, sosaOf: () => undefined, periodsOf: (id) => search(id, statusesOf(id)) })
+    expect(text.split('\r\n')).toEqual([
+      '\uFEFFNom;Prénoms;Sosa;Décès;Décès : état;Métier;Métier : état;Décès : période probable',
+      'Fictif;Anne;;;Manquant;;Manquant;entre 1825 et 1880', 'Gabarit;Rose;;;Manquant;;Manquant;', '',
+    ])
   })
   it('protège les guillemets, les retours à la ligne et les formules', () => {
     const row = missingCsv([{ id: 5, given: '=1+1', surname: 'Dit "Le\nGrand"' }], { fields: [], statusesOf, sosaOf: () => undefined })

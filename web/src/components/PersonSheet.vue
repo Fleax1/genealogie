@@ -2,17 +2,27 @@
 import { computed, provide, reactive, ref, watch } from 'vue'
 import { formatDate } from '../../../core/date-format.ts'
 import type { Attachments, Media, PersonDetails } from '../../../core/person-details.ts'
+import { FIELD_LABELS } from '../../../core/missing.ts'
+import { PERIOD_FIELDS } from '../../../core/periods.ts'
 import { GALLERY, mediaKey } from '../media-viewer.ts'
+import { useMissing } from '../missing.ts'
 import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
 import AttachmentList from './AttachmentList.vue'
 import EventItem from './EventItem.vue'
 import MediaViewer from './MediaViewer.vue'
+import PeriodClues from './PeriodClues.vue'
 import PersonFamily from './PersonFamily.vue'
 import PersonLink from './PersonLink.vue'
 
 /** Contenu d'une fiche. La famille vient de l'arbre déjà chargé ; le reste arrive juste après. */
 const props = defineProps<{ tree: LoadedTree; personId: number }>()
 const { details, error, retry } = usePersonDetails(() => props.tree, () => props.personId)
+
+const { periodsOf } = useMissing(() => props.tree.treeId)
+const periods = computed(() => {
+  const found = periodsOf.value?.(props.personId) ?? {}
+  return PERIOD_FIELDS.flatMap((field) => (found[field] ? [{ field, period: found[field] }] : []))
+})
 
 const partnersOf = (familyId: number | undefined) =>
   (props.tree.unions.get(props.personId) ?? []).find(({ id }) => id === familyId)?.partners.filter((id) => id !== props.personId) ?? []
@@ -59,6 +69,17 @@ watch([() => props.tree, () => props.personId], () => {
 <template>
   <div class="space-y-10">
     <PersonFamily :tree="tree" :person-id="personId" />
+
+    <section v-if="periods.length > 0" aria-label="Périodes probables">
+      <h3 class="text-lg font-semibold text-highlighted">Périodes probables</h3>
+      <p class="mb-4 text-sm text-muted">Quand chercher, d’après les dates de ses proches et de ses propres actes.</p>
+      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <li v-for="{ field, period } in periods" :key="field" class="rounded-lg border border-default p-4">
+          <h4 class="mb-1 text-sm text-muted">{{ FIELD_LABELS[field] }}</h4>
+          <PeriodClues :tree="tree" :period="period" />
+        </li>
+      </ul>
+    </section>
 
     <div class="min-w-0 space-y-8">
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]" />

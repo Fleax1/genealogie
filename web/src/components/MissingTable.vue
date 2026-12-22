@@ -12,9 +12,11 @@ import { computed, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from
 import { displayName } from '../../../core/names.ts'
 import { FIELD_LABELS, FIELD_STATES, STATE_LABELS, type FieldState, type MissingField, type Statuses } from '../../../core/missing.ts'
 import { statusDetail, type MissingFilter, type MissingSort, type StateCounts } from '../../../core/missing-list.ts'
+import { PERIOD_FIELDS, type PeriodField, type Periods } from '../../../core/periods.ts'
 import { STATE_LOOKS } from '../missing.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { formatNumber } from '../trees.ts'
+import PeriodClues from './PeriodClues.vue'
 
 /** Une ligne par personne. Seules les lignes proches de l'écran existent : le tableau reste fluide quelle que soit sa taille. */
 const props = defineProps<{
@@ -22,6 +24,7 @@ const props = defineProps<{
   ids: readonly number[]
   fields: readonly MissingField[]
   statusesOf: (id: number) => Statuses
+  periodsOf: (id: number) => Periods
   counts: StateCounts
   /** Faux pour un invité en lecture. */
   canMark: boolean
@@ -56,7 +59,7 @@ const start = computed(() => Math.min(first.value, Math.max(0, props.ids.length 
 const rows = computed(() =>
   props.ids.slice(start.value, start.value + visible.value).map((id, position) => {
     const person = props.tree.personOf.get(id)!
-    return { id, rank: start.value + position, name: displayName(person), life: person.life, statuses: props.statusesOf(id) }
+    return { id, rank: start.value + position, name: displayName(person), life: person.life, statuses: props.statusesOf(id), periods: props.periodsOf(id) }
   }))
 
 const sortBy = (by: MissingSort['by']) => {
@@ -73,6 +76,8 @@ function toggle(field: MissingField, state: FieldState) {
 
 const chosen = ref<{ id: number; field: MissingField; at: HTMLElement }>()
 const chosenStatus = computed(() => chosen.value && props.statusesOf(chosen.value.id)[chosen.value.field])
+const periodIn = (periods: Periods, field: MissingField) => (PERIOD_FIELDS.includes(field as PeriodField) ? periods[field as PeriodField] : undefined)
+const chosenPeriod = computed(() => chosen.value && periodIn(props.periodsOf(chosen.value.id), chosen.value.field))
 const choose = (id: number, field: MissingField, event: MouseEvent) => {
   chosen.value = { id, field, at: event.currentTarget as HTMLElement }
 }
@@ -139,7 +144,7 @@ const textOf = (field: MissingField, statuses: Statuses) => {
       </thead>
       <tbody>
         <tr v-if="start > 0" aria-hidden="true"><td :colspan="fields.length + 1" class="p-0" :style="{ height: `${start * ROW}px` }" /></tr>
-        <tr v-for="{ id, rank, name, life, statuses } in rows" :key="id" class="group h-13" :aria-rowindex="rank + 2">
+        <tr v-for="{ id, rank, name, life, statuses, periods } in rows" :key="id" class="group h-13" :aria-rowindex="rank + 2">
           <th scope="row" class="sticky left-0 z-[1] h-13 border-b border-default bg-default p-0 text-left font-normal group-hover:bg-muted">
             <RouterLink :to="{ name: 'person', params: { treeId: tree.treeId, personId: id } }" class="flex h-full flex-col justify-center px-3 sm:pl-6 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" :title="name">
               <span class="truncate font-medium text-highlighted group-hover:text-primary">{{ name }}</span>
@@ -149,12 +154,14 @@ const textOf = (field: MissingField, statuses: Statuses) => {
           <td v-for="field in fields" :key="field" class="h-13 border-b border-default p-0 group-hover:bg-muted">
             <button
               type="button" class="flex h-full w-full cursor-pointer items-center gap-2 px-3 text-left hover:bg-accented/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"
-              :class="statuses[field].state === 'missing' && 'bg-error/6'" :data-state="statuses[field].state" :aria-label="labelOf(field, statuses)" @click="choose(id, field, $event)"
+              :class="statuses[field].state === 'missing' && 'bg-error/6'" :data-state="statuses[field].state" :aria-label="labelOf(field, statuses)"
+              :aria-description="periodIn(periods, field) && `Période probable : ${periodIn(periods, field)!.text}`" @click="choose(id, field, $event)"
             >
               <UIcon :name="STATE_LOOKS[statuses[field].state].icon" class="size-4 shrink-0" :class="STATE_LOOKS[statuses[field].state].color" />
               <span class="min-w-0">
                 <span class="block truncate" :class="statuses[field].state === 'none' ? 'text-dimmed' : 'text-default'">{{ textOf(field, statuses) }}</span>
-                <span v-if="statuses[field].via" class="block truncate text-xs text-muted">{{ statuses[field].via }}</span>
+                <span v-if="periodIn(periods, field)" class="block truncate text-xs text-muted tabular-nums" data-testid="period">{{ [periodIn(periods, field)!.text, statuses[field].via].filter(Boolean).join(' · ') }}</span>
+                <span v-else-if="statuses[field].via" class="block truncate text-xs text-muted">{{ statuses[field].via }}</span>
               </span>
             </button>
           </td>
@@ -175,6 +182,10 @@ const textOf = (field: MissingField, statuses: Statuses) => {
           </div>
           <p v-if="chosenStatus.text" class="break-words text-default">{{ chosenStatus.text }}</p>
           <p v-if="chosenStatus.via || chosenStatus.note" class="text-muted">{{ statusDetail(chosenStatus) }}</p>
+          <div v-if="chosenPeriod" class="border-t border-default pt-3">
+            <p class="text-xs text-muted">Période probable</p>
+            <PeriodClues :tree="tree" :period="chosenPeriod" />
+          </div>
           <template v-if="canMark">
             <UButton v-if="chosenStatus.isManual" color="neutral" variant="subtle" icon="i-lucide-undo-2" @click="mark(false)">Retirer « sans objet »</UButton>
             <UButton v-else-if="chosenStatus.state === 'missing' || chosenStatus.state === 'vague'" color="neutral" variant="subtle" icon="i-lucide-minus" @click="mark(true)">Marquer « sans objet »</UButton>

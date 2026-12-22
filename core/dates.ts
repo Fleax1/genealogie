@@ -72,7 +72,8 @@ function parseSimple(words: readonly string[]): SimpleDate | null {
   return span && { date, first: span[0], last: span[1] }
 }
 
-function shiftYears(jdn: number, years: number): number {
+/** Même jour, un nombre entier d'années plus tard ou plus tôt. */
+export function shiftYears(jdn: number, years: number): number {
   const { year, month, day } = jdnToGregorian(jdn)
   const span = calendarSpan('GREGORIAN', year + years, month)
   return span ? Math.min(gregorianToJdn(year + years, month, day), span[1]) : jdn

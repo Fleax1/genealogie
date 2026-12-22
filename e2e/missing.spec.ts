@@ -60,6 +60,41 @@ test('tableau : quatre états, tri, colonnes et aller-retour vers une fiche', as
   expect(await page.evaluate('[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]')).toEqual([0, 0])
 })
 
+test('période probable : dans le tableau, son détail et la fiche', async ({ page }) => {
+  await createTree(page, treeName('Périodes'))
+  // Témoin au mariage de sa fille en 1812, dit décédé à celui de son fils en 1820.
+  await chooseFile(page, file(
+    ...born('I1', 'Jean /Témoin/', 'M', '1765', 'Testigny', '1 DEAT', '2 DATE BEF 5 MAY 1820'),
+    ...born('I2', 'Rose /Témoin/', 'F', '4 MAY 1790', 'Testigny', '1 DEAT', '2 DATE 3 JUN 1850'), '0 @I3@ INDI', '1 NAME Luc /Fictif/', '1 SEX M',
+    '0 @F1@ FAM', '1 HUSB @I1@', '1 CHIL @I2@',
+    '0 @F2@ FAM', '1 HUSB @I3@', '1 WIFE @I2@', '1 MARR', '2 DATE 3 FEB 1812', '2 ASSO @I1@', '3 ROLE WITN',
+  ))
+  await page.getByRole('button', { name: /Rose Témoin/ }).click()
+  await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
+  await tab(page, 'Lacunes').click()
+  const death = cell(page, 'Jean', 'Décès')
+  await expect(death.getByTestId('period')).toHaveText('entre 1812 et 1820')
+  await expect(death).toHaveAttribute('aria-description', 'Période probable : entre 1812 et 1820')
+  await expect(cell(page, 'Rose', 'Décès').getByTestId('period')).toHaveCount(0)
+  await death.click()
+  const detail = page.getByRole('group', { name: 'Décès' })
+  await expect(detail).toContainText(/Au plus tôt\s*Témoin : mariage de Luc Fictif et Rose Témoin, 3 février 1812/)
+  await expect(detail).toContainText(/Au plus tard\s*Date du fichier, avant le 5 mai 1820/)
+  await page.getByRole('button', { name: 'Marquer « sans objet »' }).click()
+  await expect(death.getByTestId('period')).toHaveCount(0)
+  await death.click()
+  await page.getByRole('button', { name: 'Retirer « sans objet »' }).click()
+
+  await page.getByRole('link', { name: /Jean Témoin/ }).click()
+  const search = page.getByRole('region', { name: 'Périodes probables' })
+  await expect(search.getByRole('listitem').filter({ hasText: 'Décès' })).toContainText('Entre 1812 et 1820')
+  expect(await page.evaluate('document.documentElement.scrollWidth - innerWidth')).toBeLessThanOrEqual(0)
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fiche-${test.info().project.name}.png`, fullPage: true })
+  await search.getByRole('link', { name: 'Rose Témoin' }).first().click()
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Rose Témoin')
+  await expect(search).toHaveCount(0)
+})
+
 test('filtres combinés avec « Ancêtres directs », enregistrés, puis exportés', async ({ page }) => {
   await openMissing(page, 'Combiné')
   await filterState(page, 'Décès', 'Manquant')

@@ -28,7 +28,8 @@ test('passer d’une fiche à l’autre sans recharger la page', async ({ page }
   // L'accueil montre la fiche de la racine.
   const root = page.getByLabel('Individu racine')
   await expect(root.getByRole('heading', { name: 'Naissance' })).toBeVisible()
-  await expect(root.getByText('12 mars 1802')).toBeVisible()
+  // La même date peut aussi borner une période probable.
+  await expect(root.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Naissance', exact: true }) }).getByText('12 mars 1802')).toBeVisible()
   await page.evaluate('window.sameDocument = true')
   await root.getByRole('link', { name: 'Jean Témoin' }).click()
 

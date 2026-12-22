@@ -17,7 +17,7 @@ const { trees } = useTrees()
 const treeId = Number(useRoute().params.treeId)
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
 const { error, reload } = useTreeData(() => treeId)
-const { tree, statusesOf, mark } = useMissing(() => treeId)
+const { tree, statusesOf, periodsOf, mark } = useMissing(() => treeId)
 const { ancestors, isKept, isOn, hasRoot, settings, update } = useAncestorFilter(() => treeId)
 const toast = useToast()
 
@@ -78,9 +78,9 @@ async function change(id: number, field: MissingField, isMarked: boolean) {
 }
 
 function download() {
-  if (!tree.value || !statusesOf.value) return
+  if (!tree.value || !statusesOf.value || !periodsOf.value) return
   const { personOf } = tree.value
-  const text = missingCsv(ids.value.map((id) => personOf.get(id)!), { fields: fields.value, statusesOf: statusesOf.value, sosaOf: (id) => ancestors.value?.numbers.get(id) })
+  const text = missingCsv(ids.value.map((id) => personOf.get(id)!), { fields: fields.value, statusesOf: statusesOf.value, periodsOf: periodsOf.value, sosaOf: (id) => ancestors.value?.numbers.get(id) })
   const url = URL.createObjectURL(new Blob([text], { type: 'text/csv;charset=utf-8' }))
   const name = `${summary.value?.name ?? 'arbre'} - informations manquantes.csv`.replace(/[\\/:*?"<>|]/g, '-')
   Object.assign(document.createElement('a'), { href: url, download: name }).click()
@@ -147,9 +147,9 @@ function download() {
     <UContainer v-if="error && !tree" class="py-8">
       <UAlert color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     </UContainer>
-    <template v-else-if="tree && statusesOf && counts">
+    <template v-else-if="tree && statusesOf && periodsOf && counts">
       <p v-if="ids.length === 0" class="px-3 py-8 text-center text-muted sm:px-6">Personne ne correspond à ces filtres.</p>
-      <MissingTable v-model:filter="filter" v-model:sort="sort" :tree="tree" :ids="ids" :fields="fields" :statuses-of="statusesOf" :counts="counts" :can-mark="canEdit(summary.access)" :class="ids.length === 0 && 'flex-none'" @mark="change" />
+      <MissingTable v-model:filter="filter" v-model:sort="sort" :tree="tree" :ids="ids" :fields="fields" :statuses-of="statusesOf" :periods-of="periodsOf" :counts="counts" :can-mark="canEdit(summary.access)" :class="ids.length === 0 && 'flex-none'" @mark="change" />
     </template>
     <p v-else class="appear-late py-12 text-center text-muted" role="status">{{ summary.import ? 'Chargement de l’arbre…' : 'Cet arbre est vide.' }}</p>
   </main>

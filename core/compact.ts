@@ -35,6 +35,17 @@ export interface CompactJob {
   place?: number
 }
 
+/** Fait daté qui montre la personne en vie : recensement, résidence, ou acte où elle est témoin. Voir core/life-signs.ts. */
+export interface CompactSign {
+  /** Événement. */
+  tag: string
+  date: string
+  /** Rôle tenu dans l'événement d'un autre. */
+  role?: string
+  /** Personne ou famille dont c'est l'événement, si ce n'est pas le sien. */
+  of?: number
+}
+
 export interface CompactPerson {
   id: number
   given: string
@@ -49,6 +60,8 @@ export interface CompactPerson {
   job?: string
   /** Tous les métiers du fichier, si `job` ne suffit pas : plusieurs, datés ou situés. */
   jobs?: CompactJob[]
+  /** Pour la période probable. */
+  signs?: CompactSign[]
   /** Le fichier dit que cette personne ne s'est jamais mariée. */
   isNeverMarried?: true
   /** Personne vivante que l'utilisateur n'a pas le droit de voir : seule sa place dans l'arbre est envoyée. */
