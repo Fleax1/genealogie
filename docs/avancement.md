@@ -55,6 +55,7 @@ Décision du propriétaire, 22 décembre 2026 : une petite correction ne lance q
 - `main` ne refait pas la série complète pour une version déjà au vert sur sa branche. Attends donc le vert de la branche, puis avance `main` sur le même commit, sans créer de commit de fusion.
 - Si `main` a bougé entre-temps, intègre-le dans la branche et attends de nouveau le vert.
 - `core/missing.ts` demande la série complète : le masquage des personnes vivantes s'en sert.
+- Une version de `main` au vert est mise en ligne toute seule par la tâche « Mettre le site à jour » (`scripts/deploy.sh`), sauf si elle ne change que des documents. `/api/health` donne le commit en ligne. Détails dans `docs/mise-en-ligne.md`, étape 5.
 - La raison du choix est écrite dans le résumé de chaque lancement. « Run workflow », dans l'onglet Actions, lance la série complète à la main.
 
 ## Critères communs
