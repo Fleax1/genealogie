@@ -1,9 +1,15 @@
-# Déploiement avec Coolify : voir docs/mise-en-ligne.md.
+# À coller dans Coolify : voir docs/mise-en-ligne.md.
+# L'image est construite et testée par GitHub Actions, jamais sur le serveur.
 # Avec Docker Compose, l'ancienne instance s'arrête avant que la nouvelle démarre.
 services:
   app:
-    build: .
+    image: ghcr.io/fleax1/genealogie:latest
+    pull_policy: always
     restart: unless-stopped
+    # Un plafond, pas une réservation : l'appli ne peut pas étouffer les autres sites.
+    # Mesuré : 1 Go suffit pour réimporter 50 000 individus, 768 Mo non.
+    mem_limit: 1g
+    memswap_limit: 1g
     environment:
       PUBLIC_URL: ${PUBLIC_URL:?}
       OWNER_EMAIL: ${OWNER_EMAIL:?}
