@@ -41,14 +41,22 @@ Décision du propriétaire, 22 décembre 2026 : une petite correction ne lance q
 | Lint, typage, tous les tests Vitest (import, masquage, droits, restauration compris) | oui | oui |
 | Écrans d'accueil, d'import, de connexion et de partage, plus les tests à l'écran modifiés | oui | oui |
 | Image : démarrage, import, redémarrage, sauvegarde et restauration | oui | oui |
-| Tous les écrans, sur ordinateur et téléphone, en local et dans l'image | non | oui |
-| Windows | non | oui |
+| Tous les écrans, sur ordinateur et téléphone, dans l'image | non | oui |
+| Windows : tous les tests et tous les écrans, appli lancée par `npm start` | non | oui |
 
 `scripts/ci-scope.ts` choisit, et la série complète est la règle. Les contrôles rapides suffisent seulement si tout est vrai depuis une version déjà au vert :
 
 - chaque commit se termine par la ligne `Retouche: oui` ;
 - aucun fichier n'est ajouté, supprimé ou renommé ;
 - tous les fichiers modifiés sont dans la liste sans risque du script : documents, affichage dans `web/src`, dessin des arbres dans `core/`, tests à l'écran. La base, l'import, les accès, le masquage, les sauvegardes, les dépendances et GitHub Actions n'y sont pas, même avec l'annonce.
+
+Minutes GitHub : le compte gratuit comprend 12 $ de calcul par mois. Linux coûte 0,006 $ la minute, Windows 0,010 $, `ubuntu-slim` 0,002 $, et chaque tâche est arrondie à la minute supérieure. D'où trois choix :
+
+- des documents seuls (`docs/`, `*.md` à la racine) ne lancent aucun contrôle et ne sont pas publiés ;
+- une version déjà au vert ne repasse sur `main` que par la construction, l'essai et l'envoi de l'image ;
+- peu de tâches, car chacune repaie son installation. Les écrans ne passent plus une troisième fois, sous Linux hors de l'image : ils restent joués en entier dans l'image et sous Windows.
+
+N'envoie une branche que lorsqu'elle est prête : chaque envoi relance ses contrôles.
 
 À savoir :
 

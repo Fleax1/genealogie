@@ -3,20 +3,39 @@ import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wri
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { chooseScope, distanceFrom, isSafe, type Change, type Commit, type Distance } from '../scripts/ci-scope.ts'
+import { chooseScope as choose, distanceFrom, isSafe, type Change, type Commit, type Distance } from '../scripts/ci-scope.ts'
 
 const root = join(import.meta.dirname, '..')
 const commit = (over: Partial<Commit> = {}): Commit => ({ id: 'abcdef1234', isMerge: false, isTouchUp: true, ...over })
 const modified = (path: string): Change => ({ status: 'M', path })
 const distance = (over: Partial<Distance> = {}): Distance =>
-  ({ base: '1234567890', commits: [commit()], changes: [modified('web/src/main.css')], ...over })
+  ({ base: '1234567890', isPublished: false, commits: [commit()], changes: [modified('web/src/main.css')], ...over })
+
+const chooseScope = (distances: Distance[], isMain = false) => choose(distances, isMain)
 
 describe('choix des contrôles', () => {
   it('une retouche annoncée, sur des fichiers sans risque, se contente des contrôles rapides', () => {
     expect(chooseScope([distance()]).level).toBe('rapide')
   })
   it('une version déjà au vert n’est pas testée une seconde fois en entier', () => {
-    expect(chooseScope([distance({ commits: [], changes: [] })]).level).toBe('rapide')
+    expect(chooseScope([distance({ commits: [], changes: [] })]).level).toBe('deja-vert')
+    expect(chooseScope([distance({ commits: [], changes: [], isPublished: true })], true).level).toBe('deja-vert')
+  })
+  it('des documents seuls ne lancent rien, même sans annonce ou avec un nouveau fichier', () => {
+    const changes = [modified('README.md'), { status: 'A', path: 'docs/nouveau.md' }]
+    expect(chooseScope([distance({ commits: [commit({ isTouchUp: false })], changes })]).level).toBe('documents')
+  })
+  it('un document accompagné d’autre chose suit la règle habituelle', () => {
+    const changes = [modified('README.md'), modified('server/api.ts')]
+    expect(chooseScope([distance({ changes })]).level).toBe('complet')
+  })
+  it('sur main, des documents ne font pas oublier une nouveauté pas encore publiée', () => {
+    const documents = distance({ base: 'nouveaute', changes: [modified('README.md')] })
+    const published = distance({ base: 'publiee', isPublished: true, commits: [commit(), commit({ isTouchUp: false })], changes: [modified('server/api.ts'), modified('README.md')] })
+    expect(chooseScope([documents, published], true).level).not.toBe('documents')
+    expect(chooseScope([{ ...documents, isPublished: true }], true).level).toBe('documents')
+    const green = distance({ commits: [], changes: [] })
+    expect(chooseScope([green, documents, published], true).level).toBe('deja-vert')
   })
   it('la série complète est la règle quand rien n’est annoncé', () => {
     expect(chooseScope([distance({ commits: [commit(), commit({ isTouchUp: false })] })]).level).toBe('complet')
@@ -113,6 +132,6 @@ describe('lecture de l’historique', () => {
     git('checkout', '-q', 'main')
     expect(distanceFrom(other, repo)).toBeUndefined()
     expect(distanceFrom('0'.repeat(40), repo)).toBeUndefined()
-    expect(distanceFrom(base, repo)).toEqual({ base, commits: [], changes: [] })
+    expect(distanceFrom(base, repo)).toEqual({ base, isPublished: false, commits: [], changes: [] })
   })
 })

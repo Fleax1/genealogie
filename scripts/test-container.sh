@@ -59,7 +59,7 @@ check_file() {
 }
 
 # shellcheck disable=SC2086
-docker build --platform linux/amd64 ${DOCKER_BUILD_ARGS:-} -t "$image" .
+docker build --platform linux/amd64 ${DOCKER_BUILD_ARGS:-} -t "$image" "${BUILD_CONTEXT:-.}"
 platform="$(docker image inspect -f '{{.Os}}/{{.Architecture}}' "$image")"
 [ "$platform" = linux/amd64 ] || { echo "Architecture inattendue : $platform" >&2; exit 1; }
 echo "✓ Image construite pour $platform"

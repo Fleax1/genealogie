@@ -51,6 +51,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:container": "bash scripts/test-container.sh",
+    "release": "bash scripts/release.sh",
     "test:online": "node scripts/measure-online.ts",
     "check": "npm run lint && npm run typecheck && npm run test && npm run test:e2e",
     "gedcom:spec": "node scripts/update-gedcom-spec.ts",

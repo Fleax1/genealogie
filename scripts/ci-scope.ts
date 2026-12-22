@@ -4,7 +4,7 @@ import { join, matchesGlob } from 'node:path'
 
 /**
  * Choisit les contrôles que GitHub Actions lance pour un envoi : la série complète, sauf preuve
- * qu'il ne s'agit que de petites corrections. La règle est expliquée dans docs/avancement.md.
+ * qu'il ne s'agit que de documents, d'une version déjà contrôlée ou de petites corrections. La règle est expliquée dans docs/avancement.md.
  *
  * On part d'une version déjà au vert. Tout ce qui la sépare de l'envoi doit être annoncé comme
  * retouche (« Retouche: oui » à la fin du message de commit) et ne modifier que des fichiers sans risque.
@@ -23,11 +23,19 @@ export interface Change {
 /** Ce qui sépare l'envoi d'une version au vert. */
 export interface Distance {
   base: string
+  /** La version de départ est au vert sur `main`, donc publiée. */
+  isPublished: boolean
   commits: Commit[]
   changes: Change[]
 }
 export interface Scope {
-  level: 'rapide' | 'complet'
+  /**
+   * - `documents` : rien à contrôler ni à publier ;
+   * - `deja-vert` : ce commit a passé ses contrôles sur sa branche, `main` n'a plus qu'à le publier ;
+   * - `rapide` : seulement des retouches ;
+   * - `complet` : tout le reste.
+   */
+  level: 'documents' | 'deja-vert' | 'rapide' | 'complet'
   reason: string
   /** Tests à l'écran modifiés par la retouche, lancés en plus des indispensables. */
   specs: string[]
@@ -50,6 +58,9 @@ const SENSITIVE = [
   'web/src/components/{ImportReport,JobProgress}.vue',
 ]
 
+/** Rien de tout cela n'entre dans l'image. */
+const DOCUMENTS = ['*.md', 'docs/**']
+
 const matches = (path: string, patterns: string[]) => patterns.some((pattern) => matchesGlob(path, pattern))
 export const isSafe = (path: string) => matches(path, SAFE) && !matches(path, SENSITIVE)
 
@@ -64,22 +75,26 @@ function obstacle({ commits, changes }: Distance): string | undefined {
   if (risky) return `${risky.path} demande la série complète`
 }
 
-export function chooseScope(distances: Distance[]): Scope {
-  let reason = 'aucune version au vert avant celle-ci'
+export function chooseScope(distances: Distance[], isMain: boolean): Scope {
   const nearestFirst = distances.toSorted((a, b) => a.commits.length - b.commits.length)
+  // Sur main, il faut partir d'une version publiée. Sinon, une nouveauté dont le passage a été
+  // interrompu par un envoi de documents ne serait jamais mise en ligne.
+  const documents = nearestFirst.find((distance) =>
+    distance.changes.length > 0
+    && (distance.isPublished || !isMain)
+    && distance.changes.every((change) => matches(change.path, DOCUMENTS)))
+  if (documents) return { level: 'documents', reason: `seulement des documents depuis ${documents.base.slice(0, 7)}`, specs: [] }
+
+  let reason = 'aucune version au vert avant celle-ci'
   for (const [index, distance] of nearestFirst.entries()) {
+    if (distance.commits.length === 0) return { level: 'deja-vert', reason: 'cette version est déjà au vert', specs: [] }
     const found = obstacle(distance)
-    if (found) {
-      // La version la plus proche donne la raison la plus parlante.
-      if (index === 0) reason = found
-      continue
+    if (!found) {
+      const specs = distance.changes.map((change) => change.path).filter((path) => path.startsWith('e2e/'))
+      return { level: 'rapide', reason: `seulement des retouches depuis ${distance.base.slice(0, 7)}`, specs }
     }
-    const base = distance.base.slice(0, 7)
-    return {
-      level: 'rapide',
-      reason: distance.commits.length === 0 ? 'cette version est déjà au vert' : `seulement des retouches depuis ${base}`,
-      specs: distance.changes.map((change) => change.path).filter((path) => path.startsWith('e2e/')),
-    }
+    // La version la plus proche donne la raison la plus parlante.
+    if (index === 0) reason = found
   }
   return { level: 'complet', reason, specs: [] }
 }
@@ -87,7 +102,7 @@ export function chooseScope(distances: Distance[]): Scope {
 const run = (command: string, args: string[], cwd: string) => execFileSync(command, args, { cwd, encoding: 'utf8' })
 
 /** `undefined` si la version n'est pas un ancêtre de HEAD, ou n'existe plus. */
-export function distanceFrom(base: string, cwd: string): Distance | undefined {
+export function distanceFrom(base: string, cwd: string, isPublished = false): Distance | undefined {
   const git = (...args: string[]) => run('git', args, cwd)
   try {
     execFileSync('git', ['merge-base', '--is-ancestor', base, 'HEAD'], { cwd, stdio: 'ignore' })
@@ -102,13 +117,18 @@ export function distanceFrom(base: string, cwd: string): Distance | undefined {
     })
   const fields = git('diff', '--no-renames', '--name-status', '-z', base, 'HEAD').split('\0').filter(Boolean)
   const changes = fields.flatMap((status, index) => (index % 2 === 0 ? [{ status, path: fields[index + 1] ?? '' }] : []))
-  return { base, commits, changes }
+  return { base, isPublished, commits, changes }
 }
 
-/** Versions dont tous les contrôles demandés ont réussi, quelle que soit la branche. */
-function greenVersions(cwd: string): string[] {
+/** Versions dont tous les contrôles demandés ont réussi, quelle que soit la branche. Vrai si c'est arrivé sur `main`. */
+function greenVersions(cwd: string): Map<string, boolean> {
   const path = `repos/${process.env.GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?status=success&per_page=100`
-  return [...new Set(run('gh', ['api', path, '--jq', '.workflow_runs[].head_sha'], cwd).split('\n').filter(Boolean))]
+  const versions = new Map<string, boolean>()
+  for (const line of run('gh', ['api', path, '--jq', '.workflow_runs[] | [.head_sha, .head_branch] | @tsv'], cwd).split('\n').filter(Boolean)) {
+    const [version = '', branch] = line.split('\t')
+    versions.set(version, versions.get(version) === true || branch === 'main')
+  }
+  return versions
 }
 
 function main() {
@@ -118,7 +138,8 @@ function main() {
     scope = { level: 'complet', reason: 'série complète demandée à la main', specs: [] }
   } else {
     try {
-      scope = chooseScope(greenVersions(root).flatMap((base) => distanceFrom(base, root) ?? []))
+      const distances = [...greenVersions(root)].flatMap(([base, isPublished]) => distanceFrom(base, root, isPublished) ?? [])
+      scope = chooseScope(distances, process.env.GITHUB_REF === 'refs/heads/main')
     } catch (error) {
       console.error(error)
       scope = { level: 'complet', reason: 'les versions au vert n’ont pas pu être lues', specs: [] }
