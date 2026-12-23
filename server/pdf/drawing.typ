@@ -57,11 +57,10 @@
 
 #let draw-shape(mark) = {
   let color = branch-of(mark)
-  let is-unknown = mark.at("isUnknown", default: false)
-  let fill = if is-unknown or name == "ink" { none } else if color != none { theme.card.mix((color, mark.strength * 100%)) } else { theme.card }
+  let fill = if name == "ink" { none } else if color != none { theme.card.mix((color, mark.strength * 100%)) } else { theme.card }
   let steps = mark.steps.map(step => if step.len() == 2 { curve.line(point(step)) } else { curve.cubic(point(step.slice(0, 2)), point(step.slice(2, 4)), point(step.slice(4, 6))) })
   place(top + left, curve(
-    fill: fill, stroke: (paint: if is-unknown { theme.line } else { theme.border }, thickness: mark.width * 1mm, dash: if is-unknown { "dashed" }),
+    fill: fill, stroke: (paint: theme.border, thickness: mark.width * 1mm),
     curve.move(point(mark.start)), ..steps, curve.close(mode: "straight"),
   ))
 }

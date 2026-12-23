@@ -95,7 +95,7 @@ const papers = computed(() => (isDrawing.value
   : [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3, à l’horizontale' }]))
 const themes = [{ value: 'sober', label: 'Sobre' }, { value: 'decorative', label: 'Décoratif' }, { value: 'ink', label: 'Noir et blanc, économe en encre' }]
 const textSizes = [{ value: 'normal', label: `Normal, ${TEXT_SIZES.normal.body} points` }, { value: 'large', label: `Grand, ${TEXT_SIZES.large.body} points` }]
-const CONTENT_LABELS: Record<PrintContent, string> = { dates: 'Dates', places: 'Lieux', jobs: 'Métiers', photos: 'Photos', sosa: 'Numéros Sosa', notes: 'Notes', sources: 'Sources', colors: 'Couleurs des branches' }
+const CONTENT_LABELS: Record<PrintContent, string> = { dates: 'Dates', places: 'Lieux', jobs: 'Métiers', photos: 'Photos', sosa: 'Numéros Sosa', notes: 'Notes', sources: 'Sources', siblings: 'Frères et sœurs', colors: 'Couleurs des branches' }
 const contentItems = computed(() => contentsOf(kind.value)
   // Le noir et blanc n'a pas de couleur à montrer.
   .filter((one) => one !== 'colors' || layout.value.theme !== 'ink')

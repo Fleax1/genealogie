@@ -36,7 +36,7 @@ export interface PrintTree {
 /** Au-delà, une page de la maison n'est plus lisible d'un coup d'œil. */
 const HOME_COLUMNS = 5
 /** Largeurs de case essayées, en millimètres pour un texte de 10 points. La plus lisible l'emporte. */
-const CARD_WIDTHS = [40, 46, 54, 64]
+const CARD_WIDTHS = [40, 43, 46, 54, 64, 76]
 
 /** Partie de l'arbre dessinée d'un seul tenant. */
 interface Part {
@@ -69,6 +69,13 @@ interface Plan {
   pages: number
   placed: Placed[]
   growth: number
+  /** Un mot plus long que sa case est coupé. */
+  isForced: boolean
+}
+
+const isBetter = (plan: Plan, best: Plan) => {
+  if (plan.pages !== best.pages) return plan.pages < best.pages
+  return plan.isForced === best.isForced ? plan.growth > best.growth * 1.03 : best.isForced
 }
 
 /** Cases pour une largeur donnée : texte mis en lignes, et place prise. */
@@ -95,6 +102,10 @@ class Cards {
     this.side = 11 * unit
   }
 
+  /** Une case au moins coupe un mot. */
+  get isForced() {
+    return [...this.#blocks.values()].some((block) => block.isForced)
+  }
   get padding() {
     return { x: 2.6 * this.#unit, y: 1.8 * this.#unit }
   }
@@ -155,41 +166,41 @@ class TreePlanner {
     this.#small = TEXT_SIZES[setup.textSize].small
   }
 
-  /** Pose une partie. Chaque case est au milieu de ses suivantes, et rien ne se touche. */
+  /** Pose une partie. Chaque case est au milieu de ses suivantes, et une petite branche se glisse à côté d'une grande. */
   lay(part: Pick<Part, 'root' | 'children' | 'open' | 'from' | 'next'>, cards: Cards): { spots: Spot[]; height: number } {
-    const spots: Spot[] = []
-    const visit = (node: PrintNode, column: number, top: number): { spot: Spot; height: number } => {
+    interface Branch {
+      spot: Spot
+      spots: Spot[]
+      /** Haut et bas de ce qui est dessiné dans chaque colonne, depuis celle de `spot`. */
+      edges: [top: number, bottom: number][]
+    }
+    const visit = (node: PrintNode, column: number): Branch => {
       const following = node === part.root ? part.children : part.open.has(node) ? node.children : []
       const isCut = !part.open.has(node) && node.children.length > 0
       const references = referencesOf(node, part, isCut, this.#tree.moreLabel, this.#small)
-      const own = cards.heightOf(node, references)
-      const spot: Spot = { node, column, top, height: own, text: cards.block(node, references), children: [] }
-      spots.push(spot)
-      let bottom = top
-      const middles: number[] = []
+      const height = cards.heightOf(node, references)
+      const spot: Spot = { node, column, top: -height / 2, height, text: cards.block(node, references), children: [] }
+      const spots = [spot]
+      const edges: Branch['edges'] = []
       for (const child of following) {
-        const { spot: placed, height } = visit(child, column + 1, bottom)
-        spot.children.push(placed)
-        middles.push(placed.top + placed.height / 2)
-        bottom += height + cards.rowGap
-      }
-      const below = following.length > 0 ? bottom - cards.rowGap - top : 0
-      if (below < own) {
-        // La case dépasse ses suivantes : elles se placent en face de son milieu.
-        const shift = (own - below) / 2
-        const move = (one: Spot) => {
-          one.top += shift
-          one.children.forEach(move)
+        const branch = visit(child, column + 1)
+        const shift = edges.length === 0 ? 0 : Math.max(...branch.edges.flatMap(([top], index) => (edges[index] ? [edges[index][1] + cards.rowGap - top] : [])))
+        for (const one of branch.spots) one.top += shift
+        for (const [index, [top, bottom]] of branch.edges.entries()) {
+          const own = edges[index]
+          edges[index] = own ? [own[0], Math.max(own[1], bottom + shift)] : [top + shift, bottom + shift]
         }
-        spot.children.forEach(move)
-        return { spot, height: own }
+        spots.push(...branch.spots)
+        spot.children.push(branch.spot)
       }
-      const middle = (middles[0]! + middles.at(-1)!) / 2
-      spot.top = Math.min(Math.max(top, middle - own / 2), top + below - own)
-      return { spot, height: below }
+      const middles = spot.children.map((one) => one.top + one.height / 2)
+      if (middles.length > 0) spot.top = (middles[0]! + middles.at(-1)!) / 2 - height / 2
+      return { spot, spots, edges: [[spot.top, spot.top + height], ...edges] }
     }
-    const { height } = visit(part.root, 1, 0)
-    return { spots, height }
+    const { spots, edges } = visit(part.root, 1)
+    const top = Math.min(...edges.map(([one]) => one))
+    for (const spot of spots) spot.top -= top
+    return { spots, height: Math.max(...edges.map(([, bottom]) => bottom)) - top }
   }
 
   /** Découpe l'arbre en parties qui tiennent chacune sur une page. undefined si une case est trop haute. */
@@ -271,10 +282,10 @@ class TreePlanner {
       width / Math.max(...placed.map((one) => one.left + cards.across(one.part.depth))),
       room / Math.max(...placed.map((one) => one.top + cards.head + one.part.height)),
     )
-    return { sheet, cards, pages: page, placed, growth }
+    return { sheet, cards, pages: page, placed, growth, isForced: cards.isForced }
   }
 
-  /** Le moins de pages, puis le plus grand texte. */
+  /** Le moins de pages, puis des mots entiers, puis le plus grand texte. */
   best(bandOf: (sheet: Sheet, isSingle: boolean) => number): Plan {
     const every = CARD_WIDTHS.map((width) => new Cards(width, this.#setup))
     for (const mode of MODES) {
@@ -285,7 +296,7 @@ class TreePlanner {
         for (const cards of every) {
           const plan = this.#plan(sheet, cards, band, mode)
           if (!plan || (mode === 'pages' && plan.pages === 1)) continue
-          if (!best || plan.pages < best.pages || (plan.pages === best.pages && plan.growth > best.growth * 1.03)) best = plan
+          if (!best || isBetter(plan, best)) best = plan
         }
       }
       if (best) return best
