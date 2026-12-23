@@ -133,6 +133,32 @@ export const shares = sqliteTable(
 )
 
 /** Réglages de l'application entière. */
+/** Connexions de Claude. Le jeton n'est jamais gardé, seulement son empreinte : lire la base ne permet pas de s'en servir. */
+export const claudeTokens = sqliteTable(
+  'claude_tokens',
+  {
+    id: text().primaryKey(),
+    userId: userId(),
+    name: text().notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    createdAt: integer('created_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    lastUsedAt: integer('last_used_at'),
+  },
+  (table) => [index('claude_tokens_user').on(table.userId)],
+)
+
+/** Arbres ouverts à une connexion de Claude. Un arbre qui n'y figure pas lui reste fermé. */
+export const claudeTokenTrees = sqliteTable(
+  'claude_token_trees',
+  {
+    treeId: treeId(),
+    tokenId: text('token_id').notNull().references(() => claudeTokens.id, { onDelete: 'cascade' }),
+    seesLiving: integer('sees_living', { mode: 'boolean' }).notNull().default(false),
+  },
+  (table) => [primaryKey({ columns: [table.treeId, table.tokenId] }), index('claude_token_trees_token').on(table.tokenId)],
+)
+
 export const settings = sqliteTable('settings', { key: text().primaryKey(), value: text().notNull() })
 
 /** Un import réussi. Le plus récent est celui en place. */

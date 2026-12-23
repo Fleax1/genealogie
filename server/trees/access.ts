@@ -1,8 +1,8 @@
-import { and, eq } from 'drizzle-orm'
+import { and, eq, gt } from 'drizzle-orm'
 import type { TreeAccess } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { shares, trees } from '../db/schema.ts'
-import { hasOwnSpace } from './queries.ts'
+import { claudeTokens, shares, trees } from '../db/schema.ts'
+import { hasOwnSpace, readClaudeTrees } from './queries.ts'
 
 declare const granted: unique symbol
 
@@ -38,4 +38,23 @@ export function openAllTrees(db: AppDatabase, userId: string): TreeScope[] {
   const own = hasOwnSpace(db, userId) ? db.select({ id: trees.id }).from(trees).where(eq(trees.ownerId, userId)).orderBy(trees.id).all() : []
   const shared = db.select().from(shares).where(eq(shares.userId, userId)).orderBy(shares.treeId).all()
   return [...own.map(({ id }) => grant(id, userId, OWNER)), ...shared.map(({ treeId, role, seesLiving }) => grant(treeId, userId, { role, seesLiving }))]
+}
+
+/** Connexion de Claude qui porte cette empreinte de jeton, si elle est encore valable et son compte encore autorisé. */
+export function findClaudeLink(db: AppDatabase, tokenHash: string, now = Date.now()): { id: string; lastUsedAt: number | null } | undefined {
+  const found = db.select().from(claudeTokens).where(and(eq(claudeTokens.tokenHash, tokenHash), gt(claudeTokens.expiresAt, now))).get()
+  return found && hasOwnSpace(db, found.userId) ? { id: found.id, lastUsedAt: found.lastUsedAt } : undefined
+}
+
+/**
+ * Arbres ouverts à une connexion de Claude, relus à chaque question. Il ne dépasse jamais les droits de son compte, ne lit que
+ * les arbres dont celui-ci est propriétaire, et n'en modifie aucun.
+ */
+export function openClaudeTrees(db: AppDatabase, linkId: string, now = Date.now()): TreeScope[] {
+  const link = db.select({ userId: claudeTokens.userId }).from(claudeTokens).where(and(eq(claudeTokens.id, linkId), gt(claudeTokens.expiresAt, now))).get()
+  if (!link) return []
+  return readClaudeTrees(db, linkId).flatMap(({ treeId, seesLiving }) => {
+    const scope = openTree(db, link.userId, treeId)
+    return scope?.role === 'owner' ? [grant(treeId, link.userId, { role: 'reader', seesLiving: seesLiving && scope.seesLiving })] : []
+  })
 }

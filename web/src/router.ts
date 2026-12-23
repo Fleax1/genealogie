@@ -4,6 +4,7 @@ import ActEntryPage from './pages/ActEntryPage.vue'
 import ActPage from './pages/ActPage.vue'
 import ActsPage from './pages/ActsPage.vue'
 import AscentPage from './pages/AscentPage.vue'
+import ClaudePage from './pages/ClaudePage.vue'
 import DescentPage from './pages/DescentPage.vue'
 import EmergencyPage from './pages/EmergencyPage.vue'
 import ExportPage from './pages/ExportPage.vue'
@@ -49,6 +50,7 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage },
     { path: '/arbres/:treeId(\\d+)/actes/:actId(\\d+)', name: 'act', component: ActPage },
     { path: '/compte', name: 'account', component: AccountPage },
+    { path: '/claude', name: 'claude', component: ClaudePage },
     // Une fois connecté, elle ramène à l'accueil : voir App.vue.
     { path: '/connexion', name: 'sign-in', component: SignInPage },
     // Lisible par tous, connecté ou non.

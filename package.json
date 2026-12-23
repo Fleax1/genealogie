@@ -8,6 +8,7 @@
   },
   "dependencies": {
     "@hono/node-server": "2.1.13",
+    "@modelcontextprotocol/server": "2.6.0",
     "age-encryption": "0.4.0",
     "better-auth": "1.7.31",
     "better-sqlite3": "13.2.0",
@@ -19,6 +20,7 @@
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@iconify-json/lucide": "1.2.168",
+    "@modelcontextprotocol/client": "2.6.0",
     "@nuxt/ui": "4.13.3",
     "@playwright/test": "1.66.1",
     "@types/better-sqlite3": "9.6.0",

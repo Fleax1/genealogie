@@ -102,6 +102,7 @@ async function removeTree() {
         <UButton color="neutral" variant="subtle" icon="i-lucide-user-round-plus" :to="{ name: 'share', params: { treeId } }">Partager</UButton>
         <UButton v-if="tree.import" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId } }">Historique</UButton>
         <UButton v-if="tree.import && !isEmpty" color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">Exporter</UButton>
+        <UButton v-if="tree.import && !isEmpty" color="neutral" variant="subtle" icon="i-lucide-plug" :to="{ name: 'claude', query: { arbre: treeId } }">Connecter Claude</UButton>
         <UButton color="neutral" variant="subtle" icon="i-lucide-pencil" @click="isEditing = true">Modifier</UButton>
         <UButton color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer</UButton>
       </div>

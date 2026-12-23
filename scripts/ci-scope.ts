@@ -39,15 +39,15 @@ const SAFE = [
   'docs/**',
   'web/src/**',
   'e2e/*.spec.ts',
-  // Dessin des arbres et mots affichés. Le serveur n'utilise aucun de ces fichiers, un test le vérifie.
+  // Dessin des arbres. Le serveur n'utilise aucun de ces fichiers, un test le vérifie.
   'core/{ascent,descent,family,link,wheel}-view{,.test}.ts',
-  'core/{family-block,kinship,missing-list,relationship,tree-drawing}{,.test}.ts',
+  'core/{family-block,tree-drawing}{,.test}.ts',
 ]
 /** Écrans de l'import et des accès, et ce qui relie la page au serveur. */
 const SENSITIVE = [
   'web/src/{App.vue,api.ts,main.ts,router.ts,session.ts,tree-data.ts,trees.ts}',
-  'web/src/pages/{Account,Emergency,Export,Import,Privacy,Share,SignIn}Page.vue',
-  'web/src/components/{ImportReport,JobProgress}.vue',
+  'web/src/pages/{Account,Claude,Emergency,Export,Import,Privacy,Share,SignIn}Page.vue',
+  'web/src/components/{ClaudeTreePicker,ImportReport,JobProgress}.vue',
 ]
 
 const matches = (path: string, patterns: string[]) => patterns.some((pattern) => matchesGlob(path, pattern))

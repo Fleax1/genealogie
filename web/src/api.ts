@@ -6,6 +6,7 @@ import type { BranchChoice } from '../../core/branch.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import type { Position } from '../../core/gazetteer.ts'
+import type { ClaudeLink, ClaudeLinkInput, ClaudeTreeAccess, NewClaudeLink } from '../../core/claude-link.ts'
 import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
@@ -89,6 +90,10 @@ export const api = {
   changeShare: (treeId: number, userId: string, change: Partial<ShareInput>) =>
     call<Share[]>('PATCH', `/trees/${treeId}/shares/${encodeURIComponent(userId)}`, change),
   removeShare: (treeId: number, userId: string) => call<Share[]>('DELETE', `/trees/${treeId}/shares/${encodeURIComponent(userId)}`),
+  listClaudeLinks: () => call<ClaudeLink[]>('GET', '/claude'),
+  createClaudeLink: (input: ClaudeLinkInput) => call<NewClaudeLink>('POST', '/claude', input),
+  changeClaudeLink: (id: string, trees: ClaudeTreeAccess[]) => call<ClaudeLink[]>('PATCH', `/claude/${encodeURIComponent(id)}`, { trees }),
+  cutClaudeLink: (id: string) => call<ClaudeLink[]>('DELETE', `/claude/${encodeURIComponent(id)}`),
   readReport: (id: number) => call<ImportReport | null>('GET', `/trees/${id}/report`),
   /** null tant qu'aucun fichier n'a été importé. */
   readCompactTree: (id: number) => call<CompactTree | null>('GET', `/trees/${id}/compact`),

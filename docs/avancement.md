@@ -10,6 +10,8 @@ Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propri�
 
 Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 13 à 18 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
 
+Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Lot 19 à tester. Lots 20 à 22 à faire.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
+
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
 | Lot | État |
@@ -34,6 +36,10 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 16. Actes, sources et transcriptions | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 17. Export GEDCOM 7, GDZ et 5.5.1 | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 18. Réimport avec comparaison | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 19. Connecter Claude, en lecture seule | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 20. Propositions de Claude et file de validation | À faire |
+| 21. Brouillons dans l'arbre | À faire |
+| 22. Connexion depuis claude.ai | À faire |
 
 ## Règles Git
 
@@ -63,7 +69,7 @@ Décision du propriétaire, 22 décembre 2026 : une petite correction ne lance q
 
 - `main` ne refait pas la série complète pour une version déjà au vert sur sa branche. Attends donc le vert de la branche, puis avance `main` sur le même commit, sans créer de commit de fusion.
 - Si `main` a bougé entre-temps, intègre-le dans la branche et attends de nouveau le vert.
-- `core/missing.ts` demande la série complète : le masquage des personnes vivantes s'en sert.
+- `core/missing.ts` demande la série complète : le masquage des personnes vivantes s'en sert. `core/missing-list.ts`, `core/relationship.ts` et `core/kinship.ts` aussi depuis le lot 19 : les réponses à Claude s'en servent.
 - Une version de `main` au vert est mise en ligne toute seule par la tâche « Mettre le site à jour » (`scripts/deploy.sh`), sauf si elle ne change que des documents. `/api/health` donne le commit en ligne. Détails dans `docs/mise-en-ligne.md`, étape 5.
 - La raison du choix est écrite dans le résumé de chaque lancement. « Run workflow », dans l'onglet Actions, lance la série complète à la main.
 
@@ -513,6 +519,49 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 - Reviens à l'état d'avant, puis regarde l'arbre.
 - Regarde l'écran de comparaison sur ton téléphone.
 
+## Lot 19. Connecter Claude, en lecture seule
+
+**Contenu**
+- Page « Connecter Claude », depuis l'accueil d'un arbre ou « Mon compte ». Un nom, les arbres choisis, et l'appli donne une commande à coller dans un terminal où Claude Code est installé.
+- Claude peut lister les arbres ouverts, chercher des personnes, lire une fiche avec ses sources et transcriptions, lister ce qui manque et où le chercher, lire une ascendance, trouver un lien de parenté et lire les statistiques.
+- Les personnes vivantes sont masquées pour lui. Un réglage par arbre permet de les montrer.
+- Une connexion se change ou se coupe à tout moment, avec effet immédiat. L'appli dit quand elle a servi pour la dernière fois.
+
+**Critères de fin**
+- Aucun outil ne modifie quoi que ce soit : la base est identique avant et après.
+- Le jeton n'ouvre que les arbres choisis, et aucune autre route de l'appli. La session d'un navigateur n'ouvre pas la porte de Claude.
+- Aucune réponse ne cite une personne vivante quand elles sont masquées.
+
+**À vérifier par toi**
+- Dans un arbre, clique sur « Connecter Claude », crée la connexion et colle la commande dans un terminal.
+- Lance Claude Code et demande « Quels sont mes arbres ? », puis « Quels ancêtres directs n'ont pas de date de décès, et où chercher ? ».
+- Demande-lui une personne vivante de l'arbre : il ne doit pas la trouver.
+- Coupe la connexion, puis repose une question : Claude ne doit plus avoir accès.
+
+## Lot 20. Propositions de Claude et file de validation
+
+**Contenu**
+- Claude propose une personne, un événement, une filiation, une source, une note ou une transcription. Rien n'entre dans l'arbre officiel.
+- Chaque proposition montre l'avant et l'après, sa justification et sa source. Elles sont groupées par séance, avec un résumé.
+- Tu valides, tu corriges ou tu refuses avec un motif, que Claude peut relire. Il peut corriger ou retirer ses propres propositions.
+- Une proposition devenue fausse, car la fiche a changé, est signalée. Une proposition qui dépend d'une autre le dit.
+- Une validation figure dans l'historique et s'annule.
+
+## Lot 21. Brouillons dans l'arbre
+
+**Contenu**
+- Les propositions s'affichent en pointillés dans les arbres dessinés et sur les fiches, avec un bouton pour les masquer.
+- Elles se valident depuis l'arbre ou la fiche, une par une ou toute une lignée.
+- Elles restent hors des statistiques, des exports et de la vue des lecteurs.
+
+## Lot 22. Connexion depuis claude.ai
+
+**Contenu**
+- La même connexion depuis claude.ai et son application mobile, sans terminal. claude.ai demande une vraie page d'autorisation (OAuth) : le jeton du lot 19 ne suffit pas.
+- Mêmes garanties : arbres choisis, personnes vivantes masquées, coupure immédiate.
+
+Les pistes et les dossiers d'énigme restent en phase 6, les contributeurs en phase 5.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -734,6 +783,18 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
   - une personne gardée alors que le fichier ne l'a plus est ensuite traitée comme une saisie de l'appli ;
   - le retour efface les modifications faites depuis l'import, après un avertissement qui donne leur nombre. Un seul retour possible, jusqu'à l'import suivant ;
   - les lieux placés à la main sur la carte ne changent ni à l'import, ni au retour.
+
+- **Porte de Claude** (lot 19) : `/api/mcp`, protocole MCP. `core/claude.ts` prépare les réponses avec les règles existantes, `server/claude/` les sert. L'arbre passe d'abord par le même masquage que pour un invité.
+- **Dépendances** (lot 19) : `@modelcontextprotocol/server`, la bibliothèque officielle du protocole, qui suit ses versions à notre place. `@modelcontextprotocol/client` sert seulement aux tests, pour poser les questions comme Claude Code.
+- **Jeton** (lot 19) : 256 bits de hasard, montré une seule fois. La base n'en garde que l'empreinte (tables `claude_tokens` et `claude_token_trees`, migration 0011). Les sauvegardes chiffrées ne contiennent pas les connexions : après une restauration, il faut les recréer.
+- Le contenu des questions et des réponses n'est pas journalisé.
+- Choix par défaut du lot 19, à confirmer par le propriétaire :
+  - seul un compte qui a ses propres arbres connecte Claude, et seulement à ceux-là : un invité ne le peut pas ;
+  - une connexion dure un an, dix au plus par compte ;
+  - elle est en lecture seule, et le restera : les propositions du lot 20 iront en brouillon ;
+  - Claude lit les sources et les transcriptions, mais ne reçoit pas les images ;
+  - il rend 50 personnes au plus à la fois, et une note longue est coupée, sauf s'il demande le texte entier ;
+  - un nouvel arbre n'est jamais ouvert d'office à une connexion existante.
 
 ## Constats sur les fichiers du propriétaire
 

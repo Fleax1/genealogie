@@ -7,6 +7,7 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
+import { MAX_CLAUDE_LINKS, readClaudeTrees, readLinkName, type NewClaudeLink } from '../core/claude-link.ts'
 import { readActEdit } from '../core/act-entry.ts'
 import { EditError, readEdit, readLine } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
@@ -28,6 +29,7 @@ import {
 } from '../core/trees.ts'
 import { AUTH_ROUTES, type Auth } from './auth/auth.ts'
 import type { BackupService } from './backup/service.ts'
+import { createClaudeDoor, hashToken, newToken } from './claude/link.ts'
 import { isLoopback } from './config.ts'
 import { whenFree, type AppDatabase } from './db/database.ts'
 import type { ExportJobs } from './exports/jobs.ts'
@@ -38,14 +40,16 @@ import { discardPhoto, MAX_PHOTO_SIZE, PhotoError, storePhoto } from './photo-fi
 import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
-import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readContact, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
   addFirstPerson,
   addPhoto,
   authorizeAccount,
+  changeClaudeLink,
   changeShare,
+  createClaudeLink,
   createTree,
   deleteGuest,
   deleteTree,
@@ -57,6 +61,7 @@ import {
   markField,
   placeOnMap,
   removeShare,
+  revokeClaudeLink,
   revokeSessions,
   saveContact,
   undoChange,
@@ -233,6 +238,10 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     return c.json(report, report.status === 'ok' ? 200 : 503)
   })
 
+  // Claude, avec son jeton. Hors des sessions : ni l'un ni l'autre n'ouvre la porte de l'autre.
+  const claudeDoor = createClaudeDoor(db, shields)
+  api.all('/mcp', (c) => claudeDoor(c.req.raw))
+
   // Tout ce qui suit demande d'être connecté.
   api.use(async (c, next) => {
     const session = await readSession(c)
@@ -296,6 +305,31 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     const sessionId = c.get('sessionId')
     if (sessionId !== undefined) await whenFree(() => revokeSessions(db, c.get('userId'), { except: sessionId }))
     return c.body(null, 204)
+  })
+
+  // Connexions de Claude. Le jeton n'apparaît que dans la réponse à la création.
+  api.use('/claude', ownerOnly)
+  api.use('/claude/*', ownerOnly)
+  api.get('/claude', (c) => c.json(readClaudeLinks(db, c.get('userId'))))
+  api.post('/claude', async (c) => {
+    const [userId, body] = [c.get('userId'), await readJson(c)]
+    const [name, trees] = [readLinkName(body.name), readClaudeTrees(body.trees)]
+    if (name === undefined || !trees) return c.json({ error: 'Donne un nom à cette connexion et choisis au moins un arbre.' }, 400)
+    const token = newToken()
+    const outcome = await whenFree(() => createClaudeLink(db, userId, { name, trees }, hashToken(token)))
+    if (outcome === 'full') return c.json({ error: `Tu as déjà ${MAX_CLAUDE_LINKS} connexions. Coupes-en une avant d’en créer une autre.` }, 409)
+    if (outcome === 'refused') return c.json({ error: 'Un de ces arbres n’existe pas.' }, 404)
+    return c.json<NewClaudeLink>({ token, links: readClaudeLinks(db, userId) }, 201)
+  })
+  api.patch('/claude/:linkId', async (c) => {
+    const trees = readClaudeTrees((await readJson(c)).trees)
+    if (!trees) return c.json({ error: 'Choisis au moins un arbre, ou coupe la connexion.' }, 400)
+    const isDone = await whenFree(() => changeClaudeLink(db, c.get('userId'), c.req.param('linkId'), trees))
+    return isDone ? c.json(readClaudeLinks(db, c.get('userId'))) : c.json({ error: 'Cette connexion ou un de ces arbres n’existe plus.' }, 404)
+  })
+  api.delete('/claude/:linkId', async (c) => {
+    const isDone = await whenFree(() => revokeClaudeLink(db, c.get('userId'), c.req.param('linkId')))
+    return isDone ? c.json(readClaudeLinks(db, c.get('userId'))) : c.json({ error: 'Cette connexion est déjà coupée.' }, 404)
   })
 
   // Contrôle d'accès de toutes les routes d'un arbre, présentes et à venir.

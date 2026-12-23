@@ -6,7 +6,7 @@ import { INVITATION_DAYS } from '../../../core/sharing.ts'
 import { api } from '../api.ts'
 
 /** Chaque phrase décrit ce que fait le code. À relire quand la connexion, le partage ou les sauvegardes changent. */
-const UPDATED = '22 décembre 2026'
+const UPDATED = '23 décembre 2026'
 
 const contact = shallowRef<Contact>()
 onMounted(async () => {
@@ -52,14 +52,21 @@ onMounted(async () => {
       <h2>Si tu figures dans un arbre</h2>
       <p>
         Un arbre peut contenir des noms, des dates, des lieux, des métiers, des liens de famille, des notes, des sources et des photos. Ils viennent d’un fichier importé, ou d’une saisie dans l’application, pour l’histoire de sa famille.
-        Seules les personnes qu’il invite peuvent les voir, après connexion.
+        Seules les personnes qu’il invite peuvent les voir, après connexion, et Claude s’il le connecte, comme expliqué plus bas.
       </p>
       <p>Pour chaque invité, le propriétaire choisit si les informations des personnes vivantes sont visibles ou masquées. Tu peux lui demander de masquer, corriger ou retirer ce qui te concerne, même si tu n’as pas de compte.</p>
+
+      <h2>Si Claude est connecté à un arbre</h2>
+      <p>
+        Le propriétaire d’un arbre peut laisser Claude, un assistant fourni par Anthropic, lire cet arbre pour l’aider dans ses recherches.
+        Ce que Claude lit pour répondre est alors envoyé à Anthropic. Rien ne part si le propriétaire n’a pas ouvert cette connexion.
+      </p>
+      <p>Les personnes vivantes sont masquées pour Claude, sauf si le propriétaire choisit de les montrer pour un arbre. Claude ne peut rien modifier, et la connexion peut être coupée à tout moment.</p>
 
       <h2>Où sont les données, et combien de temps</h2>
       <ul>
         <li>Les données sont sur un serveur loué par le propriétaire. La liaison avec ton navigateur est chiffrée.</li>
-        <li>Une invitation sans réponse est effacée après {{ INVITATION_DAYS }} jours. Une connexion se termine au bout de 30 jours.</li>
+        <li>Une invitation sans réponse est effacée après {{ INVITATION_DAYS }} jours. Une connexion se termine au bout de 30 jours, celle de Claude au bout d’un an.</li>
         <li>Ton compte est effacé dès que plus aucun arbre n’est partagé avec toi, ou quand tu choisis « Supprimer mon accès » dans « Mon compte ».</li>
         <li>Si le propriétaire t’a autorisé à créer tes propres arbres, ton compte et ces arbres restent enregistrés jusqu’à ce que tu les supprimes ou que tu lui demandes de les effacer.</li>
         <li>Quand une fiche est modifiée, sa version précédente et l’auteur du changement restent dans l’historique de l’arbre. Seuls le propriétaire et les personnes qui peuvent modifier l’arbre le lisent. Il est effacé avec l’arbre.</li>

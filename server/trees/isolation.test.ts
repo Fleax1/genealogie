@@ -56,7 +56,7 @@ describe('étanchéité', () => {
     const { withTree, without } = schemaTables()
     expect(withTree.map(({ name }) => name).sort()).toEqual([...TREE_TABLES].sort())
     expect(withTree.every(({ isRequired }) => isRequired)).toBe(true)
-    expect(without.sort()).toEqual(['accounts', 'sessions', 'settings', 'trees', 'users', 'verifications'])
+    expect(without.sort()).toEqual(['accounts', 'claude_tokens', 'sessions', 'settings', 'trees', 'users', 'verifications'])
   })
 
   it('aucune requête ne touche une table d’arbre sans identifiant d’arbre', async () => {
@@ -105,6 +105,10 @@ describe('étanchéité', () => {
     expect(readCompactTree(server.db, shared, shields)!.people.some(({ isHidden }) => isHidden)).toBe(true)
     removeShare(server.db, scope, guest!.userId)
     await server.report(id)
+    const { token } = (await server.call('POST', '/claude', { name: 'Essai', trees: [{ treeId: id }] })).body
+    const question = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_person', arguments: { treeId: id, personId: anne } } }
+    const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }
+    expect(await (await server.app.request('/api/mcp', { method: 'POST', headers, body: JSON.stringify(question) })).text()).toContain('Anne Fictif')
     await server.details(id, (await server.people(id, 'rose'))[0]!.id)
     await server.call('GET', '/search?q=jean')
     const { id: media } = server.db.$client.prepare(`SELECT id FROM records WHERE kind = 'OBJE'`).get() as { id: number }
@@ -114,8 +118,8 @@ describe('étanchéité', () => {
     await server.call('DELETE', `/trees/${id}`)
 
     // Les accès se lisent par utilisateur, avant de savoir quels arbres lui sont ouverts, et se suppriment avec lui.
-    const byUser = queries.filter((query) => query.includes('"shares"') && !query.startsWith('insert') && !query.includes('"tree_id" = ?'))
-    expect(byUser.filter((query) => !/"shares"\."user_id" = \?|not exists/.test(query))).toEqual([])
+    const byUser = queries.filter((query) => /"(shares|claude_token_trees)"/.test(query) && !query.startsWith('insert') && !query.includes('"tree_id" = ?'))
+    expect(byUser.filter((query) => !/"shares"\."user_id" = \?|"claude_token_trees"\."token_id" = \?|not exists/.test(query))).toEqual([])
     const touching = queries.filter((query) => !byUser.includes(query)).filter((query) => TREE_TABLES.some((table) => query.includes(`"${table}"`)))
     for (const table of TREE_TABLES) {
       expect(touching.some((query) => query.includes(`"${table}"`)), table).toBe(true)

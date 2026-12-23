@@ -1,11 +1,12 @@
 import { and, asc, count, desc, eq, gt, inArray } from 'drizzle-orm'
 import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact } from '../../core/account.ts'
+import type { ClaudeLink, ClaudeTreeAccess } from '../../core/claude-link.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { isOwner, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, changes, events, exemptions, imports, individuals, names, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
+import { accounts, changes, claudeTokens, claudeTokenTrees, events, exemptions, imports, individuals, names, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
@@ -114,6 +115,19 @@ export const readRootId = (db: AppDatabase, { treeId }: TreeScope): number | nul
 /** Personnes dont une information est ignorée. */
 export const readMarkedIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>
   db.selectDistinct({ id: exemptions.individualId }).from(exemptions).where(eq(exemptions.treeId, treeId)).all().map(({ id }) => id)
+
+/** Change dès qu'une information est ignorée ou de nouveau signalée. */
+export const readMarksPrint = (db: AppDatabase, { treeId }: TreeScope): string =>
+  db.select({ id: exemptions.individualId, field: exemptions.field }).from(exemptions).where(eq(exemptions.treeId, treeId))
+    .orderBy(asc(exemptions.individualId), asc(exemptions.field)).all().map(({ id, field }) => `${id}.${field}`).join()
+
+/** Connexions de Claude d'un compte, dans l'ordre de leur création. */
+export function readClaudeLinks(db: AppDatabase, userId: string, now = Date.now()): ClaudeLink[] {
+  const links = db.select().from(claudeTokens).where(and(eq(claudeTokens.userId, userId), gt(claudeTokens.expiresAt, now))).orderBy(asc(claudeTokens.createdAt), asc(claudeTokens.id)).all()
+  return links.map(({ id, name, createdAt, expiresAt, lastUsedAt }) => ({ id, name, createdAt, expiresAt, lastUsedAt, trees: readClaudeTrees(db, id) }))
+}
+export const readClaudeTrees = (db: AppDatabase, tokenId: string): ClaudeTreeAccess[] =>
+  db.select({ treeId: claudeTokenTrees.treeId, seesLiving: claudeTokenTrees.seesLiving }).from(claudeTokenTrees).where(eq(claudeTokenTrees.tokenId, tokenId)).orderBy(asc(claudeTokenTrees.treeId)).all()
 
 /** Invités d'un arbre, dans l'ordre des invitations. */
 export function readShares(db: AppDatabase, { treeId }: TreeScope, now = Date.now()): Share[] {

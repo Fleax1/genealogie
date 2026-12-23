@@ -23,7 +23,7 @@ export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
 /** Tables qui portent des données d'arbre, avec leur colonne d'identifiant d'arbre. */
 export const TREE_TABLES = [
-  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'place_positions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records', 'import_bases', 'tree_snapshots',
+  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'place_positions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records', 'import_bases', 'tree_snapshots', 'claude_token_trees',
 ] as const
 
 /** Formulaire d'envoi d'une photo, comme celui du navigateur. */

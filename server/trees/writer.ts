@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Contact } from '../../core/account.ts'
+import { CLAUDE_LINK_DAYS, MAX_CLAUDE_LINKS, type ClaudeLinkInput, type ClaudeTreeAccess } from '../../core/claude-link.ts'
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
 import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
@@ -20,6 +21,8 @@ import {
   associations,
   changeRecords,
   changes,
+  claudeTokens,
+  claudeTokenTrees,
   events,
   exemptions,
   familyMembers,
@@ -63,8 +66,9 @@ const saveSetting = (tx: Writer, key: string, value: string) =>
 const readSetting = (tx: Writer, key: string) => tx.select({ value: settings.value }).from(settings).where(eq(settings.key, key)).get()?.value
 const ownsTree = (tx: Writer, userId: string) => tx.select({ id: trees.id }).from(trees).where(eq(trees.ownerId, userId)).get() !== undefined
 
-/** Un compte Google ne sert plus à ouvrir cet espace, et ses appareils sont déconnectés. */
+/** Un compte Google ne sert plus à ouvrir cet espace : ses appareils et ses connexions de Claude sont déconnectés. */
 function disconnectGoogle(tx: Writer, userId: string): void {
+  tx.delete(claudeTokens).where(eq(claudeTokens.userId, userId)).run()
   tx.delete(accounts).where(eq(accounts.userId, userId)).run()
   tx.delete(sessions).where(eq(sessions.userId, userId)).run()
 }
@@ -78,6 +82,7 @@ function openSpace(tx: Writer, email: string): void {
 /** À appeler une fois l'adresse retirée de la liste. Ses arbres restent, et ceux qu'on partage avec elle aussi. */
 function closeSpace(tx: Writer, email: string): void {
   const user = readUserByEmail(tx, email)
+  if (user) tx.delete(claudeTokens).where(eq(claudeTokens.userId, user.id)).run()
   if (user && !tx.select({ one: sql`1` }).from(shares).where(eq(shares.userId, user.id)).get()) disconnectGoogle(tx, user.id)
   forgetGuestsWithoutTree(tx)
 }
@@ -236,6 +241,51 @@ export function saveContact(db: AppDatabase, { name, email }: Contact): void {
   )
 }
 
+/** Claude ne reçoit que les arbres de ce compte, jamais ceux qu'on partage avec lui. */
+const ownsAll = (tx: Writer, userId: string, list: readonly ClaudeTreeAccess[]): boolean => {
+  const own = new Set(tx.select({ id: trees.id }).from(trees).where(eq(trees.ownerId, userId)).all().map(({ id }) => id))
+  return hasOwnSpace(tx, userId) && list.every(({ treeId }) => own.has(treeId))
+}
+function saveClaudeTrees(tx: Writer, tokenId: string, list: readonly ClaudeTreeAccess[]): void {
+  tx.delete(claudeTokenTrees).where(eq(claudeTokenTrees.tokenId, tokenId)).run()
+  for (const { treeId, seesLiving } of list) tx.insert(claudeTokenTrees).values({ treeId, tokenId, seesLiving }).run()
+}
+
+/** Ouvre des arbres à Claude. Seule l'empreinte de son jeton est gardée. */
+export function createClaudeLink(db: AppDatabase, userId: string, { name, trees: list }: ClaudeLinkInput, tokenHash: string): 'done' | 'full' | 'refused' {
+  return db.transaction(
+    (tx) => {
+      if (!ownsAll(tx, userId, list)) return 'refused'
+      if (tx.select({ id: claudeTokens.id }).from(claudeTokens).where(eq(claudeTokens.userId, userId)).all().length >= MAX_CLAUDE_LINKS) return 'full'
+      const [id, now] = [randomUUID(), Date.now()]
+      tx.insert(claudeTokens).values({ id, userId, name, tokenHash, createdAt: now, expiresAt: now + CLAUDE_LINK_DAYS * DAY }).run()
+      saveClaudeTrees(tx, id, list)
+      return 'done'
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Change les arbres d'une connexion, avec effet immédiat. Faux si elle n'existe plus, ou si l'un des arbres n'est pas à ce compte. */
+export function changeClaudeLink(db: AppDatabase, userId: string, id: string, list: readonly ClaudeTreeAccess[]): boolean {
+  return db.transaction(
+    (tx) => {
+      const known = tx.select({ id: claudeTokens.id }).from(claudeTokens).where(and(eq(claudeTokens.id, id), eq(claudeTokens.userId, userId))).get()
+      if (!known || !ownsAll(tx, userId, list)) return false
+      saveClaudeTrees(tx, id, list)
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Coupe une connexion : son jeton ne vaut plus rien, dès maintenant. */
+export const revokeClaudeLink = (db: AppDatabase, userId: string, id: string): boolean =>
+  db.delete(claudeTokens).where(and(eq(claudeTokens.id, id), eq(claudeTokens.userId, userId))).run().changes > 0
+
+export const touchClaudeLink = (db: AppDatabase, id: string, now: number): void =>
+  void db.update(claudeTokens).set({ lastUsedAt: now }).where(eq(claudeTokens.id, id)).run()
+
 /** Efface les invitations restées sans réponse et les connexions terminées. */
 export function forgetExpired(db: AppDatabase, now = Date.now()): void {
   db.transaction(
@@ -245,6 +295,7 @@ export function forgetExpired(db: AppDatabase, now = Date.now()): void {
       forgetGuestsWithoutTree(tx)
       tx.delete(sessions).where(lte(sessions.expiresAt, new Date(now))).run()
       tx.delete(verifications).where(lte(verifications.expiresAt, new Date(now))).run()
+      tx.delete(claudeTokens).where(lte(claudeTokens.expiresAt, now)).run()
     },
     { behavior: 'immediate' },
   )
@@ -278,6 +329,7 @@ export function forgetSessions(db: AppDatabase): void {
   db.$client.pragma('secure_delete = ON')
   db.delete(sessions).run()
   db.delete(verifications).run()
+  db.delete(claudeTokens).run()
 }
 
 export function createTree(db: AppDatabase, userId: string, input: TreeInput): number {

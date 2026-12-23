@@ -99,6 +99,11 @@ onMounted(() => (hasAccount.value ? run('load', load) : undefined))
           </li>
         </ul>
       </section>
+      <section v-if="isOwner" class="space-y-3" aria-labelledby="claude">
+        <h2 id="claude" class="text-lg font-semibold text-highlighted">Claude</h2>
+        <p class="max-w-prose text-muted">Laisse Claude Code lire tes arbres pour répondre à tes questions, et coupe cet accès quand tu veux.</p>
+        <UButton color="neutral" variant="subtle" icon="i-lucide-plug" :to="{ name: 'claude' }">Connecter Claude</UButton>
+      </section>
       <section v-if="backup" class="space-y-3" aria-labelledby="backup">
         <h2 id="backup" class="text-lg font-semibold text-highlighted">Sauvegarde</h2>
         <p class="inline-flex items-center gap-3 rounded-lg bg-elevated px-4 py-2.5 text-sm text-toned">

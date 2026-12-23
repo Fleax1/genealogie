@@ -159,7 +159,7 @@ sudo docker run --rm -it -v NOM_DU_VOLUME:/data -v /chemin/de/l/archive:/archive
 sudo docker run --rm -v NOM_DU_VOLUME:/data ghcr.io/fleax1/genealogie:latest sh -c 'mv /data/restauration/* /data/ && rmdir /data/restauration'
 ```
 
-Relance l'application, compare les nombres, puis efface `/data/ancien` quand tout est vérifié. Une restauration ferme toutes les sessions : il faut se reconnecter.
+Relance l'application, compare les nombres, puis efface `/data/ancien` quand tout est vérifié. Une restauration ferme toutes les sessions et les connexions de Claude : il faut se reconnecter et les recréer.
 
 Sans l'appli, une archive se lit aussi avec les outils courants : `age -d -i cle.txt archive.tar.gz.age | tar xz`.
 
@@ -167,7 +167,7 @@ Sans l'appli, une archive se lit aussi avec les outils courants : `age -d -i cle
 
 - **Google est inaccessible, ou ton compte est perdu** : lien de secours, étape 7, point 3. Il dure 15 minutes et sert une fois.
 - **Compte Google perdu pour de bon** : dans `OWNER_EMAIL`, remplace son adresse par une nouvelle, jamais utilisée dans l'appli, et redéploie. Le nouveau compte reçoit les arbres du premier, qui perd l'accès.
-- **Un appareil perdu** : « Mon compte », « Déconnecter ». Une session dure 30 jours au plus.
+- **Un appareil perdu** : « Mon compte », « Déconnecter ». Une session dure 30 jours au plus. Si Claude y était connecté : « Connecter Claude », « Couper ».
 
 ## 11. Ajouter un compte et inviter
 
