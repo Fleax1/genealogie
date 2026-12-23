@@ -2,6 +2,7 @@ import type { CompactEvent, CompactFamily, CompactPerson, TreeIndex } from './co
 import type { GedcomStructure } from './gedcom/model.ts'
 import { readRecord } from './gedcom/project.ts'
 import { lifespan, yearLabel } from './lifespan.ts'
+import type { Ref } from './proposals.ts'
 import { BIRTH_TAGS, DEATH_TAGS, eventFrom, hasHappened } from './missing.ts'
 
 /**
@@ -29,6 +30,12 @@ export interface DraftTree {
   proposals: DraftProposal[]
 }
 
+/** Numéros gardés pour les fiches d'une même proposition. */
+const DRAFT_IDS = 1000
+/** Un numéro négatif ne rencontre jamais une vraie fiche, et ne change pas quand d'autres propositions sont tranchées. */
+export const draftId = (proposalId: number, rank: number): number => -(proposalId * DRAFT_IDS + rank)
+/** Une personne telle qu'une proposition la cite : dans l'arbre, ou ajoutée par une autre proposition. */
+export const refOf = (id: number): Ref => (id < 0 ? { proposal: Math.floor(-id / DRAFT_IDS) } : { id })
 /** Une personne proposée n'a pas de fiche à ouvrir. */
 export const isDraftId = (id: number | undefined): boolean => id !== undefined && id < 0
 

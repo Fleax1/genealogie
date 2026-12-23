@@ -14,11 +14,11 @@ import { EditError, isFields, isRank, readEdit, readLine, readText } from '../co
 import { isPosition } from '../core/gazetteer.ts'
 import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit } from '../core/photos.ts'
-import { MAX_PENDING, REFUSAL_MAX } from '../core/proposals.ts'
+import { MAX_PENDING, readProposal, REFUSAL_MAX, type SentProposal } from '../core/proposals.ts'
 import { readBranch } from '../core/branch.ts'
 import { isExportFormat } from '../core/gedcom/export.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
-import { canEdit, canModify, isOwner, isShareRole, readEmail, type ShareInput, type TreeAccess } from '../core/sharing.ts'
+import { canEdit, canModify, canPropose, isOwner, isShareRole, readEmail, seesProposals, type ShareInput, type TreeAccess } from '../core/sharing.ts'
 import {
   isTreeColor,
   isTreeStatus,
@@ -55,6 +55,7 @@ import {
   changeClaudeLink,
   changeShare,
   claudeLinkObstacle,
+  contribute,
   createClaudeLink,
   createTree,
   deleteGuest,
@@ -76,6 +77,7 @@ import {
   undoChange,
   updateTree,
   withdrawAccount,
+  withdrawProposals,
   type EditOutcome,
   type TreeChange,
 } from './trees/writer.ts'
@@ -124,8 +126,10 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['POST', /^\/people\/\d+\/(photos|photo-edits|portrait)$/, canModify],
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
-  ['GET', /^\/proposals$/, canModify],
-  ['GET', /^\/drafts$/, canModify],
+  ['GET', /^\/proposals$/, seesProposals],
+  ['GET', /^\/drafts$/, seesProposals],
+  ['POST', /^\/proposals$/, canPropose],
+  ['POST', /^\/proposals\/withdraw$/, canPropose],
   ['POST', /^\/proposals\/(accept|refuse|\d+\/reopen)$/, canModify],
 ]
 
@@ -209,7 +213,7 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
   const shields = new Shields()
   const search = new TreeSearch(db, shields)
   // L'aperçu d'un import cite des personnes : il n'est pas pour les invités.
-  const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope, shields), proposals: canModify(scope) ? countPending(db, scope) : 0, job: isOwner(scope) ? jobs.get(scope) : null })
+  const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope, shields), proposals: seesProposals(scope) ? countPending(db, scope) : 0, job: isOwner(scope) ? jobs.get(scope) : null })
 
   const isHidden = (scope: TreeScope, personId: number | undefined) => personId !== undefined && (shields.of(db, scope)?.living.has(personId) ?? false)
 
@@ -618,9 +622,24 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     return answerEdit(c, outcome, 'Cette fiche a changé depuis. Annule d’abord les changements plus récents.')
   })
 
-  // Propositions de Claude. Seule une session de l'application les tranche : le jeton de Claude n'ouvre aucune de ces routes.
+  // Propositions de Claude et des proches. Seule une session de l'application les tranche : le jeton de Claude n'ouvre aucune de ces routes.
   api.get('/trees/:treeId/proposals', compress(), (c) => c.json(readProposals(db, c.get('scope'), c.req.query('view') === 'decided' ? 'decided' : 'pending')))
   api.get('/trees/:treeId/drafts', compress(), (c) => c.json(readDrafts(db, c.get('scope'))))
+  // Un proche propose. Rien n'entre dans l'arbre : sa proposition rejoint la file.
+  api.post('/trees/:treeId/proposals', refuseDuringImport, async (c) => {
+    const [scope, body] = [c.get('scope'), await readJson(c)]
+    if (!canPropose(scope)) return c.json({ error: 'Tu peux modifier cet arbre directement.' }, 409)
+    const [proposal, { replaces }] = [readProposal(body.proposal), body]
+    if (!proposal || (replaces !== undefined && !isRank(replaces))) return c.json({ error: 'Cette proposition n’est pas valide.' }, 400)
+    const { id, title } = await whenFree(() => contribute(db, scope, proposal, replaces))
+    return c.json<SentProposal>({ tree: summary(scope), id, title }, replaces === undefined ? 201 : 200)
+  })
+  api.post('/trees/:treeId/proposals/withdraw', async (c) => {
+    const [scope, { ids }] = [c.get('scope'), await readJson(c)]
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_PENDING || !ids.every(isRank)) return c.json({ error: 'Cette demande n’est pas comprise.' }, 400)
+    const isDone = canPropose(scope) && (await whenFree(() => withdrawProposals(db, scope, ids as number[])))
+    return isDone ? c.json(summary(scope)) : c.json({ error: 'Cette proposition n’est plus en attente.' }, 409)
+  })
   api.post('/trees/:treeId/proposals/accept', refuseDuringImport, async (c) => {
     const { proposals: list, correction } = await readJson(c)
     const isValid = Array.isArray(list) && list.length > 0 && list.length <= MAX_PENDING && list.every((one) => isFields(one) && isRank(one.id) && typeof one.revision === 'string')

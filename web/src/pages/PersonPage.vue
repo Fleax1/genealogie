@@ -5,7 +5,7 @@ import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
 import { lifePath } from '../../../core/map-events.ts'
 import { displayName } from '../../../core/names.ts'
-import { canEdit, canModify } from '../../../core/sharing.ts'
+import { canEdit, canModify, canPropose } from '../../../core/sharing.ts'
 import DeletePerson from '../components/DeletePerson.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonDisc from '../components/PersonDisc.vue'
@@ -31,6 +31,7 @@ const { chooseRoot } = useRoot(treeId)
 const sheet = useTemplateRef('sheet')
 const isDeleting = ref(false)
 const mayModify = computed(() => summary.value && canModify(summary.value.access))
+const mayPropose = computed(() => summary.value && canPropose(summary.value.access))
 const hasPlaces = computed(() => tree.value && lifePath(tree.value, personId.value).length > 0)
 const isRoot = computed(() => summary.value?.root?.id === personId.value)
 
@@ -87,6 +88,7 @@ watchEffect(() => {
           <UButton v-if="hasChildren(tree, personId)" color="neutral" variant="subtle" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId } }">Voir sa descendance</UButton>
           <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
           <UButton v-if="hasPlaces" color="neutral" variant="subtle" icon="i-lucide-map" :to="{ name: 'map', params: { treeId }, query: { personne: personId } }">Voir sur la carte</UButton>
+          <UButton v-if="mayPropose" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Proposer un nom</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-image-plus" @click="sheet?.addPhoto()">Ajouter une photo</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId }, query: { personne: personId } }">Saisir un acte</UButton>

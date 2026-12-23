@@ -17,7 +17,8 @@ const tree = computed(() => trees.value.find(({ id }) => id === treeId))
 
 const ROLE_HELP: Record<ShareRole, string> = {
   reader: 'Consulter les arbres dessinés, les fiches, les photos et la recherche, sans rien changer.',
-  editor: 'La même chose, plus modifier les fiches, choisir l’individu racine et ignorer une information introuvable. Tu retrouves et annules ses changements dans l’historique.',
+  contributor: 'La même chose, plus proposer des changements depuis les fiches. Rien n’entre dans l’arbre avant ta validation, ou celle d’une personne qui peut modifier.',
+  editor: 'Tout consulter, modifier les fiches, choisir l’individu racine et ignorer une information introuvable. Tu retrouves et annules ses changements dans l’historique.',
 }
 const roleItems = SHARE_ROLES.map((value) => ({ value, label: ACCESS_LABELS[value], description: ROLE_HELP[value] }))
 const roleChoices = SHARE_ROLES.map((value) => ({ value, label: ACCESS_LABELS[value] }))
@@ -112,7 +113,7 @@ const stateOf = ({ state, expiresAt }: Share) => {
         <URadioGroup v-model="role" legend="Ce que cette personne peut faire" :items="roleItems" variant="card" />
         <USwitch v-model="seesLiving" label="Afficher les personnes vivantes" :description="seesLiving ? 'Leurs noms, dates, lieux, notes et photos sont visibles.' : 'Elles apparaissent comme « Personne vivante », sans aucune information.'" />
         <USwitch v-model="canDownload" label="Autoriser le téléchargement de l’arbre" :description="canDownload ? `Cette personne peut garder une copie dans un fichier, avec seulement ce qu’elle voit ici${seesLiving ? '' : ', donc sans information sur les personnes vivantes'}. Un fichier téléchargé ne peut plus être repris.` : 'L’arbre se consulte seulement dans l’appli.'" />
-        <p v-if="role === 'editor' && !seesLiving" class="text-sm text-muted">Sans les personnes vivantes, cette personne ne peut pas modifier les fiches : une partie lui est cachée.</p>
+        <p v-if="role !== 'reader' && !seesLiving" class="text-sm text-muted">Sans les personnes vivantes, cette personne ne peut pas {{ role === 'editor' ? 'modifier les fiches' : 'proposer de changement' }} : une partie des fiches lui est cachée.</p>
         <UButton type="submit" size="lg" icon="i-lucide-user-round-plus" :loading="busy === 'invite'" :disabled="!email.trim()">Inviter</UButton>
       </form>
 
@@ -133,7 +134,7 @@ const stateOf = ({ state, expiresAt }: Share) => {
               <p class="text-sm" :class="share.state === 'expired' ? 'text-error' : 'text-muted'">{{ stateOf(share) }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
-              <USelect :model-value="share.role" :items="roleChoices" class="w-36" :aria-label="`Droit de ${share.email}`" :disabled="busy === share.userId" @update:model-value="change(share, { role: $event as ShareRole })" />
+              <USelect :model-value="share.role" :items="roleChoices" class="w-40" :aria-label="`Droit de ${share.email}`" :disabled="busy === share.userId" @update:model-value="change(share, { role: $event as ShareRole })" />
               <USwitch :model-value="share.seesLiving" label="Personnes vivantes visibles" :disabled="busy === share.userId" @update:model-value="change(share, { seesLiving: $event })" />
               <USwitch :model-value="share.canDownload" label="Téléchargement autorisé" :disabled="busy === share.userId" @update:model-value="change(share, { canDownload: $event })" />
               <div class="flex gap-2 sm:ml-auto">

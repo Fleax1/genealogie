@@ -7,14 +7,16 @@ import { FIELD_LABELS } from '../../../core/missing.ts'
 import { PERIOD_FIELDS } from '../../../core/periods.ts'
 import { GALLERY, mediaKey } from '../media-viewer.ts'
 import { useMissing } from '../missing.ts'
-import { canModify } from '../../../core/sharing.ts'
+import { contributedEvent } from '../../../core/contribution.ts'
+import { canModify, canPropose } from '../../../core/sharing.ts'
 import { proposalsAbout } from '../../../core/drafts.ts'
 import { useDrawnTree } from '../drafts.ts'
-import { useEditing, type EditTarget } from '../editing.ts'
+import { useEditing, type ContributionTarget, type EditTarget } from '../editing.ts'
 import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
 import { messageOf, useTrees } from '../trees.ts'
 import AttachmentList from './AttachmentList.vue'
 import CitationsEditor, { type CitationsTarget } from './CitationsEditor.vue'
+import ContributionEditor from './ContributionEditor.vue'
 import EventItem from './EventItem.vue'
 import MediaViewer from './MediaViewer.vue'
 import PeriodClues from './PeriodClues.vue'
@@ -28,7 +30,7 @@ import RecordEditor from './RecordEditor.vue'
 
 /** Contenu d'une fiche. La famille vient de l'arbre déjà chargé ; le reste arrive juste après. */
 const props = defineProps<{ tree: LoadedTree; personId: number }>()
-/** Ce que Claude propose sur elle. */
+/** Ce qui est proposé sur elle. */
 const { tree: drawnTree, draft, count } = useDrawnTree(() => props.tree.treeId)
 const drawn = computed(() => drawnTree.value ?? props.tree)
 const waiting = computed(() => (draft.value ? proposalsAbout(draft.value, props.personId) : []))
@@ -37,6 +39,8 @@ const { details, error, retry } = usePersonDetails(() => props.tree, () => props
 
 const { trees } = useTrees()
 const mayModify = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && canModify(access)))
+/** Un proche propose, avec les mêmes boutons : rien n'est écrit dans la fiche. */
+const mayPropose = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && canPropose(access)))
 
 const { periodsOf } = useMissing(() => props.tree.treeId)
 const periods = computed(() => {
@@ -65,22 +69,33 @@ const isEmpty = computed(() => {
 
 // Formulaires. Sans `editable`, l'utilisateur consulte seulement.
 const target = ref<EditTarget>()
+const contribution = ref<ContributionTarget>()
 const person = computed(() => details.value?.editable?.[0])
 const recordOf = (familyId: number | undefined) =>
   familyId === undefined ? person.value : details.value?.editable?.find(({ recordId }) => recordId === familyId)
 function editEvent({ familyId, at }: PersonDetails['events'][number]) {
   const record = recordOf(familyId)
   const input = record?.events.find((one) => one.at === at)?.input
-  if (record && at !== undefined) target.value = { kind: 'event', record, at, input }
+  if (mayPropose.value) {
+    if (record && input) contribution.value = { kind: 'new', title: 'Proposer une correction', content: contributedEvent(props.tree, props.personId, record.recordId, input, input) }
+  } else if (record && at !== undefined) target.value = { kind: 'event', record, at, input }
 }
 const editIdentity = () => {
-  if (person.value) target.value = { kind: 'identity', record: person.value }
+  if (!person.value) return
+  if (mayPropose.value) {
+    const { names: [main], sex } = person.value
+    contribution.value = { kind: 'new', title: 'Proposer un nom', content: { kind: 'identity', person: { id: props.personId }, given: main?.given ?? '', surname: main?.surname ?? '', nickname: main?.nickname ?? '', sex } }
+  } else target.value = { kind: 'identity', record: person.value }
 }
 const editNotes = () => {
-  if (person.value) target.value = { kind: 'notes', record: person.value }
+  if (mayPropose.value) contribution.value = { kind: 'new', title: 'Proposer une note', content: { kind: 'note', person: { id: props.personId }, text: '' } }
+  else if (person.value) target.value = { kind: 'notes', record: person.value }
 }
 const addEvent = () => {
-  if (details.value?.editable) target.value = { kind: 'new-event', records: details.value.editable }
+  const records = details.value?.editable
+  if (!records) return
+  if (mayPropose.value) contribution.value = { kind: 'new-event', personId: props.personId, records }
+  else target.value = { kind: 'new-event', records }
 }
 const sources = ref<CitationsTarget>()
 const { save } = useEditing(() => props.tree.treeId)
@@ -131,14 +146,14 @@ watch([() => props.tree, () => props.personId], () => {
   shown.value = undefined
 })
 watch(() => props.personId, () => {
-  target.value = sources.value = reviewing.value = undefined
+  target.value = contribution.value = sources.value = reviewing.value = undefined
 })
 </script>
 
 <template>
   <div class="space-y-10">
     <DraftNotice v-if="count > 0" :proposals="waiting" @review="reviewing = personId" />
-    <PersonFamily :tree="tree" :drawn="drawn" :person-id="personId" :can-modify="mayModify" @review="reviewing = $event" />
+    <PersonFamily :tree="tree" :drawn="drawn" :person-id="personId" :can-modify="mayModify" :can-propose="mayPropose" @review="reviewing = $event" />
     <DraftDialog v-if="count > 0" v-model:person-id="reviewing" :tree="tree" :drawn="drawn" :draft="draft" />
 
     <PersonGaps :tree="tree" :person-id="personId" />
@@ -168,7 +183,7 @@ watch(() => props.personId, () => {
         </p>
         <p v-else-if="isEmpty" class="text-muted">Cette fiche ne contient aucune autre information.</p>
 
-        <PersonPhotos v-if="photos.length > 0 || person" ref="gallery" :tree="tree" :person-id="personId" :details="details" :photos="photos" :record="person" />
+        <PersonPhotos v-if="photos.length > 0 || (person && mayModify)" ref="gallery" :tree="tree" :person-id="personId" :details="details" :photos="photos" :record="mayModify ? person : undefined" />
 
         <section v-if="names.length > 0" aria-label="Noms" class="space-y-3">
           <div v-for="(name, position) in names" :key="position" class="space-y-2">
@@ -182,10 +197,10 @@ watch(() => props.personId, () => {
         <section v-if="details.events.length > 0 || person">
           <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <h3 class="text-lg font-semibold text-highlighted">Événements</h3>
-            <UButton v-if="person" color="neutral" variant="subtle" icon="i-lucide-plus" @click="addEvent">Ajouter un événement</UButton>
+            <UButton v-if="person" color="neutral" variant="subtle" icon="i-lucide-plus" @click="addEvent">{{ mayPropose ? 'Proposer un événement' : 'Ajouter un événement' }}</UButton>
           </div>
           <ol>
-            <EventItem v-for="(event, position) in details.events" :key="position" :tree="tree" :event="event" :partner-ids="partnersOf(event.familyId)" :can-edit="event.at !== undefined" :can-cite="inputOf(event) !== undefined" @edit="editEvent(event)" @cite="citeEvent(event)" @prefer="prefer(event)" />
+            <EventItem v-for="(event, position) in details.events" :key="position" :tree="tree" :event="event" :partner-ids="partnersOf(event.familyId)" :can-edit="mayPropose ? inputOf(event) !== undefined : event.at !== undefined" :can-cite="mayModify && inputOf(event) !== undefined" :is-proposal="mayPropose" @edit="editEvent(event)" @cite="citeEvent(event)" @prefer="prefer(event)" />
           </ol>
         </section>
 
@@ -217,7 +232,8 @@ watch(() => props.personId, () => {
         <section v-if="hasAbout || person">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <h3 class="text-lg font-semibold text-highlighted">Notes et sources</h3>
-            <div v-if="person" class="flex flex-wrap gap-2">
+            <UButton v-if="person && mayPropose" color="neutral" variant="subtle" icon="i-lucide-plus" @click="editNotes">Proposer une note</UButton>
+            <div v-else-if="person" class="flex flex-wrap gap-2">
               <UButton color="neutral" variant="subtle" :icon="person.notes.length > 0 ? 'i-lucide-pencil' : 'i-lucide-plus'" @click="editNotes">{{ person.notes.length > 0 ? 'Modifier les notes' : 'Ajouter une note' }}</UButton>
               <UButton color="neutral" variant="subtle" icon="i-lucide-book-open-text" @click="citePerson">{{ person.citations.length > 0 ? 'Modifier les sources' : 'Citer un acte' }}</UButton>
             </div>
@@ -226,8 +242,11 @@ watch(() => props.personId, () => {
         </section>
       </template>
     </div>
-    <CitationsEditor v-model:target="sources" :tree="tree" :person-id="personId" />
-    <RecordEditor v-model:target="target" :tree="tree" :partners-of="partnersOf" />
+    <ContributionEditor v-if="mayPropose" v-model:target="contribution" :tree="tree" />
+    <template v-if="mayModify">
+      <CitationsEditor v-model:target="sources" :tree="tree" :person-id="personId" />
+      <RecordEditor v-model:target="target" :tree="tree" :partners-of="partnersOf" />
+    </template>
     <MediaViewer v-model:current="shown" :tree-id="tree.treeId" :images="images" />
   </div>
 </template>

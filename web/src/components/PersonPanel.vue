@@ -7,9 +7,9 @@ import { plural } from '../trees.ts'
 import PersonDisc from './PersonDisc.vue'
 
 /** Personne choisie dans un arbre : à droite sur ordinateur, en bas sur téléphone. */
-const props = defineProps<{ treeId: number; person: CompactPerson; relation?: string | undefined; sosa?: string | undefined; gaps?: string[]; color?: string | undefined; canLink?: boolean; number?: string | undefined; hasDescent?: boolean; /** Propositions de Claude en attente sur elle. */ waiting?: number }>()
+const props = defineProps<{ treeId: number; person: CompactPerson; relation?: string | undefined; sosa?: string | undefined; gaps?: string[]; color?: string | undefined; canLink?: boolean; number?: string | undefined; hasDescent?: boolean; /** Propositions en attente sur elle. */ waiting?: number }>()
 defineEmits<{ close: []; link: []; proposals: [] }>()
-/** Seulement proposée par Claude : elle n'a pas de fiche, et rien ne part d'elle. */
+/** Seulement proposée : elle n'a pas de fiche. Un proche peut encore lui ajouter quelqu'un. */
 const isDraft = computed(() => isDraftId(props.person.id))
 </script>
 
@@ -30,10 +30,10 @@ const isDraft = computed(() => isDraftId(props.person.id))
     <p v-if="gaps?.length" class="mt-3 text-sm text-muted"><span class="font-medium text-warning">Manque</span> : {{ gaps.join(', ').toLowerCase() }}</p>
     <slot name="note" />
     <template v-if="isDraft">
-      <p class="mt-3 text-sm text-default">Proposée par Claude. Cette personne n’est pas encore dans l’arbre.</p>
+      <p class="mt-3 text-sm text-default">Cette personne est seulement proposée : elle n’est pas encore dans l’arbre.</p>
       <UButton class="mt-4 w-full justify-center" size="lg" icon="i-lucide-square-dashed" @click="$emit('proposals')">Voir la proposition</UButton>
     </template>
-    <UButton v-else-if="waiting" class="mt-3 w-full justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-square-dashed" @click="$emit('proposals')">{{ plural(waiting, 'proposition') }} de Claude</UButton>
+    <UButton v-else-if="waiting" class="mt-3 w-full justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-square-dashed" @click="$emit('proposals')">{{ plural(waiting, 'proposition') }}</UButton>
     <div v-if="!isDraft" class="mt-4 flex gap-2">
       <UButton class="flex-1 justify-center whitespace-nowrap" size="lg" icon="i-lucide-user-round" :to="{ name: 'person', params: { treeId, personId: person.id } }">Ouvrir la fiche</UButton>
       <slot name="action" />
@@ -42,7 +42,7 @@ const isDraft = computed(() => isDraftId(props.person.id))
       <UButton v-if="canLink" class="flex-1 justify-center whitespace-nowrap" size="lg" color="neutral" variant="ghost" icon="i-lucide-waypoints" @click="$emit('link')">Lien avec…</UButton>
       <UButton v-if="hasDescent" class="flex-1 justify-center whitespace-nowrap" size="lg" color="neutral" variant="ghost" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId: person.id } }">Sa descendance</UButton>
     </div>
-    <div v-if="!isDraft && $slots.add" class="mt-2"><slot name="add" /></div>
+    <div v-if="$slots.add" class="mt-2"><slot name="add" /></div>
     <UButton class="absolute top-2 right-2" color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Fermer" @click="$emit('close')" />
   </aside>
 </template>

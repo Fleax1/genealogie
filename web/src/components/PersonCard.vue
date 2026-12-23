@@ -6,7 +6,7 @@ import { displayName } from '../../../core/names.ts'
 import type { SearchablePerson } from '../../../core/search.ts'
 
 /** Carte à cliquer pour ouvrir une fiche. */
-const props = defineProps<{ treeId: number; person: SearchablePerson; role?: string; sosa?: string | undefined; /** Personne ou lien que Claude propose. */ isDraft?: boolean }>()
+const props = defineProps<{ treeId: number; person: SearchablePerson; role?: string; sosa?: string | undefined; /** Personne ou lien seulement proposés. */ isDraft?: boolean }>()
 defineEmits<{ review: [] }>()
 /** Sans fiche à ouvrir, elle montre sa proposition. */
 const hasSheet = computed(() => !isDraftId(props.person.id))
@@ -27,7 +27,7 @@ watch(() => props.person.portrait, () => {
       <UIcon name="i-lucide-user-round" class="size-5" />
     </span>
     <span class="min-w-0 flex-1">
-      <span v-if="role" class="block text-xs text-muted">{{ role }}<template v-if="isDraft">, proposition de Claude</template></span>
+      <span v-if="role" class="block text-xs text-muted">{{ role }}<template v-if="isDraft">, proposition</template></span>
       <span class="font-medium break-words text-primary group-hover:underline">{{ displayName(person) }}</span>
       <span v-if="person.life" class="block text-sm text-muted tabular-nums">{{ person.life }}</span>
       <span v-if="sosa" class="block text-xs font-medium text-muted tabular-nums">{{ sosa }}</span>

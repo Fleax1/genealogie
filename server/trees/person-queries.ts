@@ -9,7 +9,7 @@ import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { describePerson, type PersonDetails, type StoredRecord } from '../../core/person-details.ts'
 import { hideLiving } from '../../core/privacy.ts'
-import { canModify } from '../../core/sharing.ts'
+import { seesProposals } from '../../core/sharing.ts'
 import { isPhotoName } from '../../core/photos.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { associations, events, exemptions, familyMembers, individuals, mediaFiles, names, placePositions, records } from '../db/schema.ts'
@@ -230,7 +230,8 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number,
 
     const reader = openRecordReader(tx, scope, clean)
     const unions = unionsOf(tx, scope, id)
-    const isEditable = canModify(scope)
+    // Un contributeur part de la même fiche qu'une modification, mais n'en envoie qu'une proposition.
+    const isEditable = seesProposals(scope)
     const details = describePerson(
       { id, structure: clean(person.structure, id), families: keepShown(unions), citedIn: keepShown(citedIn) },
       reader,

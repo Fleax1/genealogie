@@ -6,7 +6,7 @@ import { hasChildren } from '../../../core/compact.ts'
 import { FAMILY_CARD, layoutFamily, type FamilyNode } from '../../../core/family-view.ts'
 import { displayName } from '../../../core/names.ts'
 import { relativeTitle, type RelativeTarget } from '../../../core/relative-choices.ts'
-import { canModify } from '../../../core/sharing.ts'
+import { canModify, canPropose } from '../../../core/sharing.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
 import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
 import { useBranchColors } from '../branch-colors.ts'
@@ -71,10 +71,11 @@ watch(centerId, () => {
   chosen.value = undefined
 })
 const mayModify = computed(() => summary.value !== undefined && canModify(summary.value.access))
+const mayPropose = computed(() => summary.value !== undefined && canPropose(summary.value.access))
 /** Proche à ajouter, depuis une place inconnue ou depuis la personne choisie. */
 const adding = ref<RelativeTarget | 'first'>()
 const addLabel = ({ missing }: FamilyNode) =>
-  (mayModify.value && linkFrom.value === undefined && missing && tree.value ? relativeTitle(tree.value, missing) : undefined)
+  ((mayModify.value || mayPropose.value) && linkFrom.value === undefined && missing && tree.value ? relativeTitle(tree.value, missing).replace(/^Ajouter/, mayPropose.value ? 'Proposer' : 'Ajouter') : undefined)
 const { first: linkFrom, take } = useLinkPick(treeId)
 const canvas = useTemplateRef('canvas')
 const open = (id: number) => router.push({ name: 'family', params: { treeId, personId: id } })
@@ -132,9 +133,10 @@ watchEffect(() => {
         <template v-if="!chosenNode.isCenter && !chosenNode.isDraft" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-locate-fixed" @click="open(chosenPerson.id)">Centrer</UButton>
         </template>
-        <template v-if="mayModify" #add><AddRelativeMenu :person-id="chosenPerson.id" block @pick="adding = $event" /></template>
+        <template v-if="mayPropose || (mayModify && !chosenNode.isDraft)" #add><AddRelativeMenu :person-id="chosenPerson.id" block :is-proposal="mayPropose" @pick="adding = $event" /></template>
       </PersonPanel>
       <RelativeEditor v-if="mayModify && official" v-model:target="adding" :tree-id="treeId" :tree="official" />
+      <RelativeEditor v-else-if="mayPropose" v-model:target="adding" :tree-id="treeId" :tree="tree" is-proposal />
       <DraftDialog v-if="official && count > 0" v-model:person-id="reviewing" :tree="official" :drawn="tree" :draft="draft" />
     </template>
     <UContainer v-else-if="tree && centerId !== undefined" class="py-12 text-center">

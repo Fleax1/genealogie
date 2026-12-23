@@ -2,7 +2,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { canEdit, canModify, isOwner } from '../../../core/sharing.ts'
+import { canEdit, canModify, canPropose, isOwner } from '../../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport as Report, type TreeStatus } from '../../../core/trees.ts'
 import { api } from '../api.ts'
 import ImportReport from '../components/ImportReport.vue'
@@ -114,6 +114,7 @@ async function removeTree() {
     <p v-if="!owns" class="max-w-prose text-muted">
       Cet arbre est partagé avec toi.
       <template v-if="canModify(tree.access)">Tu peux tout consulter, modifier les fiches, ajouter des proches, choisir l’individu racine et ignorer une information introuvable. Tes changements sont gardés dans l’<RouterLink :to="{ name: 'history', params: { treeId } }" class="text-primary underline underline-offset-4">historique</RouterLink>.</template>
+      <template v-else-if="canPropose(tree.access)">Tu peux tout consulter et proposer des changements depuis une fiche : une personne, une date, un métier, une note, une source. Ils entrent dans l’arbre une fois validés. Tu les retrouves dans <RouterLink :to="{ name: 'proposals', params: { treeId } }" class="text-primary underline underline-offset-4">Tes propositions</RouterLink>.</template>
       <template v-else-if="mayEdit">Tu peux tout consulter, choisir l’individu racine et ignorer une information introuvable.</template>
       <template v-else>Tu peux tout consulter, sans rien modifier.</template>
       <template v-if="!tree.access.seesLiving">{{ ' ' }}Les informations des personnes vivantes sont masquées.</template>
@@ -146,8 +147,8 @@ async function removeTree() {
 
       <section v-if="tree.proposals > 0" aria-labelledby="proposals-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-primary/5 p-5 ring ring-primary/40">
         <div class="min-w-0 flex-1 basis-64">
-          <h2 id="proposals-title" class="text-lg font-semibold text-highlighted">Propositions de Claude</h2>
-          <p class="text-default">{{ plural(tree.proposals, 'proposition attend', 'propositions attendent') }} ta décision. Rien n’est encore dans l’arbre.</p>
+          <h2 id="proposals-title" class="text-lg font-semibold text-highlighted">{{ canPropose(tree.access) ? 'Tes propositions' : 'Propositions' }}</h2>
+          <p class="text-default">{{ plural(tree.proposals, 'proposition attend', 'propositions attendent') }} {{ canPropose(tree.access) ? 'd’être validées. Tu peux encore les modifier.' : 'ta décision. Rien n’est encore dans l’arbre.' }}</p>
         </div>
         <UButton icon="i-lucide-list-checks" :to="{ name: 'proposals', params: { treeId } }">Voir les propositions</UButton>
       </section>

@@ -7,7 +7,7 @@ import { confidenceLabel, lifeLabel } from '../../../core/labels.ts'
 import AttachmentList from './AttachmentList.vue'
 import PersonLink from './PersonLink.vue'
 
-const props = defineProps<{ tree: LoadedTree; event: EventDetails; partnerIds: number[]; canEdit?: boolean; /** Ses sources se modifient. */ canCite?: boolean }>()
+const props = defineProps<{ tree: LoadedTree; event: EventDetails; partnerIds: number[]; canEdit?: boolean; /** Ses sources se modifient. */ canCite?: boolean; /** L'utilisateur propose une correction, sans modifier. */ isProposal?: boolean }>()
 defineEmits<{ edit: []; cite: []; prefer: [] }>()
 const date = computed(() => (props.event.date ? formatDate(props.event.date) : props.event.datePhrase))
 </script>
@@ -18,7 +18,7 @@ const date = computed(() => (props.event.date ? formatDate(props.event.date) : p
     <span class="absolute top-6 -bottom-1 left-[4.5px] w-px bg-accented in-[li:last-child]:hidden" aria-hidden="true" />
     <div v-if="canEdit" class="absolute -top-1.5 right-0 flex">
       <UButton v-if="canCite" color="neutral" variant="ghost" icon="i-lucide-book-open-text" :aria-label="`Sources : ${event.label}`" title="Citer un acte" @click="$emit('cite')" />
-      <UButton color="neutral" variant="ghost" icon="i-lucide-pencil" :aria-label="`Modifier : ${event.label}`" title="Modifier" @click="$emit('edit')" />
+      <UButton color="neutral" variant="ghost" icon="i-lucide-pencil" :aria-label="`${isProposal ? 'Proposer une correction' : 'Modifier'} : ${event.label}`" :title="isProposal ? 'Proposer une correction' : 'Modifier'" @click="$emit('edit')" />
     </div>
     <h4 class="font-semibold text-highlighted" :class="canEdit && 'pr-20'">
       {{ event.label }}<template v-if="event.value">&nbsp;: <span class="font-normal break-words whitespace-pre-line">{{ event.value }}</span></template>
@@ -46,7 +46,7 @@ const date = computed(() => (props.event.date ? formatDate(props.event.date) : p
         <span v-if="associate.life" class="text-muted">, {{ associate.life === 'dead' && tree.personOf.get(associate.personId ?? 0)?.sex === 'F' ? 'décédée' : lifeLabel(associate.life) }}</span>
       </li>
     </ul>
-    <UButton v-if="event.isOther && canEdit" class="mt-1 -ml-2.5" color="neutral" variant="ghost" size="sm" icon="i-lucide-arrow-up-to-line" @click="$emit('prefer')">Préférer cette version</UButton>
+    <UButton v-if="event.isOther && canEdit && !isProposal" class="mt-1 -ml-2.5" color="neutral" variant="ghost" size="sm" icon="i-lucide-arrow-up-to-line" @click="$emit('prefer')">Préférer cette version</UButton>
     <AttachmentList :tree-id="tree.treeId" :content="event" class="mt-3" />
   </li>
 </template>

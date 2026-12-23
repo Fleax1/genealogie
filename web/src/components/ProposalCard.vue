@@ -11,8 +11,8 @@ import ChangedRecords from './ChangedRecords.vue'
 import MediaList from './MediaList.vue'
 import NoteText from './NoteText.vue'
 
-/** Une proposition de Claude : ce qu'elle changerait, pourquoi, d'après quoi, et de quoi la trancher. */
-const props = defineProps<{ tree: LoadedTree; view: ProposalView; isBusy: boolean }>()
+/** Une proposition : ce qu'elle changerait, pourquoi, d'après quoi, et de quoi la trancher. */
+const props = defineProps<{ tree: LoadedTree; view: ProposalView; isBusy: boolean; /** Elle est à l'utilisateur : il la modifie ou la retire, sans la trancher. */ isMine?: boolean; /** Dit d'où elle vient, quand rien autour ne le dit. */ hasOrigin?: boolean }>()
 const emit = defineEmits<{ accept: []; correct: []; refuse: []; reopen: [] }>()
 
 const isPending = computed(() => props.view.state === 'pending')
@@ -32,7 +32,7 @@ const facts = computed(() => {
   ].filter(({ value }) => value)
 })
 const link = computed(() => (isWebAddress(source.value?.fields.link ?? '') ? source.value!.fields.link : undefined))
-const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée par Claude', pending: '' } as const
+const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée', pending: '' } as const
 </script>
 
 <template>
@@ -45,10 +45,11 @@ const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée
         <UBadge v-if="view.needs.length > 0" variant="subtle" color="neutral" icon="i-lucide-link">Dépend d’une autre</UBadge>
       </p>
       <h3 class="text-lg font-semibold break-words text-highlighted">{{ view.title }}</h3>
+      <p v-if="hasOrigin" class="text-sm text-muted">{{ view.from === 'claude' ? 'Proposée par Claude' : 'Proposée par un proche' }}</p>
     </header>
 
     <UAlert v-if="view.problem" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :description="view.problem" />
-    <UAlert v-else-if="view.isStale" color="warning" variant="subtle" icon="i-lucide-triangle-alert" description="L’arbre a changé depuis cette proposition. Relis ce qu’elle changerait aujourd’hui : corrige-la ou refuse-la." />
+    <UAlert v-else-if="view.isStale" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :description="`L’arbre a changé depuis cette proposition. Relis ce qu’elle changerait aujourd’hui : ${isMine ? 'modifie-la ou retire-la' : 'corrige-la ou refuse-la'}.`" />
 
     <div class="grid items-start gap-5" :class="images.length > 0 && 'lg:grid-cols-2'">
       <div class="min-w-0 space-y-4">
@@ -79,11 +80,15 @@ const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée
       <ActImages v-if="images.length > 0" :images="images" class="h-[45vh] lg:h-96" />
     </div>
 
-    <footer v-if="isPending" class="flex flex-wrap gap-2">
+    <footer v-if="isPending && isMine" class="flex flex-wrap gap-2">
+      <UButton v-if="view.isCorrectable" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="emit('correct')">Modifier</UButton>
+      <UButton color="neutral" variant="ghost" icon="i-lucide-x" @click="emit('refuse')">Retirer</UButton>
+    </footer>
+    <footer v-else-if="isPending" class="flex flex-wrap gap-2">
       <UButton v-if="mayAccept" icon="i-lucide-check" :loading="isBusy" @click="emit('accept')">{{ view.needs.length > 0 ? `Valider avec ${view.needs.length === 1 ? 'celle' : `les ${view.needs.length}`} dont elle dépend` : 'Valider' }}</UButton>
       <UButton v-if="view.isCorrectable" color="neutral" variant="subtle" icon="i-lucide-pencil" :disabled="isBusy" @click="emit('correct')">Corriger</UButton>
       <UButton color="neutral" variant="ghost" icon="i-lucide-x" :disabled="isBusy" @click="emit('refuse')">Refuser</UButton>
     </footer>
-    <footer v-else-if="view.state === 'refused'"><UButton color="neutral" variant="subtle" size="sm" icon="i-lucide-undo-2" :loading="isBusy" @click="emit('reopen')">Remettre à valider</UButton></footer>
+    <footer v-else-if="view.state === 'refused' && !isMine"><UButton color="neutral" variant="subtle" size="sm" icon="i-lucide-undo-2" :loading="isBusy" @click="emit('reopen')">Remettre à valider</UButton></footer>
   </article>
 </template>

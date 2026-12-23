@@ -70,7 +70,7 @@ const warnings = computed(() => {
   const all = drawn.filter((one) => one !== undefined)
   const shown = relationship.value?.type === 'alliance' ? relationship.value.link : link.value
   return [
-    ...(shown && found.value?.isDraft(shown) ? ['Ce lien passe par une proposition de Claude pas encore validée, en pointillés violets.'] : []),
+    ...(shown && found.value?.isDraft(shown) ? ['Ce lien passe par une proposition pas encore validée, en pointillés violets.'] : []),
     ...(found.value?.official ? [`Sans elle : ${relationshipSentence(official.value!, ids.personId.value, ids.otherId.value, found.value.official)}`] : []),
     ...(all.some(({ isHalf }) => isHalf) ? ['Demi-parenté : les deux lignées viennent d’unions différentes d’un même ancêtre.'] : []),
     ...(all.some(({ kind }) => kind === 'possible') ? ['Lien à vérifier : la filiation d’une personne du chemin est incertaine, en pointillés.'] : []),

@@ -76,7 +76,7 @@ const noteOf = ({ state }: TreeChange) =>
     <ol v-if="mayRead && history && tree && history.changes.length > 0" class="divide-y divide-default rounded-xl ring ring-default">
       <li v-for="change in history.changes" :key="change.id" class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4 sm:px-5">
         <div class="min-w-0 flex-1 basis-64 space-y-2">
-          <p class="text-sm text-muted">{{ authorOf(change) }}, {{ time.format(change.at) }}<template v-if="change.isUndo">, annulation</template><template v-if="change.isFromClaude">, proposé par Claude</template></p>
+          <p class="text-sm text-muted">{{ authorOf(change) }}, {{ time.format(change.at) }}<template v-if="change.isUndo">, annulation</template><template v-if="change.isFromClaude">, proposé par Claude</template><template v-else-if="change.proposedBy">, proposé par {{ change.proposedBy.isMine ? 'toi' : (change.proposedBy.email ?? 'un proche') }}</template></p>
           <ChangedRecords :tree="tree" :records="change.records" :class="change.state === 'undone' && 'opacity-60'" />
           <p v-if="noteOf(change)" class="text-sm text-muted">{{ noteOf(change) }}</p>
         </div>

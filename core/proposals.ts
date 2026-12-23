@@ -16,9 +16,10 @@ import {
   type DatedPlace, type NewPerson, type PedigreeChoice, type RecordDraft, type RelativeEdit, type Who,
 } from './relatives.ts'
 import { searchKey } from './text.ts'
+import type { TreeSummary } from './trees.ts'
 
 /**
- * Propositions de Claude. Une proposition dit ce qu'elle veut changer, jamais comment écrire les fiches : celles-ci se
+ * Propositions de Claude, ou d'un proche qui contribue. Une proposition dit ce qu'elle veut changer, jamais comment écrire les fiches : celles-ci se
  * préparent avec les mêmes règles qu'une saisie, une fois pour montrer l'avant et l'après, une autre pour valider.
  */
 
@@ -31,8 +32,10 @@ export type RelationKind = (typeof RELATION_KINDS)[number]
 export interface Relation {
   kind: RelationKind
   of: Ref
-  /** Autre parent d'un enfant, s'il faut choisir l'union. */
+  /** Pour un enfant, son autre parent, s'il faut choisir l'union. Pour un conjoint, un enfant dont il est l'autre parent. */
   with: Ref | null
+  /** L'autre parent de l'enfant n'est pas connu : il n'entre dans aucun couple. */
+  isAlone?: true
   pedigree: PedigreeChoice
   marriage: DatedPlace
 }
@@ -60,8 +63,14 @@ export interface Proposal {
 export const PROPOSAL_STATES = ['pending', 'accepted', 'refused', 'withdrawn'] as const
 export type ProposalState = (typeof PROPOSAL_STATES)[number]
 
-/** Propositions en attente dans un arbre, au plus. */
+/** D'où viennent les propositions d'une séance. */
+export const PROPOSAL_ORIGINS = ['claude', 'contributor'] as const
+export type ProposalOrigin = (typeof PROPOSAL_ORIGINS)[number]
+
+/** Propositions de Claude en attente dans un arbre, au plus. */
 export const MAX_PENDING = 300
+/** Celles d'un même proche. */
+export const MAX_CONTRIBUTED = 100
 export const SESSION_TITLE_MAX = 120
 export const SUMMARY_MAX = 10_000
 export const REASON_MAX = 4000
@@ -79,6 +88,7 @@ export interface ProposalSource {
 export interface ProposalView {
   id: number
   sessionId: number
+  from: ProposalOrigin
   title: string
   state: ProposalState
   /** Contenu et arbre tels que montrés : le serveur refuse une validation faite sur autre chose. */
@@ -104,6 +114,12 @@ export interface ProposalView {
 }
 export interface ProposalSession {
   id: number
+  from: ProposalOrigin
+  /** Le proche est l'utilisateur qui lit. */
+  isMine?: true
+  /** Adresse du proche, pour le propriétaire seulement. Absente s'il n'a plus accès à l'application. */
+  email?: string
+  /** Vide pour un proche : il ne range pas ses propositions par séance. */
   title: string
   summary: string
   /** Connexion de Claude qui l'a ouverte. */
@@ -115,6 +131,13 @@ export interface ProposalList {
   sessions: ProposalSession[]
   /** Des propositions déjà tranchées plus anciennes ne sont pas montrées. */
   hasMore: boolean
+}
+
+/** Réponse à un proche qui vient de proposer. */
+export interface SentProposal {
+  tree: TreeSummary
+  id: number
+  title: string
 }
 
 /** Elle peut se valider telle quelle, avec celles dont elle dépend. */
@@ -280,7 +303,7 @@ function unionOf(store: ActStore, personId: number, spouseId: number | null): nu
   return found[0]!
 }
 
-function planRelation(store: ActStore, who: Who, sex: string, { kind, pedigree, marriage }: Relation, of: number, other: number | null): Plan {
+function planRelation(store: ActStore, who: Who, sex: string, { kind, pedigree, marriage, isAlone }: Relation, of: number, other: number | null): Plan {
   recordOf(store, of, 'INDI')
   if ('id' in who && who.id === of) throw new EditError('Une personne ne peut pas être son propre proche.')
   const given = 'id' in who ? givenOf(store, who.id) : searchKey(who.person.given.split(' ')[0] ?? '')
@@ -290,8 +313,9 @@ function planRelation(store: ActStore, who: Who, sex: string, { kind, pedigree, 
   if (kind === 'child') {
     if ('id' in who && familiesOf(store, who.id, 'child').length > 0) return planParent(store, who.id, { id: of }, sexOf(store, of), pedigree)
     const unions = familiesOf(store, of, 'partner')
-    if (other === null && unions.length > 1) throw new EditError('Cette personne a plusieurs unions. Dis qui est l’autre parent.')
-    const familyId = other === null ? (unions[0] ?? null) : unionOf(store, of, other)
+    const alone = unions.find((id) => membersOf(store, id, 'partner').length < 2)
+    if (other === null && !isAlone && unions.length > 1) throw new EditError('Cette personne a plusieurs unions. Dis qui est l’autre parent.')
+    const familyId = isAlone ? (alone ?? null) : other === null ? (unions[0] ?? null) : unionOf(store, of, other)
     return { edit: { kind, of, familyId, who, pedigree }, print: ['child', familyId === null ? 0 : namesakes(membersOf(store, familyId, 'child'))], proven: null }
   }
   if (kind === 'sibling') {
@@ -302,7 +326,10 @@ function planRelation(store: ActStore, who: Who, sex: string, { kind, pedigree, 
   }
   const partners = familiesOf(store, of, 'partner').flatMap((id) => membersOf(store, id, 'partner')).filter((id) => id !== of)
   if ('id' in who && partners.includes(who.id)) throw new EditError('Ces deux personnes sont déjà en couple dans l’arbre.')
-  return { edit: { kind, of, familyId: null, who, marriage }, print: ['partner', namesakes(partners)], proven: null }
+  const shared = other === null ? null : familiesOf(store, of, 'partner').find((id) => membersOf(store, id, 'child').includes(other))
+  if (shared === undefined) throw new EditError('La personne citée n’est pas l’enfant de celle dont tu proposes le conjoint.')
+  if (shared !== null && membersOf(store, shared, 'partner').length > 1) throw new EditError('Cet enfant a déjà deux parents dans cette famille.')
+  return { edit: { kind, of, familyId: shared, who, marriage }, print: ['partner', namesakes(partners)], proven: null }
 }
 
 /** Un événement sans ce qui ne le décrit pas : le rang de ses notes. */
@@ -364,9 +391,12 @@ export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Re
       const { records, personId } = applyRelativeEdit(store, edit)
       for (const one of records) drafts.set(one.recordId, one)
       if (records.length > 0) {
-        const couple = relation.kind === 'partner' ? records.find(({ before, after }) => before === null && after?.tag === 'FAM')?.recordId : undefined
+        const couple = relation.kind === 'partner' ? ('familyId' in edit ? edit.familyId : null) ?? records.find(({ before, after }) => before === null && after?.tag === 'FAM')?.recordId : undefined
         const isMarried = couple !== undefined && !isBlank(relation.marriage)
-        if (isMarried) prove(couple, ({ tag }) => tag === 'MARR')
+        if (isMarried) {
+          const rank = drafts.get(couple)!.after!.children.findLastIndex(({ tag }) => tag === 'MARR')
+          prove(couple, (_, at) => at === rank)
+        }
         if ('person' in who) {
           prove(personId!, ({ tag }) => tag === 'BIRT' || tag === 'DEAT')
           proveRecord(personId!)
@@ -458,7 +488,7 @@ export function proposalTitle(content: ProposalContent, personOf: (ref: Ref) => 
 export const proposedPerson = ({ content }: Proposal): { name: string; sex: string } =>
   (content.kind === 'person' ? { name: displayName(content.person), sex: content.person.sex } : { name: displayName(undefined), sex: '' })
 
-// Lecture d'une proposition venue de Claude ou corrigée à l'écran.
+// Lecture d'une proposition venue de Claude, d'un proche ou corrigée à l'écran.
 
 function readRef(value: unknown): Ref | undefined {
   if (!isFields(value)) return undefined
@@ -471,7 +501,8 @@ function readRelation(value: unknown): Relation | undefined {
   if (!isFields(value)) return undefined
   const [kind, pedigree] = [RELATION_KINDS.find((one) => one === value.kind), PEDIGREE_CHOICES.find((one) => one === value.pedigree)]
   const [of, other, marriage] = [readRef(value.of), readOptional(value.with, readRef), readDatedPlace(value.marriage)]
-  return kind && pedigree && of && other !== undefined && marriage ? { kind, of, with: other, pedigree, marriage } : undefined
+  if (value.isAlone !== undefined && value.isAlone !== true) return undefined
+  return kind && pedigree && of && other !== undefined && marriage ? { kind, of, with: other, pedigree, marriage, ...(value.isAlone && { isAlone: true as const }) } : undefined
 }
 function readEventInput(value: unknown): EventInput | undefined {
   const edit = readEdit({ kind: 'event', at: null, event: value })
@@ -528,7 +559,8 @@ export function correctProposal(before: Proposal, value: unknown): Proposal | un
   return { ...next, source, reason, content: aimAs(before.content, next.content) }
 }
 function aimAs(before: ProposalContent, next: ProposalContent): ProposalContent {
-  const relation = (from: Relation, to: Relation): Relation => ({ ...to, kind: from.kind, of: from.of, with: from.with })
+  const relation = (from: Relation, to: Relation): Relation =>
+    ({ kind: from.kind, of: from.of, with: from.with, ...(from.isAlone && { isAlone: true as const }), pedigree: to.pedigree, marriage: to.marriage })
   if (before.kind === 'act' && next.kind === 'act') return { ...next, act: before.act }
   if (before.kind === 'person' && next.kind === 'person') return { ...next, relation: before.relation && next.relation ? relation(before.relation, next.relation) : before.relation }
   if (before.kind === 'link' && next.kind === 'link') return { ...next, person: before.person, relation: relation(before.relation, next.relation) }

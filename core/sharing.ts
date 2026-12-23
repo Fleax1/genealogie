@@ -2,8 +2,8 @@ import type { ExportFormat } from './gedcom/export.ts'
 
 /** Partage d'un arbre avec un invité. */
 
-/** Droits proposés aujourd'hui. Le contributeur du cahier des charges attend la validation des changements. */
-export const SHARE_ROLES = ['reader', 'editor'] as const
+/** Droits proposés, du plus fermé au plus ouvert. */
+export const SHARE_ROLES = ['reader', 'contributor', 'editor'] as const
 export type ShareRole = (typeof SHARE_ROLES)[number]
 export const isShareRole = (value: unknown): value is ShareRole => SHARE_ROLES.includes(value as ShareRole)
 
@@ -15,12 +15,19 @@ export interface TreeAccess {
   canDownload: boolean
 }
 /** Choisir la racine et ignorer une information introuvable. */
-export const canEdit = ({ role }: TreeAccess): boolean => role !== 'reader'
+export const canEdit = ({ role }: TreeAccess): boolean => role === 'owner' || role === 'editor'
 /**
  * Modifier les fiches et lire leur historique. Il faut voir les personnes vivantes : sinon on corrigerait une fiche dont une
  * partie est cachée, et une fausse date pourrait révéler un proche masqué.
  */
 export const canModify = (access: TreeAccess): boolean => canEdit(access) && access.seesLiving
+/**
+ * Proposer des changements, sans en écrire un seul : ils attendent qu'une personne qui peut modifier les valide. Comme pour
+ * une modification, il faut voir les personnes vivantes : l'avant et l'après d'une proposition montre des fiches entières.
+ */
+export const canPropose = ({ role, seesLiving }: TreeAccess): boolean => role === 'contributor' && seesLiving
+/** Lire la file des propositions : toutes pour qui les tranche, seulement les siennes pour un contributeur. */
+export const seesProposals = (access: TreeAccess): boolean => canModify(access) || canPropose(access)
 /** Importer, renommer, supprimer et partager. */
 export const isOwner = ({ role }: TreeAccess): boolean => role === 'owner'
 

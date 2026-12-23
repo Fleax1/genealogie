@@ -11,7 +11,7 @@ import LinksEditor from './LinksEditor.vue'
 import PersonCard from './PersonCard.vue'
 import RelativeEditor from './RelativeEditor.vue'
 
-const props = defineProps<{ tree: LoadedTree; /** L'arbre avec ce que Claude propose. */ drawn: LoadedTree; personId: number; canModify?: boolean }>()
+const props = defineProps<{ tree: LoadedTree; /** L'arbre avec ce qui est proposé. */ drawn: LoadedTree; personId: number; canModify?: boolean; /** Les ajouts sont des propositions. */ canPropose?: boolean }>()
 defineEmits<{ review: [personId: number] }>()
 const target = ref<RelativeTarget>()
 const isEditingLinks = ref(false)
@@ -41,9 +41,9 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
         <h3 id="family-title" class="text-lg font-semibold text-highlighted">Famille</h3>
         <p v-if="columns > 0" class="text-sm text-muted">Clique sur une personne pour ouvrir sa fiche.</p>
       </div>
-      <div v-if="canModify" class="flex flex-wrap gap-2">
-        <AddRelativeMenu :person-id="personId" @pick="target = $event" />
-        <UButton v-if="columns > 0" color="neutral" variant="ghost" icon="i-lucide-link" @click="isEditingLinks = true">Modifier les liens</UButton>
+      <div v-if="canModify || canPropose" class="flex flex-wrap gap-2">
+        <AddRelativeMenu :person-id="personId" :is-proposal="canPropose" @pick="target = $event" />
+        <UButton v-if="canModify && columns > 0" color="neutral" variant="ghost" icon="i-lucide-link" @click="isEditingLinks = true">Modifier les liens</UButton>
       </div>
     </div>
     <p v-if="columns === 0" class="text-sm text-muted">Aucun proche connu dans cet arbre.</p>
@@ -89,5 +89,6 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
       <RelativeEditor v-model:target="target" :tree-id="tree.treeId" :tree="tree" />
       <LinksEditor v-model:open="isEditingLinks" :tree="tree" :person-id="personId" />
     </template>
+    <RelativeEditor v-else-if="canPropose" v-model:target="target" :tree-id="tree.treeId" :tree="drawn" is-proposal />
   </section>
 </template>

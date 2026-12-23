@@ -196,11 +196,13 @@ describe('droits d’un invité', () => {
   const MODIFY = [...ACTS, 'POST /trees/:treeId/acts', 'POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits', 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals/accept', 'POST /trees/:treeId/proposals/refuse', 'POST /trees/:treeId/proposals/:proposalId/reopen']
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions', 'PUT /trees/:treeId/places']
 
+  const PROPOSE = [...ACTS, 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals', 'POST /trees/:treeId/proposals/withdraw']
   const DOWNLOAD = ['GET /trees/:treeId/export', 'POST /trees/:treeId/export', 'GET /trees/:treeId/export/:exportId']
 
   it.each([
     ['reader', true, false, [...READ, ...ACTS]], ['reader', false, false, READ], ['editor', true, false, [...EDIT, ...MODIFY]], ['editor', false, false, EDIT],
     ['reader', true, true, [...READ, ...ACTS, ...DOWNLOAD]], ['reader', false, true, [...READ, ...DOWNLOAD]], ['editor', true, true, [...EDIT, ...MODIFY, ...DOWNLOAD]], ['editor', false, true, [...EDIT, ...DOWNLOAD]],
+    ['contributor', true, false, [...READ, ...PROPOSE]], ['contributor', false, false, READ], ['contributor', true, true, [...READ, ...PROPOSE, ...DOWNLOAD]],
   ] as const)('%s, personnes vivantes visibles : %s, téléchargement : %s. Chaque route de l’arbre est ouverte ou fermée comme prévu', async (role, seesLiving, canDownload, open) => {
     const id = await newTree()
     await invite(id, role, seesLiving, undefined, canDownload)
@@ -218,7 +220,7 @@ describe('droits d’un invité', () => {
     expect(dumpTree(server.db, id)).toEqual(before)
     for (const route of open) {
       const [method = '', path = ''] = route.split(' ')
-      // Celles-là demandent une vraie saisie, ou un portrait : elles ont leur test dans history.test.ts, relatives.test.ts, photos.test.ts, proposals.test.ts et guest-export.test.ts.
+      // Celles-là demandent une vraie saisie, ou un portrait : elles ont leur test dans history.test.ts, relatives.test.ts, photos.test.ts, proposals.test.ts, contributors.test.ts et guest-export.test.ts.
       // Ici, elles ne sont pas interdites.
       if (method === 'POST' || path.endsWith('/portrait') || path.endsWith('/:exportId')) {
         expect([route, await statusOf(guest, method, path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(/:\w+/g, '1'), method === 'POST' ? {} : undefined)]).toEqual([route, expect.toBeOneOf([400, 404, 409])])

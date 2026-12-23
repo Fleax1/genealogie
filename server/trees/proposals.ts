@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
-import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, ne } from 'drizzle-orm'
 import { EditError } from '../../core/edit.ts'
-import { draftFamily, draftPerson, type DraftProposal, type DraftTree } from '../../core/drafts.ts'
+import { draftFamily, draftId, draftPerson, type DraftProposal, type DraftTree } from '../../core/drafts.ts'
 import { pedigreeOf } from '../../core/gedcom/family-links.ts'
 import { childOf } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
@@ -12,16 +12,17 @@ import {
   type Prepared, type Proposal, type ProposalContent, type ProposalList, type ProposalSource, type ProposalState, type ProposalView, type Ref,
 } from '../../core/proposals.ts'
 import { LoopError, type RecordDraft } from '../../core/relatives.ts'
+import { canModify, canPropose, isOwner } from '../../core/sharing.ts'
 import type { Shield } from '../../core/shield.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { proposals, proposalSessions } from '../db/schema.ts'
+import { proposals, proposalSessions, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { describeDrafts } from './history.ts'
 import { readVersion } from './queries.ts'
 import { openRecordReader } from './record-reader.ts'
 import { findRecord, openRecordStore, type Reader } from './record-store.ts'
 
-/** Lecture des propositions de Claude. L'écriture est dans writer.ts : aucune fonction d'ici ne change l'arbre. */
+/** Lecture des propositions de Claude et des proches. L'écriture est dans writer.ts : aucune fonction d'ici ne change l'arbre. */
 
 export type StoredProposal = typeof proposals.$inferSelect
 /** Propositions déjà tranchées montrées au plus. */
@@ -43,7 +44,23 @@ export class BlockedError extends EditError {
 /** Ce qu'un refus peut dire à Claude : jamais le nom de quelqu'un. */
 export const plainMessage = (error: EditError): string => (error instanceof LoopError || error instanceof BlockedError ? error.plain : error.message)
 
-const BLOCKED: Record<Exclude<ProposalState, 'pending' | 'accepted'>, string> = { refused: 'qui est refusée', withdrawn: 'que Claude a retirée' }
+const BLOCKED: Record<Exclude<ProposalState, 'pending' | 'accepted'>, string> = { refused: 'qui est refusée', withdrawn: 'qui a été retirée' }
+
+/**
+ * Séances ouvertes à qui demande. Un proche ne lit que ce qu'il a proposé. Claude ne lit que ses propres séances, jamais celles
+ * d'une connexion qui voyait plus de monde que lui, ni ce qu'un proche a écrit.
+ */
+const isOwnSession = (scope: TreeScope) => and(
+  eq(proposalSessions.treeId, scope.treeId),
+  canModify(scope) ? undefined
+    : scope.role === 'contributor' ? and(eq(proposalSessions.origin, 'contributor'), eq(proposalSessions.authorId, scope.userId))
+    : and(eq(proposalSessions.origin, 'claude'), scope.seesLiving ? undefined : eq(proposalSessions.seesLiving, false)),
+)
+/** Propositions de ces séances. */
+const isOpenTo = (tx: Pick<AppDatabase, 'select'>, scope: TreeScope) => and(
+  eq(proposals.treeId, scope.treeId),
+  canModify(scope) ? undefined : inArray(proposals.sessionId, tx.select({ id: proposalSessions.id }).from(proposalSessions).where(isOwnSession(scope))),
+)
 
 export interface Evaluation {
   /** Propositions en attente à valider avant, dans l'ordre. */
@@ -137,12 +154,12 @@ function sourceOf(tx: Reader, scope: TreeScope, book: ReturnType<typeof openProp
   return one?.content.content.kind === 'act' ? { proposalId: one.id, fields: one.content.content.fields, media: [] } : null
 }
 
-/** Propositions en attente, ou les dernières tranchées, par séance. Elles citent tout le monde, personnes vivantes comprises : core/sharing.ts, `canModify`, dit qui les lit. */
+/** Propositions en attente, ou les dernières tranchées, par séance. Elles citent tout le monde, personnes vivantes comprises : core/sharing.ts, `seesProposals`, dit qui les lit. */
 export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending' | 'decided' = 'pending'): ProposalList {
   return db.transaction((tx) => {
-    const { treeId } = scope
+    const { treeId, userId } = scope
     const isShown = view === 'pending' ? eq(proposals.state, 'pending') : ne(proposals.state, 'pending')
-    const found = tx.select().from(proposals).where(and(eq(proposals.treeId, treeId), isShown))
+    const found = tx.select().from(proposals).where(and(isOpenTo(tx, scope), isShown))
       .orderBy(...(view === 'pending' ? [asc(proposals.id)] : [desc(proposals.decidedAt), desc(proposals.id)])).limit(view === 'pending' ? -1 : DECIDED_PAGE + 1).all()
     const page = view === 'pending' ? found : found.slice(0, DECIDED_PAGE)
     const book = openProposals(tx, scope)
@@ -155,9 +172,16 @@ export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending'
     const neededBy = new Map<number, number>()
     if (view === 'pending') for (const { content } of page) for (const id of needsOf(content)) neededBy.set(id, (neededBy.get(id) ?? 0) + 1)
 
+    const bySession = Map.groupBy(page, ({ sessionId }) => sessionId)
+    const sessions = new Map(bySession.size === 0 ? [] : tx.select().from(proposalSessions)
+      .where(and(eq(proposalSessions.treeId, treeId), inArray(proposalSessions.id, [...bySession.keys()]))).orderBy(desc(proposalSessions.id)).all().map((one) => [one.id, one]))
+    const guests = [...sessions.values()].flatMap(({ origin, authorId }) => (origin === 'contributor' ? [authorId] : []))
+    // Un éditeur n'a pas à connaître l'adresse des autres invités.
+    const emails = new Map(!isOwner(scope) || guests.length === 0 ? [] : tx.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, guests)).all().map(({ id, email }) => [id, email]))
+
     const viewOf = (one: StoredProposal): ProposalView => {
       const { id, sessionId, title, state, content: proposal, refusal, isCorrected, createdAt, decidedAt } = one
-      const base = { id, sessionId, title, state, proposal, refusal, isCorrected, createdAt, neededBy: neededBy.get(id) ?? 0, source: sourceOf(tx, scope, book, proposal) }
+      const base = { id, sessionId, from: sessions.get(sessionId)!.origin, title, state, proposal, refusal, isCorrected, createdAt, neededBy: neededBy.get(id) ?? 0, source: sourceOf(tx, scope, book, proposal) }
       if (state !== 'pending') return { ...base, revision: '', records: [], isStale: false, problem: '', isCorrectable: false, needs: [], decidedAt }
       const own = evaluationOf(one)
       return {
@@ -170,18 +194,15 @@ export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending'
         }),
       }
     }
-    const bySession = Map.groupBy(page, ({ sessionId }) => sessionId)
-    const sessions = bySession.size === 0 ? [] : tx.select().from(proposalSessions)
-      .where(and(eq(proposalSessions.treeId, treeId), inArray(proposalSessions.id, [...bySession.keys()]))).orderBy(desc(proposalSessions.id)).all()
     return {
-      sessions: sessions.map(({ id, title, summary, linkName, createdAt }) => ({ id, title, summary, linkName, createdAt, proposals: bySession.get(id)!.map(viewOf) })),
+      sessions: [...sessions.values()].map(({ id, origin, title, summary, linkName, createdAt, authorId }) => {
+        const [isGuest, email] = [origin === 'contributor', emails.get(authorId)]
+        return { id, from: origin, ...(isGuest && authorId === userId && { isMine: true as const }), ...(isGuest && email && { email }), title, summary, linkName, createdAt, proposals: bySession.get(id)!.map(viewOf) }
+      }),
       hasMore: found.length > page.length,
     }
   })
 }
-
-/** Numéros gardés pour les fiches d'une même proposition. */
-const DRAFT_IDS = 1000
 
 /**
  * Ce que les propositions en attente ajouteraient au dessin, toutes ensemble. Une proposition périmée, bloquée, ou qui en
@@ -190,12 +211,11 @@ const DRAFT_IDS = 1000
 export function readDrafts(db: AppDatabase, scope: TreeScope): DraftTree {
   return db.transaction((tx) => {
     const book = openProposals(tx, scope)
-    const pending = tx.select({ id: proposals.id }).from(proposals).where(and(eq(proposals.treeId, scope.treeId), eq(proposals.state, 'pending'))).orderBy(asc(proposals.id)).all().map(({ id }) => id)
+    const pending = tx.select({ id: proposals.id }).from(proposals).where(and(isOpenTo(tx, scope), eq(proposals.state, 'pending'))).orderBy(asc(proposals.id)).all().map(({ id }) => id)
     const base = openRecordStore(tx, scope)
     let [current, reserved] = [0, 0]
-    // Un numéro négatif ne rencontre jamais une vraie fiche, et ne change pas quand d'autres propositions sont tranchées.
     const layer = layerOver({ ...base, reserve(kind) {
-      const id = -(current * DRAFT_IDS + reserved++)
+      const id = draftId(current, reserved++)
       return { id, xref: base.freeXref(kind, id) }
     } })
     const made = new Map<number, number | null>()
@@ -230,14 +250,17 @@ export function readDrafts(db: AppDatabase, scope: TreeScope): DraftTree {
   })
 }
 
-export const countPending = (tx: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): number =>
-  tx.select({ total: count() }).from(proposals).where(and(eq(proposals.treeId, treeId), eq(proposals.state, 'pending'))).get()?.total ?? 0
+/** Propositions en attente parmi celles que cette personne, ou cette connexion de Claude, peut lire. */
+export const countPending = (tx: Pick<AppDatabase, 'select'>, scope: TreeScope): number =>
+  tx.select({ total: count() }).from(proposals).where(and(isOpenTo(tx, scope), eq(proposals.state, 'pending'))).get()?.total ?? 0
 
-/** Séance qu'une connexion de Claude peut lire et compléter : jamais celle d'une connexion qui voyait plus de monde qu'elle. */
-export function findSession(tx: Pick<AppDatabase, 'select'>, { treeId, seesLiving }: TreeScope, id: number) {
-  const found = tx.select().from(proposalSessions).where(and(eq(proposalSessions.treeId, treeId), eq(proposalSessions.id, id))).get()
-  return found && (seesLiving || !found.seesLiving) ? found : undefined
-}
+/** Séance que l'on peut lire et compléter. */
+export const findSession = (tx: Pick<AppDatabase, 'select'>, scope: TreeScope, id: number) =>
+  tx.select().from(proposalSessions).where(and(isOwnSession(scope), eq(proposalSessions.id, id))).get()
+
+/** Dernière séance d'un proche, si elle est assez récente pour y ranger sa nouvelle proposition. */
+export const findOpenSession = (tx: Pick<AppDatabase, 'select'>, scope: TreeScope, since: number) =>
+  canPropose(scope) ? tx.select({ id: proposalSessions.id }).from(proposalSessions).where(and(isOwnSession(scope), gte(proposalSessions.createdAt, since))).orderBy(desc(proposalSessions.id)).limit(1).get()?.id : undefined
 
 /** Ce que Claude relit de ses propositions. */
 export interface ProposalStatus {
@@ -265,10 +288,8 @@ const HIDDEN_TITLE = 'Proposition sur une personne masquée'
 /** Séances de Claude, de la plus récente à la plus ancienne. Le titre d'une proposition se tait si elle cite une personne masquée depuis. */
 export function readSessionStatuses(db: AppDatabase, scope: TreeScope, shield: Shield | undefined, { sessionId, limit }: { sessionId?: number | undefined; limit: number }): SessionStatus[] {
   return db.transaction((tx) => {
-    const { treeId, seesLiving } = scope
-    const sessions = tx.select().from(proposalSessions).where(and(
-      eq(proposalSessions.treeId, treeId), seesLiving ? undefined : eq(proposalSessions.seesLiving, false), sessionId === undefined ? undefined : eq(proposalSessions.id, sessionId),
-    )).orderBy(desc(proposalSessions.id)).limit(limit).all()
+    const { treeId } = scope
+    const sessions = tx.select().from(proposalSessions).where(and(isOwnSession(scope), sessionId === undefined ? undefined : eq(proposalSessions.id, sessionId))).orderBy(desc(proposalSessions.id)).limit(limit).all()
     const book = openProposals(tx, scope)
     const isHidden = (one: StoredProposal, seen = new Set<number>()): boolean => {
       if (!shield || seen.has(one.id)) return false

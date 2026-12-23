@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import type { RelativeTarget } from '../../../core/relative-choices.ts'
 
 /** Bouton « Ajouter un proche » d'une personne. */
-const props = defineProps<{ personId: number; block?: boolean }>()
+const props = defineProps<{ personId: number; block?: boolean; isProposal?: boolean }>()
 const emit = defineEmits<{ pick: [target: RelativeTarget] }>()
 
 const items = computed(() => {
@@ -21,6 +21,6 @@ const items = computed(() => {
 
 <template>
   <UDropdownMenu :items="items" :ui="{ content: 'min-w-48' }">
-    <UButton color="neutral" variant="subtle" icon="i-lucide-user-round-plus" :size="block ? 'lg' : 'md'" :block="block">Ajouter un proche</UButton>
+    <UButton color="neutral" variant="subtle" icon="i-lucide-user-round-plus" :size="block ? 'lg' : 'md'" :block="block">{{ isProposal ? 'Proposer un proche' : 'Ajouter un proche' }}</UButton>
   </UDropdownMenu>
 </template>

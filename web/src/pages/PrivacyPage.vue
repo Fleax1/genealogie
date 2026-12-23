@@ -44,7 +44,7 @@ onMounted(async () => {
       <ul>
         <li>ton adresse et l’identifiant de ton compte Google, pour reconnaître ton invitation et t’ouvrir les bons arbres ;</li>
         <li>la date de tes connexions et le type de navigateur, pour que tu puisses déconnecter un appareil ;</li>
-        <li>l’arbre qu’on partage avec toi, ton droit, les changements que tu y fais, et la date de chaque fichier que tu en télécharges. Le propriétaire de l’arbre voit cette liste.</li>
+        <li>l’arbre qu’on partage avec toi, ton droit, les changements que tu y fais ou que tu proposes, et la date de chaque fichier que tu en télécharges. Le propriétaire de l’arbre voit cette liste.</li>
       </ul>
       <p>Ton nom, ta photo, ton mot de passe et ton adresse IP ne sont pas enregistrés dans l’application. Elle n’accède ni à tes messages, ni à tes contacts, ni à tes fichiers Google.</p>
       <p>Les données reçues de Google ne servent qu’à la connexion. Elles ne sont ni vendues, ni transmises à d’autres, ni utilisées pour de la publicité.</p>
@@ -72,6 +72,7 @@ onMounted(async () => {
         <li>Si le propriétaire t’a autorisé à créer tes propres arbres, ton compte et ces arbres restent enregistrés jusqu’à ce que tu les supprimes ou que tu lui demandes de les effacer.</li>
         <li>La liste des téléchargements reste jusqu’à la suppression de l’arbre. Quand ton compte est effacé, ton adresse en disparaît.</li>
         <li>Quand une fiche est modifiée, sa version précédente et l’auteur du changement restent dans l’historique de l’arbre. Seuls le propriétaire et les personnes qui peuvent modifier l’arbre le lisent. Il est effacé avec l’arbre.</li>
+        <li>Ce que tu proposes reste dans la liste des propositions, avec tes explications, jusqu’à la suppression de l’arbre. Quand ton compte est effacé, ton adresse en disparaît.</li>
         <li>Des copies de secours sont faites pour réparer une panne. Elles sont remplacées par les suivantes : une donnée effacée peut donc y rester quelque temps. Les sauvegardes de chaque nuit sont chiffrées.</li>
       </ul>
 

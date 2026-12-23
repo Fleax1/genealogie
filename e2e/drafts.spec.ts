@@ -10,7 +10,7 @@ const shot = async (page: Page, name: string) => {
 }
 const card = (page: Page, name: string) => page.getByRole('main').getByRole('button', { name: new RegExp(`^${name},`) })
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Personne choisie' })
-const toggle = (page: Page) => page.getByRole('button', { name: 'Montrer les propositions de Claude' })
+const toggle = (page: Page) => page.getByRole('button', { name: 'Montrer les propositions' })
 const expectNoScroll = async (page: Page) =>
   expect(await page.evaluate('[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]')).toEqual([0, 0])
 
@@ -34,7 +34,7 @@ test('les propositions se voient à leur place dans les arbres, se masquent et s
   await page.goto(`/arbres/${treeId}/famille/${jean}`)
   const marc = card(page, 'Marc Témoin')
   await expect(marc).toHaveClass(/is-draft/)
-  await expect(marc).toHaveAccessibleName(/proposition de Claude/)
+  await expect(marc).toHaveAccessibleName(/, proposition/)
   await expect(card(page, 'Louise Exemple')).toHaveClass(/is-draft/)
   await expect(card(page, 'Zoé Témoin')).toHaveClass(/is-draft/)
   await expect(card(page, 'Pierre Témoin')).not.toHaveClass(/is-draft/)
@@ -73,7 +73,7 @@ test('les propositions se voient à leur place dans les arbres, se masquent et s
   await expect(panel(page).getByRole('link')).toHaveCount(0)
   await shot(page, 'panneau')
   await panel(page).getByRole('button', { name: 'Voir la proposition' }).click()
-  const dialog = page.getByRole('dialog', { name: 'Propositions de Claude' })
+  const dialog = page.getByRole('dialog', { name: 'Propositions' })
   await expect(dialog.getByRole('article', { name: 'Marc Témoin, père de Pierre Témoin' })).toBeVisible()
   await expect(dialog).toContainText('L’acte de mariage de 1765')
   await shot(page, 'proposition')
@@ -102,10 +102,10 @@ test('la fiche montre ce que Claude propose, et le lien de parenté le signale',
   const jean = await propose(claude)
   const luc = await idOf('luc')
   await page.goto(`/arbres/${treeId}/personnes/${pierre}`)
-  const notice = page.getByRole('region', { name: 'Propositions de Claude' })
-  await expect(notice).toContainText('3 propositions de Claude')
+  const notice = page.getByRole('region', { name: 'Propositions' })
+  await expect(notice).toContainText('3 propositions en attente')
   const relatives = page.getByRole('region', { name: 'Famille' })
-  await expect(relatives.getByRole('button', { name: /Marc Témoin/ })).toContainText('Père, proposition de Claude')
+  await expect(relatives.getByRole('button', { name: /Marc Témoin/ })).toContainText('Père, proposition')
   await expect(relatives.getByRole('link', { name: /Jean Témoin/ })).toBeVisible()
   await shot(page, 'fiche')
   await relatives.getByRole('button', { name: /Zoé Témoin/ }).click()
@@ -113,7 +113,7 @@ test('la fiche montre ce que Claude propose, et le lien de parenté le signale',
   await page.keyboard.press('Escape')
   await notice.getByRole('button', { name: 'Masquer les propositions' }).click()
   await expect(relatives.getByText('Marc Témoin')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Montrer les propositions de Claude' }).click()
+  await page.getByRole('button', { name: 'Montrer les propositions' }).click()
 
   // Un événement proposé se corrige et se valide depuis la fiche.
   await page.goto(`/arbres/${treeId}/personnes/${jean}`)
@@ -126,7 +126,7 @@ test('la fiche montre ce que Claude propose, et le lien de parenté le signale',
   await ask('propose_link', { sessionId, reason: 'Même foyer.', person: { personId: luc }, relation: { kind: 'child', of: { personId: jean } } })
   await page.goto(`/arbres/${treeId}/lien/${luc}/${pierre}`)
   await expect(page.getByTestId('link-sentence')).toContainText('petit-enfant')
-  await expect(page.getByText('passe par une proposition de Claude')).toBeVisible()
+  await expect(page.getByText('passe par une proposition')).toBeVisible()
   await expect(page.getByText('Sans elle : Aucun lien connu')).toBeVisible()
   await shot(page, 'lien')
   await toggle(page).click()

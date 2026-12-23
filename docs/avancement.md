@@ -12,7 +12,7 @@ Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, ab
 
 Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 19 à 22 à tester.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
 
-Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Lot 23 à tester.**
+Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Lots 23 et 24 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -43,7 +43,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 21. Brouillons dans l'arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 22. Connexion depuis claude.ai | Fait le 23 décembre 2026, à essayer avec un vrai compte Claude |
 | 23. Téléchargement de l'arbre par les invités | Fait le 23 décembre 2026, à vérifier en ligne |
-| 24. Proches qui contribuent | À faire |
+| 24. Proches qui contribuent | Fait le 23 décembre 2026, à vérifier en ligne |
 | 25. PDF : socle, fiche et liste d'ascendance | À faire |
 | 26. PDF : arbres dessinés, de l'A4 à l'affiche | À faire |
 | 27. PDF : lien de parenté, statistiques et lacunes | À faire |
@@ -651,9 +651,32 @@ Premier de la phase 5, car il complète le partage et l'export déjà en ligne.
 - Masque les personnes vivantes pour lui, recommence, et cherche dans le fichier le nom d'une personne vivante : il n'y est pas.
 - Reviens sur « Partager » : les téléchargements sont listés.
 
-## Lots 24 à 27. Suite de la phase 5
+## Lot 24. Proches qui contribuent
 
-- **24. Proches qui contribuent** : le droit « Contributeur », entre lecture et modification. Ses changements attendent dans la même file que les propositions de Claude (lot 20), et le propriétaire ou un éditeur les valide.
+Le droit « Contribution », entre lecture et modification. Les changements d'un proche attendent dans la même file que les propositions de Claude (lot 20).
+
+**Contenu**
+- Page « Partager » : « Contribution » s'ajoute à « Lecture » et « Modification », à l'invitation ou plus tard.
+- Depuis une fiche ou la vue famille, le proche propose un nom, un événement, une correction, une note ou une personne de la famille. Il peut dire comment il le sait et citer un acte de l'arbre. Depuis « Actes et sources », il propose une source.
+- Ses propositions se voient en pointillés dans les arbres, pour lui, le propriétaire et les éditeurs qui voient les personnes vivantes. Il peut proposer le père d'une personne seulement proposée.
+- Page « Tes propositions » : il modifie ou retire ce qui attend, et lit ce qui a été validé ou refusé, avec le motif.
+- Le propriétaire ou un éditeur valide, corrige ou refuse dans la file. L'historique dit « proposé par… ».
+
+**Critères de fin**
+- Une proposition ne change rien dans l'arbre avant sa validation.
+- Un proche n'atteint ni les propositions des autres, ni celles de Claude, ni une écriture directe. Claude n'atteint pas celles des proches.
+- Un proche qui ne voit pas les personnes vivantes ne propose rien, et le serveur le refuse aussi.
+- Retirer son accès le prive aussitôt de tout. Ce qu'il a proposé reste, sans son adresse.
+- Les invitations déjà faites gardent exactement leurs droits.
+
+**À vérifier par toi**
+- Dans « Partager », invite en « Contribution » un compte Google que tu contrôles.
+- Avec ce compte, ouvre une fiche, « Proposer un proche », et ajoute un père fictif : il apparaît en pointillés.
+- Avec le tien, ouvre « Voir les propositions » sur l'accueil de l'arbre, puis valide-le ou refuse-le avec un motif.
+- Reviens sur l'autre compte, « Tes propositions », « Déjà tranchées » : la réponse y est. Si tu as validé, annule ensuite dans « Historique ».
+
+## Lots 25 à 27. Suite de la phase 5
+
 - **25. PDF, socle** : essai de Typst sur un vrai arbre, qui décide de l'outil. Puis fiche individuelle ou familiale et liste d'ascendance en A4 et A3, avec l'aperçu, la taille réelle du texte, le contenu au choix et un premier thème.
 - **26. PDF, arbres dessinés** : ascendance, descendance et roue, découpées en pages avec renvois et sommaire, et formats A2 à A0. Thèmes décoratif et noir et blanc.
 - **27. PDF, le reste** : lien de parenté (annoncé au lot 8), statistiques et informations manquantes (annoncées au lot 6).
@@ -877,6 +900,19 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - la même limite que dans l'appli : un texte ou une photo qui parle de quelqu'un sans le nommer n'est pas reconnu.
 - L'appli n'a pas encore de notes privées ni de pistes. Quand elles existeront (phase 6), `guestCopy` devra les retirer.
 
+- **Propositions d'un proche** (lot 24) : `core/contribution.ts` traduit les formulaires de la fiche en propositions du lot 20. Montrer, valider, périmer et dessiner suivent donc les mêmes règles que pour Claude. `canPropose`, dans `core/sharing.ts`, est la seule règle du droit.
+- **Origine d'une proposition** (lot 24) : migration 0015. `proposal_sessions` porte l'origine, Claude ou un proche, et son auteur. Le serveur filtre par là ce que chacun lit et retire. Une séance d'un proche dure un jour, puis une autre s'ouvre.
+- **Auteur** (lot 24) : une fiche validée porte la personne qui a validé, et le changement garde la proposition d'où il vient.
+- Choix par défaut du lot 24, à confirmer par le propriétaire :
+  - pour contribuer, un proche doit voir les personnes vivantes, comme pour modifier (lot 13) ;
+  - il ne propose ni suppression, ni lien retiré, ni photo ;
+  - il ne choisit pas la racine, n'ignore pas une information manquante, ne place pas un lieu sur la carte et ne lit pas l'historique ;
+  - « Comment le sais-tu ? » et l'acte sont facultatifs. Sans acte, la proposition est marquée « Hypothèse » ;
+  - 100 propositions en attente au plus par proche et par arbre ;
+  - l'adresse du proche n'est montrée qu'au propriétaire, pas aux éditeurs ;
+  - annuler un changement validé remet la proposition dans la file ;
+  - l'appli n'envoie pas d'e-mail : les propositions s'annoncent sur l'accueil de l'arbre.
+
 - **Comparaison** (lot 18) : `core/merge-record.ts` fusionne une fiche à trois versions, `core/merge-tree.ts` l'arbre entier : personnes, liens de famille, actes. `server/trees/merge-source.ts` retrouve la version du fichier précédent. La table `import_bases` (migration 0010) ne la garde que pour les fiches qui diffèrent du fichier. Pour un arbre importé avant ce lot, l'historique la donne.
 - Une source, une image ou une note se reconnaît à son contenu, puis à son titre, et pas à son seul identifiant : un logiciel peut le donner à une autre fiche à l'export suivant.
 - Les photos ajoutées et les portraits se reconnaissent à leur contenu (`server/imports/app-images.ts`). Une image en place que le nouveau fichier ne joint pas est recopiée.
@@ -933,6 +969,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 
 ## Idées hors lot
 
+- Laisser un proche proposer une photo ou l'image d'un acte : la file ne contient que du texte (lot 24).
 - Ajouter un parent depuis « Père inconnu » dans l'ascendance et la roue, comme dans la vue famille.
 - À l'ajout d'une personne, signaler une fiche du même nom déjà dans l'arbre.
 - Carte : événements que le navigateur ne reçoit pas encore, comme une résidence sans date, un divorce ou une inhumation à côté d'un décès connu.

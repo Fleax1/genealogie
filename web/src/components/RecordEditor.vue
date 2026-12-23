@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { FAMILY_EVENT_CHOICES, PERSON_EVENT_CHOICES, type EditableRecord, type EventInput, type NameInput, type NoteInput, type RecordEdit } from '../../../core/edit.ts'
+import type { EditableRecord, EventInput, NameInput, NoteInput, RecordEdit } from '../../../core/edit.ts'
 import { eventLabel } from '../../../core/labels.ts'
-import { displayName } from '../../../core/names.ts'
 import { useEditing, type EditTarget } from '../editing.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { messageOf } from '../trees.ts'
+import EventChoice from './EventChoice.vue'
 import EventFields from './EventFields.vue'
 import NamesFields from './NamesFields.vue'
 import NotesFields from './NotesFields.vue'
@@ -53,18 +53,6 @@ watch(target, (next) => {
   initial = state()
 })
 
-const titleOf = (record: EditableRecord, isPerson: boolean) => {
-  if (isPerson) return 'Cette personne'
-  const partners = props.partnersOf(record.recordId).map((id) => displayName(props.tree.personOf.get(id)))
-  return partners.length > 0 ? `Union avec ${partners.join(' et ')}` : 'Union sans conjoint connu'
-}
-const choices = computed(() => {
-  if (shown.value?.kind !== 'new-event') return []
-  return shown.value.records.map((record, rank) => [
-    { type: 'label' as const, label: titleOf(record, rank === 0) },
-    ...(rank === 0 ? PERSON_EVENT_CHOICES : FAMILY_EVENT_CHOICES).map((tag) => ({ value: `${record.recordId}.${tag}`, label: tag === 'EVEN' ? 'Autre événement' : tag === 'FACT' ? 'Autre information' : eventLabel(tag) })),
-  ])
-})
 /** Changer de sorte garde ce qui est déjà saisi. */
 watch(choice, (value) => {
   const tag = value.split('.')[1]
@@ -118,9 +106,7 @@ const canDelete = computed(() => shown.value?.kind === 'event')
         <NamesFields v-if="shown?.kind === 'identity'" v-model:names="names" v-model:sex="sex" />
         <NotesFields v-else-if="shown?.kind === 'notes'" v-model="notes" />
         <template v-else>
-          <UFormField v-if="shown?.kind === 'new-event'" label="Quel événement ?">
-            <USelect v-model="choice" :items="choices" size="lg" class="w-full" placeholder="Choisis dans la liste" />
-          </UFormField>
+          <EventChoice v-if="shown?.kind === 'new-event'" v-model="choice" :tree="tree" :records="shown.records" :partners-of="partnersOf" />
           <EventFields v-if="event" v-model="event" :places="tree.places" />
           <p v-else-if="shown?.kind === 'event'" class="text-default">Le fichier indique que cet événement n’a pas eu lieu. Tu peux retirer cette mention.</p>
         </template>

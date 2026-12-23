@@ -25,7 +25,7 @@ test('lire, corriger, valider et refuser ce que Claude propose', async ({ page }
   await ask('summarize_session', { sessionId, summary: 'Registres de Testigny lus de 1760 à 1770. Les parents de Marc restent à prouver : aucun baptême trouvé avant 1745.' })
 
   await page.goto(`/arbres/${treeId}`)
-  await expect(page.getByRole('region', { name: 'Propositions de Claude' })).toContainText('4 propositions attendent ta décision')
+  await expect(page.getByRole('region', { name: 'Propositions', exact: true })).toContainText('4 propositions attendent ta décision')
   await expect(counter(page, 'Individus')).toHaveText('5')
   await page.getByRole('link', { name: 'Voir les propositions' }).click()
   await expect(page.getByText('Registres de Testigny lus')).toBeVisible()

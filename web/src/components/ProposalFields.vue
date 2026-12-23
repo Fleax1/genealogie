@@ -1,0 +1,41 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { SEXES } from '../../../core/edit.ts'
+import { sexLabel } from '../../../core/labels.ts'
+import type { ProposalContent } from '../../../core/proposals.ts'
+import ActFieldset from './ActFieldset.vue'
+import DateField from './DateField.vue'
+import EventFields from './EventFields.vue'
+import NewPersonFields from './NewPersonFields.vue'
+import PedigreeSelect from './PedigreeSelect.vue'
+import PlaceField from './PlaceField.vue'
+
+/** Ce que dit une proposition, pour qui la corrige ou l'écrit. Qui elle concerne ne se change pas ici. */
+defineProps<{ places: readonly string[] }>()
+const content = defineModel<ProposalContent>({ required: true })
+const relation = computed(() => (content.value.kind === 'person' || content.value.kind === 'link' ? content.value.relation : null))
+
+const NONE = 'none'
+const sexItems = [{ value: NONE, label: sexLabel('') }, ...SEXES.map((value) => ({ value, label: sexLabel(value) }))]
+</script>
+
+<template>
+  <NewPersonFields v-if="content.kind === 'person'" v-model="content.person" :places="places" />
+  <EventFields v-else-if="content.kind === 'event'" v-model="content.event" :places="places" />
+  <ActFieldset v-else-if="content.kind === 'act'" v-model="content.fields" :repositories="[]" />
+  <UFormField v-else-if="content.kind === 'note'" label="Note"><UTextarea v-model="content.text" size="lg" class="w-full" :rows="5" autoresize :maxrows="16" /></UFormField>
+  <template v-else-if="content.kind === 'identity'">
+    <div class="grid gap-4 sm:grid-cols-2">
+      <UFormField label="Prénoms"><UInput v-model="content.given" size="lg" class="w-full" autocomplete="off" /></UFormField>
+      <UFormField label="Nom de famille"><UInput v-model="content.surname" size="lg" class="w-full" autocomplete="off" /></UFormField>
+    </div>
+    <UFormField label="Surnom ou prénom d’usage"><UInput v-model="content.nickname" class="w-full" autocomplete="off" /></UFormField>
+    <UFormField label="Sexe"><USelect :model-value="content.sex || NONE" :items="sexItems" class="w-48" @update:model-value="content.sex = $event === NONE ? '' : String($event)" /></UFormField>
+  </template>
+
+  <div v-if="relation?.kind === 'partner'" class="grid gap-4 sm:grid-cols-2" :class="content.kind === 'person' && 'border-t border-default pt-5'">
+    <DateField v-model="relation.marriage.date" label="Date du mariage" is-brief />
+    <PlaceField v-model="relation.marriage.place" label="Lieu du mariage" :places="places" is-brief />
+  </div>
+  <UFormField v-else-if="relation" label="Filiation"><PedigreeSelect :model-value="relation.pedigree" @update:model-value="$event && (relation.pedigree = $event)" /></UFormField>
+</template>

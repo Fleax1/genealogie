@@ -71,7 +71,7 @@ export const useTrees = () => ({ trees: sorted, isLoaded, loadError, lastTreeId,
 export const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Une erreur inattendue est survenue.'
 
-export const ACCESS_LABELS: Record<TreeAccess['role'], string> = { owner: 'Propriétaire', editor: 'Modification', reader: 'Lecture' }
+export const ACCESS_LABELS: Record<TreeAccess['role'], string> = { owner: 'Propriétaire', editor: 'Modification', contributor: 'Contribution', reader: 'Lecture' }
 export const FORMAT_LABELS: Record<ExportFormat, string> = { gdz: 'GDZ', ged7: 'GEDCOM 7', ged551: 'GEDCOM 5.5.1' }
 export const STATUS_LABELS: Record<TreeStatus, string> = { active: 'En cours', paused: 'En pause', archived: 'Archivé' }
 

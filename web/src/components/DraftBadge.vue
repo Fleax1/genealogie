@@ -7,7 +7,7 @@ defineProps<{ count: number; x: number; y: number }>()
 
 <template>
   <g class="draft-badge" :transform="`translate(${x} ${y})`">
-    <title>{{ plural(count, 'proposition') }} de Claude</title>
+    <title>{{ plural(count, 'proposition') }}</title>
     <circle r="9.5" /><text text-anchor="middle" dominant-baseline="central">{{ count }}</text>
   </g>
 </template>

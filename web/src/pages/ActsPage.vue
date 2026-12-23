@@ -3,12 +3,16 @@ import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { searchKey } from '../../../core/text.ts'
-import { canModify } from '../../../core/sharing.ts'
+import { canModify, canPropose } from '../../../core/sharing.ts'
+import { blankAct } from '../../../core/acts.ts'
 import type { EditAnswer } from '../../../core/trees.ts'
 import { useActs } from '../acts.ts'
 import { api, mediaUrl } from '../api.ts'
+import ContributionEditor from '../components/ContributionEditor.vue'
 import MissingTree from '../components/MissingTree.vue'
+import type { ContributionTarget } from '../editing.ts'
 import { shrinkAct, UnreadableImage } from '../photo-image.ts'
+import { useTreeData } from '../tree-data.ts'
 import { formatNumber, messageOf, plural, useTrees } from '../trees.ts'
 
 const { trees, put } = useTrees()
@@ -18,6 +22,10 @@ const treeId = Number(route.params.treeId)
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
 const maySee = computed(() => summary.value?.access.seesLiving === true)
 const mayModify = computed(() => summary.value !== undefined && canModify(summary.value.access))
+const mayPropose = computed(() => summary.value !== undefined && canPropose(summary.value.access))
+const { tree } = useTreeData(() => treeId)
+const contribution = ref<ContributionTarget>()
+const suggest = () => (contribution.value = { kind: 'new', title: 'Proposer une source', content: { kind: 'act', act: null, fields: blankAct() } })
 const { list, error, retry } = useActs(() => treeId, () => maySee.value)
 
 type Filter = 'all' | 'waiting' | 'untranscribed'
@@ -79,6 +87,7 @@ async function deposit(event: Event) {
         <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Actes et sources</h1>
         <p class="mt-1 max-w-prose text-muted">Les actes de l’arbre, leurs images et leurs transcriptions.</p>
       </div>
+      <UButton v-if="mayPropose" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" @click="suggest">Proposer une source</UButton>
       <div v-if="mayModify" class="flex flex-wrap gap-2">
         <UButton icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId } }">Saisir un acte</UButton>
         <UButton color="neutral" variant="subtle" icon="i-lucide-images" :loading="progress !== undefined" @click="input?.click()">Déposer des images</UButton>
@@ -124,5 +133,6 @@ async function deposit(event: Event) {
       </ul>
       <div v-if="found.length > limit" class="text-center"><UButton color="neutral" variant="subtle" @click="limit += PAGE">Afficher la suite</UButton></div>
     </template>
+    <ContributionEditor v-if="mayPropose && tree" v-model:target="contribution" :tree="tree" />
   </UContainer>
 </template>

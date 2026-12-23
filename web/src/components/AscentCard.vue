@@ -29,7 +29,7 @@ const texts = computed(() => {
     sosa: fitText([props.node.firstSosa ? `${sosa.value} · déjà Sosa ${formatNumber(props.node.firstSosa)}` : sosa.value, sosa.value], room, '600 11px'),
   }
 })
-const label = computed(() => [displayName(props.person), props.person.life, props.node.isDraft && 'proposition de Claude', sosa.value].filter(Boolean).join(', '))
+const label = computed(() => [displayName(props.person), props.person.life, props.node.isDraft && 'proposition', sosa.value].filter(Boolean).join(', '))
 </script>
 
 <template>

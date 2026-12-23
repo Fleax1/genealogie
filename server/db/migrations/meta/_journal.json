@@ -106,6 +106,13 @@
       "when": 1798001188569,
       "tag": "0014_telechargements",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "6",
+      "when": 1798002955824,
+      "tag": "0015_contributeurs",
+      "breakpoints": true
     }
   ]
 }

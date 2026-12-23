@@ -46,6 +46,8 @@ export interface TreeChange {
   isUndo: boolean
   /** Proposition de Claude, que cet auteur a validée. */
   isFromClaude?: true
+  /** Proposition d'un proche, que cet auteur a validée. L'adresse est pour le propriétaire seulement. */
+  proposedBy?: { isMine?: true; email?: string }
   /** « undone » : annulé depuis. « replaced » : un fichier a été importé depuis, il ne s'annule plus. */
   state: 'undoable' | 'covered' | 'undone' | 'replaced'
 }

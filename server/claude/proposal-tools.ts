@@ -16,7 +16,7 @@ import { plainMessage, readSessionStatuses } from '../trees/proposals.ts'
 import { readClaudeLinkName } from '../trees/queries.ts'
 import { findRecord, openRecordStore } from '../trees/record-store.ts'
 import type { Shields } from '../trees/shields.ts'
-import { openSession, saveProposal, summarizeSession, withdrawProposal } from '../trees/writer.ts'
+import { openSession, saveProposal, summarizeSession, withdrawProposals } from '../trees/writer.ts'
 import { answer, refusal, ToolError } from './answers.ts'
 import { openEvents } from './events.ts'
 
@@ -81,7 +81,7 @@ function readPerson({ personId, proposalId }: PersonInput): Ref {
   throw new ToolError('Désigne chaque personne par personId ou par proposalId, pas les deux.')
 }
 const readRelation = ({ kind, of, otherParent, filiation = 'birth', marriageDate = '', marriagePlace = '' }: z.infer<typeof relation>): Relation => ({
-  kind, of: readPerson(of), with: otherParent ? readPerson(otherParent) : null, pedigree: filiation, marriage: { date: checkDate(marriageDate), place: marriagePlace },
+  kind, of: readPerson(of), with: kind === 'child' && otherParent ? readPerson(otherParent) : null, pedigree: filiation, marriage: { date: checkDate(marriageDate), place: marriagePlace },
 })
 /** Une date que l'application ne comprend pas serait gardée en toutes lettres : Claude peut l'écrire mieux. */
 function checkDate(text: string): string {
@@ -160,7 +160,7 @@ export function registerProposalTools(server: McpServer, { db, shields, linkId, 
     description: 'Retire une de tes propositions encore en attente. L’arbre ne change pas.',
     inputSchema: z.object({ treeId, proposalId: z.number().int() }),
   }, ({ treeId: id, proposalId }) => write(() => {
-    if (!withdrawProposal(db, open(id).scope, proposalId)) throw new ToolError('Cette proposition n’est plus en attente.')
+    if (!withdrawProposals(db, open(id).scope, [proposalId])) throw new ToolError('Cette proposition n’est plus en attente.')
     return { proposalId, state: 'withdrawn' }
   }))
 

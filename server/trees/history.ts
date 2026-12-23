@@ -141,7 +141,7 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
       .where(and(eq(changes.treeId, treeId), inArray(changes.undoes, page.map(({ id }) => id)))).orderBy(asc(changes.id)).all()
       .map(({ id, undoes }) => [undoes, id]))
     const ownerId = tx.select({ id: trees.ownerId }).from(trees).where(eq(trees.id, treeId)).get()?.id
-    const authors = [...new Set(page.map(({ authorId }) => authorId))]
+    const authors = [...new Set(page.flatMap(({ authorId, proposedBy }) => [authorId, ...(proposedBy === null ? [] : [proposedBy])]))]
     const emails = new Map(authors.length === 0 ? [] : tx.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, authors)).all().map(({ id, email }) => [id, email]))
     const people = readCitedPeople(tx, scope, page)
 
@@ -154,6 +154,7 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
       hasMore: found.length > HISTORY_PAGE,
       changes: page.map((change) => {
         const email = emails.get(change.authorId)
+        const guest = change.proposedBy === null || !isOwner(scope) ? undefined : emails.get(change.proposedBy)
         const author = change.authorId === scope.userId ? 'me' : change.authorId === ownerId ? 'owner' : 'guest'
         return {
           id: change.id,
@@ -164,6 +165,7 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
           records: change.records.flatMap((record) => describeRecord(record, people)),
           isUndo: change.undoes !== null,
           ...(change.origin === 'claude' && { isFromClaude: true as const }),
+          ...(change.proposedBy !== null && { proposedBy: { ...(change.proposedBy === scope.userId && { isMine: true as const }), ...(guest && { email: guest }) } }),
           state: stateOf(change),
         }
       }),

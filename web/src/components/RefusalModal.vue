@@ -5,7 +5,7 @@ import { REFUSAL_MAX, type ProposalView } from '../../../core/proposals.ts'
 import { api } from '../api.ts'
 import { messageOf, plural, useTrees } from '../trees.ts'
 
-/** Refuse une proposition de Claude, avec un motif facultatif qu'il relira. */
+/** Refuse une proposition, avec un motif facultatif que Claude ou le proche relira. */
 const props = defineProps<{ treeId: number }>()
 const target = defineModel<ProposalView | undefined>('target', { required: true })
 const emit = defineEmits<{ done: []; failed: []; closed: [] }>()
@@ -39,7 +39,7 @@ async function refuse() {
   <UModal :open="target !== undefined" title="Refuser cette proposition ?" :description="target?.title" @update:open="!$event && (target = undefined)" @after:leave="emit('closed')">
     <template #body>
       <form id="refusal-form" class="space-y-4" @submit.prevent="refuse">
-        <UFormField label="Motif" hint="Facultatif" help="Claude le relira, pour ne pas la proposer de nouveau.">
+        <UFormField label="Motif" hint="Facultatif" :help="target?.from === 'contributor' ? 'La personne qui l’a proposée le lira.' : 'Claude le relira, pour ne pas la proposer de nouveau.'">
           <UTextarea v-model="reason" size="lg" class="w-full" :rows="3" autoresize :maxlength="REFUSAL_MAX" autofocus @keydown.enter.ctrl.prevent="refuse" @keydown.enter.meta.prevent="refuse" />
         </UFormField>
         <p v-if="target && target.neededBy > 0" class="text-sm text-default">{{ plural(target.neededBy, 'autre proposition s’appuie', 'autres propositions s’appuient') }} dessus : {{ target.neededBy === 1 ? 'elle restera' : 'elles resteront' }} en attente, sans pouvoir être {{ target.neededBy === 1 ? 'validée' : 'validées' }}.</p>

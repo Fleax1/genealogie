@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
+import { contributedRelative, contributionFamilies } from '../../../core/contribution.ts'
 import { displayName } from '../../../core/names.ts'
 import { asksPedigree, blankPerson, familyChoices, initialPedigree, relativeEdit, relativeTitle, suggestPerson, type FamilyChoices, type RelativeTarget } from '../../../core/relative-choices.ts'
 import type { NewPerson, PedigreeChoice } from '../../../core/relatives.ts'
@@ -13,16 +14,22 @@ import NewPersonFields from './NewPersonFields.vue'
 import PedigreeSelect from './PedigreeSelect.vue'
 import PersonPicker from './PersonPicker.vue'
 import PlaceField from './PlaceField.vue'
+import ProofFields, { blankProof, type Proof } from './ProofFields.vue'
 
 /** Ajoute un proche, nouveau ou déjà dans l'arbre. « first » : première personne d'un arbre commencé sans fichier. */
-const props = defineProps<{ treeId: number; tree?: LoadedTree | undefined }>()
+const props = defineProps<{ treeId: number; tree?: LoadedTree | undefined; /** Le proche est proposé, pas ajouté. `tree` est alors l'arbre avec ses propositions. */ isProposal?: boolean }>()
 const target = defineModel<RelativeTarget | 'first' | undefined>('target', { required: true })
 const router = useRouter()
-const { relate, start } = useEditing(() => props.treeId)
+const { relate, propose, start } = useEditing(() => props.treeId)
 
 /** Copie de la cible : le contenu reste affiché pendant que la fenêtre se ferme. */
 const shown = ref<RelativeTarget | 'first'>()
-const relative = computed(() => (shown.value === 'first' ? undefined : shown.value))
+const relative = computed((): RelativeTarget | undefined => {
+  const one = shown.value
+  if (!one || one === 'first') return undefined
+  // Une place touchée dans une famille seulement proposée : la famille se retrouve dans l'arbre dessiné.
+  return props.isProposal && one.familyId === null ? { kind: one.kind, of: one.of, ...(one.sex && { sex: one.sex }) } : one
+})
 const mode = ref<'new' | 'known'>('new')
 const person = ref<NewPerson>(blankPerson())
 const chosen = ref<SearchablePerson>()
@@ -30,6 +37,7 @@ const family = ref<string>()
 const union = ref<string>()
 const pedigree = ref<PedigreeChoice>('birth')
 const marriage = ref({ date: '', place: '' })
+const proof = ref<Proof>(blankProof())
 const error = ref('')
 const isSaving = ref(false)
 /** Ce que l'appli a rempli elle-même : tant que rien n'y change, un autre choix de famille peut le refaire. */
@@ -42,7 +50,7 @@ const toItem = (id: number | null | undefined) => (id === undefined ? undefined 
 const fromItem = (item: string | undefined) => (item === undefined ? undefined : item === NEW ? null : Number(item))
 const itemsOf = ({ choices }: FamilyChoices) => choices.map(({ familyId, label }) => ({ value: toItem(familyId)!, label }))
 
-const families = computed<FamilyChoices>(() => (props.tree && relative.value ? familyChoices(props.tree, relative.value) : { choices: [], initial: null }))
+const families = computed<FamilyChoices>(() => (props.tree && relative.value ? (props.isProposal ? contributionFamilies : familyChoices)(props.tree, relative.value) : { choices: [], initial: null }))
 const familyId = computed(() => fromItem(family.value))
 /** Un parent déjà dans l'arbre, avec une ou plusieurs unions : l'enfant peut rejoindre l'une d'elles. */
 const unions = computed<FamilyChoices | undefined>(() => {
@@ -53,7 +61,7 @@ const unions = computed<FamilyChoices | undefined>(() => {
 const hasPedigree = computed(() => relative.value !== undefined && asksPedigree(relative.value, familyId.value))
 const familyLabel = computed(() => ({ parent: 'Quels parents ?', partner: 'Quelle union ?', child: 'De quelle union ?', sibling: 'Quels parents en commun ?' })[relative.value?.kind ?? 'child'])
 
-const state = () => JSON.stringify([mode.value, person.value, chosen.value?.id, family.value, union.value, pedigree.value, marriage.value])
+const state = () => JSON.stringify([mode.value, person.value, chosen.value?.id, family.value, union.value, pedigree.value, marriage.value, proof.value])
 const isDirty = computed(() => state() !== initial.value)
 
 function suggest() {
@@ -72,6 +80,7 @@ watch(target, (next) => {
   suggested = JSON.stringify(person.value)
   chosen.value = union.value = undefined
   marriage.value = { date: '', place: '' }
+  proof.value = blankProof()
   error.value = ''
   family.value = toItem(families.value.initial)
   suggest()
@@ -85,7 +94,7 @@ function chooseFamily(item: string) {
   suggest()
 }
 
-const title = computed(() => (shown.value === 'first' ? 'Première personne de l’arbre' : props.tree && relative.value ? relativeTitle(props.tree, relative.value) : ''))
+const title = computed(() => (shown.value === 'first' ? 'Première personne de l’arbre' : props.tree && relative.value ? relativeTitle(props.tree, relative.value).replace(/^Ajouter/, props.isProposal ? 'Proposer' : 'Ajouter') : ''))
 const modeItems = [{ value: 'new', label: 'Nouvelle personne' }, { value: 'known', label: 'Déjà dans l’arbre' }]
 
 async function send() {
@@ -104,7 +113,8 @@ async function send() {
         familyId: familyId.value!, who: isNew ? { person: person.value } : { id: chosen.value!.id }, pedigree: pedigree.value, marriage: marriage.value,
         union: unions.value && fromItem(union.value),
       }
-      await relate(props.tree!, relativeEdit(relative.value, answers), `${name}, ${isNew ? 'fiche ajoutée' : 'lien ajouté'}`)
+      if (props.isProposal) await propose({ content: contributedRelative(props.tree!, relative.value, answers), ...proof.value })
+      else await relate(props.tree!, relativeEdit(relative.value, answers), `${name}, ${isNew ? 'fiche ajoutée' : 'lien ajouté'}`)
     } else {
       // L'écran d'où l'on part peut avoir déjà disparu avec l'arbre vide : la suite ne passe pas par lui.
       const { personId } = await start(person.value)
@@ -121,7 +131,7 @@ async function send() {
 
 <template>
   <!-- Un clic à côté ne fait pas perdre une saisie commencée. -->
-  <UModal :open="target !== undefined" :title="title" :dismissible="!isDirty" @update:open="!$event && (target = undefined)">
+  <UModal :open="target !== undefined" :title="title" :description="isProposal ? 'Rien ne change dans l’arbre tant que ta proposition n’est pas validée.' : undefined" :dismissible="!isDirty" @update:open="!$event && (target = undefined)">
     <template #body>
       <form id="relative-form" class="space-y-5" @submit.prevent="send">
         <URadioGroup v-if="relative" v-model="mode" :items="modeItems" orientation="horizontal" variant="table" legend="Qui ajouter ?" :ui="{ legend: 'sr-only', fieldset: 'w-full', item: 'flex-1' }" />
@@ -149,13 +159,14 @@ async function send() {
         <UFormField v-if="hasPedigree" label="Filiation" :help="pedigree === 'uncertain' ? 'Le lien reste signalé comme à vérifier.' : undefined">
           <PedigreeSelect v-model="pedigree" />
         </UFormField>
+        <ProofFields v-if="isProposal" v-model="proof" :tree-id="treeId" />
         <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
       </form>
     </template>
     <template #footer>
       <div class="flex w-full justify-end gap-2">
         <UButton color="neutral" variant="ghost" @click="target = undefined">Annuler</UButton>
-        <UButton type="submit" form="relative-form" :loading="isSaving">{{ mode === 'known' ? 'Relier' : 'Ajouter' }}</UButton>
+        <UButton type="submit" form="relative-form" :loading="isSaving">{{ isProposal ? 'Proposer' : mode === 'known' ? 'Relier' : 'Ajouter' }}</UButton>
       </div>
     </template>
   </UModal>

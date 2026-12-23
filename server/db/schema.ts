@@ -4,7 +4,7 @@ import type { DateKind } from '../../core/dates.ts'
 import { EXPORT_FORMATS } from '../../core/gedcom/export.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
-import { PROPOSAL_STATES, type Proposal } from '../../core/proposals.ts'
+import { PROPOSAL_ORIGINS, PROPOSAL_STATES, type Proposal } from '../../core/proposals.ts'
 import { SHARE_ROLES } from '../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/trees.ts'
 
@@ -132,7 +132,7 @@ export const shares = sqliteTable(
   (table) => [
     primaryKey({ columns: [table.treeId, table.userId] }),
     index('shares_user').on(table.userId),
-    check('shares_role', sql`${table.role} in ('reader', 'editor')`),
+    check('shares_role', sql`${table.role} in ('reader', 'contributor', 'editor')`),
   ],
 )
 
@@ -402,6 +402,8 @@ export const changes = sqliteTable(
   {
     id: integer().primaryKey({ autoIncrement: true }),
     treeId: treeId(),
+    /** Proche qui l'avait proposé. L'auteur est la personne qui l'a validé. */
+    proposedBy: text('proposed_by').references(() => users.id),
     /** Import en place au moment du changement. Après un réimport, il ne s'annule plus. */
     importId: integer('import_id').notNull(),
     /** Changement que celui-ci annule. */
@@ -510,16 +512,21 @@ export const proposalSessions = sqliteTable(
   {
     id: integer().primaryKey({ autoIncrement: true }),
     treeId: treeId(),
+    /** Claude ne lit et ne touche que les siennes, un proche aussi. */
+    origin: text({ enum: PROPOSAL_ORIGINS }).notNull().default('claude'),
     title: text().notNull(),
     summary: text().notNull().default(''),
-    /** Nom de la connexion qui l'a ouverte. Recopié : la connexion peut être coupée depuis. */
+    /** Nom de la connexion qui l'a ouverte, vide pour un proche. Recopié : la connexion peut être coupée depuis. */
     linkName: text('link_name').notNull(),
     /** Cette connexion voyait les personnes vivantes : une autre qui ne les voit pas ne lit pas cette séance. */
     seesLiving: integer('sees_living', { mode: 'boolean' }).notNull(),
     authorId: text('author_id').notNull().references(() => users.id),
     createdAt: integer('created_at').notNull(),
   },
-  (table) => [unique('proposal_sessions_tree_id').on(table.treeId, table.id)],
+  (table) => [
+    unique('proposal_sessions_tree_id').on(table.treeId, table.id),
+    check('proposal_sessions_origin', sql`${table.origin} in ('claude', 'contributor')`),
+  ],
 )
 
 /** Une proposition de Claude. Elle n'entre dans les fiches qu'une fois validée par l'utilisateur, dans l'application. */
@@ -534,7 +541,7 @@ export const proposals = sqliteTable(
     /** Empreinte de ce que l'arbre disait de l'information en jeu quand elle a été faite. */
     print: text().notNull(),
     state: text({ enum: PROPOSAL_STATES }).notNull(),
-    /** Motif du refus, que Claude peut relire. */
+    /** Motif du refus, que Claude ou le proche peut relire. */
     refusal: text().notNull().default(''),
     /** Changement qui l'a fait entrer dans l'arbre. Il reste après une annulation, qui peut elle-même s'annuler. */
     changeId: integer('change_id'),

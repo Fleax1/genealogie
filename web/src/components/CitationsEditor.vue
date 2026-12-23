@@ -12,22 +12,21 @@ export interface CitationsTarget {
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { searchKey } from '../../../core/text.ts'
 import { useActs } from '../acts.ts'
 import { useEditing } from '../editing.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { messageOf } from '../trees.ts'
+import ActPicker from './ActPicker.vue'
 import QualitySelect from './QualitySelect.vue'
 
 /** Actes qui appuient une information, avec le niveau de confiance de chacun. */
 const props = defineProps<{ tree: LoadedTree; personId: number }>()
 const target = defineModel<CitationsTarget | undefined>('target', { required: true })
 const { save } = useEditing(() => props.tree.treeId)
-const { list, error: listError } = useActs(() => props.tree.treeId, () => target.value !== undefined)
+const { list } = useActs(() => props.tree.treeId, () => target.value !== undefined)
 
 const shown = ref<CitationsTarget>()
 const citations = ref<CitationInput[]>([])
-const search = ref('')
 const error = ref('')
 const isSaving = ref(false)
 let initial = ''
@@ -35,22 +34,13 @@ watch(target, (next) => {
   if (!next) return
   shown.value = next
   citations.value = next.citations.map((one) => ({ ...one }))
-  search.value = error.value = ''
+  error.value = ''
   initial = JSON.stringify(citations.value)
 })
 const isDirty = computed(() => JSON.stringify(citations.value) !== initial)
 const titles = computed(() => new Map(list.value?.acts.map(({ xref, title }) => [xref, title])))
-const MAX_RESULTS = 6
-const found = computed(() => {
-  const words = searchKey(search.value).split(' ').filter(Boolean)
-  const used = new Set(citations.value.map(({ source }) => source))
-  const free = (list.value?.acts ?? []).filter(({ xref }) => !used.has(xref))
-  // Les derniers ajoutés d'abord : ce sont souvent ceux que l'on cherche.
-  return free.filter(({ title, callNumber, repository }) => words.every((word) => searchKey(`${title} ${callNumber} ${repository}`).includes(word))).toReversed().slice(0, MAX_RESULTS)
-})
 const add = (source: string) => {
   citations.value.push({ at: null, source, page: '', quality: '3' })
-  search.value = ''
 }
 
 async function send() {
@@ -88,16 +78,7 @@ async function send() {
         <p v-else class="text-muted">Aucun acte cité ici.</p>
 
         <div class="space-y-3">
-          <UInput v-model="search" icon="i-lucide-search" size="lg" class="w-full" aria-label="Chercher un acte" placeholder="Chercher un acte à citer" autocomplete="off" @keydown.enter.prevent="found[0] && add(found[0].xref)" />
-          <UAlert v-if="listError" color="error" variant="subtle" :description="listError" />
-          <ul v-else-if="found.length > 0" class="divide-y divide-default rounded-lg ring ring-default">
-            <li v-for="act in found" :key="act.id">
-              <button type="button" class="flex w-full cursor-pointer items-baseline justify-between gap-4 px-4 py-2.5 text-left hover:bg-elevated focus-visible:bg-elevated focus-visible:outline-none" @click="add(act.xref)">
-                <span class="min-w-0 flex-1 break-words text-default">{{ act.title }}</span><span class="shrink-0 text-sm font-medium text-primary">Citer</span>
-              </button>
-            </li>
-          </ul>
-          <p v-else-if="list" class="text-sm text-muted">{{ search ? 'Aucun acte ne correspond.' : 'Aucun autre acte dans cet arbre.' }}</p>
+          <ActPicker :tree-id="tree.treeId" :except="citations.map(({ source }) => source)" @pick="add($event.xref)" />
           <UButton color="neutral" variant="ghost" class="-ml-2.5" icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId: tree.treeId }, query: { personne: personId } }">Saisir un nouvel acte</UButton>
         </div>
         <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />

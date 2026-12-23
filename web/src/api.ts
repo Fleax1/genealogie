@@ -12,7 +12,7 @@ import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import type { DraftTree } from '../../core/drafts.ts'
-import type { Proposal, ProposalList } from '../../core/proposals.ts'
+import type { Proposal, ProposalList, SentProposal } from '../../core/proposals.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { Download, Share, ShareInput } from '../../core/sharing.ts'
 import type { EditAnswer, ExportJob, GlobalSearchResults, ImportAnswers, ImportChoices, ImportReport, MergeKind, MergePage, TreeInput, TreeSummary } from '../../core/trees.ts'
@@ -141,6 +141,8 @@ export const api = {
   acceptProposals: (treeId: number, list: readonly { id: number; revision: string }[], correction?: Proposal) =>
     call<EditAnswer>('POST', `/trees/${treeId}/proposals/accept`, { proposals: list.map(({ id, revision }) => ({ id, revision })), correction }),
   refuseProposals: (treeId: number, ids: readonly number[], reason: string) => call<TreeSummary>('POST', `/trees/${treeId}/proposals/refuse`, { ids, reason }),
+  propose: (treeId: number, proposal: Proposal, replaces?: number) => call<SentProposal>('POST', `/trees/${treeId}/proposals`, { proposal, replaces }),
+  withdrawProposals: (treeId: number, ids: readonly number[]) => call<TreeSummary>('POST', `/trees/${treeId}/proposals/withdraw`, { ids }),
   reopenProposal: (treeId: number, id: number) => call<TreeSummary>('POST', `/trees/${treeId}/proposals/${id}/reopen`),
   searchAllTrees: (query: string) => call<GlobalSearchResults>('GET', `/search?q=${encodeURIComponent(query)}`),
   /** Refait la comparaison avec ces réponses, sans rien enregistrer. */

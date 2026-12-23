@@ -10,7 +10,7 @@ import DraftBadge from './DraftBadge.vue'
 import GapBadge from './GapBadge.vue'
 import PersonDisc from './PersonDisc.vue'
 
-const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean; /** Ce que ferait une carte inconnue si on la touchait. Absent : elle ne se touche pas. */ addLabel?: string | undefined; /** Propositions de Claude en attente sur cette personne. */ waiting?: number }>()
+const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean; /** Ce que ferait une carte inconnue si on la touchait. Absent : elle ne se touche pas. */ addLabel?: string | undefined; /** Propositions en attente sur cette personne. */ waiting?: number }>()
 defineEmits<{ choose: []; more: []; add: [] }>()
 
 const { width, height } = FAMILY_CARD
@@ -35,7 +35,7 @@ const tag = computed(() => {
   return { text, width: Math.max(26, text.length * 6.4 + 14) }
 })
 const unknown = computed(() => props.node.relation.split(' '))
-const label = computed(() => (props.person ? [displayName(props.person), props.person.life, props.node.relation, props.node.isDraft && 'proposition de Claude', props.node.number && `n° ${props.node.number}`].filter(Boolean).join(', ') : ''))
+const label = computed(() => (props.person ? [displayName(props.person), props.person.life, props.node.relation, props.node.isDraft && 'proposition', props.node.number && `n° ${props.node.number}`].filter(Boolean).join(', ') : ''))
 </script>
 
 <template>

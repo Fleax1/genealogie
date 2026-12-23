@@ -1,14 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { canEdit, isOwner, isShareRole, readEmail } from './sharing.ts'
+import { canEdit, canModify, canPropose, isOwner, isShareRole, readEmail } from './sharing.ts'
 
 describe('droits', () => {
   it('dit ce que chaque droit permet', () => {
-    const rows = (['owner', 'editor', 'reader'] as const).map((role) => [canEdit({ role, seesLiving: true, canDownload: true }), isOwner({ role, seesLiving: true, canDownload: true })])
-    expect(rows).toEqual([[true, true], [true, false], [false, false]])
+    const rows = (['owner', 'editor', 'contributor', 'reader'] as const).map((role) => [canEdit, canPropose, isOwner].map((can) => can({ role, seesLiving: true, canDownload: true })))
+    expect(rows).toEqual([[true, false, true], [true, false, false], [false, true, false], [false, false, false]])
+  })
+
+  it('ne laisse ni modifier ni proposer à qui les personnes vivantes sont masquées', () => {
+    const rows = (['editor', 'contributor', 'reader'] as const).map((role) => [canModify, canPropose].map((can) => can({ role, seesLiving: false, canDownload: true })))
+    expect(rows).toEqual([[false, false], [false, false], [false, false]])
   })
 
   it('ne donne jamais le droit de propriétaire par un partage', () => {
-    expect(['reader', 'editor', 'owner', 'admin', '', undefined].map(isShareRole)).toEqual([true, true, false, false, false, false])
+    expect(['reader', 'contributor', 'editor', 'owner', 'admin', '', undefined].map(isShareRole)).toEqual([true, true, true, false, false, false, false])
   })
 })
 

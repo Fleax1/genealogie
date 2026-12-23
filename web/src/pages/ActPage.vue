@@ -5,17 +5,18 @@ import { APP_NAME } from '../../../core/app.ts'
 import { isWebAddress, type ActFact, type ActFields } from '../../../core/acts.ts'
 import { formatDate } from '../../../core/date-format.ts'
 import { confidenceLabel } from '../../../core/labels.ts'
-import { canModify } from '../../../core/sharing.ts'
+import { canModify, canPropose } from '../../../core/sharing.ts'
 import { useAct, useActs, type DraftImage } from '../acts.ts'
 import { mediaUrl } from '../api.ts'
 import ActFieldset from '../components/ActFieldset.vue'
 import ActImages from '../components/ActImages.vue'
+import ContributionEditor from '../components/ContributionEditor.vue'
 import ImageAdder from '../components/ImageAdder.vue'
 import MediaList from '../components/MediaList.vue'
 import MissingTree from '../components/MissingTree.vue'
 import NoteText from '../components/NoteText.vue'
 import PersonLink from '../components/PersonLink.vue'
-import { useEditing } from '../editing.ts'
+import { useEditing, type ContributionTarget } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
 import { messageOf, plural, useTrees } from '../trees.ts'
 
@@ -27,6 +28,8 @@ const treeId = Number(route.params.treeId)
 const actId = computed<number>((previous) => (route.name === 'act' ? Number(route.params.actId) : (previous ?? 0)))
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
 const mayModify = computed(() => summary.value !== undefined && canModify(summary.value.access))
+const mayPropose = computed(() => summary.value !== undefined && canPropose(summary.value.access))
+const contribution = ref<ContributionTarget>()
 const { tree } = useTreeData(() => treeId)
 const { act, error, retry } = useAct(() => treeId, () => actId.value)
 const { saveAct } = useEditing(() => treeId)
@@ -95,6 +98,7 @@ const remove = () => run(async () => {
     <template v-else>
       <header>
         <h1 class="text-2xl font-semibold tracking-tight text-balance break-words text-highlighted sm:text-3xl">{{ title }}</h1>
+        <UButton v-if="mayPropose" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="contribution = { kind: 'new', title: 'Compléter cette source', content: { kind: 'act', act: actId, fields: { ...act.fields } } }">Proposer de compléter</UButton>
         <div v-if="mayModify" class="mt-4 flex flex-wrap gap-2">
           <UButton icon="i-lucide-file-plus-2" :variant="act.facts.length > 0 ? 'subtle' : 'solid'" :color="act.facts.length > 0 ? 'neutral' : 'primary'" :to="{ name: 'act-entry', params: { treeId }, query: { acte: actId } }">Saisir ce qu’il contient</UButton>
           <UButton color="neutral" variant="subtle" icon="i-lucide-pencil" @click="edit">Modifier</UButton>
@@ -139,6 +143,7 @@ const remove = () => run(async () => {
         </div>
       </div>
 
+      <ContributionEditor v-if="mayPropose" v-model:target="contribution" :tree="tree" />
       <UModal v-model:open="isEditing" title="Modifier l’acte" :dismissible="false">
         <template #body>
           <form v-if="fields" id="act-form" class="space-y-5" @submit.prevent="save">
