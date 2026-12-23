@@ -58,6 +58,6 @@ export function readTreeFiles(db: AppDatabase, treeId: number): TreeFiles {
 export function readPortraits(db: Reader, { treeId }: TreeScope, shield: Shield | undefined): Map<number, string> {
   const rows = db.select({ id: individuals.id, portrait: individuals.portrait, source: individuals.portraitOf }).from(individuals)
     .where(and(eq(individuals.treeId, treeId), isNotNull(individuals.portrait))).all()
-  const isShown = ({ id, source }: (typeof rows)[number]) => !shield || (!shield.living.has(id) && source !== null && shield.media.has(source))
+  const isShown = ({ id, source }: (typeof rows)[number]) => !shield || (!shield.hidden.has(id) && source !== null && shield.media.has(source))
   return new Map(rows.filter(isShown).map(({ id, portrait }) => [id, portrait!]))
 }

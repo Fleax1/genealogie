@@ -22,6 +22,7 @@ declare module 'vue' {
     AscentSwitch: typeof import('./src/components/AscentSwitch.vue')['default']
     AtlasMap: typeof import('./src/components/AtlasMap.vue')['default']
     AttachmentList: typeof import('./src/components/AttachmentList.vue')['default']
+    BranchField: typeof import('./src/components/BranchField.vue')['default']
     BranchLegend: typeof import('./src/components/BranchLegend.vue')['default']
     CaseAround: typeof import('./src/components/CaseAround.vue')['default']
     CaseEditor: typeof import('./src/components/CaseEditor.vue')['default']

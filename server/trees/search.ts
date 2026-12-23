@@ -3,7 +3,7 @@ import { buildSearchIndex, searchPeople, type SearchIndex, type SearchResult } f
 import type { Shield } from '../../core/shield.ts'
 import type { GlobalSearchResults } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import type { TreeScope } from './access.ts'
+import { viewOf, type TreeScope } from './access.ts'
 import { readCompactTree } from './person-queries.ts'
 import { readVersion } from './queries.ts'
 import type { Shields } from './shields.ts'
@@ -14,7 +14,7 @@ const RESULT_LIMIT = 30
 export class TreeSearch {
   readonly #db: AppDatabase
   readonly #shields: Shields
-  /** Un index à part pour qui ne voit pas les personnes vivantes : elles n'y sont pas. */
+  /** Un index à part par vue : ce qu'elle ne montre pas n'y est pas. */
   readonly #indexes = new Map<string, { version: string; shield: Shield | undefined; index: SearchIndex }>()
 
   constructor(db: AppDatabase, shields: Shields) {
@@ -44,7 +44,7 @@ export class TreeSearch {
   }
 
   #indexOf(scope: TreeScope): SearchIndex | undefined {
-    const key = `${scope.treeId}.${scope.seesLiving ? 'entier' : 'masqué'}`
+    const key = `${scope.treeId}.${viewOf(scope)}`
     const version = readVersion(this.#db, scope)
     const shield = this.#shields.of(this.#db, scope)
     const known = this.#indexes.get(key)

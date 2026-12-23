@@ -26,11 +26,11 @@ const formats: { value: ExportFormat; label: string; description: string }[] = [
   { value: 'ged551', label: 'GEDCOM 5.5.1, sans les images', description: 'L’ancienne version, que tous les logiciels lisent. Ce qu’elle ne prévoit pas passe dans des notes, et la liste s’affiche.' },
 ]
 const kind = ref<BranchChoice['kind']>('all')
-const kinds: { value: BranchChoice['kind']; label: string; description?: string }[] = [
-  { value: 'all', label: 'Tout l’arbre' },
+const kinds = computed((): { value: BranchChoice['kind']; label: string; description?: string }[] => [
+  { value: 'all', label: tree.value?.access.branch ? 'Toute la branche partagée' : 'Tout l’arbre' },
   { value: 'ancestors', label: 'Une personne et ses ancêtres' },
   { value: 'descendants', label: 'Une personne et ses descendants', description: 'Avec leurs conjoints.' },
-]
+])
 const personId = ref<number>()
 const isPicking = ref(false)
 watch(() => tree.value?.root?.id, (root) => (personId.value ??= root), { immediate: true })
@@ -122,9 +122,9 @@ const warnings = computed(() => {
     <div class="mx-auto max-w-2xl space-y-8">
       <div>
         <RouterLink :to="{ name: 'tree', params: { treeId } }" class="inline-flex items-center gap-2 rounded-sm text-sm text-muted hover:text-default"><TreeDot :color="tree.color" /> {{ tree.name }}</RouterLink>
-        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">{{ owns ? 'Exporter l’arbre' : 'Télécharger l’arbre' }}</h1>
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">{{ owns ? 'Exporter l’arbre' : tree.access.branch ? 'Télécharger la branche' : 'Télécharger l’arbre' }}</h1>
         <p v-if="owns" class="mt-2 text-muted">Télécharge ton arbre dans un fichier, pour en garder une copie ou l’ouvrir dans un autre logiciel. Rien ne change dans l’appli.</p>
-        <p v-else class="mt-2 text-muted">Garde ta propre copie de cet arbre, ou ouvre-la dans un autre logiciel. Ce que tu y changes ne revient pas dans l’arbre d’origine. Le propriétaire voit que tu l’as téléchargé.</p>
+        <p v-else class="mt-2 text-muted">Garde ta propre copie de {{ tree.access.branch ? 'cette branche' : 'cet arbre' }}, ou ouvre-la dans un autre logiciel. Ce que tu y changes ne revient pas dans l’arbre d’origine. Le propriétaire voit que tu l’as téléchargé.</p>
       </div>
 
       <URadioGroup v-model="format" legend="Quel fichier ?" :items="formats" variant="card" size="lg" :ui="{ legend: 'text-lg font-semibold text-highlighted mb-2' }" />
@@ -141,7 +141,7 @@ const warnings = computed(() => {
           </div>
           <p v-else class="text-default">Choisis la personne d’où part la branche.</p>
           <PersonPicker v-if="!person || isPicking" :tree-id="treeId" @choose="choose" />
-          <p class="text-sm text-muted">Les sources et les images de ces personnes suivent. Un témoin resté en dehors garde son nom, en toutes lettres.</p>
+          <p class="text-sm text-muted">Les sources et les images de ces personnes suivent. <template v-if="!tree.access.branch">Un témoin resté en dehors garde son nom, en toutes lettres.</template></p>
         </div>
       </div>
 

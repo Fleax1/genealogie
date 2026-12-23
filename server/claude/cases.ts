@@ -14,7 +14,7 @@ import { readCases, readJournal } from '../trees/queries.ts'
 export function visibleCases(db: AppDatabase, scope: TreeScope, { tree }: ClaudeSource, shield: Shield | undefined): { shown: Case[]; withheld: number } {
   const all = readCases(db, scope)
   if (!shield) return { shown: all, withheld: 0 }
-  const isSafe = (one: Case) => peopleOfCase(one).every((id) => !shield.living.has(id) && tree.personOf.get(id)?.isHidden !== true)
+  const isSafe = (one: Case) => peopleOfCase(one).every((id) => !shield.hidden.has(id) && tree.personOf.get(id)?.isHidden !== true)
     && ![one.question, one.note, ...one.hypotheses.map(({ text }) => text), ...one.clues.flatMap(({ text, reference, link }) => [text, reference, link])].some((text) => shield.isRevealing(text))
   const shown = all.filter(isSafe)
   return { shown, withheld: all.length - shown.length }

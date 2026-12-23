@@ -11,7 +11,7 @@ import { prepareStatistics } from '../../core/print-statistics.ts'
 import { PrintError, printFileName, printTitle, TEXT_SIZES, type PrintedDocument, type PrintImage, type PrintRequest } from '../../core/print.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { dataPaths, MEDIA_FOLDER } from '../files.ts'
-import { openTree, withoutLiving, type TreeScope } from '../trees/access.ts'
+import { openTree, viewOf, withoutLiving, type TreeScope } from '../trees/access.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from '../trees/person-queries.ts'
 import { readTree } from '../trees/queries.ts'
 import { Shields, today } from '../trees/shields.ts'
@@ -24,7 +24,7 @@ export interface PrintJob {
   treeId: number
   userId: string
   /** Ce que l'utilisateur voyait au moment de la demande. */
-  seesLiving: boolean
+  view: string
   request: PrintRequest
 }
 export interface PrintResult {
@@ -64,9 +64,9 @@ function readImages(db: AppDatabase, scope: TreeScope, dataDir: string, shields:
 }
 
 /** Prépare un document avec ce que cet utilisateur voit à l'écran : les mêmes lectures, donc le même masquage. Ne change rien à l'arbre. */
-export function runPrint(db: AppDatabase, { dataDir, treeId, userId, seesLiving, request }: PrintJob, now = new Date()): PrintResult {
+export function runPrint(db: AppDatabase, { dataDir, treeId, userId, view, request }: PrintJob, now = new Date()): PrintResult {
   const opened = openTree(db, userId, treeId)
-  if (!opened?.canDownload || opened.seesLiving !== seesLiving) throw new PrintError('Ton accès à cet arbre a changé. Recommence.')
+  if (!opened?.canDownload || viewOf(opened) !== view) throw new PrintError('Ton accès à cet arbre a changé. Recommence.')
   const { subject, paper, theme, textSize, contents } = request
   const scope = subject.kind === 'book' && subject.hidesLiving ? withoutLiving(opened) : opened
   // Le jour en France, pas celui du serveur.

@@ -25,7 +25,7 @@ export function openEvents(db: AppDatabase, scope: TreeScope, shield: Shield | u
   const linesOf = (recordId: number) => {
     const found = known.get(recordId)
     if (found) return found
-    const structure = shield?.living.has(recordId) || shield?.hiddenFamilies.has(recordId) ? undefined : findRecord(db, scope, recordId)?.structure
+    const structure = shield?.hidden.has(recordId) || shield?.hiddenFamilies.has(recordId) ? undefined : findRecord(db, scope, recordId)?.structure
     const lines = structure ? shownLines(structure, recordId, shield) : []
     known.set(recordId, lines)
     return lines

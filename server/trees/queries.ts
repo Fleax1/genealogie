@@ -9,10 +9,11 @@ import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { citationsIn, type CitedPerson } from '../../core/recurring.ts'
 import { isOwner, type Download, type Share } from '../../core/sharing.ts'
+import type { Shield } from '../../core/shield.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { accounts, cases, checkExceptions, checkLimits, changes, claudeTokens, claudeTokenTrees, downloads, duplicateExceptions, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
-import type { TreeScope } from './access.ts'
+import { branchIn, type TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
 type Reader = Pick<AppDatabase, 'select'>
@@ -97,21 +98,29 @@ function readPrevious(db: AppDatabase, { treeId }: TreeScope, currentId: number)
   return found ? { ...found, edits } : null
 }
 
+/** Contenu de la branche ouverte à un invité. Le reste de l'arbre ne se devine pas à son nombre de fiches. */
+function countShown(db: AppDatabase, { treeId }: TreeScope, { branch, documents, media }: Shield): ImportPreview['before'] {
+  const sources = db.select({ id: records.id }).from(records).where(and(eq(records.treeId, treeId), eq(records.kind, 'SOUR'))).all()
+  return { individuals: branch!.people.size, families: branch!.families.size, sources: sources.filter(({ id }) => documents.has(id)).length, media: media.size }
+}
+
 export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): Omit<TreeSummary, 'job' | 'proposals'> {
   const tree = db.select().from(trees).where(eq(trees.id, scope.treeId)).get()
   if (!tree) throw new Error('Arbre supprimé pendant la lecture')
   const current = readCurrentImport(db, scope)
-  const { role, seesLiving, canDownload } = scope
-  const isRootHidden = tree.rootId !== null && shields.of(db, scope)?.living.has(tree.rootId)
+  const { role, seesLiving, canDownload, branch } = scope
+  const shield = shields.of(db, scope)
+  // Une branche se lit à partir de la personne qui la porte : l'individu racine peut être en dehors.
+  const rootId = !branch ? tree.rootId : shield?.branch?.people.has(branch.personId) ? branch.personId : null
   return {
     id: tree.id,
     name: tree.name,
     color: tree.color,
     status: tree.status,
-    access: { role, seesLiving, canDownload },
-    root: isRootHidden ? { id: tree.rootId!, name: HIDDEN_NAME, life: '' } : (tree.rootId !== null && readPerson(db, scope, tree.rootId)) || null,
+    access: { role, seesLiving, canDownload, ...(branch && { branch }) },
+    root: rootId === null ? null : shield?.hidden.has(rootId) ? { id: rootId, name: HIDDEN_NAME, life: '' } : (readPerson(db, scope, rootId) ?? null),
     import: current
-      ? { fileName: isOwner(scope) ? current.fileName : '', importedAt: current.createdAt, ...readCounts(db, scope) }
+      ? { fileName: isOwner(scope) ? current.fileName : '', importedAt: current.createdAt, ...(shield?.branch ? countShown(db, scope, shield) : readCounts(db, scope)) }
       : null,
     previous: current && isOwner(scope) ? readPrevious(db, scope, current.id) : null,
     version: readVersion(db, scope) ?? '',
@@ -191,14 +200,14 @@ export const readClaudeTrees = (db: AppDatabase, tokenId: string): ClaudeTreeAcc
 /** Invités d'un arbre, dans l'ordre des invitations. */
 export function readShares(db: AppDatabase, { treeId }: TreeScope, now = Date.now()): Share[] {
   const rows = db
-    .select({ userId: shares.userId, email: users.email, role: shares.role, seesLiving: shares.seesLiving, canDownload: shares.canDownload, expiresAt: shares.expiresAt, account: accounts.id })
+    .select({ userId: shares.userId, email: users.email, role: shares.role, seesLiving: shares.seesLiving, canDownload: shares.canDownload, branchKind: shares.branchKind, branchPersonId: shares.branchPersonId, expiresAt: shares.expiresAt, account: accounts.id })
     .from(shares)
     .innerJoin(users, eq(users.id, shares.userId))
     .leftJoin(accounts, eq(accounts.userId, shares.userId))
     .where(eq(shares.treeId, treeId))
     .orderBy(asc(shares.createdAt), asc(users.email))
     .all()
-  return rows.map(({ account, email, ...share }) => ({ ...share, email: email ?? '', state: account ? 'active' : share.expiresAt > now ? 'pending' : 'expired' }))
+  return rows.map(({ account, email, branchKind, branchPersonId, ...share }) => ({ ...share, branch: branchIn({ branchKind, branchPersonId }), email: email ?? '', state: account ? 'active' : share.expiresAt > now ? 'pending' : 'expired' }))
 }
 
 /** Fichiers que les invités ont emportés, le plus récent d'abord. */

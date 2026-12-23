@@ -20,11 +20,11 @@ import { readMerge } from '../core/merge-people.ts'
 import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit, typeOfFile } from '../core/photos.ts'
 import { MAX_PENDING, readProposal, REFUSAL_MAX, type SentProposal } from '../core/proposals.ts'
-import { readBranch } from '../core/branch.ts'
+import { readBranch, readShareBranch } from '../core/branch.ts'
 import { isWholeTree, PrintError, readPrintRequest, type PrintSubject } from '../core/print.ts'
 import { isExportFormat } from '../core/gedcom/export.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
-import { canEdit, canModify, canPropose, isOwner, isShareRole, readEmail, seesProposals, type ShareInput, type TreeAccess } from '../core/sharing.ts'
+import { canEdit, canModify, canPropose, isOwner, isShareRole, readEmail, seesActs, seesProposals, type ShareInput, type TreeAccess } from '../core/sharing.ts'
 import {
   isTreeColor,
   isTreeStatus,
@@ -144,8 +144,7 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['PUT', /^\/places$/, canEdit],
   ['POST', /^\/records\/\d+\/edits$/, canModify],
   ['POST', /^\/relatives$/, canModify],
-  // Un acte nomme tout le monde : il n'est pas pour qui les personnes vivantes sont masquées.
-  ['GET', /^\/acts(\/\d+)?$/, ({ seesLiving }) => seesLiving],
+  ['GET', /^\/acts(\/\d+)?$/, seesActs],
   ['POST', /^\/acts$/, canModify],
   ['POST', /^\/people\/\d+\/(photos|photo-edits|portrait)$/, canModify],
   ['GET', /^\/checks$/, canModify],
@@ -215,9 +214,11 @@ function readChange(body: Record<string, unknown>): TreeChange | undefined {
 }
 
 /** Lit les champs présents. undefined si l'un d'eux est invalide. */
-function readShareInput({ role, seesLiving, canDownload }: Record<string, unknown>): Partial<ShareInput> | undefined {
+function readShareInput({ role, seesLiving, canDownload, branch: asked }: Record<string, unknown>): Partial<ShareInput> | undefined {
   if ((role !== undefined && !isShareRole(role)) || [seesLiving, canDownload].some((one) => one !== undefined && typeof one !== 'boolean')) return undefined
-  return { ...(role !== undefined && { role }), ...(seesLiving !== undefined && { seesLiving: seesLiving as boolean }), ...(canDownload !== undefined && { canDownload: canDownload as boolean }) }
+  const branch = asked === undefined || asked === null ? asked : readShareBranch(asked)
+  if (asked != null && !branch) return undefined
+  return { ...(role !== undefined && { role }), ...(branch !== undefined && { branch }), ...(seesLiving !== undefined && { seesLiving: seesLiving as boolean }), ...(canDownload !== undefined && { canDownload: canDownload as boolean }) }
 }
 
 function readAnswers(value: unknown): ImportAnswers | undefined {
@@ -248,7 +249,7 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
   // L'aperçu d'un import cite des personnes : il n'est pas pour les invités.
   const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope, shields), proposals: seesProposals(scope) ? countPending(db, scope) : 0, job: isOwner(scope) ? jobs.get(scope) : null })
 
-  const isHidden = (scope: TreeScope, personId: number | undefined) => personId !== undefined && (shields.of(db, scope)?.living.has(personId) ?? false)
+  const isHidden = (scope: TreeScope, personId: number | undefined) => personId !== undefined && (shields.of(db, scope)?.hidden.has(personId) ?? false)
 
   // Une page d'un autre site ne doit pas pouvoir agir sur l'application ouverte dans le navigateur.
   api.use(async (c, next) => {
@@ -482,8 +483,8 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
     if (email === undefined) return c.json({ error: 'Cette adresse n’est pas valide.' }, 400)
     if (input?.role === undefined || input.seesLiving === undefined) return c.json({ error: 'Ce droit n’est pas valide.' }, 400)
     // Sans réponse, le téléchargement reste fermé : un fichier emporté ne se reprend pas.
-    const { role, seesLiving, canDownload = false } = input
-    const isDone = await whenFree(() => inviteGuest(db, c.get('scope'), email, { role, seesLiving, canDownload }))
+    const { role, seesLiving, canDownload = false, branch = null } = input
+    const isDone = await whenFree(() => inviteGuest(db, c.get('scope'), email, { role, seesLiving, canDownload, branch }))
     return isDone ? c.json(readShares(db, c.get('scope')), 201) : c.json({ error: 'C’est ton adresse : tu as déjà accès à cet arbre.' }, 400)
   })
   api.patch('/trees/:treeId/shares/:userId', async (c) => {

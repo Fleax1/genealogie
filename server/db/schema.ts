@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { SHARE_BRANCH_KINDS } from '../../core/branch.ts'
 import { CASE_STATES, type Clue, type Hypothesis } from '../../core/cases.ts'
 import type { CheckRule, Limits } from '../../core/checks.ts'
 import type { DateKind } from '../../core/dates.ts'
@@ -128,6 +129,10 @@ export const shares = sqliteTable(
     seesLiving: integer('sees_living', { mode: 'boolean' }).notNull(),
     /** Fermé aux invités d'avant ce choix : un fichier téléchargé ne se reprend pas. */
     canDownload: integer('can_download', { mode: 'boolean' }).notNull().default(false),
+    /** Seule branche ouverte, à partir de cette personne. null : tout l'arbre. */
+    branchKind: text('branch_kind', { enum: SHARE_BRANCH_KINDS }),
+    /** Sans clé étrangère : si la personne quitte l'arbre, la branche doit rester une branche, vide. */
+    branchPersonId: integer('branch_person_id'),
     /** Fin de l'invitation, tant que l'invité ne s'est jamais connecté. Sans effet ensuite. */
     expiresAt: integer('expires_at').notNull(),
     createdAt: integer('created_at').notNull(),
@@ -552,6 +557,8 @@ export interface MergedRefs {
   distinct: RowSwap<typeof duplicateExceptions.$inferSelect>
   /** Informations ignorées de la fiche qui disparaît, passées à celle qui reste. */
   marks: RowSwap<typeof exemptions.$inferSelect>
+  /** Branches partagées à partir de cette personne. Absent des fusions d'avant ce partage. */
+  shares?: { userId: string; before: number; after: number }[]
 }
 
 /** Historique : un changement fait dans l'application. L'import n'en est pas un, il est dans `imports`. */

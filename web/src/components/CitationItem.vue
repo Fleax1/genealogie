@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { seesActs } from '../../../core/sharing.ts'
 import { isWebAddress } from '../../../core/acts.ts'
 import type { Citation } from '../../../core/person-details.ts'
 import { useTrees } from '../trees.ts'
@@ -18,9 +19,8 @@ const facts = computed(() => {
     { label: 'Fiabilité', value: quality },
   ].filter(({ value }) => value)
 })
-/** Un acte entier nomme tout le monde : il n'est pas pour qui les personnes vivantes sont masquées. */
 const { trees } = useTrees()
-const mayOpen = computed(() => props.citation.actId !== undefined && trees.value.some(({ id, access }) => id === props.treeId && access.seesLiving))
+const mayOpen = computed(() => props.citation.actId !== undefined && trees.value.some(({ id, access }) => id === props.treeId && seesActs(access)))
 /** Un fichier importé peut contenir n'importe quelle adresse. */
 const link = computed(() => (isWebAddress(props.citation.link ?? '') ? props.citation.link : undefined))
 const hasMore = computed(() => mayOpen.value || link.value || facts.value.length > 0 || props.citation.text || props.citation.notes.length > 0)

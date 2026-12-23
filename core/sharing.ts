@@ -1,3 +1,4 @@
+import type { ShareBranch } from './branch.ts'
 import type { ExportFormat } from './gedcom/export.ts'
 
 /** Partage d'un arbre avec un invité. */
@@ -13,6 +14,8 @@ export interface TreeAccess {
   seesLiving: boolean
   /** Télécharger l'arbre dans un fichier : exactement ce que cette personne voit. */
   canDownload: boolean
+  /** Seule branche ouverte, toujours en lecture. Absente : tout l'arbre. */
+  branch?: ShareBranch
 }
 /** Choisir la racine et ignorer une information introuvable. */
 export const canEdit = ({ role }: TreeAccess): boolean => role === 'owner' || role === 'editor'
@@ -28,6 +31,8 @@ export const canModify = (access: TreeAccess): boolean => canEdit(access) && acc
 export const canPropose = ({ role, seesLiving }: TreeAccess): boolean => role === 'contributor' && seesLiving
 /** Lire la file des propositions : toutes pour qui les tranche, seulement les siennes pour un contributeur. */
 export const seesProposals = (access: TreeAccess): boolean => canModify(access) || canPropose(access)
+/** Lire la liste des actes et leur contenu entier. Un acte nomme tout le monde : il n'est ni pour qui les personnes vivantes sont masquées, ni pour qui n'a qu'une branche. */
+export const seesActs = ({ seesLiving, branch }: TreeAccess): boolean => seesLiving && branch === undefined
 /** Importer, renommer, supprimer et partager. */
 export const isOwner = ({ role }: TreeAccess): boolean => role === 'owner'
 
@@ -37,6 +42,8 @@ export interface ShareInput {
   role: ShareRole
   seesLiving: boolean
   canDownload: boolean
+  /** null : tout l'arbre. Une branche se partage en lecture seulement. */
+  branch: ShareBranch | null
 }
 export interface Share extends ShareInput {
   userId: string

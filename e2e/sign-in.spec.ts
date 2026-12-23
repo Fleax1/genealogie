@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test, type Page } from '@playwright/test'
 import { CLAUDE_CALLBACK } from '../core/claude-authorization.ts'
+import { branchArchive, OUTSIDE } from '../tests/support/branch.ts'
 import { file, witnesses } from '../tests/support/family.ts'
 import { livingArchive, REVEALING } from '../tests/support/living.ts'
 import { ONLINE_ENV, ONLINE_URL, signInGuest } from './online.ts'
@@ -154,6 +155,75 @@ test('une session fermée pendant l’utilisation ramène à la connexion', asyn
   await page.context().clearCookies()
   await page.getByRole('link', { name: 'Mon compte' }).click()
   await expect(signInButton(page)).toBeVisible()
+})
+
+test('partager une seule branche : l’invité ne reçoit rien du reste, et le propriétaire change d’avis', async ({ page, browser }) => {
+  onlyOnce()
+  test.slow()
+  await signIn(page)
+  await createTree(page, 'Arbre à branches')
+  await chooseFile(page, branchArchive, 'branches.gdz')
+  await expect(page.getByText('Rapport d’import')).toBeVisible()
+  await page.getByRole('button', { name: /^Choisir/ }).or(page.getByRole('button', { name: 'Octave Témoin' })).first().click()
+  await page.getByRole('link', { name: 'Partager' }).click()
+
+  await expect(page.getByRole('radio', { name: 'Tout l’arbre' })).toBeChecked()
+  await page.getByLabel('Adresse de son compte Google').fill('branche@example.com')
+  await page.getByRole('radio', { name: /^Une seule branche/ }).click()
+  await expect(page.getByText('Une branche se partage en lecture')).toBeVisible()
+  await expect(page.getByRole('radio', { name: /^Modification/ })).toHaveCount(0)
+  const field = page.getByTestId('branch')
+  const change = field.getByRole('button', { name: 'Changer de personne' })
+  if (await change.isVisible()) await change.click()
+  await field.getByLabel('Chercher une personne').fill('luc')
+  await field.getByRole('button', { name: /Luc Témoin/ }).click()
+  await field.getByRole('radio', { name: 'Ses ancêtres', exact: true }).click()
+  await expect(field).toContainText('6 personnes dans cette branche')
+  await checkBothSizes(page, 'partager-branche')
+  await page.getByRole('button', { name: 'Inviter', exact: true }).click()
+  const row = page.getByRole('listitem', { name: 'branche@example.com' })
+  await expect(row).toContainText('Voit une branche : Luc Témoin, ses ancêtres.')
+  await expect(row.getByText('Lecture')).toBeVisible()
+
+  const guest = await (await browser.newContext({ baseURL: ONLINE_URL })).newPage()
+  await signInGuest(guest.context(), 'branche@example.com')
+  const received: string[] = []
+  guest.on('response', async (response) => {
+    if (response.url().includes('/api/')) received.push(await response.text().catch(() => ''))
+  })
+  await guest.goto('/')
+  await guest.getByRole('link', { name: /Arbre à branches/ }).click()
+  await expect(guest.getByText('Une branche de cet arbre est partagée avec toi.')).toBeVisible()
+  await expect(guest.getByText('La branche part de')).toBeVisible()
+  await expect(guest.getByRole('link', { name: 'Voir les actes' })).toHaveCount(0)
+  await checkBothSizes(guest, 'invite-branche')
+  const treeUrl = guest.url()
+  await guest.getByRole('link', { name: 'Personnes', exact: true }).click()
+  await expect(guest.getByText('6 personnes')).toBeVisible()
+  await guest.getByRole('link', { name: /Paul Témoin/ }).first().click()
+  await expect(guest.getByText('en dehors de la branche partagée')).toBeVisible()
+  await checkBothSizes(guest, 'invite-branche-fiche')
+  for (const path of ['famille', 'ascendance', 'roue', 'descendance', 'carte', 'statistiques', 'informations-manquantes', 'prochains-actes', 'actes-manquants', 'export', 'imprimer']) {
+    await guest.goto(`${treeUrl}/${path}`)
+    await expect(guest.getByRole('main')).toBeVisible()
+    await expect(guest.getByRole('main')).not.toContainText(OUTSIDE)
+  }
+  await guest.goto(`${treeUrl}/actes`)
+  await expect(guest.getByText('Les actes entiers ne sont pas montrés')).toBeVisible()
+  expect(received.join('\n')).toContain('Paul')
+  expect(received.join('\n')).not.toMatch(OUTSIDE)
+
+  // Le propriétaire ouvre tout l'arbre.
+  await row.getByRole('button', { name: 'Changer ce que voit branche@example.com' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Changer ce que voit cette personne' })
+  await expect(dialog.getByTestId('branch')).toContainText('Luc Témoin')
+  await checkBothSizes(page, 'partager-changer')
+  await dialog.getByRole('radio', { name: 'Tout l’arbre' }).click()
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click()
+  await expect(row).toContainText('Voit tout l’arbre.')
+  await guest.goto(treeUrl)
+  await expect(guest.getByText('Cet arbre est partagé avec toi.')).toBeVisible()
+  await guest.close()
 })
 
 test('partager un arbre : l’invité voit ce que le propriétaire a choisi, puis perd l’accès', async ({ page, browser }) => {

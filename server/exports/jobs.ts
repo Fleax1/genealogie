@@ -6,7 +6,7 @@ import type { BranchChoice } from '../../core/branch.ts'
 import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { ExportJob } from '../../core/trees.ts'
 import { dataPaths } from '../files.ts'
-import type { TreeScope } from '../trees/access.ts'
+import { viewOf, type TreeScope } from '../trees/access.ts'
 import { EXPORT_FILE, type ExportRequest } from './run-export.ts'
 import type { ExportMessage } from './worker.ts'
 
@@ -16,7 +16,7 @@ const LIFETIME = 3600 * 1000
 interface Entry {
   treeId: number
   /** Un fichier préparé avec un autre réglage n'est plus servi. */
-  seesLiving: boolean
+  view: string
   isBranch: boolean
   job: ExportJob
   isCancelled: boolean
@@ -44,19 +44,19 @@ export class ExportJobs {
 
   #find(scope: TreeScope): Entry | undefined {
     const entry = this.#entries.get(keyOf(scope))
-    return entry?.seesLiving === scope.seesLiving ? entry : undefined
+    return entry?.view === viewOf(scope) ? entry : undefined
   }
 
   /** Lance la préparation en arrière-plan. */
   async start(scope: TreeScope, format: ExportFormat, branch: BranchChoice): Promise<ExportJob> {
-    const { treeId, userId, seesLiving } = scope
+    const [{ treeId, userId }, view] = [scope, viewOf(scope)]
     const key = keyOf(scope)
     const previous = this.#entries.get(key)
     const id = randomUUID()
-    const entry: Entry = { treeId, seesLiving, isBranch: branch.kind !== 'all', job: { id, format, state: 'running' }, isCancelled: false, finished: Promise.resolve() }
+    const entry: Entry = { treeId, view, isBranch: branch.kind !== 'all' || scope.branch !== undefined, job: { id, format, state: 'running' }, isCancelled: false, finished: Promise.resolve() }
     this.#entries.set(key, entry)
     if (previous) await this.#stop(previous)
-    entry.finished = this.#queue.then(() => this.#run(key, entry, { dataDir: this.#dataDir, treeId, userId, seesLiving, format, branch, folder: id }))
+    entry.finished = this.#queue.then(() => this.#run(key, entry, { dataDir: this.#dataDir, treeId, userId, view, format, branch, folder: id }))
     this.#queue = entry.finished
     return entry.job
   }

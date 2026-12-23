@@ -3,7 +3,7 @@ import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, useTemplateRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { searchKey } from '../../../core/text.ts'
-import { canModify, canPropose } from '../../../core/sharing.ts'
+import { canModify, canPropose, seesActs } from '../../../core/sharing.ts'
 import { blankAct } from '../../../core/acts.ts'
 import type { EditAnswer } from '../../../core/trees.ts'
 import { useActs } from '../acts.ts'
@@ -20,7 +20,7 @@ const route = useRoute()
 const toast = useToast()
 const treeId = Number(route.params.treeId)
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
-const maySee = computed(() => summary.value?.access.seesLiving === true)
+const maySee = computed(() => summary.value !== undefined && seesActs(summary.value.access))
 const mayModify = computed(() => summary.value !== undefined && canModify(summary.value.access))
 const mayPropose = computed(() => summary.value !== undefined && canPropose(summary.value.access))
 const { tree } = useTreeData(() => treeId)
@@ -100,7 +100,7 @@ async function deposit(event: Event) {
     </div>
     <UAlert v-for="problem in problems" :key="problem" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="problem" />
 
-    <p v-if="!maySee">Les actes ne sont pas montrés quand les personnes vivantes sont masquées.</p>
+    <p v-if="!maySee">{{ summary?.access.branch ? 'Les actes entiers ne sont pas montrés quand une seule branche est partagée.' : 'Les actes ne sont pas montrés quand les personnes vivantes sont masquées.' }}</p>
     <UAlert v-else-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]" />
     <p v-else-if="!list" class="appear-late text-muted" role="status">Chargement des actes…</p>
     <div v-else-if="acts.length === 0" class="rounded-xl p-8 text-center ring ring-default">

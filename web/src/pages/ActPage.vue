@@ -5,7 +5,7 @@ import { APP_NAME } from '../../../core/app.ts'
 import { isWebAddress, type ActFact, type ActFields } from '../../../core/acts.ts'
 import { formatDate } from '../../../core/date-format.ts'
 import { confidenceLabel } from '../../../core/labels.ts'
-import { canModify, canPropose } from '../../../core/sharing.ts'
+import { canModify, canPropose, seesActs } from '../../../core/sharing.ts'
 import { useAct, useActs, type DraftImage } from '../acts.ts'
 import { mediaUrl } from '../api.ts'
 import ActFieldset from '../components/ActFieldset.vue'
@@ -98,7 +98,7 @@ const remove = () => run(async () => {
   <MissingTree v-if="!summary" />
   <UContainer v-else as="main" class="flex-1 space-y-8 py-8 sm:py-10">
     <UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left" :to="{ name: 'acts', params: { treeId } }">Tous les actes</UButton>
-    <p v-if="!summary.access.seesLiving">Les actes ne sont pas montrés quand les personnes vivantes sont masquées.</p>
+    <p v-if="!seesActs(summary.access)">{{ summary?.access.branch ? 'Les actes entiers ne sont pas montrés quand une seule branche est partagée.' : 'Les actes ne sont pas montrés quand les personnes vivantes sont masquées.' }}</p>
     <UAlert v-else-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]" />
     <p v-else-if="!act || !tree" class="appear-late text-muted" role="status">Chargement de l’acte…</p>
     <template v-else>

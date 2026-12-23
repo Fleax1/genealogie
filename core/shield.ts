@@ -1,3 +1,4 @@
+import { isInBranch, type Branch } from './branch.ts'
 import { relativesOf, type TreeIndex } from './compact.ts'
 import { childOf, VOID_POINTER, type GedcomStructure } from './gedcom/model.ts'
 import { readName } from './gedcom/project.ts'
@@ -5,14 +6,18 @@ import type { StoredRecord } from './person-details.ts'
 import { searchKey } from './text.ts'
 
 /**
- * Retire des fiches ce qui parle d'une personne vivante masquée : notes, sources, images, témoins.
+ * Retire des fiches ce qui parle d'une personne masquée : notes, sources, images, témoins. Une personne est masquée parce
+ * qu'elle est vivante, ou parce qu'elle est en dehors de la branche partagée.
  * Deux règles : un document cité par la fiche ou l'union d'une personne masquée ne sort plus nulle part, et un texte
  * qui la nomme est retiré. Dans le doute, l'information est retirée. Un texte qui parle d'elle sans la nommer ne peut
  * pas être reconnu.
  */
 export interface Shield {
-  living: ReadonlySet<number>
-  /** Unions dont un conjoint est masqué : rien n'en est montré. */
+  /** Personnes masquées, vivantes ou hors de la branche. */
+  hidden: ReadonlySet<number>
+  /** Seule branche partagée. Hors d'elle, une personne masquée n'a même pas de fiche anonyme : elle n'existe pas. */
+  branch?: Branch
+  /** Unions dont un conjoint est masqué, ou hors de la branche : rien n'en est montré. */
   hiddenFamilies: ReadonlySet<number>
   /** Images qu'une fiche visible montre encore. Aucune autre n'est servie. */
   media: ReadonlySet<number>
@@ -26,7 +31,10 @@ export interface Shield {
 
 export interface ShieldSource {
   tree: TreeIndex
+  /** Personnes vivantes à masquer. */
   living: ReadonlySet<number>
+  /** Seule branche à montrer. Absente : tout l'arbre. */
+  branch?: Branch | undefined
   /** Personnes et familles. Relues à chaque appel, pour ne pas garder un grand arbre en mémoire. */
   hosts(): Iterable<StoredRecord>
   /** Sources, images et notes partagées, dans l'ordre du fichier. */
@@ -67,7 +75,9 @@ function* pointersIn(structure: GedcomStructure): Generator<string> {
   for (const child of structure.children) yield* pointersIn(child)
 }
 
-export function buildShield({ tree, living, hosts, shared }: ShieldSource): Shield {
+export function buildShield({ tree, living, branch, hosts, shared }: ShieldSource): Shield {
+  const hidden = new Set(living)
+  if (branch) for (const { id } of tree.people) if (!branch.people.has(id)) hidden.add(id)
   const documents = new Map<string, StoredRecord>()
   for (const record of shared()) {
     const { xref } = record.structure
@@ -82,14 +92,17 @@ export function buildShield({ tree, living, hosts, shared }: ShieldSource): Shie
   const withholdFrom = (structure: GedcomStructure) => {
     for (const pointer of pointersIn(structure)) if (documents.has(pointer)) withheld.add(pointer)
   }
-  const hiddenFamilies = new Set([...living].flatMap((id) => (tree.unions.get(id) ?? []).map((family) => family.id)))
-  const isHiddenHost = (id: number) => living.has(id) || hiddenFamilies.has(id)
+  const hiddenFamilies = new Set([...hidden].flatMap((id) => (tree.unions.get(id) ?? []).map((family) => family.id)))
+  const isOutside = (id: number) => branch !== undefined && !isInBranch(branch, id)
+  const isHiddenHost = (id: number) => hidden.has(id) || hiddenFamilies.has(id)
 
   for (const { id, structure } of hosts()) {
+    if (structure.tag === 'FAM' && isOutside(id)) hiddenFamilies.add(id)
     if (!isHiddenHost(id)) continue
     withholdFrom(structure)
-    if (!living.has(id)) continue
-    if (structure.xref) hiddenXrefs.add(structure.xref)
+    // Une famille masquée garde sa place dans l'arbre, sauf hors de la branche.
+    if (structure.xref && (hidden.has(id) || isOutside(id))) hiddenXrefs.add(structure.xref)
+    if (!hidden.has(id)) continue
     const own: string[][] = []
     for (const name of structure.children.filter(({ tag }) => tag === 'NAME')) {
       const { given, surname } = readName(name)
@@ -165,7 +178,8 @@ export function buildShield({ tree, living, hosts, shared }: ShieldSource): Shie
 
   const shown = reach(kept, (xref) => !withheld.has(xref))
   return {
-    living,
+    hidden,
+    ...(branch && { branch }),
     hiddenFamilies,
     media: new Set([...shown].map((xref) => documents.get(xref)!).filter(({ structure }) => structure.tag === 'OBJE').map(({ id }) => id)),
     documents: new Set([...shown].map((xref) => documents.get(xref)!.id)),

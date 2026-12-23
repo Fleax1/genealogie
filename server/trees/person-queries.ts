@@ -9,7 +9,7 @@ import { readEditable } from '../../core/edit.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { describePerson, type PersonDetails, type StoredRecord } from '../../core/person-details.ts'
-import { hideLiving } from '../../core/privacy.ts'
+import { guestTree } from '../../core/privacy.ts'
 import { seesProposals } from '../../core/sharing.ts'
 import { isPhotoName } from '../../core/photos.ts'
 import type { AppDatabase } from '../db/database.ts'
@@ -27,7 +27,7 @@ export function readCompactTree(db: AppDatabase, scope: TreeScope, shields: Shie
   return db.transaction((tx) => {
     const tree = readFullTree(tx, scope)
     const shield = shields.of(tx, scope)
-    const shown = tree && shield ? hideLiving(tree, shield.living, shield.isRevealing) : tree
+    const shown = tree && shield ? guestTree(tree, shield) : tree
     const portraits = readPortraits(tx, scope, shield)
     for (const person of shown?.people ?? []) {
       const name = portraits.get(person.id)
@@ -197,8 +197,9 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number,
       .from(records)
       .where(and(eq(records.treeId, treeId), eq(records.id, id), eq(records.kind, 'INDI')))
       .get()
-    if (!person) return undefined
-    if (shield?.living.has(id)) return hiddenDetails(id)
+    // Hors de sa branche, un invité a la même réponse que pour une personne absente.
+    if (!person || (shield?.branch && !shield.branch.people.has(id))) return undefined
+    if (shield?.hidden.has(id)) return hiddenDetails(id)
 
     let isPartial = false
     /** Retire ce qui parle d'une personne masquée, et le retient pour le dire sur la fiche. */
@@ -209,7 +210,7 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number,
     }
     /** Fiches d'où l'on peut montrer quelque chose. */
     const keepShown = <T extends StoredRecord>(list: T[]): T[] => {
-      const shown = list.filter((record) => !shield?.living.has(record.id) && !shield?.hiddenFamilies.has(record.id))
+      const shown = list.filter((record) => !shield?.hidden.has(record.id) && !shield?.hiddenFamilies.has(record.id))
       if (shown.length < list.length) isPartial = true
       return shown.map((record) => ({ ...record, structure: clean(record.structure, record.id) }))
     }

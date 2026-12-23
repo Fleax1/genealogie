@@ -8,13 +8,13 @@ import { guestCopy } from '../../core/gedcom/guest-copy.ts'
 import { GedcomError } from '../../core/gedcom/model.ts'
 import { writeGedcom } from '../../core/gedcom/serialize.ts'
 import type { MissingField } from '../../core/missing.ts'
-import { hideLiving } from '../../core/privacy.ts'
+import { guestTree } from '../../core/privacy.ts'
 import { isOwner } from '../../core/sharing.ts'
 import type { ExportResult } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { exemptions, mediaFiles, placePositions, records, trees, unreadableLines } from '../db/schema.ts'
 import { dataPaths, MEDIA_FOLDER } from '../files.ts'
-import { openTree, type TreeScope } from '../trees/access.ts'
+import { openTree, viewOf, type TreeScope } from '../trees/access.ts'
 import { readFullTree } from '../trees/person-queries.ts'
 import { readCurrentImport } from '../trees/queries.ts'
 import { Shields } from '../trees/shields.ts'
@@ -25,7 +25,7 @@ export interface ExportRequest {
   treeId: number
   userId: string
   /** Ce que l'utilisateur voyait au moment de la demande. */
-  seesLiving: boolean
+  view: string
   format: ExportFormat
   branch: BranchChoice
   /** Dossier provisoire du fichier, dans `staging`. */
@@ -43,7 +43,8 @@ const read = (db: AppDatabase, scope: TreeScope, choice: BranchChoice) => db.tra
   if (!current || !settings) throw new GedcomError('Cet arbre est encore vide.')
   const shield = new Shields().of(tx, scope)
   const whole = shield || choice.kind !== 'all' ? readFullTree(tx, scope)! : undefined
-  const tree = shield ? hideLiving(whole!, shield.living, shield.isRevealing) : whole
+  const tree = shield ? guestTree(whole!, shield) : whole
+  if (shield?.branch?.people.size === 0) throw new GedcomError('Cette branche n’est plus dans l’arbre.')
   const branch = choice.kind === 'all' ? undefined : branchOf(indexTree(tree!), choice)
   if (choice.kind !== 'all' && !branch) throw new GedcomError('Cette personne n’est plus dans l’arbre.')
   const ignored = new Map<number, MissingField[]>()
@@ -57,7 +58,7 @@ const read = (db: AppDatabase, scope: TreeScope, choice: BranchChoice) => db.tra
       .where(and(eq(records.treeId, treeId), eq(records.status, 'official'))).orderBy(asc(records.position)).all(),
     media: tx.select({ recordId: mediaFiles.recordId, path: mediaFiles.path, state: mediaFiles.state, storedName: mediaFiles.storedName })
       .from(mediaFiles).where(eq(mediaFiles.treeId, treeId)).orderBy(asc(mediaFiles.recordId), asc(mediaFiles.position)).all(),
-    rootId: settings.rootId,
+    rootId: scope.branch ? scope.branch.personId : settings.rootId,
     ignored,
     places: tx.select({ place: placePositions.place, latitude: placePositions.latitude, longitude: placePositions.longitude, isApproximate: placePositions.isApproximate })
       .from(placePositions).where(and(eq(placePositions.treeId, treeId), eq(placePositions.status, 'official'))).orderBy(asc(placePositions.place)).all(),
@@ -72,10 +73,10 @@ const read = (db: AppDatabase, scope: TreeScope, choice: BranchChoice) => db.tra
 })
 
 /** Prépare le fichier dans son dossier provisoire. Ne change rien à l'arbre. */
-export function runExport(db: AppDatabase, { dataDir, treeId, userId, seesLiving, format, branch: choice, folder }: ExportRequest, date = new Date()): ExportResult {
+export function runExport(db: AppDatabase, { dataDir, treeId, userId, view, format, branch: choice, folder }: ExportRequest, date = new Date()): ExportResult {
   const scope = openTree(db, userId, treeId)
   if (!scope) throw new GedcomError('Cet arbre n’existe plus.')
-  if (!scope.canDownload || scope.seesLiving !== seesLiving) throw new GedcomError('Ton accès à cet arbre a changé. Recommence.')
+  if (!scope.canDownload || viewOf(scope) !== view) throw new GedcomError('Ton accès à cet arbre a changé. Recommence.')
   const { name, folder: importFolder, branch, unreadable, source } = read(db, scope, choice)
   const { records: list, files, counts, missing, losses } = prepareExport(source, { format, date, ...(branch && { branch }) })
   const gedcom = Buffer.concat([...writeGedcom(list, format === 'ged551' ? '5.5.1' : '7.0')].map((text) => Buffer.from(text, 'utf8')))

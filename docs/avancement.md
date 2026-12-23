@@ -16,7 +16,7 @@ Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absen
 
 Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 33 à tester.**
 
-Phase 7 « Compléter », la dernière, commencée le 23 décembre 2026 : le propriétaire a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 34 à 37). La carte animée, prévue ici, est déjà faite. **Lot 34 à tester. Lots 35 à 37 pas commencés.**
+Phase 7 « Compléter », la dernière, commencée le 23 décembre 2026 : le propriétaire a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 34 à 37). La carte animée, prévue ici, est déjà faite. **Lots 34 et 35 à tester. Lots 36 et 37 pas commencés.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -59,7 +59,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 32. Contrôles de cohérence | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 33. Doublons et fusion | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 34. Livre de branche | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 35. Partage d'une seule branche | À faire |
+| 35. Partage d'une seule branche | Fait le 23 décembre 2026, à vérifier en ligne |
 | 36. Lien « même personne » entre arbres | À faire |
 | 37. Copie d'une fiche ou d'une branche vers un autre arbre | À faire |
 
@@ -1040,6 +1040,33 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 - Essaie « Ses descendants » avec un ancêtre lointain.
 - Coche « Masquer les personnes vivantes » : leurs noms disparaissent.
 
+## Lot 35. Partage d'une seule branche
+
+**Contenu**
+- Page « Partager » : « Tout l'arbre » ou « Une seule branche ». Une branche part d'une personne et prend ses ancêtres, ses descendants avec leurs conjoints, ou les deux. Le nombre de personnes s'affiche avant d'inviter.
+- La liste des invités dit ce que chacun voit, et « Changer » le modifie, avec effet immédiat.
+- Pour l'invité, le reste de l'arbre n'existe pas : ni fiche, ni recherche, ni image, ni lieu, ni nombre, ni ligne dans un fichier ou un PDF. L'arbre part de la personne choisie.
+- Une note, une source, une image, un métier ou un témoin qui cite quelqu'un du dehors est retiré, et la fiche le dit.
+- Le choix sur les personnes vivantes s'applique en plus : masquées, elles gardent leur place dans la branche.
+
+**Critères de fin**
+- Aucune réponse du serveur, aucun fichier dans les trois formats et aucun PDF ne nomme quelqu'un du dehors. Le même contrôle trouve bien ces noms chez le propriétaire.
+- Une branche dont la personne de départ a disparu est vide : le partage ne s'élargit jamais tout seul. Une fusion la fait suivre, et son annulation aussi.
+- Changer de branche ferme aussitôt un fichier déjà prêt.
+- Les invitations déjà faites gardent tout l'arbre et leurs droits. La base est copiée avant la migration.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Une branche se partage en lecture seulement : ni modification, ni proposition, ni liste des actes, car un acte entier nomme tout le monde. Les sources restent citées sur les fiches.
+- Les frères et sœurs n'y sont pas. Pour un cousin, partir de l'ancêtre commun.
+- Dans le doute, l'information est retirée : un document que cite aussi quelqu'un du dehors, ou une légende qui porte le prénom d'un proche du dehors. Essayé sur un vrai fichier, avec des compteurs seulement : presque tous les événements restent, environ quatre notes et quatre images sur dix partent.
+- Le nom de l'arbre reste visible. Un texte ou une photo qui montre quelqu'un sans le nommer ne peut pas être reconnu.
+
+**À vérifier par toi**
+- « Partager », « Une seule branche » : choisis un grand-parent et regarde le nombre de personnes.
+- Invite un compte Google que tu contrôles, puis cherche avec lui quelqu'un du reste de l'arbre : il ne le trouve pas.
+- Ouvre quelques fiches avec ce compte : manque-t-il trop de notes ou de photos ?
+- Reviens sur « Partager », « Changer », et remets tout l'arbre.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -1386,6 +1413,7 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
   - toute nouvelle table qui cite une personne sans clé étrangère doit entrer dans `findRefs` et dans `applyRefs` ;
   - le calcul se fait dans le navigateur, par tranches (`web/src/idle.ts`, partagé avec les incohérences). Sur 50 000 individus fictifs, il prend environ 3 s en arrière-plan, par pas de 5 ms au plus.
 
+- **Partage d'une branche** (lot 35) : `shares.branch_kind` et `branch_person_id`, migration 0020. `core/branch.ts` donne les personnes, `core/shield.ts` traite celles du dehors comme des personnes masquées, puis `guestTree` de `core/privacy.ts` les enlève. `viewOf` de `server/trees/access.ts` sépare les calculs et les fichiers préparés de chaque vue. Un accès à une branche est ramené au droit de lecture dès son ouverture, quoi que dise la base.
 - **Livre de branche** (lot 34) : `core/print-book.ts` choisit et range, `core/print-story.ts` écrit les phrases, `server/pdf/book.typ` met en page. Aucune migration. Précisions :
   - Typst décode en entier, et garde en mémoire, chaque image qu'il pose : 25 pages de registre prenaient 750 Mo. Un JPEG est donc glissé dans un SVG (`server/pdf/pictures.ts`) : il est recopié tel quel dans le PDF, sans perte. Le sens de prise de vue (Exif) y est appliqué à la main ;
   - les autres formats passent encore par Typst, qui les vérifie, dans la limite de 60 millions de points en tout (`MAX_DECODED`) ;

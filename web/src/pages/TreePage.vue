@@ -2,7 +2,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { canEdit, canModify, canPropose, isOwner } from '../../../core/sharing.ts'
+import { canEdit, canModify, canPropose, isOwner, seesActs } from '../../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport as Report, type TreeStatus } from '../../../core/trees.ts'
 import { api } from '../api.ts'
 import CheckSummary from '../components/CheckSummary.vue'
@@ -103,7 +103,7 @@ async function removeTree() {
         <UBadge variant="subtle" size="lg">{{ ACCESS_LABELS[tree.access.role] }}</UBadge>
         <div v-if="tree.access.canDownload && tree.import && !isEmpty" class="flex flex-wrap gap-2 sm:ml-auto">
           <UButton color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId } }">Imprimer</UButton>
-          <UButton color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">Télécharger l’arbre</UButton>
+          <UButton color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">{{ tree.access.branch ? 'Télécharger la branche' : 'Télécharger l’arbre' }}</UButton>
         </div>
       </template>
       <div v-else class="flex flex-wrap items-center gap-2 sm:ml-auto">
@@ -119,7 +119,8 @@ async function removeTree() {
     </div>
 
     <p v-if="!owns" class="max-w-prose text-muted">
-      Cet arbre est partagé avec toi.
+      {{ tree.access.branch ? 'Une branche de cet arbre est partagée avec toi.' : 'Cet arbre est partagé avec toi.' }}
+      <template v-if="tree.access.branch">Le reste n’y est pas : un parent, un frère ou une sœur qui manque ici est peut-être connu du propriétaire.{{ ' ' }}</template>
       <template v-if="canModify(tree.access)">Tu peux tout consulter, modifier les fiches, ajouter des proches, choisir l’individu racine et ignorer une information introuvable. Tes changements sont gardés dans l’<RouterLink :to="{ name: 'history', params: { treeId } }" class="text-primary underline underline-offset-4">historique</RouterLink>.</template>
       <template v-else-if="canPropose(tree.access)">Tu peux tout consulter et proposer des changements depuis une fiche : une personne, une date, un métier, une note, une source. Ils entrent dans l’arbre une fois validés. Tu les retrouves dans <RouterLink :to="{ name: 'proposals', params: { treeId } }" class="text-primary underline underline-offset-4">Tes propositions</RouterLink>.</template>
       <template v-else-if="mayEdit">Tu peux tout consulter, choisir l’individu racine et ignorer une information introuvable.</template>
@@ -136,8 +137,8 @@ async function removeTree() {
     </section>
 
     <section v-if="isEmpty && !tree.job" class="rounded-xl p-8 text-center ring ring-default">
-      <h2 class="text-lg font-semibold text-highlighted">Cet arbre est vide</h2>
-      <p class="mt-1 text-muted">{{ owns ? 'Importe un fichier GEDCOM ou GDZ, ou commence par une personne.' : 'Son propriétaire ne l’a pas encore rempli.' }}</p>
+      <h2 class="text-lg font-semibold text-highlighted">{{ tree.access.branch ? 'Cette branche n’est plus disponible' : 'Cet arbre est vide' }}</h2>
+      <p class="mt-1 text-muted">{{ owns ? 'Importe un fichier GEDCOM ou GDZ, ou commence par une personne.' : tree.access.branch ? 'La personne d’où elle part n’est plus dans l’arbre. Demande au propriétaire d’en choisir une autre.' : 'Son propriétaire ne l’a pas encore rempli.' }}</p>
       <div v-if="owns" class="mt-5 flex flex-wrap justify-center gap-2">
         <UButton size="lg" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">Importer un fichier</UButton>
         <StartTree :tree-id="treeId" />
@@ -166,7 +167,7 @@ async function removeTree() {
 
       <DuplicateSummary :tree-id="treeId" />
 
-      <section v-if="tree.access.seesLiving" aria-labelledby="acts-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default">
+      <section v-if="seesActs(tree.access)" aria-labelledby="acts-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default">
         <div class="min-w-0 flex-1 basis-64">
           <h2 id="acts-title" class="text-lg font-semibold text-highlighted">Actes et sources</h2>
           <p class="text-muted">{{ canModify(tree.access) ? 'Saisis un acte, ou dépose des images à rattacher plus tard.' : 'Les actes de cet arbre, leurs images et leurs transcriptions.' }}</p>
@@ -181,7 +182,7 @@ async function removeTree() {
       <section aria-labelledby="root-title" class="rounded-xl p-5 ring" :class="tree.root || !mayEdit ? 'ring-default' : 'bg-primary/5 ring-primary/40'">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
-            <h2 id="root-title" class="text-sm text-muted">Individu racine (Sosa 1)</h2>
+            <h2 id="root-title" class="text-sm text-muted">{{ tree.access.branch ? 'La branche part de' : 'Individu racine (Sosa 1)' }}</h2>
             <p v-if="tree.root" class="text-lg font-semibold text-highlighted">
               <RouterLink :to="{ name: 'person', params: { treeId, personId: tree.root.id } }" class="rounded-sm hover:text-primary hover:underline">{{ tree.root.name }}</RouterLink> <span class="ml-1 text-base font-normal text-muted tabular-nums">{{ tree.root.life }}</span>
             </p>

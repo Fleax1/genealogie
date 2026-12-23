@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Contact } from '../../core/account.ts'
+import type { ShareBranch } from '../../core/branch.ts'
 import { CLAUDE_ACCESS_MS, CLAUDE_LINK_DAYS, CLAUDE_REPLACED_DAYS, CLAUDE_REPLAY_MS, MAX_CLAUDE_LINKS, type ClaudeLinkInput, type ClaudeTreeAccess } from '../../core/claude-link.ts'
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
 import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
@@ -204,17 +205,27 @@ function forgetGuestsWithoutTree(tx: Writer): void {
   for (const { id } of rows) forgetGuest(tx, id)
 }
 
-/** Ouvre un arbre à une adresse, ou change son accès s'il existe. Faux si c'est celle de qui invite. */
-export function inviteGuest(db: AppDatabase, { treeId, userId: hostId }: TreeScope, email: string, { role, seesLiving, canDownload }: ShareInput): boolean {
+const branchColumns = (branch: ShareBranch | null) => ({ branchKind: branch?.kind ?? null, branchPersonId: branch?.personId ?? null })
+/** Lève une EditError si ce partage n'est pas possible. */
+function checkShare(tx: Writer, scope: TreeScope, { role, branch }: Pick<ShareInput, 'role' | 'branch'>): void {
+  if (!branch) return
+  if (role !== 'reader') throw new EditError('Une branche se partage en lecture seulement.')
+  if (!hasIndividual(tx, scope, branch.personId)) throw new EditError('Cette personne n’est pas dans l’arbre.')
+}
+
+/** Ouvre un arbre ou une branche à une adresse, ou change son accès s'il existe. Faux si c'est celle de qui invite. */
+export function inviteGuest(db: AppDatabase, scope: TreeScope, email: string, input: ShareInput): boolean {
   return db.transaction(
     (tx) => {
-      const now = Date.now()
+      const { role, seesLiving, canDownload } = input
+      checkShare(tx, scope, input)
+      const [now, { treeId, userId: hostId }] = [Date.now(), scope]
       const known = readUserByEmail(tx, email)
       if (known?.id === hostId) return false
       const userId = known?.id ?? randomUUID()
       // Le compte existe d'avance : personne ne peut en créer un en se connectant.
       if (!known) tx.insert(users).values({ id: userId, name: 'Invité', email, emailVerified: true, createdAt: new Date(now) }).run()
-      const access = { role, seesLiving, canDownload, expiresAt: now + INVITATION_DAYS * DAY }
+      const access = { role, seesLiving, canDownload, ...branchColumns(input.branch), expiresAt: now + INVITATION_DAYS * DAY }
       tx.insert(shares).values({ treeId, userId, ...access, createdAt: now }).onConflictDoUpdate({ target: [shares.treeId, shares.userId], set: access }).run()
       return true
     },
@@ -223,8 +234,21 @@ export function inviteGuest(db: AppDatabase, { treeId, userId: hostId }: TreeSco
 }
 
 /** Faux si cette personne n'a pas accès à l'arbre. */
-export function changeShare(db: AppDatabase, { treeId }: TreeScope, userId: string, change: Partial<ShareInput>): boolean {
-  return db.update(shares).set(change).where(and(eq(shares.treeId, treeId), eq(shares.userId, userId))).run().changes > 0
+export function changeShare(db: AppDatabase, scope: TreeScope, userId: string, { branch, ...change }: Partial<ShareInput>): boolean {
+  return db.transaction(
+    (tx) => {
+      const isIt = and(eq(shares.treeId, scope.treeId), eq(shares.userId, userId))
+      const known = tx.select().from(shares).where(isIt).get()
+      if (!known) return false
+      const role = change.role ?? known.role
+      if (branch !== undefined) checkShare(tx, scope, { role, branch })
+      // Couper le téléchargement d'une branche dont la personne a disparu reste possible.
+      else if (known.branchKind !== null && role !== 'reader') throw new EditError('Une branche se partage en lecture seulement.')
+      tx.update(shares).set({ ...change, ...(branch !== undefined && branchColumns(branch)) }).where(isIt).run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
 }
 
 /** Note qu'un invité a emporté l'arbre. Le propriétaire n'est pas noté : c'est le sien. */
@@ -920,6 +944,9 @@ function applyRefs(tx: Writer, { treeId, userId }: TreeScope, refs: MergedRefs):
     tx.delete(duplicateExceptions).where(and(eq(duplicateExceptions.treeId, treeId), eq(duplicateExceptions.firstId, firstId), eq(duplicateExceptions.secondId, secondId))).run()
   }
   for (const row of refs.distinct.added) tx.insert(duplicateExceptions).values({ ...row, treeId, authorId: authorOf(row.authorId) }).onConflictDoNothing().run()
+  for (const { userId: guestId, before, after } of refs.shares ?? []) {
+    tx.update(shares).set({ branchPersonId: after }).where(and(eq(shares.treeId, treeId), eq(shares.userId, guestId), eq(shares.branchPersonId, before))).run()
+  }
   for (const { individualId, field } of refs.marks.removed) {
     tx.delete(exemptions).where(and(eq(exemptions.treeId, treeId), eq(exemptions.individualId, individualId), eq(exemptions.field, field))).run()
   }

@@ -370,12 +370,12 @@ export function readSessionStatuses(db: AppDatabase, scope: TreeScope, shield: S
     const isHidden = (one: StoredProposal, seen = new Set<number>()): boolean => {
       if (!shield || seen.has(one.id)) return false
       seen.add(one.id)
-      if (one.madeId !== null && shield.living.has(one.madeId)) return true
+      if (one.madeId !== null && shield.hidden.has(one.madeId)) return true
       const { content } = one.content
       if (isLead(content) && !isCaseShown(content.caseId)) return true
       return peopleOf(content).some((ref) => {
         const other = 'id' in ref ? undefined : book.find(ref.proposal)
-        return 'id' in ref ? shield.living.has(ref.id) : other !== undefined && isHidden(other, seen)
+        return 'id' in ref ? shield.hidden.has(ref.id) : other !== undefined && isHidden(other, seen)
       })
     }
     const statusOf = (one: StoredProposal): ProposalStatus => {

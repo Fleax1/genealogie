@@ -1,7 +1,7 @@
 import { computed, watch } from 'vue'
 import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { hasChildren } from '../../core/compact.ts'
-import { canModify, isOwner, seesProposals } from '../../core/sharing.ts'
+import { canModify, isOwner, seesActs, seesProposals } from '../../core/sharing.ts'
 import { useTreeData } from './tree-data.ts'
 import { useTrees } from './trees.ts'
 
@@ -89,7 +89,7 @@ export function useTreeScreens(treeId: () => number) {
                 screen('Journal', 'i-lucide-notebook-pen', 'journal'),
               ]
             : []),
-          ...(rights.seesLiving ? [screen('Actes et sources', 'i-lucide-book-open-text', 'acts', ['act', 'act-entry'])] : []),
+          ...(seesActs(rights) ? [screen('Actes et sources', 'i-lucide-book-open-text', 'acts', ['act', 'act-entry'])] : []),
         ],
       },
     ]

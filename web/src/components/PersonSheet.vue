@@ -50,6 +50,8 @@ const periods = computed(() => {
   return PERIOD_FIELDS.flatMap((field) => (found[field] ? [{ field, period: found[field] }] : []))
 })
 
+const isBranch = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && access.branch !== undefined))
+
 const partnersOf = (familyId: number | undefined) =>
   (props.tree.unions.get(props.personId) ?? []).find(({ id }) => id === familyId)?.partners.filter((id) => id !== props.personId) ?? []
 
@@ -190,7 +192,7 @@ watch(() => props.personId, () => {
           <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Cette personne est présumée vivante. Le propriétaire de l’arbre a choisi de ne pas montrer ses informations.
         </p>
         <p v-else-if="details.isPartial" class="flex max-w-prose gap-3 rounded-lg bg-elevated px-4 py-3 text-sm text-toned">
-          <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Certaines informations ne sont pas montrées, parce qu’elles concernent aussi une personne vivante.
+          <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Certaines informations ne sont pas montrées, parce qu’elles concernent aussi une personne {{ isBranch ? 'en dehors de la branche partagée, ou une personne vivante masquée' : 'vivante' }}.
         </p>
         <p v-else-if="isEmpty" class="text-muted">Cette fiche ne contient aucune autre information.</p>
 

@@ -1,7 +1,7 @@
 import { fork } from 'node:child_process'
 import { join } from 'node:path'
 import { PrintError, type PrintRequest } from '../../core/print.ts'
-import type { TreeScope } from '../trees/access.ts'
+import { viewOf, type TreeScope } from '../trees/access.ts'
 import type { PrintMessage } from './process.ts'
 import type { PrintJob, PrintResult } from './run-print.ts'
 
@@ -23,11 +23,12 @@ export class Printer {
     this.#dataDir = dataDir
   }
 
-  print({ treeId, userId, seesLiving }: TreeScope, request: PrintRequest, signal?: AbortSignal): Promise<PrintResult> {
+  print(scope: TreeScope, request: PrintRequest, signal?: AbortSignal): Promise<PrintResult> {
     if (this.#waiting >= MAX_WAITING) throw new PrinterBusy('Plusieurs documents sont déjà en préparation. Réessaie dans un instant.')
     this.#waiting++
+    const { treeId, userId } = scope
     const result = this.#queue
-      .then(() => this.#run({ dataDir: this.#dataDir, treeId, userId, seesLiving, request }, signal))
+      .then(() => this.#run({ dataDir: this.#dataDir, treeId, userId, view: viewOf(scope), request }, signal))
       .finally(() => this.#waiting--)
     this.#queue = result.catch(() => {})
     return result

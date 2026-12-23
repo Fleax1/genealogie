@@ -4,7 +4,7 @@ import { EditError } from '../../core/edit.ts'
 import { mergePeople, type MergeEdit, type MergePreview, type PeopleMerge } from '../../core/merge-people.ts'
 import { replacePerson } from '../../core/proposals.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { cases, checkExceptions, duplicateExceptions, exemptions, proposals, readings, type MergedRefs, type RowSwap } from '../db/schema.ts'
+import { cases, checkExceptions, duplicateExceptions, exemptions, proposals, readings, shares, type MergedRefs, type RowSwap } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { readRootId, readVersion } from './queries.ts'
 import { openRecordStore, type Reader } from './record-store.ts'
@@ -64,16 +64,17 @@ export function findRefs(tx: Reader, { treeId }: TreeScope, from: number, to: nu
     }, ({ firstId, secondId }) => knownPairs.has(`${firstId}-${secondId}`)),
     // Celles de la fiche qui disparaît partent et reviennent avec elle.
     marks: { removed: [], added: marks.flatMap((mark) => (mark.individualId === from && !knownMarks.has(mark.field) ? [{ ...mark, individualId: to }] : [])) },
+    shares: tx.select({ userId: shares.userId }).from(shares).where(and(eq(shares.treeId, treeId), eq(shares.branchPersonId, from))).all().map(({ userId }) => ({ userId, before: from, after: to })),
   }
 }
 
 /** La même chose à l'envers. */
-export function reverseRefs({ from, to, readings, cases, proposals, made, checks, distinct, marks }: MergedRefs): MergedRefs {
+export function reverseRefs({ from, to, readings, cases, proposals, made, checks, distinct, marks, shares: branches = [] }: MergedRefs): MergedRefs {
   const flip = <T extends { before: unknown; after: unknown }>(list: readonly T[]) => list.map((one) => ({ ...one, before: one.after, after: one.before }))
   const turn = <Row>({ removed, added }: RowSwap<Row>): RowSwap<Row> => ({ removed: added, added: removed })
   return {
     from, to, readings: flip(readings), proposals: flip(proposals), made: flip(made),
     cases: cases.map(({ id, people, hypotheses }) => ({ id, people: people && { before: people.after, after: people.before }, hypotheses: flip(hypotheses) })),
-    checks: turn(checks), distinct: turn(distinct), marks: turn(marks),
+    checks: turn(checks), distinct: turn(distinct), marks: turn(marks), shares: flip(branches),
   }
 }

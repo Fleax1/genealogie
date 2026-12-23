@@ -1,8 +1,10 @@
 import { filiationsOf } from './ancestors.ts'
+import { keepBranch } from './branch.ts'
 import { indexTree, type CompactEvent, type CompactFamily, type CompactPerson, type CompactSign, type CompactTree, type TreeIndex } from './compact.ts'
 import { parseDate } from './dates.ts'
 import { LIFE_YEARS, YEAR } from './missing.ts'
 import { HIDDEN_NAME } from './names.ts'
+import type { Shield } from './shield.ts'
 
 /**
  * Personnes présumées vivantes, pour la confidentialité : sans décès connu ni cité dans un acte, et nées il y a moins de 100 ans
@@ -91,4 +93,10 @@ export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRev
   const marks = Object.fromEntries(Object.entries(tree.marks ?? {}).filter(([id]) => !living.has(Number(id))))
   const positions = Object.fromEntries([...ranks].flatMap(([before, after]) => (tree.positions?.[before] ? [[after, tree.positions[before]]] : [])))
   return { importedAt: tree.importedAt, people, families, places, marks, ...(tree.positions && { positions }) }
+}
+
+/** L'arbre tel que le reçoit un invité : les personnes masquées deviennent anonymes, et ce qui est hors de sa branche disparaît. */
+export function guestTree(tree: CompactTree, { hidden, branch, isRevealing }: Pick<Shield, 'hidden' | 'branch' | 'isRevealing'>): CompactTree {
+  const shown = hideLiving(tree, hidden, isRevealing)
+  return branch ? keepBranch(shown, branch) : shown
 }

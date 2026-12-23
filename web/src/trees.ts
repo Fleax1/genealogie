@@ -1,5 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
 import { formatNumber, plural } from '../../core/numbers.ts'
+import type { ShareBranchKind } from '../../core/branch.ts'
 import type { DownloadFormat, TreeAccess } from '../../core/sharing.ts'
 import { TREE_STATUSES, type TreeStatus, type TreeSummary } from '../../core/trees.ts'
 import { api, ApiError } from './api.ts'
@@ -73,6 +74,7 @@ export const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Une erreur inattendue est survenue.'
 
 export const ACCESS_LABELS: Record<TreeAccess['role'], string> = { owner: 'Propriétaire', editor: 'Modification', contributor: 'Contribution', reader: 'Lecture' }
+export const SHARE_BRANCH_LABELS: Record<ShareBranchKind, string> = { both: 'Ses ancêtres et ses descendants', ancestors: 'Ses ancêtres', descendants: 'Ses descendants' }
 export const FORMAT_LABELS: Record<DownloadFormat, string> = { gdz: 'GDZ', ged7: 'GEDCOM 7', ged551: 'GEDCOM 5.5.1', pdf: 'PDF' }
 export const STATUS_LABELS: Record<TreeStatus, string> = { active: 'En cours', paused: 'En pause', archived: 'Archivé' }
 

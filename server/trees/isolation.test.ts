@@ -116,7 +116,7 @@ describe('étanchéité', () => {
     await server.history(id, anne)
     await server.call('GET', '/trees')
     const scope = openTree(server.db, 'local', id)!
-    inviteGuest(server.db, scope, 'cousine@example.com', { role: 'reader', seesLiving: false, canDownload: false })
+    inviteGuest(server.db, scope, 'cousine@example.com', { role: 'reader', seesLiving: false, canDownload: false, branch: null })
     const [guest] = readShares(server.db, scope)
     changeShare(server.db, scope, guest!.userId, { role: 'editor' })
     const shields = new Shields()

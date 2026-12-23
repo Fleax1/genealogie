@@ -10,7 +10,7 @@ import { VOID_POINTER, type GedcomStructure } from './model.ts'
 /**
  * Copie d'un arbre pour un invité : exactement ce que l'application lui montre. L'en-tête du fichier d'origine, qui peut
  * nommer son auteur, les coordonnées et les lignes d'autres logiciels n'y sont pas. Sans le droit de voir les personnes
- * vivantes, elles deviennent des fiches anonymes qui gardent les filiations.
+ * vivantes, elles deviennent des fiches anonymes qui gardent les filiations. Hors de la branche partagée, il ne reste rien.
  */
 
 /** Ce qu'une copie peut contenir. Tout autre enregistrement reste dans l'application. */
@@ -32,7 +32,7 @@ function* pointersOf(one: GedcomStructure): Generator<string> {
   for (const child of one.children) yield* pointersOf(child)
 }
 
-/** Remplace les personnes vivantes par des fiches anonymes, et retire partout ce qui parle d'elles. */
+/** Remplace les personnes masquées par des fiches anonymes, sans celles hors de la branche, et retire partout ce qui parle d'elles. */
 function hide(source: ExportSource, { shield, tree }: GuestView): ExportSource {
   const xrefOf = new Map(source.records.map(({ id, structure: { xref } }) => [id, xref]))
   // Un identifiant en double désigne la première fiche, comme partout.
@@ -45,7 +45,7 @@ function hide(source: ExportSource, { shield, tree }: GuestView): ExportSource {
   for (const [role, tag] of [['children', 'FAMC'], ['partners', 'FAMS']] as const) {
     for (const family of tree.families) {
       const xref = xrefOf.get(family.id)
-      if (xref !== undefined) for (const id of family[role]) if (shield.living.has(id)) links.set(id, [...(links.get(id) ?? []), pointTo(tag, xref)])
+      if (xref !== undefined) for (const id of family[role]) if (shield.hidden.has(id)) links.set(id, [...(links.get(id) ?? []), pointTo(tag, xref)])
     }
   }
 
@@ -56,8 +56,9 @@ function hide(source: ExportSource, { shield, tree }: GuestView): ExportSource {
   const isMember = (family: CompactFamily | undefined, tag: string, id: number | undefined) =>
     family !== undefined && id !== undefined && family[tag === 'CHIL' || tag === 'FAMC' ? 'children' : 'partners'].includes(id)
 
-  const person = (id: number, original: GedcomStructure): GedcomStructure => {
-    if (shield.living.has(id)) return anonymous(id, original.xref)
+  const person = (id: number, original: GedcomStructure): GedcomStructure | undefined => {
+    if (!people.has(id)) return undefined
+    if (shield.hidden.has(id)) return anonymous(id, original.xref)
     const portrait = readPortrait(original)
     const photo = portrait?.source === undefined ? undefined : idOf.get(portrait.source)
     const showsPortrait = photo !== undefined && shield.media.has(photo)
@@ -76,7 +77,7 @@ function hide(source: ExportSource, { shield, tree }: GuestView): ExportSource {
     const members = original.children.filter(isLink).flatMap(({ tag, pointer }) => {
       const member = pointer === undefined ? undefined : idOf.get(pointer)
       if (!isMember(shown, tag, member)) return []
-      const kept = shield.living.has(member!) ? undefined : cleaned?.children.find((child) => child.tag === tag && child.pointer === pointer)
+      const kept = shield.hidden.has(member!) ? undefined : cleaned?.children.find((child) => child.tag === tag && child.pointer === pointer)
       return [kept ?? pointTo(tag, pointer!)]
     })
     return { ...original, children: [...members, ...(cleaned?.children.filter((child) => !isLink(child)) ?? [])] }
@@ -91,7 +92,7 @@ function hide(source: ExportSource, { shield, tree }: GuestView): ExportSource {
       const shown = tag === 'INDI' ? person(id, original) : tag === 'FAM' ? family(id, original) : shield.clean(original)
       return shown ? [{ id, structure: shown }] : []
     }),
-    ignored: new Map([...source.ignored].filter(([id]) => !shield.living.has(id))),
+    ignored: new Map([...source.ignored].filter(([id]) => !shield.hidden.has(id))),
     places: source.places.filter(({ place }) => places.has(place)),
     // Un identifiant comme « @LEA@ » nommerait quelqu'un.
     renamesAll: true,
