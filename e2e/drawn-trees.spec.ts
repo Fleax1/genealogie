@@ -364,7 +364,7 @@ test('50 000 individus : filtre et dix générations dans les temps', async ({ p
   await page.getByLabel('Chercher une personne').fill('rose1')
   await page.getByRole('button', { name: /^Rose1 / }).click()
   // Sans racine enregistrée, le bouton du filtre renvoie à l'accueil de l'arbre.
-  await expect(page.getByRole('link', { name: 'Ouvrir la fiche' })).toBeVisible()
+  await expect(page.getByRole('region', { name: /Individu racine/ }).getByRole('link')).toBeVisible()
   await tab(page, 'Personnes').click()
   await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
 
