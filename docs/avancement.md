@@ -63,7 +63,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 36. Lien « même personne » entre arbres | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 37. Copie entre arbres | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 38. Appli sur l'écran d'accueil (PWA) | Fait le 23 décembre 2026, à vérifier sur iPhone |
-| 39. Nouveau design : vue famille et ascendance | À faire |
+| 39. Nouveau design : vue famille et ascendance | Fait le 23 décembre 2026, à vérifier |
 | 40. Nouveau design : fiche d'une personne | À faire |
 | 41. Nouveau design : accueil d'un arbre et personnes | À faire |
 | 42. Nouveau design : autres écrans et ordinateur | À faire |
@@ -1146,7 +1146,6 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 **Critères de fin**
 - Le manifeste et les quatre icônes sont servis avec le bon type et la bonne taille.
 - Une nouvelle version s'affiche dès l'ouverture : la page est revérifiée à chaque fois.
-- Une nouvelle version s'affiche dès l'ouverture : la page est revérifiée à chaque fois.
 - Seule la page « Pas de connexion » est gardée sur l'appareil, jamais une donnée d'arbre. Un test le vérifie.
 
 **Choix par défaut, à confirmer par le propriétaire**
@@ -1156,6 +1155,30 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 - Dans Safari, Partager, puis « Sur l'écran d'accueil ». Ouvre l'icône et connecte-toi.
 - Le menu du bas n'est pas couvert par la barre de l'iPhone.
 - Télécharge un PDF, et ouvre une image d'acte « dans un nouvel onglet » : reviens-tu facilement à l'appli ?
+
+## Lot 39. Famille et Ascendance
+
+**Contenu**
+- Un seul dessin de fiche dans la vue famille, l'ascendance et la descendance : photo ou initiales, prénom, nom, années.
+- L'ascendance se lit de gauche à droite. Elle ouvre 4 générations sur ordinateur et 3 sur téléphone, réglables. Au-delà, « +2 » dit combien de parents restent à voir.
+- Sur téléphone, l'arbre prend tout l'écran. Un seul bouton « Affichage » range le filtre, les branches, les générations, ce qui manque, le zoom et « Tout voir ».
+- Vue famille sur téléphone : les oncles et tantes sont repliés derrière un « + » qui les ouvre.
+- « Revenir à… » ramène au Sosa 1 et porte le nom de la personne.
+
+**Critères de fin**
+- Toutes les fonctions d'avant restent accessibles : filtre, couleurs, propositions, impression, liste, roue, zoom.
+- Les fiches ne se chevauchent pas, repliées ou non, et aucun texte ne déborde.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Les pastilles « ce qui manque » et les numéros Sosa sont éteints au départ, dans « Affichage ».
+- L'arbre et la roue gardent chacun leur nombre de générations.
+- La légende des couleurs est dans « Affichage », à côté du choix des branches.
+
+**À vérifier par toi**
+- Sur iPhone, ouvre « Famille » : ouvre puis replie les oncles et tantes, et déplace l'arbre au doigt.
+- Dans « Ascendance », touche un « +2 », puis « Revenir à… ».
+- Dans « Affichage », allume ce qui manque et une couleur de branche. Le choix reste après avoir fermé l'appli.
+- Regarde les mêmes écrans sur ordinateur, et en mode sombre.
 
 ## Choix techniques
 

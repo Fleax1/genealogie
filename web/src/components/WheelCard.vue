@@ -88,7 +88,7 @@ const label = computed(() => [displayName(props.person), props.person?.life, pro
         <template v-else>{{ text.text }}</template>
       </text>
     </template>
-    <GapBadge v-if="gaps.length && badge" :gaps="gaps" :x="badge.x" :y="badge.y" />
+    <GapBadge v-if="isSpotlit && gaps.length && badge" :gaps="gaps" :x="badge.x" :y="badge.y" />
   </g>
   <g v-else class="tree-card wheel-card is-unknown" :data-unknown="sector.sosa">
     <title>{{ sector.relation }}</title>

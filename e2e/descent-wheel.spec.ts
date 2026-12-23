@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { gedcom } from '../tests/support/gedcom.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, openScreen, screenLink, treeName } from './support.ts'
+import { chooseFile, chooseGenerations, counter, createTree, forbidOutsideRequests, inSettings, openScreen, screenLink, showAll, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -86,7 +86,7 @@ test('descendance : part du plus lointain ancêtre, avec numéros, suite et reto
   await expectNoScroll(page)
   await expect(await screenLink(page, 'Descendance')).toHaveAttribute('aria-current', 'page')
   await page.keyboard.press('Escape')
-  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await showAll(page)
   await settled(page)
   await shoot(page, 'descendance')
   // Rangés par naissance, pas dans l'ordre du fichier.
@@ -95,14 +95,13 @@ test('descendance : part du plus lointain ancêtre, avec numéros, suite et reto
   await expect(page.locator('[data-number="1.1.3.1.2"]')).toHaveCount(0)
 
   // La génération suivante, d'un bouton sous une carte.
-  await page.getByLabel('Générations affichées').click()
-  await page.getByRole('option', { name: '2 générations' }).click()
+  await chooseGenerations(page, '2 générations')
   await expect(page.locator('[data-number]')).toHaveCount(2)
   await page.getByRole('button', { name: 'Afficher la génération suivante' }).click()
   await expect(page.locator('[data-number="1.1.1"]')).toHaveCount(1)
 
   // Le Sosa 1 est plus bas : l'arbre s'agrandit jusqu'à lui.
-  await page.getByRole('button', { name: `Revenir au Sosa 1, ${ROOT}` }).click()
+  await page.getByRole('button', { name: `Revenir à ${ROOT}, Sosa 1` }).click()
   await expect(panel(page)).toContainText(ROOT)
   await expect(panel(page)).toContainText('Sosa 1')
   await expect(panel(page)).toContainText(/N° 1\.1\.\d\.\d\.\d/)
@@ -111,7 +110,7 @@ test('descendance : part du plus lointain ancêtre, avec numéros, suite et reto
   await expectNoScroll(page)
   await shoot(page, 'descendance-sosa-1')
   await page.reload()
-  await expect(page.getByLabel('Générations affichées')).toContainText('5 générations')
+  await inSettings(page, () => expect(page.getByLabel('Générations affichées')).toContainText('5 générations'))
 })
 
 test('descendance : d’une personne à l’autre, fiche et retour', async ({ page }) => {
@@ -141,7 +140,7 @@ test('descendance : d’une personne à l’autre, fiche et retour', async ({ pa
   // Le filtre ne garde que la lignée de la racine et ses couples.
   await page.keyboard.press('a')
   await expect(page.getByRole('region', { name: 'Filtre actif' })).toBeVisible()
-  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await showAll(page)
   await settled(page)
   await expect(numbered(page, '1.1.2')).toHaveCount(0)
   await expect(numbered(page, '1.1.3')).toHaveCount(1)
@@ -178,12 +177,15 @@ test('roue : même ascendance que l’arbre, secteurs à choisir, parents inconn
   await tab(page, 'Ascendance').click()
   await expect(title(page)).toHaveText(`Roue d’ascendance de ${ROOT}`)
 
-  await page.getByLabel('Générations affichées').click()
-  await page.getByRole('option', { name: '3 générations' }).click()
+  await chooseGenerations(page, '3 générations')
   await expect(page.locator('[data-sosa]')).toHaveCount(7)
   await page.getByRole('link', { name: 'Arbre', exact: true }).click()
   await expect(title(page)).toHaveText(`Ascendance de ${ROOT}`)
-  await expect(page.getByLabel('Générations affichées')).toContainText('3 générations')
+  // L'arbre et la roue ont chacun leur réglage : la roue en montre plus dans la même place.
+  await chooseGenerations(page, '2 générations')
+  await expect(page.locator('[data-sosa]')).toHaveCount(3)
+  await page.getByRole('link', { name: 'Roue', exact: true }).click()
+  await expect(page.locator('[data-sosa]')).toHaveCount(7)
 })
 
 test('roue : filtre, couleurs, lien de parenté et gestes', async ({ page }) => {
@@ -193,7 +195,7 @@ test('roue : filtre, couleurs, lien de parenté et gestes', async ({ page }) => 
   await settled(page)
   const fill = () => sector(page, 4).locator('.surface').getAttribute('style')
   expect(await fill()).toContain('father-father')
-  await page.getByRole('switch', { name: 'Couleurs des branches' }).click()
+  await inSettings(page, () => page.getByRole('switch', { name: 'Couleurs des branches' }).click())
   await expect.poll(fill).toBeNull()
 
   await page.keyboard.press('a')
@@ -220,7 +222,7 @@ test('roue : filtre, couleurs, lien de parenté et gestes', async ({ page }) => 
   await expectNoScroll(page)
   await expect(panel(page)).toHaveCount(0)
 
-  await page.getByRole('button', { name: `Revenir au Sosa 1, ${ROOT}` }).click()
+  await page.getByRole('button', { name: `Revenir à ${ROOT}, Sosa 1` }).click()
   await settled(page)
   await choose(page, 6)
   await panel(page).getByRole('button', { name: 'Lien avec…' }).click()
@@ -247,7 +249,7 @@ test('grand arbre : roue de dix générations et longue descendance dans les tem
   await page.getByLabel('Chercher une personne').fill('rose1')
   await page.getByRole('button', { name: /^Rose1 / }).click()
   await expect(page.getByRole('link', { name: 'Ouvrir la fiche' })).toBeVisible()
-  await page.evaluate(`localStorage.setItem('genealogie.ascendance.generations', '10'); localStorage.setItem('genealogie.descendance.generations', '8')`)
+  await page.evaluate(`localStorage.setItem('genealogie.roue.generations', '10'); localStorage.setItem('genealogie.descendance.generations', '8')`)
   const { people: everyone } = (await (await page.request.get(page.url().replace(/\/arbres\/(\d+).*/, '/api/trees/$1/compact'))).json()) as { people: { id: number; given: string }[] }
 
   const measure = (action: string, isDone: string) => page.evaluate(`new Promise((resolve) => {

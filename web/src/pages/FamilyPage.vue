@@ -1,35 +1,35 @@
 <script setup lang="ts">
-import { computed, ref, useTemplateRef, watch, watchEffect } from 'vue'
+import { computed, nextTick, ref, useTemplateRef, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { formatSosa } from '../../../core/ancestors.ts'
 import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
 import { FAMILY_CARD, layoutFamily, type FamilyNode } from '../../../core/family-view.ts'
-import { displayName } from '../../../core/names.ts'
+import { displayName, ofPerson } from '../../../core/names.ts'
 import { relativeTitle, type RelativeTarget } from '../../../core/relative-choices.ts'
 import { canModify, canPropose } from '../../../core/sharing.ts'
-import type { Box } from '../../../core/tree-drawing.ts'
+import { boundsOf, type Box } from '../../../core/tree-drawing.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
 import { useBranchColors } from '../branch-colors.ts'
 import AddRelativeMenu from '../components/AddRelativeMenu.vue'
-import BranchLegend from '../components/BranchLegend.vue'
 import DraftDialog from '../components/DraftDialog.vue'
-import DraftToggle from '../components/DraftToggle.vue'
 import FamilyCard from '../components/FamilyCard.vue'
 import MissingTree from '../components/MissingTree.vue'
-import GapToggle from '../components/GapToggle.vue'
 import LinkPrompt from '../components/LinkPrompt.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import RelativeEditor from '../components/RelativeEditor.vue'
-import RootButton from '../components/RootButton.vue'
 import StepperField from '../components/StepperField.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
+import TreePlus from '../components/TreePlus.vue'
+import TreeTools from '../components/TreeTools.vue'
 import { useDrawnTree } from '../drafts.ts'
+import { rootOf } from '../root.ts'
+import { isPhone } from '../screen.ts'
 import { isRecord, stored } from '../stored.ts'
 import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
-import { useTrees } from '../trees.ts'
+import { plural, useTrees } from '../trees.ts'
 
 const MAX_UP = 5
 const MAX_DOWN = 4
@@ -37,6 +37,10 @@ interface Settings { up: number; down: number; hasCollaterals: boolean }
 const isLevel = (value: unknown, max: number) => Number.isInteger(value) && Number(value) >= 0 && Number(value) <= max
 const settings = stored<Settings>('vue-famille', { up: 2, down: 1, hasCollaterals: true }, (value): value is Settings =>
   isRecord(value) && isLevel(value.up, MAX_UP) && isLevel(value.down, MAX_DOWN) && typeof value.hasCollaterals === 'boolean')
+/** Oncles, tantes et au-dessus : repliés au départ sur téléphone, où ils pousseraient les ascendants hors de l'écran. */
+const hasUncles = stored<boolean>('vue-famille.oncles', !isPhone.value, (value) => typeof value === 'boolean')
+/** Fratries dépliées une à une. */
+const unfolded = ref(new Set<number>())
 
 const { trees } = useTrees()
 const route = useRoute()
@@ -53,14 +57,14 @@ const centerId = computed<number | undefined>((previous) =>
   route.name === 'family' ? Number(route.params.personId) || summary.value?.root?.id : previous)
 const center = computed(() => tree.value?.personOf.get(centerId.value ?? 0))
 const layout = computed(() =>
-  tree.value && center.value ? layoutFamily(tree.value, center.value.id, { ...settings.value, isKept: isKept.value }) : undefined)
+  tree.value && center.value ? layoutFamily(tree.value, center.value.id, { ...settings.value, isKept: isKept.value, isFolded: (id) => !hasUncles.value && !unfolded.value.has(id) }) : undefined)
 
 const boxOf = ({ x, y }: FamilyNode): Box => ({ x: x - FAMILY_CARD.width / 2, y, ...FAMILY_CARD })
 const cards = computed(() => (layout.value?.nodes ?? []).map((node) => ({ ...boxOf(node), color: colorOf(node.branch), isMain: node.isCenter })))
 const focus = computed(() => boxOf(layout.value!.nodes.find(({ isCenter }) => isCenter)!))
 const name = computed(() => {
   const { up, down, hasCollaterals } = settings.value
-  return ['famille', treeId, tree.value?.importedAt, centerId.value, up, down, hasCollaterals, isKept.value ? layout.value?.nodes.length : ''].join('.')
+  return ['famille', treeId, tree.value?.importedAt, centerId.value, up, down, hasCollaterals, hasUncles.value, isKept.value ? tree.value?.people.filter(({ id }) => isKept.value!(id)).length : ''].join('.')
 })
 
 /** Personne dont on lit les propositions. */
@@ -70,6 +74,7 @@ const chosenNode = computed(() => layout.value?.nodes.find(({ key }) => key === 
 const chosenPerson = computed(() => tree.value?.personOf.get(chosenNode.value?.id ?? 0))
 watch(centerId, () => {
   chosen.value = undefined
+  unfolded.value = new Set()
 })
 const mayModify = computed(() => summary.value !== undefined && canModify(summary.value.access))
 const mayPropose = computed(() => summary.value !== undefined && canPropose(summary.value.access))
@@ -80,6 +85,15 @@ const addLabel = ({ missing }: FamilyNode) =>
 const { first: linkFrom, take } = useLinkPick(treeId)
 const canvas = useTemplateRef('canvas')
 const open = (id: number) => router.push({ name: 'family', params: { treeId, personId: id } })
+
+/** Déplie une fratrie, et amène à l'écran ceux qui apparaissent. */
+async function unfold(id: number) {
+  const known = new Set(layout.value?.nodes.map(({ key }) => key))
+  unfolded.value = new Set([...unfolded.value, id])
+  await nextTick()
+  const corners = (layout.value?.nodes ?? []).filter((node) => node.id === id || !known.has(node.key)).map(boxOf)
+  canvas.value?.frameOn(boundsOf(corners, FAMILY_CARD))
+}
 
 /** Revient à l'individu racine. S'il est déjà au centre, l'arbre se replace seulement à l'écran. */
 function showRoot(id: number) {
@@ -100,7 +114,7 @@ watchEffect(() => {
       <UAlert color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     </UContainer>
     <template v-else-if="tree && layout">
-      <TreeCanvas ref="canvas" :name="name" :label="`Famille de ${displayName(center)}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="focus" @clear="linkFrom = chosen = undefined">
+      <TreeCanvas ref="canvas" :name="name" :label="`Famille de ${displayName(center)}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="focus" :is-covered="chosenPerson !== undefined || linkFrom !== undefined" @clear="linkFrom = chosen = undefined">
         <template #default="{ isNear }">
           <circle v-for="(dot, index) in layout.dots" :key="`union.${index}`" :cx="dot.x" :cy="dot.y" r="4" class="fill-(--ui-bg) stroke-(--tree-line)" stroke-width="1.75" />
           <template v-for="node in layout.nodes" :key="node.key">
@@ -108,24 +122,17 @@ watchEffect(() => {
               <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)" :is-spotlit="isSpotlit" :waiting="waiting(node.id)" :is-selected="node.id !== undefined && node.id === chosenNode?.id" :add-label="addLabel(node)" @add="adding = node.missing" @choose="take(node.id) || (chosen = node.key)" />
             </g>
           </template>
+          <TreePlus v-for="{ id, count: size, x, y } in layout.folds" :key="`fold.${id}`" :count="size" :x="x" :y="y" :label="`Montrer ${plural(size, 'frère ou sœur', 'frères et sœurs')} ${ofPerson(displayName(tree.personOf.get(id)))}`" @open="unfold(id)" />
+        </template>
+        <template #tools="{ canvas: tools }">
+          <TreeTools :canvas="tools" :count="count" :root="rootOf(tree, summary)" has-branches @root="showRoot(summary.root!.id)">
+            <StepperField v-model="settings.up" label="Générations au-dessus" :max="MAX_UP" />
+            <StepperField v-model="settings.down" label="Générations en dessous" :max="MAX_DOWN" />
+            <USwitch v-model="settings.hasCollaterals" class="flex-row-reverse justify-between" :ui="{ wrapper: 'ms-0' }" label="Frères et sœurs, oncles et tantes" />
+            <USwitch v-if="settings.hasCollaterals" v-model="hasUncles" class="flex-row-reverse justify-between" :ui="{ wrapper: 'ms-0' }" label="Déplier les oncles et tantes" description="Sinon, un « +2 » les ouvre" />
+          </TreeTools>
         </template>
       </TreeCanvas>
-      <div class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4" :class="(chosenPerson || linkFrom !== undefined) && 'sm:right-100'">
-        <BranchLegend />
-        <GapToggle />
-        <DraftToggle :count="count" />
-        <UPopover :content="{ align: 'start' }">
-          <div class="tree-float p-1"><UButton color="neutral" variant="ghost" icon="i-lucide-sliders-horizontal" size="lg" aria-label="Affichage" title="Affichage"><span class="max-sm:hidden">Affichage</span></UButton></div>
-          <template #content>
-            <div class="w-72 space-y-3 p-4">
-              <StepperField v-model="settings.up" label="Générations au-dessus" :max="MAX_UP" />
-              <StepperField v-model="settings.down" label="Générations en dessous" :max="MAX_DOWN" />
-              <USwitch v-model="settings.hasCollaterals" label="Frères et sœurs, oncles et tantes" />
-            </div>
-          </template>
-        </UPopover>
-        <RootButton v-if="summary.root" :name="summary.root.name" @show="showRoot(summary.root.id)" />
-      </div>
       <LinkPrompt v-if="linkFrom !== undefined" :tree-id="treeId" :person-id="linkFrom" :name="displayName(tree.personOf.get(linkFrom))" @cancel="linkFrom = undefined" />
       <PersonPanel
         v-else-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation" :color="colorOf(chosenNode.branch)"

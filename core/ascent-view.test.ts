@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ancestorsOf, directAncestors } from './ancestors.ts'
-import { ASCENT_CARD, layoutAscent } from './ascent-view.ts'
+import { layoutAscent, threeGenerations } from './ascent-view.ts'
 import { indexTree, type CompactFamily } from './compact.ts'
+import { FAMILY_CARD } from './family-block.ts'
 import { isOverlapping } from './tree-drawing.ts'
 
 const treeOf = (families: CompactFamily[], size = 60) =>
@@ -20,7 +21,7 @@ const regular = [couple(100, 2, 3, 1), couple(101, 4, 5, 2), couple(102, 6, 7, 3
 const sosas = (nodes: { sosa: bigint }[]) => nodes.map(({ sosa }) => Number(sosa)).toSorted((a, b) => a - b)
 
 function expectNoOverlap(nodes: { x: number; y: number }[]) {
-  const boxes = nodes.map(({ x, y }) => ({ x, y, ...ASCENT_CARD }))
+  const boxes = nodes.map(({ x, y }) => ({ x, y, ...FAMILY_CARD }))
   boxes.forEach((box, index) => expect(boxes.slice(index + 1).some((other) => isOverlapping(box, other))).toBe(false))
 }
 
@@ -40,7 +41,21 @@ describe('arbre d’ascendance', () => {
   it('s’arrête à la génération demandée et dit s’il y a une suite', () => {
     const { nodes } = layout(regular, 3)
     expect(sosas(nodes)).toEqual([1, 2, 3, 4, 5, 6, 7])
-    expect(nodes.filter(({ hasMore }) => hasMore).map(({ sosa }) => sosa)).toEqual([6n])
+    expect(nodes.filter(({ hiddenParents }) => hiddenParents).map(({ sosa, hiddenParents }) => [sosa, hiddenParents])).toEqual([[6n, 2]])
+  })
+
+  it('garde à droite la place du bouton « +2 », seulement s’il y en a un', () => {
+    const right = ({ nodes, bounds }: ReturnType<typeof layout>) => bounds.x + bounds.width - Math.max(...nodes.map(({ x }) => x + FAMILY_CARD.width))
+    expect(right(layout(regular, 3))).toBeGreaterThan(20)
+    expect(right(layout(regular, 5))).toBe(0)
+  })
+
+  it('cadre une personne avec ses parents et ses grands-parents', () => {
+    const { nodes } = layout(regular)
+    const box = threeGenerations(nodes, 3n)!
+    const inside = nodes.filter(({ x, y }) => x >= box.x && y >= box.y && x + FAMILY_CARD.width <= box.x + box.width && y + FAMILY_CARD.height <= box.y + box.height)
+    expect(sosas(inside)).toEqual([3, 6, 7, 12, 13])
+    expect(threeGenerations(nodes, 99n)).toBeUndefined()
   })
 
   it('ne développe qu’une fois un ancêtre présent sur plusieurs branches', () => {

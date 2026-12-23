@@ -12,20 +12,18 @@ import { displayName } from '../../../core/names.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
 import { useBranchColors } from '../branch-colors.ts'
-import BranchLegend from '../components/BranchLegend.vue'
 import DraftDialog from '../components/DraftDialog.vue'
-import DraftToggle from '../components/DraftToggle.vue'
 import FamilyCard from '../components/FamilyCard.vue'
-import GapToggle from '../components/GapToggle.vue'
 import LinkPrompt from '../components/LinkPrompt.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
-import RootButton from '../components/RootButton.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
+import TreeTools from '../components/TreeTools.vue'
 import { useDrawnTree } from '../drafts.ts'
 import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
+import { rootOf } from '../root.ts'
 import { stored } from '../stored.ts'
 import { plural, useTrees } from '../trees.ts'
 
@@ -126,7 +124,7 @@ watchEffect(() => {
       <UAlert color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     </UContainer>
     <template v-else-if="tree && layout && descent">
-      <TreeCanvas ref="canvas" :name="name" :label="`Descendance de ${displayName(center)}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="focus" is-from-top @clear="linkFrom = chosen = undefined">
+      <TreeCanvas ref="canvas" :name="name" :label="`Descendance de ${displayName(center)}`" :bounds="layout.bounds" :lines="layout.lines" :cards="cards" :focus="focus" :top-room="60" :is-covered="chosenPerson !== undefined || linkFrom !== undefined" is-from-top @clear="linkFrom = chosen = undefined">
         <template #default="{ isNear, scale }">
           <template v-if="scale >= 0.14">
             <circle v-for="(dot, index) in layout.dots" :key="`union.${index}`" :cx="dot.x" :cy="dot.y" r="4" class="fill-(--ui-bg) stroke-(--tree-line)" stroke-width="1.75" />
@@ -134,13 +132,22 @@ watchEffect(() => {
           <template v-for="node in layout.nodes" :key="node.key">
             <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x - FAMILY_CARD.width / 2}px, ${node.y}px)` }">
               <!-- De très loin, un texte illisible ne ferait que ralentir. -->
-              <rect v-if="scale < 0.14" :width="FAMILY_CARD.width" :height="FAMILY_CARD.height" rx="16" :style="{ fill: node.isCenter ? 'var(--ui-primary)' : (colorOf(node.branch) ?? 'var(--tree-line)') }" />
+              <rect v-if="scale < 0.14" :width="FAMILY_CARD.width" :height="FAMILY_CARD.height" rx="12" :style="{ fill: node.isCenter ? 'var(--ui-primary)' : (colorOf(node.branch) ?? 'var(--tree-line)') }" />
               <FamilyCard
                 v-else :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)"
                 :is-spotlit="isSpotlit" :waiting="waiting(node.id)" :is-selected="node.id !== undefined && node.id === chosenNode?.id" @choose="take(node.id) || (chosen = node.key)" @more="wanted = shown + 1"
               />
             </g>
           </template>
+        </template>
+        <template #tools="{ canvas: tools }">
+          <TreeTools :canvas="tools" :count="count" :root="rootPlace && rootOf(tree, summary)" :has-branches="ancestors !== undefined" @root="showRoot">
+            <div v-if="descent.generations > LOWEST" class="flex items-center justify-between gap-4 text-sm">
+              <span aria-hidden="true">Générations</span>
+              <USelect :model-value="shown" :items="choices" size="lg" class="w-44" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
+            </div>
+            <UButton v-if="summary.access.canDownload && !isDraftId(centerId)" class="h-11 w-full justify-center" color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId }, query: { document: 'arbre-descendance', personne: centerId } }">Imprimer</UButton>
+          </TreeTools>
         </template>
       </TreeCanvas>
       <div class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4" :class="(chosenPerson || linkFrom !== undefined) && 'sm:right-100'">
@@ -149,13 +156,7 @@ watchEffect(() => {
             <span class="truncate max-sm:max-w-36">{{ displayName(center) }}</span>
           </UButton>
           <span class="pr-1 text-sm max-sm:hidden whitespace-nowrap text-muted tabular-nums" data-testid="descendant-count">{{ plural(descent.people.size, 'descendant') }}</span>
-          <USelect v-if="descent.generations > LOWEST" :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
-          <UButton v-if="summary.access.canDownload && !isDraftId(centerId)" color="neutral" variant="ghost" size="lg" icon="i-lucide-printer" aria-label="Imprimer" title="Imprimer" :to="{ name: 'print', params: { treeId }, query: { document: 'arbre-descendance', personne: centerId } }" />
         </div>
-        <BranchLegend v-if="ancestors" />
-        <GapToggle />
-        <DraftToggle :count="count" />
-        <RootButton v-if="summary.root && rootPlace" :name="summary.root.name" @show="showRoot" />
       </div>
       <p v-if="descent.people.size === 0" class="tree-float absolute inset-x-3 bottom-20 mx-auto flex w-fit flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-sm text-default" role="status">
         Aucun enfant connu.

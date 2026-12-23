@@ -1,12 +1,12 @@
 import { branchOf, generationOf, parentageOf, type Ancestors, type Branch } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
 import { isDraftId, isDraftLink } from './drafts.ts'
+import { FAMILY_CARD, FOLD_WIDTH } from './family-block.ts'
 import { boundsOf, type Box, type TreeLine } from './tree-drawing.ts'
 
-export const ASCENT_CARD = { width: 216, height: 60 }
-const COLUMN = ASCENT_CARD.width + 56
-const ROW = ASCENT_CARD.height + 14
-const MIDDLE = ASCENT_CARD.height / 2
+const COLUMN = FAMILY_CARD.width + 34
+const ROW = FAMILY_CARD.height + 14
+const MIDDLE = FAMILY_CARD.height / 2
 
 export interface AscentNode {
   id: number
@@ -19,8 +19,8 @@ export interface AscentNode {
   branch?: Branch | undefined
   /** Ancêtre déjà dessiné ailleurs sous ce numéro : son ascendance n'est pas répétée. */
   firstSosa?: bigint
-  /** Des parents sont connus au-delà des générations affichées. */
-  hasMore?: boolean
+  /** Parents connus au-delà des générations affichées. */
+  hiddenParents?: number
   /** Hors du filtre, gardé seulement pour relier ceux qui y sont. */
   isOutside?: boolean
   /** Personne que Claude propose. */
@@ -39,9 +39,9 @@ export interface AscentOptions {
   kept?: ReadonlySet<number> | undefined
 }
 
-/** Ascendance de gauche à droite. Seule la première place d'un ancêtre est développée : le dessin reste borné. */
+/** Ascendance de gauche à droite, avec les cartes de la vue famille. Seule la première place d'un ancêtre est développée : le dessin reste borné. */
 export function layoutAscent(tree: TreeIndex, { rootId, numbers }: Ancestors, { generations, kept }: AscentOptions): AscentLayout {
-  if (!numbers.has(rootId)) return { nodes: [], lines: [], bounds: boundsOf([], ASCENT_CARD) }
+  if (!numbers.has(rootId)) return { nodes: [], lines: [], bounds: boundsOf([], FAMILY_CARD) }
 
   interface Place {
     node: AscentNode
@@ -83,7 +83,7 @@ export function layoutAscent(tree: TreeIndex, { rootId, numbers }: Ancestors, { 
     const known = [[parentage.father, node.sosa * 2n], [parentage.mother, node.sosa * 2n + 1n]] as const
     const parents = known.flatMap(([id, sosa]) => (id === undefined || isLoop(id, one) ? [] : [place(id, sosa, one, [id, node.id].some((member) => isDraftLink(tree, parentage.family.id, member)))]))
     if (node.generation >= generations) {
-      if (parents.length > 0) node.hasMore = true
+      if (parents.length > 0) node.hiddenParents = parents.length
       continue
     }
     one.parents = parents
@@ -108,7 +108,7 @@ export function layoutAscent(tree: TreeIndex, { rootId, numbers }: Ancestors, { 
   for (const { node, parents } of shown.toReversed()) {
     if (parents.length === 0) continue
     node.y = (parents[0]!.node.y + parents.at(-1)!.node.y) / 2
-    const [right, from] = [node.x + ASCENT_CARD.width, node.y + MIDDLE]
+    const [right, from] = [node.x + FAMILY_CARD.width, node.y + MIDDLE]
     const bend = (right + node.x + COLUMN) / 2
     for (const { node: parent, isDraftLink: isDraft } of parents) {
       const to = parent.y + MIDDLE
@@ -116,5 +116,15 @@ export function layoutAscent(tree: TreeIndex, { rootId, numbers }: Ancestors, { 
     }
   }
   const nodes = shown.map(({ node }) => node)
-  return { nodes, lines, bounds: boundsOf(nodes, ASCENT_CARD) }
+  const bounds = boundsOf(nodes, FAMILY_CARD)
+  const right = Math.max(bounds.x + bounds.width, ...nodes.flatMap(({ x, hiddenParents }) => (hiddenParents ? [x + FAMILY_CARD.width + FOLD_WIDTH] : [])))
+  return { nodes, lines, bounds: { ...bounds, width: right - bounds.x } }
+}
+
+/** Cadre d'une personne, de ses parents et de ses grands-parents : ce qu'un téléphone montre d'un coup. */
+export function threeGenerations(nodes: readonly AscentNode[], sosa: bigint): Box | undefined {
+  const family = nodes.filter((node) => [0n, 1n, 2n].some((up) => node.sosa >> up === sosa))
+  if (family.length === 0) return undefined
+  const box = boundsOf(family, FAMILY_CARD)
+  return family.some(({ hiddenParents }) => hiddenParents) ? { ...box, width: box.width + FOLD_WIDTH } : box
 }

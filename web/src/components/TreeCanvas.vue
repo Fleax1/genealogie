@@ -29,12 +29,19 @@ const props = defineProps<{
   anchor?: number
   /** Cet endroit se place en haut : le dessin continue vers le bas. */
   isFromTop?: boolean
+  /** Montré d'abord quand tout le dessin ne tient pas, si c'est lisible. */
+  start?: Box | undefined
+  /** Place prise en haut par des boutons, en pixels. */
+  topRoom?: number
+  /** Sur téléphone, un panneau couvre le bas : les boutons passent en haut. */
+  isCovered?: boolean
   /** Petit dessin, montré en entier dès que possible, sans bouton par-dessus le haut ni mini-carte. */
   isBare?: boolean
   /** Le premier affichage montre tout le dessin, même quand le texte devient petit. */
   isWhole?: boolean
 }>()
 const emit = defineEmits<{ clear: [] }>()
+defineSlots<{ default(scope: { isNear: (box: Box) => boolean; scale: number }): unknown; map?(): unknown; tools?(scope: { canvas: { zoomBy: (factor: number) => void; fit: () => void; center: () => void } }): unknown }>()
 
 const MAX_SCALE = 2.5
 /** En dessous, les cartes ne se lisent plus : le premier affichage montre alors une partie de l'arbre. */
@@ -42,9 +49,9 @@ const READABLE_SCALE = 0.62
 const START_SCALE = 0.9
 /** Bord de l'arbre qui reste toujours visible. */
 const HOLD = 90
-/** Place laissée autour de l'arbre, boutons compris. Sur téléphone, ils prennent plus de hauteur. */
+/** Place laissée autour de l'arbre, boutons compris. */
 const marginsOf = (width: number) =>
-  props.isBare ? { side: 20, top: 24, bottom: 76 } : width < 640 ? { side: 12, top: 168, bottom: 84 } : { side: 28, top: 84, bottom: 24 }
+  props.isBare ? { side: 20, top: 24, bottom: 76 } : width < 640 ? { side: 8, top: 16 + (props.topRoom ?? 0), bottom: 76 } : { side: 28, top: 24 + (props.topRoom ?? 0), bottom: 76 }
 const DURATION = 420
 
 const { colorOf } = useBranchColors()
@@ -61,10 +68,10 @@ const view = shallowRef<Box>(ready.value)
 const scale = ref(1)
 
 const smallest = () => Math.min(0.25, fitScale())
-const fitScale = () => {
+const fitScale = (box = props.bounds) => {
   const { side, top, bottom } = marginsOf(size.width)
   const [width, height] = [Math.max(80, size.width - 2 * side), Math.max(80, size.height - top - bottom)]
-  return Math.min(width / (props.bounds.width || 1), height / (props.bounds.height || 1), 1.15)
+  return Math.min(width / (box.width || 1), height / (box.height || 1), 1.15)
 }
 /** Milieu de la place libre entre les boutons. */
 const freeMiddle = () => {
@@ -101,10 +108,6 @@ function place(transform: ZoomTransform) {
   const { x, y, k } = transform
   // Directement sur l'élément : un déplacement ne passe pas par Vue.
   layer.value?.setAttribute('transform', transform.toString())
-  if (surface.value) {
-    surface.value.style.backgroundPosition = `${x}px ${y}px`
-    surface.value.style.backgroundSize = `${24 * k * (k < 0.5 ? 2 : 1)}px ${24 * k * (k < 0.5 ? 2 : 1)}px`
-  }
   scale.value = k
   view.value = { x: -x / k, y: -y / k, width: size.width / k, height: size.height / k }
   prepare()
@@ -169,10 +172,16 @@ function center(box = props.focus, isAnimated = true, hasPanel = false) {
   aim = (isAnimatedAgain) => show(middleOf(box), k, isAnimatedAgain, hasPanel && size.width < 640 ? { x: size.width / 2, y: 0.43 * size.height } : spotOf(box, k))
   aim(isAnimated)
 }
+/** Montre cette partie du dessin en entier, tant qu'elle reste lisible. */
+function frameOn(box: Box, isAnimated = true) {
+  aim = (isAnimatedAgain) => show(middleOf(box), Math.max(READABLE_SCALE, Math.min(fitScale(box), Math.max(current.k, START_SCALE))), isAnimatedAgain, freeMiddle())
+  aim(isAnimated)
+}
 function restart(isAnimated: boolean) {
   behavior.scaleExtent([smallest(), MAX_SCALE])
   aim = restart
   if (props.isWhole || fitScale() >= (props.isBare ? 0.3 : READABLE_SCALE)) show(middleOf(props.bounds), fitScale(), isAnimated, freeMiddle())
+  else if (props.start && fitScale(props.start) >= READABLE_SCALE) show(middleOf(props.start), fitScale(props.start), isAnimated, freeMiddle())
   else show(middleOf(props.focus), START_SCALE, isAnimated, spotOf(props.focus, START_SCALE))
 }
 const zoomBy = (factor: number) => {
@@ -268,7 +277,7 @@ onBeforeUnmount(() => {
 })
 watch(() => props.name, () => restart(true), { flush: 'post' })
 
-defineExpose({ center })
+defineExpose({ center, frameOn })
 </script>
 
 <template>
@@ -291,18 +300,21 @@ defineExpose({ center })
       </g>
     </svg>
 
-    <div class="tree-float absolute bottom-4 left-4 flex items-center gap-0.5 p-1">
-      <UButton color="neutral" variant="ghost" icon="i-lucide-minus" size="lg" aria-label="Dézoomer" @click="zoomBy(1 / 1.3)" />
-      <UButton color="neutral" variant="ghost" icon="i-lucide-plus" size="lg" aria-label="Zoomer" @click="zoomBy(1.3)" />
-      <span class="mx-1 h-6 border-l border-default" />
-      <UButton color="neutral" variant="ghost" icon="i-lucide-maximize" size="lg" aria-label="Tout voir" title="Tout voir" @click="fit()" />
-      <UButton color="neutral" variant="ghost" icon="i-lucide-locate-fixed" size="lg" aria-label="Recentrer" title="Recentrer" @click="center()" />
+    <div class="pointer-events-none absolute inset-x-3 flex justify-between gap-2 *:pointer-events-auto md:inset-x-4 md:bottom-4 md:justify-start" :class="isCovered ? 'max-md:top-(--top)' : 'max-md:bottom-3.5'" :style="{ '--top': `${(topRoom ?? 0) + 12}px` }">
+      <div class="tree-float flex h-12 items-center gap-0.5 p-1" :class="!isBare && 'max-md:hidden'">
+        <UButton color="neutral" variant="ghost" icon="i-lucide-minus" size="lg" aria-label="Dézoomer" @click="zoomBy(1 / 1.3)" />
+        <UButton color="neutral" variant="ghost" icon="i-lucide-plus" size="lg" aria-label="Zoomer" @click="zoomBy(1.3)" />
+        <span class="mx-1 h-6 border-l border-default" />
+        <UButton color="neutral" variant="ghost" icon="i-lucide-maximize" size="lg" aria-label="Tout voir" title="Tout voir" @click="fit()" />
+        <UButton color="neutral" variant="ghost" icon="i-lucide-locate-fixed" size="lg" aria-label="Recentrer" title="Recentrer" @click="center()" />
+      </div>
+      <slot name="tools" :canvas="{ zoomBy, fit, center }" />
     </div>
 
     <svg
       v-if="!isBare"
       ref="map"
-      class="tree-float absolute right-4 bottom-4 hidden h-28 w-52 cursor-pointer touch-none p-2 md:block"
+      class="tree-float absolute right-4 bottom-4 hidden h-28 w-52 cursor-pointer touch-none p-2 lg:block"
       :viewBox="`${bounds.x} ${bounds.y} ${bounds.width || 1} ${bounds.height || 1}`"
       aria-hidden="true"
       data-testid="mini-map"

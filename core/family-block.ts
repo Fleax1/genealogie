@@ -5,19 +5,21 @@ import { boundsOf, type Box, type TreeLine } from './tree-drawing.ts'
 
 /** Cartes, couples et fratries posés étage par étage : commun à la vue famille et à la descendance. */
 
-export const FAMILY_CARD = { width: 124, height: 138 }
+export const FAMILY_CARD = { width: 96, height: 116 }
 /** Écart entre deux cartes voisines. */
-export const FAMILY_GAP = 16
+export const FAMILY_GAP = 12
 /** Écart dans un couple, où passe le trait vers les enfants. */
-const COUPLE_GAP = 40
+const COUPLE_GAP = 20
 const ROW = FAMILY_CARD.height + 60
 /** Hauteur du trait d'union, au centre du portrait. */
-export const UNION_Y = 42
+export const UNION_Y = 33
 /** Décalage des unions suivantes, pour que leurs traits ne se confondent pas. */
 const UNION_STEP = 12
 /** Trait horizontal d'une fratrie, au-dessus des cartes. */
 export const BAR = 24
 export const HALF = FAMILY_CARD.width / 2
+/** Place d'un bouton « +2 » à côté d'une carte. */
+export const FOLD_WIDTH = 40
 export const COUPLE_HALF = HALF + COUPLE_GAP / 2
 
 export interface FamilyNode {
@@ -50,12 +52,26 @@ export interface FamilyNode {
   isDraft?: boolean
 }
 
+/** Fratrie repliée : un bouton dit combien ils sont, à côté de la carte. */
+export interface Fold {
+  /** Personne dont la fratrie est repliée. */
+  id: number
+  count: number
+  /** Milieu du bouton. */
+  x: number
+  y: number
+}
+
 export interface FamilyLayout {
   nodes: FamilyNode[]
   lines: TreeLine[]
   /** Points d'où partent les enfants d'une union. */
   dots: { x: number; y: number }[]
   bounds: Box
+}
+
+export interface FoldedLayout extends FamilyLayout {
+  folds: Fold[]
 }
 
 export const topOf = (level: number) => -level * ROW
@@ -65,6 +81,7 @@ export class Block {
   nodes: Omit<FamilyNode, 'key'>[] = []
   lines: TreeLine[] = []
   dots: { x: number; y: number }[] = []
+  folds: Fold[] = []
   readonly spans = new Map<number, [left: number, right: number]>()
 
   add(card: Omit<FamilyNode, 'key' | 'y'>) {
@@ -72,7 +89,15 @@ export class Block {
     this.widen(card.level, card.x - HALF, card.x + HALF)
   }
 
+  /** Bouton posé à l'extérieur de ce qui est déjà là. */
+  fold(id: number, count: number, level: number, side: 1 | -1) {
+    const edge = this.edge(level, side)
+    this.folds.push({ id, count, x: edge + (side * FOLD_WIDTH) / 2, y: topOf(level) + FAMILY_CARD.height / 2 })
+    this.widen(level, Math.min(edge, edge + side * FOLD_WIDTH), Math.max(edge, edge + side * FOLD_WIDTH))
+  }
+
   absorb(other: Block, shift: number) {
+    for (const fold of other.folds) this.folds.push({ ...fold, x: fold.x + shift })
     for (const node of other.nodes) this.nodes.push({ ...node, x: node.x + shift })
     for (const line of other.lines) this.lines.push({ ...line, points: line.points.map(([x, y]) => [x + shift, y]) })
     for (const dot of other.dots) this.dots.push({ ...dot, x: dot.x + shift })
@@ -166,7 +191,7 @@ export function addUnions(block: Block, { x, level }: { x: number; level: number
 }
 
 /** Dessin terminé : clés stables, personnes répétées repérées, limites calculées. */
-export function finish({ nodes: cards, lines, dots }: Block): FamilyLayout {
+export function finish({ nodes: cards, lines, dots, folds }: Block): FoldedLayout {
   const counts = new Map<number, number>()
   for (const { id } of cards) if (id !== undefined) counts.set(id, (counts.get(id) ?? 0) + 1)
   const seen = new Map<string, number>()
@@ -176,5 +201,8 @@ export function finish({ nodes: cards, lines, dots }: Block): FamilyLayout {
     seen.set(name, rank + 1)
     return { ...node, key: rank === 0 ? name : `${name}#${rank}`, ...(node.id !== undefined && counts.get(node.id)! > 1 && { isRepeated: true }), ...(isDraftId(node.id) && { isDraft: true }) }
   })
-  return { nodes, lines, dots, bounds: boundsOf(nodes.map(({ x, y }) => ({ x: x - HALF, y })), FAMILY_CARD) }
+  const bounds = boundsOf(nodes.map(({ x, y }) => ({ x: x - HALF, y })), FAMILY_CARD)
+  const left = Math.min(bounds.x, ...folds.map(({ x }) => x - FOLD_WIDTH / 2))
+  const right = Math.max(bounds.x + bounds.width, ...folds.map(({ x }) => x + FOLD_WIDTH / 2))
+  return { nodes, lines, dots, folds, bounds: { ...bounds, x: left, width: right - left } }
 }

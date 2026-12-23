@@ -46,3 +46,33 @@ export async function openScreen(page: Page, name: string) {
   await (await screenLink(page, name)).click()
   await expect(page.getByRole('dialog', { name: 'Menu' })).toHaveCount(0)
 }
+
+/** Un panneau ouvert cache le reste de la page aux recherches par rôle : on attend qu'il ait disparu. */
+const noPanel = (page: Page) => expect(page.locator('[role=dialog], [role=listbox]')).toHaveCount(0)
+/** Ouvre « Affichage », sur un arbre dessiné, le temps d'y changer un réglage. */
+export async function inSettings(page: Page, change: () => Promise<unknown>) {
+  await page.getByRole('button', { name: 'Affichage', exact: true }).click()
+  await expect(page.getByRole('switch', { name: 'Ce qui manque' })).toBeVisible()
+  await change()
+  await page.keyboard.press('Escape')
+  await noPanel(page)
+}
+/** « Tout voir » et le zoom : à l'écran sur ordinateur, dans « Affichage » sur téléphone. */
+export async function showAll(page: Page) {
+  if (isPhone(page)) await page.getByRole('button', { name: 'Affichage', exact: true }).click()
+  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await noPanel(page)
+}
+export async function zoomIn(page: Page, times = 1) {
+  const zoom = async () => {
+    for (let turn = 0; turn < times; turn++) await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  }
+  await (isPhone(page) ? inSettings(page, zoom) : zoom())
+}
+/** Choisit combien de générations sont dessinées. */
+export const chooseGenerations = (page: Page, name: string) =>
+  inSettings(page, async () => {
+    await page.getByLabel('Générations affichées').click()
+    await page.getByRole('option', { name }).click()
+    await expect(page.locator('[role=listbox]')).toHaveCount(0)
+  })

@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, showAll, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -109,7 +109,8 @@ test('deux personnes choisies dans l’arbre donnent leur lien, même hors du fi
   await openTree(page, 'Lien arbre')
   await tab(page, 'Famille').click()
   const [panel, prompt] = ['Personne choisie', 'Lien de parenté'].map((name) => page.getByRole('complementary', { name }))
-  await page.getByRole('button', { name: 'Tout voir' }).click()
+  if (test.info().project.name === 'téléphone') await page.getByRole('button', { name: /^Montrer .* de Louis Témoin$/ }).click()
+  await showAll(page)
   await card(page, 'Rose Témoin').click()
   await panel!.getByRole('button', { name: 'Lien avec…' }).click()
   await expect(prompt!).toContainText('Lien entre Rose Témoin et…')

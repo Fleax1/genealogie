@@ -55,7 +55,6 @@ body {
   --disc-male-text: #0f5f66;
   --disc-female: #ffdcd6;
   --disc-female-text: #a23a2c;
-  --tree-dots: #dcdce1;
   --tree-ground: #f6f7f8;
   --tree-line: #b4b4bd;
   --tree-card: var(--ui-bg);
@@ -65,7 +64,6 @@ body {
   --disc-male-text: #b5f0f0;
   --disc-female: #6b2f28;
   --disc-female-text: #ffd5cd;
-  --tree-dots: #27272b;
   --tree-ground: #101012;
   --tree-line: #5b5b64;
   --tree-card: #1e1e22;
@@ -81,7 +79,7 @@ body {
 }
 
 .tree-surface {
-  background: var(--tree-ground) radial-gradient(var(--tree-dots) 1.1px, transparent 1.1px) 0 0 / 24px 24px;
+  background: var(--tree-ground);
   -webkit-tap-highlight-color: transparent;
   outline: none;
 }
@@ -189,7 +187,10 @@ body {
   fill: var(--ui-bg);
 }
 .tree-card.is-center .disc circle {
-  fill: color-mix(in oklab, var(--ui-bg) 20%, transparent);
+  fill: var(--ui-bg);
+}
+.tree-card.is-center .disc text {
+  fill: var(--ui-primary);
 }
 .tree-card.is-unknown .surface {
   fill: var(--tree-ground);
@@ -286,6 +287,35 @@ body {
   .tree-place {
     transition: none;
   }
+}
+/* Boutons ronds posés sur un arbre. */
+.tree-pill {
+  border-radius: 1.5rem;
+  background: var(--tree-card);
+  box-shadow: 0 2px 10px rgb(20 32 31 / 0.18);
+}
+.tree-pill:hover {
+  background: var(--ui-bg-elevated);
+}
+.tree-plus {
+  cursor: pointer;
+  outline: none;
+}
+.tree-plus .reach {
+  fill: transparent;
+}
+.tree-plus rect {
+  fill: var(--tree-card);
+  stroke: var(--ui-border-accented);
+}
+.tree-plus text {
+  fill: var(--ui-text-toned);
+  font-size: 13px;
+  font-weight: 600;
+}
+.tree-plus:hover rect,
+.tree-plus:focus-visible rect {
+  stroke: var(--ui-primary);
 }
 .tree-more {
   cursor: pointer;

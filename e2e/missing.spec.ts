@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, openScreen, screenLink, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, inSettings, openScreen, screenLink, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -150,11 +150,14 @@ test('pastilles dans les arbres et mise en évidence', async ({ page }) => {
   await openMissing(page, 'Pastilles')
   await tab(page, 'Famille').click()
   const pierre = page.locator('[data-person]').filter({ hasText: 'Pierre' })
-  await expect(pierre.locator('.gap-badge')).toContainText('5')
   await pierre.click()
   await expect(page.getByRole('complementary', { name: 'Personne choisie' })).toContainText('Manque : décès, métier, père, mère, acte')
-  await page.getByRole('button', { name: 'Mettre les lacunes en évidence' }).click()
+  await page.getByRole('complementary', { name: 'Personne choisie' }).getByRole('button', { name: 'Fermer', exact: true }).click()
+  // Les pastilles ne viennent que sur demande.
+  await expect(pierre.locator('.gap-badge')).toHaveCount(0)
+  await inSettings(page, () => page.getByRole('switch', { name: 'Ce qui manque' }).click())
   await expect(pierre).toHaveClass(/has-gaps/)
+  await expect(pierre.locator('.gap-badge')).toContainText('5')
 
   await tab(page, 'Ascendance').click()
   await expect(page.locator('[data-sosa="2"]')).toHaveClass(/has-gaps/)
@@ -255,7 +258,7 @@ test('enfant vivant : ni métier ni mariage réclamé avant ses 15 ans', async (
   await card.click()
   await expect(panel).toContainText('Manque : mère')
   await expect(panel).not.toContainText('acte')
-  await expect(card.locator('.gap-badge')).toContainText('1')
+  await expect(card).toHaveAccessibleDescription(/mère/i)
 
   await page.clock.setFixedTime(new Date(2037, 0, 1, 12))
   await page.reload()

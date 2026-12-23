@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { prepare } from './claude-tree.ts'
-import { counter, forbidOutsideRequests } from './support.ts'
+import { chooseGenerations, counter, forbidOutsideRequests, inSettings, showAll } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -10,7 +10,7 @@ const shot = async (page: Page, name: string) => {
 }
 const card = (page: Page, name: string) => page.getByRole('main').getByRole('button', { name: new RegExp(`^${name},`) })
 const panel = (page: Page) => page.getByRole('complementary', { name: 'Personne choisie' })
-const toggle = (page: Page) => page.getByRole('button', { name: 'Montrer les propositions' })
+const toggle = (page: Page) => inSettings(page, () => page.getByRole('switch', { name: 'Propositions' }).click())
 const expectNoScroll = async (page: Page) =>
   expect(await page.evaluate('[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]')).toEqual([0, 0])
 
@@ -44,19 +44,20 @@ test('les propositions se voient à leur place dans les arbres, se masquent et s
   await shot(page, 'famille')
 
   // Un seul bouton masque tout, et le réglage reste.
-  await toggle(page).click()
+  await toggle(page)
   await expect(marc).toHaveCount(0)
   await expect(page.locator('.tree-lines [data-draft], .draft-badge')).toHaveCount(0)
   await page.reload()
   await expect(card(page, 'Pierre Témoin')).toBeVisible()
   await expect(marc).toHaveCount(0)
-  await toggle(page).click()
+  await toggle(page)
   await expect(marc).toBeVisible()
 
   // L'ascendance, la roue et la descendance.
   await page.goto(`/arbres/${treeId}/ascendance`)
-  // Sur téléphone, les générations lointaines sont d'abord hors de l'écran.
-  await page.getByRole('button', { name: 'Tout voir' }).click()
+  // Un téléphone n'en montre d'abord que trois.
+  await chooseGenerations(page, '4 générations')
+  await showAll(page)
   await expect(card(page, 'Jacques Témoin')).toHaveClass(/is-draft/)
   await shot(page, 'ascendance')
   await page.goto(`/arbres/${treeId}/roue`)
@@ -129,7 +130,7 @@ test('la fiche montre ce que Claude propose, et le lien de parenté le signale',
   await expect(page.getByText('passe par une proposition')).toBeVisible()
   await expect(page.getByText('Sans elle : Aucun lien connu')).toBeVisible()
   await shot(page, 'lien')
-  await toggle(page).click()
+  await page.getByRole('button', { name: 'Montrer les propositions' }).click()
   await expect(page.getByTestId('link-sentence')).toContainText('Aucun lien connu')
   await claude.client.close()
 })

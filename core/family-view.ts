@@ -1,7 +1,7 @@
 import { branchOf, parentageOf } from './ancestors.ts'
 import type { CompactFamily, TreeIndex } from './compact.ts'
 import { isDraftId, isDraftLink } from './drafts.ts'
-import { addUnions, BAR, Block, COUPLE_HALF, FAMILY_CARD, FAMILY_GAP, finish, HALF, topOf, UNION_Y, type DrawnUnion, type FamilyLayout } from './family-block.ts'
+import { addUnions, BAR, Block, COUPLE_HALF, FAMILY_CARD, FAMILY_GAP, finish, HALF, topOf, UNION_Y, type DrawnUnion, type FoldedLayout } from './family-block.ts'
 import {
   ancestorLabel, descendantLabel, descendantPartnerLabel, halfSiblingLabel, otherPartnerLabel, partnerLabel, siblingLabel,
 } from './kinship.ts'
@@ -15,11 +15,13 @@ export interface FamilyOptions {
   down: number
   /** Frères et sœurs, oncles et tantes, autres unions des parents. */
   hasCollaterals: boolean
+  /** Fratrie d'un ascendant remplacée par un bouton qui dit combien ils sont. */
+  isFolded?: ((id: number) => boolean) | undefined
   /** Filtre « Ancêtres directs ». La personne centrale reste affichée. */
   isKept?: ((id: number) => boolean) | undefined
 }
 
-export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyOptions): FamilyLayout {
+export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyOptions): FoldedLayout {
   const { personOf, unions } = tree
   const isKept = (id: number) => personOf.has(id) && (!options.isKept || options.isKept(id))
   const sexOf = (id: number) => personOf.get(id)?.sex
@@ -123,6 +125,7 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
   function addSiblings(block: Block, id: number, x: number, level: number, side: 1 | -1, family: CompactFamily) {
     if (!options.hasCollaterals) return
     const siblings = [...new Set(family.children)].filter((one) => one !== id && isKept(one))
+    if (level > 0 && siblings.length > 0 && options.isFolded?.(id)) return block.fold(id, siblings.length, level, side)
     // Posés du plus proche au plus éloigné : à gauche aussi, la fratrie se lit dans l'ordre du fichier.
     for (const sibling of side === 1 ? siblings : siblings.toReversed()) {
       const place = block.edge(level, side) + side * (FAMILY_GAP + HALF)

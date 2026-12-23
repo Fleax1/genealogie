@@ -114,6 +114,24 @@ describe('vue famille', () => {
     expect(shown({ hasCollaterals: false })).toEqual([2, 3, 4, 5, 6, 7, 10, 11, 14, 15])
   })
 
+  it('replie la fratrie des ascendants sur demande, et dit combien ils sont', () => {
+    const folded = (isFolded: (id: number) => boolean) => layout(treeOf(families), { isFolded })
+    const all = folded(() => true)
+    expect(ids(all.nodes)).toEqual([2, 3, 4, 5, 6, 7, 10, 11, 13, 14, 15, 30, 32, 33, 35, 36])
+    expect(all.folds.map(({ id, count }) => [id, count])).toEqual([[2, 2], [3, 1]])
+    expect(all.folds[0]!.x).toBeLessThan(at(2).x)
+    // Le bouton ne tombe sur aucune carte, et le cadre le contient.
+    for (const { x, y } of all.folds) {
+      expect(all.nodes.some((node) => Math.abs(node.x - x) < FAMILY_CARD.width / 2 + 12 && y > node.y && y < node.y + FAMILY_CARD.height)).toBe(false)
+      expect(x).toBeGreaterThan(all.bounds.x)
+      expect(x).toBeLessThan(all.bounds.x + all.bounds.width)
+    }
+    const one = folded((id) => id === 3)
+    expect(ids(one.nodes)).toEqual(expect.arrayContaining([20, 21]))
+    expect(one.folds.map(({ id }) => id)).toEqual([3])
+    expect(layout(treeOf(families), { isFolded: () => true, hasCollaterals: false }).folds).toEqual([])
+  })
+
   it('descend sur plusieurs générations, avec les conjoints', () => {
     const { nodes: all } = layout(
       treeOf([couple(100, 10, 11, 14, 15, 16), couple(101, 14, 17, 40, 41, 42), couple(102, 16, 19, 44), couple(103, 16, 29, 46, 47), couple(104, 40, 49, 50)]),

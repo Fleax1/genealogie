@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { gedcom } from '../tests/support/gedcom.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, chooseGenerations, counter, createTree, forbidOutsideRequests, inSettings, showAll, treeName, zoomIn } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -43,6 +43,10 @@ async function settled(page: Page) {
 const expectNoScroll = async (page: Page) =>
   expect(await page.evaluate('[document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]')).toEqual([0, 0])
 
+/** Sur téléphone, oncles et tantes sont repliés au départ. */
+async function openUncles(page: Page) {
+  if (test.info().project.name === 'téléphone') await inSettings(page, () => page.getByRole('switch', { name: 'Déplier les oncles et tantes' }).click())
+}
 async function openFamily(page: Page, label: string) {
   await createTree(page, treeName(label))
   await chooseFile(page, wide)
@@ -65,7 +69,7 @@ test('vue famille : choisir, recentrer, ouvrir la fiche et revenir au même endr
   await expect(card(page, 'Noël Témoin')).toHaveAttribute('aria-label', /Frère$/)
   await settled(page)
 
-  await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  await zoomIn(page)
   const before = await settled(page)
   await card(page, 'Pierre Témoin').click()
   await panel(page).getByRole('link', { name: 'Ouvrir la fiche' }).click()
@@ -85,9 +89,9 @@ test('vue famille : choisir, recentrer, ouvrir la fiche et revenir au même endr
   await expect(title(page)).toHaveText('Vue famille de Zoé Gabarit')
 })
 
-test('le bouton « Sosa 1 » ramène à la racine depuis la vue famille et l’ascendance', async ({ page }) => {
+test('le bouton « Revenir à » ramène à la racine depuis la vue famille et l’ascendance', async ({ page }) => {
   await openFamily(page, 'Sosa 1')
-  const root = page.getByRole('button', { name: 'Revenir au Sosa 1, Jean Témoin' })
+  const root = page.getByRole('button', { name: 'Revenir à Jean Témoin, Sosa 1' })
   await card(page, 'Pierre Témoin').click()
   await panel(page).getByRole('button', { name: 'Centrer' }).click()
   await expect(title(page)).toHaveText('Vue famille de Pierre Témoin')
@@ -115,27 +119,45 @@ test('le bouton « Sosa 1 » ramène à la racine depuis la vue famille et l’a
 
 test('vue famille : couleurs de branche, générations et collatéraux', async ({ page }) => {
   await openFamily(page, 'Couleurs')
-  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await openUncles(page)
+  await showAll(page)
   await settled(page)
   const bands = page.locator('.tree-card .band')
   await expect(bands).toHaveCount(6)
-  await page.getByRole('button', { name: 'Père du père' }).click()
+  await inSettings(page, () => page.getByRole('button', { name: 'Père du père' }).click())
   await expect(bands).toHaveCount(4)
   await page.reload()
   await expect(card(page, 'Jean Témoin')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Père du père' })).toHaveAttribute('aria-pressed', 'false')
-  await page.getByRole('switch', { name: 'Couleurs des branches' }).click()
+  await inSettings(page, async () => {
+    await expect(page.getByRole('button', { name: 'Père du père' })).toHaveAttribute('aria-pressed', 'false')
+    await page.getByRole('switch', { name: 'Couleurs des branches' }).click()
+    await expect(page.getByRole('list', { name: 'Branches' })).toHaveCount(0)
+  })
   await expect(bands).toHaveCount(0)
-  await expect(page.getByRole('list', { name: 'Branches' })).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Affichage' }).click()
-  await page.getByRole('switch', { name: /Frères et sœurs/ }).click()
+  await inSettings(page, () => page.getByRole('switch', { name: /Frères et sœurs/ }).click())
   await expect(card(page, 'Paul Prétexte')).toHaveCount(0)
-  await page.getByRole('group', { name: 'Générations au-dessus' }).getByRole('button', { name: /moins/ }).click()
+  const fewer = (group: string) => inSettings(page, () => page.getByRole('group', { name: group }).getByRole('button', { name: /moins/ }).click())
+  await fewer('Générations au-dessus')
   await expect(card(page, 'Louis Témoin')).toHaveCount(0)
-  await page.getByRole('group', { name: 'Générations en dessous' }).getByRole('button', { name: /moins/ }).click()
+  await fewer('Générations en dessous')
   await expect(card(page, 'Luc Témoin')).toHaveCount(0)
   await expect(card(page, 'Pierre Témoin')).toBeVisible()
+})
+
+test('vue famille : sur téléphone, une fratrie repliée s’ouvre d’un appui', async ({ page }) => {
+  await openFamily(page, 'Fratries')
+  const unfold = page.getByRole('button', { name: 'Montrer 1 frère ou sœur de Pierre Témoin' })
+  if (test.info().project.name === 'ordinateur') {
+    await expect(card(page, 'Noël Témoin')).toBeVisible()
+    await inSettings(page, () => page.getByRole('switch', { name: 'Déplier les oncles et tantes' }).click())
+  }
+  await expect(card(page, 'Noël Témoin')).toHaveCount(0)
+  await expect(unfold).toHaveText(/\+1/)
+  await unfold.click()
+  await expect(unfold).toHaveCount(0)
+  await settled(page)
+  for (const name of ['Noël Témoin', 'Pierre Témoin']) await expect(card(page, name)).toBeInViewport({ ratio: 0.9 })
 })
 
 test('vue famille : souris, molette, clavier et mini-carte', async ({ page }) => {
@@ -206,7 +228,7 @@ test('vue famille : glisser et pincer au doigt', async ({ page }) => {
   await touch('touchEnd')
   await expect.poll(async () => (await transform(page)).k).toBeGreaterThan(moved.k * 1.5)
   await expectNoScroll(page)
-  await page.getByRole('button', { name: 'Recentrer' }).tap()
+  await page.getByRole('button', { name: 'Revenir à Jean Témoin, Sosa 1' }).tap()
   await settled(page)
   await card(page, 'Jean Témoin').tap()
   await expect(panel(page)).toContainText('Personne centrale')
@@ -214,6 +236,7 @@ test('vue famille : glisser et pincer au doigt', async ({ page }) => {
 
 test('« Tout voir » va au bout même si la fenêtre change de taille en route', async ({ page }) => {
   await openFamily(page, 'Taille')
+  await openUncles(page)
   const { width, height } = page.viewportSize()!
   const isWhole = async () => {
     await settled(page)
@@ -222,11 +245,12 @@ test('« Tout voir » va au bout même si la fenêtre change de taille en route'
     expect(Math.min(...boxes.map(({ left }) => left))).toBeGreaterThanOrEqual(0)
     expect(Math.max(...boxes.map(({ right }) => right))).toBeLessThanOrEqual(page.viewportSize()!.width)
   }
-  for (let turn = 0; turn < 4; turn++) await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  await zoomIn(page, 4)
   await settled(page)
+  if (test.info().project.name === 'téléphone') await page.getByRole('button', { name: 'Affichage', exact: true }).click()
   // La taille change pendant l'animation, comme quand le bandeau du filtre apparaît.
   await page.evaluate(`new Promise((resolve) => {
-    document.querySelector('[aria-label="Tout voir"]').click()
+    ;[...document.querySelectorAll('button')].find((one) => (one.ariaLabel ?? one.textContent.trim()) === 'Tout voir').click()
     setTimeout(() => { document.querySelector('main').style.marginTop = '40px'; resolve() }, 100)
   })`)
   await isWhole()
@@ -234,7 +258,7 @@ test('« Tout voir » va au bout même si la fenêtre change de taille en route'
   await isWhole()
 
   // Après un geste, un changement de taille garde l'endroit regardé.
-  await page.getByRole('button', { name: 'Zoomer', exact: true }).click()
+  await zoomIn(page)
   const { k } = await settled(page)
   await page.setViewportSize({ width, height })
   expect((await settled(page)).k).toBeCloseTo(k, 5)
@@ -244,18 +268,28 @@ test('ascendance : numéros, suite des générations et changement de racine', a
   await openFamily(page, 'Ascendance')
   await tab(page, 'Ascendance').click()
   await expect(title(page)).toHaveText('Ascendance de Jean Témoin')
-  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await showAll(page)
   const cards = page.locator('[data-sosa]')
   await expect(cards).toHaveCount(7)
   await expect(page.locator('[data-sosa="7"]')).toHaveAttribute('aria-label', /^Zoé Gabarit,/)
   await expectNoScroll(page)
 
-  await page.getByLabel('Générations affichées').click()
-  await page.getByRole('option', { name: '2 générations' }).click()
+  await chooseGenerations(page, '2 générations')
   await expect(cards).toHaveCount(3)
-  await page.getByRole('button', { name: 'Afficher la génération suivante' }).first().click()
+  // « +2 » ouvre une génération et amène à l'écran ceux qui apparaissent. Le retour à la racine la referme.
+  await page.getByRole('button', { name: 'Afficher les parents d’Anne Fictif' }).click()
   await expect(cards).toHaveCount(7)
+  await settled(page)
+  for (const sosa of [1, 3, 6, 7]) await expect(page.locator(`[data-sosa="${sosa}"]`)).toBeInViewport({ ratio: 0.9 })
+  await page.getByRole('button', { name: 'Revenir à Jean Témoin, Sosa 1' }).click()
+  await expect(cards).toHaveCount(3)
 
+  // Les numéros s'écrivent sur demande.
+  await expect(page.locator('.tree-card .number')).toHaveCount(0)
+  await inSettings(page, () => page.getByRole('switch', { name: 'Numéros Sosa' }).click())
+  await expect(page.locator('[data-sosa="3"] .number')).toHaveText('3')
+
+  await page.getByRole('button', { name: 'Affichage', exact: true }).click()
   await page.getByRole('button', { name: 'Changer de racine' }).click()
   await page.getByLabel('Chercher une personne').fill('luc')
   await page.getByRole('button', { name: /Luc Témoin.*Choisir/ }).click()
@@ -272,7 +306,7 @@ test('filtre « Ancêtres directs » : même ensemble partout, gardé pour chaqu
   await expect(button).toHaveAttribute('aria-pressed', 'true')
   await expect(banner).toContainText('Ancêtres directs : 7 personnes sur 12')
   const drawn = page.locator('[data-person]')
-  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await showAll(page)
   await expect(drawn).toHaveCount(7)
 
   await tab(page, 'Personnes').click()
@@ -283,7 +317,7 @@ test('filtre « Ancêtres directs » : même ensemble partout, gardé pour chaqu
   await expect(banner).toContainText('4 personnes sur 12')
   await expect(people).toHaveText([/Anne Fictif/, /René Fictif/, /Zoé Gabarit/, /Jean Témoin/])
   await tab(page, 'Ascendance').click()
-  await page.getByRole('button', { name: 'Tout voir' }).click()
+  await showAll(page)
   await expect(page.locator('[data-sosa]')).toHaveCount(4)
 
   await page.getByRole('button', { name: 'Rechercher', exact: true }).click()
