@@ -44,13 +44,12 @@ async function openTrees(page: Page, label: string): Promise<string> {
   await createTree(page, own)
   await chooseFile(page, first)
   await page.getByRole('button', { name: /Marc Témoin/ }).click()
-  await expect(page.getByRole('region', { name: 'Tes autres arbres' })).toContainText('Relie les personnes')
+  await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
   return other
 }
 
 test('une personne à la fois : relier, retrouver le lien des deux côtés, délier', async ({ page }) => {
   const other = await openTrees(page, 'Relier')
-  await page.getByRole('region', { name: 'Tes autres arbres' }).scrollIntoViewIfNeeded()
   await shot(page, 'accueil')
   await openScreen(page, 'Autres arbres')
   await expect(counter(page, '1 sur 3')).toBeVisible()
