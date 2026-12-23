@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, openScreen, screenLink, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -25,7 +25,7 @@ async function openMissing(page: Page, label: string) {
   await chooseFile(page, family)
   await page.getByRole('button', { name: /Jean Témoin/ }).click()
   await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
-  await tab(page, 'Lacunes').click()
+  await openScreen(page, 'Lacunes')
   await expect(names(page)).toHaveCount(5)
 }
 const filterState = async (page: Page, field: string, state: string) => {
@@ -71,7 +71,7 @@ test('période probable : dans le tableau, son détail et la fiche', async ({ pa
   ))
   await page.getByRole('button', { name: /Rose Témoin/ }).click()
   await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
-  await tab(page, 'Lacunes').click()
+  await openScreen(page, 'Lacunes')
   const death = cell(page, 'Jean', 'Décès')
   await expect(death.getByTestId('period')).toHaveText('entre 1812 et 1820')
   await expect(death).toHaveAttribute('aria-description', 'Période probable : entre 1812 et 1820')
@@ -140,7 +140,7 @@ test('information ignorée, gardée après un réimport', async ({ page }) => {
   await chooseFile(page, family)
   await page.getByRole('button', { name: 'Mettre l’arbre à jour' }).click()
   await expect(counter(page, 'Individus')).toHaveText('5')
-  await tab(page, 'Lacunes').click()
+  await openScreen(page, 'Lacunes')
   await cell(page, 'Pierre', 'Métier').click()
   await page.getByRole('button', { name: 'Signaler à nouveau' }).click()
   await expect(cell(page, 'Pierre', 'Métier')).toHaveAttribute('aria-label', 'Métier : manquant')
@@ -159,7 +159,7 @@ test('pastilles dans les arbres et mise en évidence', async ({ page }) => {
   await tab(page, 'Ascendance').click()
   await expect(page.locator('[data-sosa="2"]')).toHaveClass(/has-gaps/)
   await expect(page.locator('[data-sosa="1"] .gap-badge')).toHaveText(/1$/)
-  await tab(page, 'Lacunes').click()
+  await openScreen(page, 'Lacunes')
   await page.getByRole('button', { name: 'Colonnes' }).click()
   await page.getByRole('switch', { name: 'Acte' }).click()
   await page.keyboard.press('Escape')
@@ -176,7 +176,7 @@ test('naissances introuvables : ignorées pour plusieurs personnes, puis depuis 
   ))
   await page.getByRole('button', { name: /Aline Fictif/ }).click()
   await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
-  await tab(page, 'Lacunes').click()
+  await openScreen(page, 'Lacunes')
   await expect(cell(page, 'Aline', 'Acte')).toHaveAttribute('aria-label', 'Acte : manquant, Sans acte : naissance, décès')
 
   await page.getByRole('button', { name: 'Choisir des personnes' }).click()
@@ -239,7 +239,7 @@ test('enfant vivant : ni métier ni mariage réclamé avant ses 15 ans', async (
   ))
   await page.getByRole('button', { name: /Lou Témoin/ }).click()
   await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
-  await tab(page, 'Lacunes').click()
+  await openScreen(page, 'Lacunes')
   await expect(cell(page, 'Lou', 'Métier')).toHaveAttribute('aria-label', 'Métier : sans objet, Moins de 15 ans')
   await expect(cell(page, 'Lou', 'Mariage')).toHaveAttribute('aria-label', 'Mariage : sans objet, Moins de 15 ans')
   await expect(cell(page, 'Paul', 'Métier')).toHaveAttribute('aria-label', 'Métier : manquant')
@@ -279,7 +279,8 @@ test('50 000 individus : le tableau reste fluide', async ({ page }) => {
     const look = () => ((${isDone})() ? setTimeout(() => resolve(Math.round(performance.now() - start))) : requestAnimationFrame(look))
     requestAnimationFrame(look)
   })`) as Promise<number>
-  const open = await measure(`() => document.querySelector('nav[aria-label="Écrans de l’arbre"] a[href$="/informations-manquantes"]').click()`, `() => document.querySelector('tbody [data-state]')`)
+  await expect(await screenLink(page, 'Lacunes')).toBeVisible()
+  const open = await measure(`() => document.querySelector('[role=menu] a[href$="/informations-manquantes"]').click()`, `() => document.querySelector('tbody [data-state]')`)
   const sort = await measure(`() => document.querySelectorAll('thead th button')[1].click()`, `() => document.querySelector('thead th:nth-child(2)[aria-sort]')`)
   // Défile de loin en loin : la durée de chaque pas est celle du dessin de nouvelles lignes.
   const scroll = (await page.evaluate(`(async () => {

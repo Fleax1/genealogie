@@ -44,8 +44,9 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/imprimer', name: 'print', component: () => import('./pages/PrintPage.vue') },
     { path: '/arbres/:treeId(\\d+)/partage', name: 'share', component: SharePage },
     { path: '/arbres/:treeId(\\d+)/historique', name: 'history', component: HistoryPage },
-    { path: '/arbres/:treeId(\\d+)/propositions', name: 'proposals', component: ProposalsPage, meta: { isCanvas: true } },
-    { path: '/arbres/:treeId(\\d+)/incoherences', name: 'checks', component: ChecksPage, meta: { isCanvas: true } },
+    // Point par point : les boutons de décision remplacent le menu du téléphone.
+    { path: '/arbres/:treeId(\\d+)/propositions', name: 'proposals', component: ProposalsPage, meta: { isCanvas: true, isTask: true } },
+    { path: '/arbres/:treeId(\\d+)/incoherences', name: 'checks', component: ChecksPage, meta: { isCanvas: true, isTask: true } },
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.
     { path: '/arbres/:treeId(\\d+)/famille/:personId(\\d+)?', name: 'family', component: FamilyPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/ascendance', name: 'ascent', component: AscentPage, meta: { isCanvas: true } },

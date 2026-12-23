@@ -8,7 +8,7 @@ import { CLAUDE_CALLBACK } from '../core/claude-authorization.ts'
 import { file, witnesses } from '../tests/support/family.ts'
 import { livingArchive, REVEALING } from '../tests/support/living.ts'
 import { ONLINE_ENV, ONLINE_URL, signInGuest } from './online.ts'
-import { chooseFile, createTree } from './support.ts'
+import { chooseFile, createTree, openScreen } from './support.ts'
 import { expectPosition, openProposal } from './claude-tree.ts'
 
 // Une seconde instance, réglée comme en ligne. BASE_URL vise une application déjà lancée : sans objet ici.
@@ -252,10 +252,10 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await expect(guest.getByText('Cette personne est présumée vivante.')).toBeVisible()
   await expect(guest.getByRole('button', { name: 'Définir comme racine' })).toHaveCount(0)
   await checkBothSizes(guest, 'invite-fiche-masquee')
-  await guest.getByRole('link', { name: 'Lacunes' }).click()
+  await openScreen(guest, 'Lacunes')
   await expect(guest.getByRole('table')).toBeVisible()
   await expect(guest.getByRole('table')).not.toContainText('Personne vivante')
-  await guest.getByRole('link', { name: 'Statistiques' }).click()
+  await openScreen(guest, 'Statistiques')
   await expect(guest.getByText('Les personnes vivantes masquées ne sont pas comptées.')).toBeVisible()
   await expect(guest.getByRole('status').filter({ hasText: /^2 personnes$/ })).toBeVisible()
   await guest.getByRole('button', { name: /Personnes au métier connu/ }).click()

@@ -1,63 +1,44 @@
-<script lang="ts">
-/** Dernière personne au centre de la vue famille et de la descendance, par arbre : l'onglet y revient. */
-const lastCenters = { family: new Map<number, string>(), descent: new Map<number, string>() }
-/** Dernier dessin choisi pour l'ascendance, par arbre : arbre ou roue. */
-const lastAscents = new Map<number, 'ascent' | 'wheel'>()
-</script>
-
 <script setup lang="ts">
-import { computed, watch } from 'vue'
-import { useRoute } from 'vue-router'
-import { hasChildren } from '../../../core/compact.ts'
-import { useTreeData } from '../tree-data.ts'
-import FilterButton from './FilterButton.vue'
+import { computed } from 'vue'
+import { useTreeScreens } from '../tree-screens.ts'
 
-/** Écrans d'un arbre, toujours au même endroit. */
+/** Écrans d'un arbre, sur ordinateur et tablette. Sur téléphone, TreeBar les montre en bas. */
 const props = defineProps<{ treeId: number }>()
-const route = useRoute()
-const { tree } = useTreeData(() => props.treeId)
+const { main, more, groups, waiting } = useTreeScreens(() => props.treeId)
 
-watch(() => route.fullPath, () => {
-  const { name, params } = route
-  if ((name === 'family' || name === 'descent') && params.personId) lastCenters[name].set(props.treeId, String(params.personId))
-  if (name === 'ascent' || name === 'wheel') lastAscents.set(props.treeId, name)
-}, { immediate: true })
-
+/** L'ordre de lecture d'un arbre : ses dessins d'abord, puis ses listes. */
 const tabs = computed(() => {
-  // Depuis une fiche, la vue famille s'ouvre sur cette personne. La descendance aussi, si elle a des enfants.
-  const own = String(route.params.personId ?? '')
-  const personId = own || lastCenters.family.get(props.treeId)
-  const isParent = own && tree.value && hasChildren(tree.value, Number(own))
-  const forebearId = isParent ? own : lastCenters.descent.get(props.treeId)
-  return [
-    { label: 'Accueil', icon: 'i-lucide-house', name: 'tree', isActive: route.name === 'tree' },
-    { label: 'Famille', icon: 'i-lucide-network', name: 'family', isActive: route.name === 'family', params: personId ? { personId } : {} },
-    { label: 'Ascendance', icon: 'i-lucide-git-fork', name: lastAscents.get(props.treeId) ?? 'ascent', isActive: route.name === 'ascent' || route.name === 'wheel' },
-    { label: 'Descendance', icon: 'i-lucide-list-tree', name: 'descent', isActive: route.name === 'descent', params: forebearId ? { personId: forebearId } : {} },
-    { label: 'Personnes', icon: 'i-lucide-users-round', name: 'people', isActive: route.name === 'people' || route.name === 'person' },
-    { label: 'Carte', icon: 'i-lucide-map', name: 'map', isActive: route.name === 'map' },
-    { label: 'Lacunes', icon: 'i-lucide-clipboard-list', name: 'missing', isActive: route.name === 'missing' },
-    { label: 'Statistiques', short: 'Stats', icon: 'i-lucide-chart-column', name: 'statistics', isActive: route.name === 'statistics' },
-  ]
+  const [home, family, ascent, people] = main.value
+  const [descent, ...others] = more.value
+  return [home!, family!, ascent!, descent!, people!, ...others]
 })
+const items = computed(() => groups.value.map(({ label, screens }) => [
+  { type: 'label' as const, label },
+  ...screens.map((one) => ({ label: one.label, icon: one.icon, to: one.to, active: one.isActive, 'aria-current': one.isActive ? 'page' as const : undefined, count: one.count })),
+]))
+const isInside = computed(() => groups.value.some(({ screens }) => screens.some(({ isActive }) => isActive)))
+const TAB = '-mb-px flex items-center gap-x-1.5 border-b-2 px-2 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary xl:px-2.5'
+const colorOf = (isActive: boolean) => (isActive ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-default')
 </script>
 
 <template>
-  <UContainer class="flex items-center justify-between gap-1 max-sm:px-2">
-    <nav aria-label="Écrans de l’arbre" class="flex min-w-0 max-lg:flex-1">
-      <RouterLink
-        v-for="tab in tabs"
-        :key="tab.label"
-        :to="{ name: tab.name, params: { treeId, ...tab.params } }"
-        class="-mb-px flex items-center gap-x-1.5 border-b-2 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-primary max-lg:flex-auto max-lg:flex-col max-lg:gap-y-0.5 max-lg:py-1.5 max-lg:text-xs max-sm:text-[0.625rem] max-[25rem]:text-[0.5625rem] max-[25rem]:tracking-tight max-[22rem]:text-[0.5rem] lg:px-1.5 xl:px-2.5"
-        :class="tab.isActive ? 'border-primary text-primary' : 'border-transparent text-muted hover:text-default'"
-        :aria-current="tab.isActive ? 'page' : undefined"
-      >
-        <UIcon :name="tab.icon" class="size-4 max-lg:size-5" />
-        <template v-if="tab.short"><span class="max-xl:sr-only">{{ tab.label }}</span><span class="xl:hidden" aria-hidden="true">{{ tab.short }}</span></template>
-        <template v-else>{{ tab.label }}</template>
+  <UContainer class="max-md:hidden">
+    <nav aria-label="Écrans de l’arbre" class="-mx-2 flex">
+      <RouterLink v-for="tab in tabs" :key="tab.label" :to="tab.to" :class="[TAB, colorOf(tab.isActive)]" :aria-current="tab.isActive ? 'page' : undefined">
+        <UIcon :name="tab.icon" class="size-4 max-lg:hidden" />
+        {{ tab.label }}
       </RouterLink>
+      <UDropdownMenu v-if="items.length > 0" :items="items" :content="{ align: 'end' }" :ui="{ content: 'min-w-60' }">
+        <button type="button" :class="[TAB, colorOf(isInside), 'cursor-pointer lg:ml-auto']">
+          <UIcon name="i-lucide-search-check" class="size-4 max-lg:hidden" />
+          Enquêter
+          <UBadge v-if="waiting > 0" size="sm" variant="subtle" class="tabular-nums">{{ waiting }}<span class="sr-only"> à valider</span></UBadge>
+          <UIcon name="i-lucide-chevron-down" class="size-4" />
+        </button>
+        <template #item-trailing="{ item }">
+          <UBadge v-if="'count' in item && item.count" size="sm" variant="subtle" class="tabular-nums">{{ item.count }}</UBadge>
+        </template>
+      </UDropdownMenu>
     </nav>
-    <FilterButton :tree-id="treeId" />
   </UContainer>
 </template>

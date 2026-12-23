@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { travellers } from '../tests/support/travellers.ts'
-import { chooseFile, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, createTree, forbidOutsideRequests, openScreen, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -21,7 +21,7 @@ async function openMap(page: Page, label: string, root?: RegExp) {
     await button(page, root).click()
     await expect(page.getByText('Individu racine (Sosa 1)')).toBeVisible()
   }
-  await tab(page, 'Carte').click()
+  await openScreen(page, 'Carte')
   await expectDrawn(page)
 }
 
@@ -130,7 +130,7 @@ test('suivre le parcours d’une personne, et mesurer les distances dans les sta
   await button(page, 'Carte de l’arbre').click()
   await expect(summary(page)).toBeVisible()
 
-  await tab(page, 'Statistiques').click()
+  await openScreen(page, 'Statistiques')
   // La carte a aussi un bouton « Lieux » : attendre l'autre écran avant de cliquer.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistiques')
   await button(page, 'Lieux').click()
