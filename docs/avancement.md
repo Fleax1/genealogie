@@ -497,6 +497,7 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 - Ouvre la fiche du parent décédé : sa période probable a changé.
 - Saisis une date différente de celle de la fiche : les deux restent, « Préférer cette version » choisit.
 - Refais une saisie sur ton téléphone.
+- Ouvre un acte et glisse l'image à la souris ou au doigt. Molette, pincement ou double clic pour zoomer (retour du 23 décembre 2026).
 
 ## Lot 17. Export GEDCOM
 
@@ -1019,6 +1020,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - les actes ne sont pas montrés à un invité qui ne voit pas les personnes vivantes, car une transcription peut les nommer ;
   - les dépôts sont propres à chaque arbre. Pas de neuvième onglet : les actes s'ouvrent depuis l'accueil de l'arbre et les fiches ;
   - l'âge donné par un acte ne se saisit pas encore.
+- **Lire un acte** (retour du propriétaire, 23 décembre 2026) : `web/src/components/PanZoom.vue` est la seule zone de lecture, sans barre de défilement, avec les gestes de la vue famille (`d3-zoom`, déjà là). Elle sert à la page d'un acte, à la saisie, aux propositions, aux PDF et aux images ouvertes depuis une fiche. L'image s'ouvre sur toute la largeur, « Tout voir » la montre entière. À la molette, une image déjà entière laisse défiler la page. Un acte en PDF se lit désormais aussi sur sa page et à la saisie, au lieu de s'ouvrir dans un autre onglet.
 
 - **Export** (lot 17) : `core/gedcom/export.ts` choisit et prépare les fiches, `to551.ts` les convertit, `serialize.ts` écrit les lignes. `server/exports/` lit la base en une fois dans un fil séparé et écrit le fichier dans `staging/`. Le ZIP est écrit sans dépendance : images non compressées de nouveau, 4 Go et 20 000 fichiers au plus, comme à l'import. Aucune migration.
 - Ce que la norme ne prévoit pas garde sa ligne propre à l'appli (`_REGISTER`, `_VIEW`, `_LINK`, `_LIFE`, `_PORTRAIT`, `_ROOT`, `_IGNORED`, `_PLACE`) et reçoit un double que tout logiciel lit : note, image ou coordonnées. L'import retire le double s'il n'a pas changé (`core/gedcom/app-lines.ts`, les deux sens au même endroit).

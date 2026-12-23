@@ -12,6 +12,7 @@ import { useAct, useActs, type DraftImage } from '../acts.ts'
 import { api, mediaUrl } from '../api.ts'
 import ActFieldset from '../components/ActFieldset.vue'
 import ActImages from '../components/ActImages.vue'
+import ActPdf from '../components/ActPdf.vue'
 import CitedPersonRow from '../components/CitedPersonRow.vue'
 import DateField from '../components/DateField.vue'
 import ImageAdder from '../components/ImageAdder.vue'
@@ -140,6 +141,13 @@ const images = computed(() => [
   ...(act.value?.media ?? []).flatMap((one) => (one.state === 'stored' && one.kind === 'image' ? [{ url: mediaUrl(treeId, one), title: one.title }] : [])),
   ...drafts.value.map(({ url, title }) => ({ url, title })),
 ])
+/** Sans image, l'acte se lit dans son PDF. */
+const pdf = computed(() => {
+  const found = images.value.length > 0 ? undefined : act.value?.media.find(({ state, kind }) => state === 'stored' && kind === 'pdf')
+  return found && mediaUrl(treeId, found)
+})
+const hasReader = computed(() => images.value.length > 0 || pdf.value !== undefined)
+const READER = 'h-[45vh] max-lg:sticky max-lg:top-16 max-lg:z-5 max-lg:bg-default lg:sticky lg:top-32 lg:h-[calc(100dvh-10rem)]'
 
 async function addRow() {
   const key = nextKey()
@@ -222,10 +230,11 @@ const otherLabel = computed(() => (otherEvent(event.value.tag) === 'BIRT' ? 'nai
     <p v-if="!canModify(summary.access)">Seules les personnes qui peuvent modifier les fiches saisissent des actes.</p>
     <UAlert v-else-if="treeError || actError" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="treeError || actError" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     <p v-else-if="!isReady && !tree" class="appear-late text-muted" role="status">Chargement de l’arbre…</p>
-    <div v-else-if="tree" class="grid items-start gap-8" :class="images.length > 0 && 'lg:grid-cols-2'">
-      <ActImages v-if="images.length > 0" :images="images" class="h-[45vh] max-lg:sticky max-lg:top-16 max-lg:z-5 max-lg:bg-default lg:sticky lg:top-32 lg:h-[calc(100dvh-10rem)]" />
+    <div v-else-if="tree" class="grid items-start gap-8" :class="hasReader && 'lg:grid-cols-2'">
+      <ActImages v-if="images.length > 0" :images="images" :class="READER" />
+      <ActPdf v-else-if="pdf" :url="pdf" :class="READER" />
 
-      <form class="min-w-0 space-y-10" :class="images.length === 0 && 'max-w-3xl'" @submit.prevent="send" @keydown.enter="onEnter">
+      <form class="min-w-0 space-y-10" :class="!hasReader && 'max-w-3xl'" @submit.prevent="send" @keydown.enter="onEnter">
         <section class="space-y-4" aria-labelledby="fact-title">
           <h2 id="fact-title" class="text-lg font-semibold text-highlighted">Ce que dit l’acte</h2>
           <div class="grid gap-4 sm:grid-cols-2">
