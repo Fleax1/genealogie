@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { file, tinyPng, witnesses } from '../tests/support/family.ts'
 import { buildZip } from '../tests/support/zip.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onTree, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -28,7 +28,7 @@ test('exporter un arbre avec ses images, puis le relire dans un nouvel arbre', a
   const lines = [...witnesses.slice(0, 2), '1 OBJE @O1@', ...witnesses.slice(2), '0 @O1@ OBJE', '1 FILE acte.png', '2 FORM image/png']
   await chooseFile(page, buildZip([{ name: 'gedcom.ged', content: file(...lines) }, { name: 'acte.png', content: tinyPng }]), 'a.gdz')
   await expect(counter(page, 'Individus')).toHaveText('4')
-  await page.getByRole('link', { name: 'Exporter' }).click()
+  await onTree(page, 'Exporter')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Exporter l’arbre')
   await shot(page, 'choix')
   await expectNoOverflow(page)
@@ -49,7 +49,7 @@ test('exporter une branche en 5.5.1, avec la liste de ce qui change', async ({ p
   await createTree(page, treeName('Branche'))
   await chooseFile(page, file(...witnesses))
   await expect(counter(page, 'Individus')).toHaveText('4')
-  await page.getByRole('link', { name: 'Exporter' }).click()
+  await onTree(page, 'Exporter')
   await page.getByRole('radio', { name: /^GEDCOM 5\.5\.1/ }).click()
   await page.getByRole('radio', { name: 'Une personne et ses ancêtres' }).click()
   await expect(page.getByRole('button', { name: 'Préparer le fichier' })).toBeDisabled()

@@ -2,24 +2,28 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ancestorProgress } from '../../../core/progress.ts'
+import { ofPerson, shortGiven } from '../../../core/names.ts'
 import { canEdit, canModify, canPropose, isOwner, seesActs } from '../../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport as Report, type TreeStatus } from '../../../core/trees.ts'
 import { api } from '../api.ts'
-import CheckSummary from '../components/CheckSummary.vue'
-import DuplicateSummary from '../components/DuplicateSummary.vue'
+import type { ActionGroup, MenuAction } from '../actions.ts'
+import { useAncestorFilter } from '../ancestor-filter.ts'
+import ActionMenu from '../components/ActionMenu.vue'
+import AncestorProgress from '../components/AncestorProgress.vue'
 import ImportReport from '../components/ImportReport.vue'
 import JobProgress from '../components/JobProgress.vue'
-import LinkSummary from '../components/LinkSummary.vue'
 import MissingTree from '../components/MissingTree.vue'
 import NextActs from '../components/NextActs.vue'
+import PersonCard from '../components/PersonCard.vue'
 import PersonPicker from '../components/PersonPicker.vue'
-import PersonSheet from '../components/PersonSheet.vue'
 import StartTree from '../components/StartTree.vue'
 import TreeDot from '../components/TreeDot.vue'
+import ToDoList from '../components/ToDoList.vue'
 import TreeForm from '../components/TreeForm.vue'
 import { useRoot } from '../root.ts'
 import { useTreeData } from '../tree-data.ts'
-import { ACCESS_LABELS, formatDate, formatNumber, messageOf, plural, STATUS_LABELS, useTrees } from '../trees.ts'
+import { ACCESS_LABELS, formatDate, formatNumber, messageOf, STATUS_LABELS, useTrees } from '../trees.ts'
 
 const { trees, put, remove } = useTrees()
 const router = useRouter()
@@ -30,6 +34,10 @@ const mayEdit = computed(() => tree.value !== undefined && canEdit(tree.value.ac
 const owns = computed(() => tree.value !== undefined && isOwner(tree.value.access))
 
 const { tree: treeData, error: dataError, reload } = useTreeData(() => treeId)
+
+const { ancestors } = useAncestorFilter(() => treeId)
+const progress = computed(() => (treeData.value && ancestors.value ? ancestorProgress(treeData.value, ancestors.value) : undefined))
+const root = computed(() => (tree.value?.root ? treeData.value?.personOf.get(tree.value.root.id) : undefined))
 
 const report = ref<Report | null>()
 const isEditing = ref(false)
@@ -60,6 +68,46 @@ const counters = computed(() => {
     { label: 'Familles', value: current.families },
     { label: 'Sources', value: current.sources },
     { label: 'Médias', value: current.media },
+  ]
+})
+
+const only = (isShown: unknown, action: MenuAction) => (isShown ? [action] : [])
+/** Tout ce qui se fait sur l'arbre entier. */
+const actions = computed<ActionGroup[]>(() => {
+  const summary = tree.value
+  if (!summary) return []
+  const { access } = summary
+  const isFilled = summary.import !== undefined && !isEmpty.value
+  const params = { treeId }
+  return [
+    { title: 'Donner', actions: [
+      ...only(owns.value, { label: 'Partager', icon: 'i-lucide-user-round-plus', to: { name: 'share', params } }),
+      ...only(isFilled && access.canDownload, { label: 'Imprimer', icon: 'i-lucide-printer', to: { name: 'print', params } }),
+      ...only(isFilled && access.canDownload, { label: owns.value ? 'Exporter' : access.branch ? 'Télécharger la branche' : 'Télécharger l’arbre', icon: 'i-lucide-download', to: { name: 'export', params } }),
+    ] },
+    { title: 'Compléter', actions: [
+      ...only(isFilled && canModify(access), { label: 'Saisir un acte', icon: 'i-lucide-file-plus-2', to: { name: 'act-entry', params } }),
+      ...only(isFilled && seesActs(access), { label: 'Voir les actes', icon: 'i-lucide-book-open-text', to: { name: 'acts', params } }),
+      ...only(owns.value && summary.import && !summary.job, { label: 'Mettre à jour avec un fichier', icon: 'i-lucide-upload', to: { name: 'import', params } }),
+      ...only(owns.value && isFilled, { label: 'Connecter Claude', icon: 'i-lucide-plug', to: { name: 'claude', query: { arbre: treeId } } }),
+    ] },
+    { title: 'Gérer', actions: [
+      ...only(summary.import && canModify(access), { label: 'Historique', icon: 'i-lucide-history', to: { name: 'history', params } }),
+      ...only(owns.value && summary.previous && !summary.job, { label: 'Revenir en arrière', icon: 'i-lucide-undo-2', to: { name: 'import', params } }),
+      ...only(owns.value, { label: 'Nom et couleur', icon: 'i-lucide-pencil', onSelect: () => (isEditing.value = true) }),
+      ...only(owns.value, { label: 'Supprimer l’arbre', icon: 'i-lucide-trash-2', isDanger: true, onSelect: () => (isDeleting.value = true) }),
+    ] },
+  ]
+})
+const hasActions = computed(() => actions.value.some((group) => group.actions.length > 0))
+
+const explorer = computed(() => {
+  const given = shortGiven(root.value?.given ?? '').split(' ')[0]
+  return [
+    { title: given ? `La famille ${ofPerson(given)}` : 'La famille', text: 'Parents, frères et sœurs, enfants', icon: 'i-lucide-network', to: { name: 'family', params: { treeId } } },
+    { title: 'La roue', text: 'Les générations d’un coup d’œil', icon: 'i-lucide-chart-pie', to: { name: 'wheel', params: { treeId } } },
+    { title: 'La carte', text: 'Où ils ont vécu', icon: 'i-lucide-map', to: { name: 'map', params: { treeId } } },
+    ...(tree.value?.access.canDownload ? [{ title: 'Le livre de famille', text: 'À imprimer ou à offrir', icon: 'i-lucide-book-heart', to: { name: 'print', params: { treeId }, query: { document: 'livre', ...(root.value && { personne: root.value.id }) } } }] : []),
   ]
 })
 
@@ -96,27 +144,19 @@ async function removeTree() {
 
 <template>
   <MissingTree v-if="!tree" />
-  <UContainer v-else as="main" class="flex-1 space-y-8 py-10">
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
-      <TreeDot :color="tree.color" class="size-4!" />
-      <h1 class="min-w-0 text-2xl font-semibold tracking-tight break-words text-highlighted sm:text-3xl">{{ tree.name }}</h1>
-      <template v-if="!owns">
-        <UBadge variant="subtle" size="lg">{{ ACCESS_LABELS[tree.access.role] }}</UBadge>
-        <div v-if="tree.access.canDownload && tree.import && !isEmpty" class="flex flex-wrap gap-2 sm:ml-auto">
-          <UButton color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId } }">Imprimer</UButton>
-          <UButton color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">{{ tree.access.branch ? 'Télécharger la branche' : 'Télécharger l’arbre' }}</UButton>
+  <UContainer v-else as="main" class="flex-1 space-y-7 pt-5 pb-10 sm:py-8">
+    <div class="flex items-start justify-between gap-3">
+      <div class="min-w-0 flex-1">
+        <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+          <TreeDot :color="tree.color" />
+          <h1 class="min-w-0 font-semibold break-words" :class="progress ? 'text-muted' : 'text-2xl text-highlighted'">{{ tree.name }}</h1>
+          <UBadge v-if="!owns" variant="subtle">{{ ACCESS_LABELS[tree.access.role] }}</UBadge>
         </div>
-      </template>
-      <div v-else class="flex flex-wrap items-center gap-2 sm:ml-auto">
-        <USelect :model-value="tree.status" :items="statusItems" class="w-32" aria-label="État de l’arbre" @update:model-value="changeStatus($event as TreeStatus)" />
-        <UButton color="neutral" variant="subtle" icon="i-lucide-user-round-plus" :to="{ name: 'share', params: { treeId } }">Partager</UButton>
-        <UButton v-if="tree.import" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId } }">Historique</UButton>
-        <UButton v-if="tree.import && !isEmpty" color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">Exporter</UButton>
-        <UButton v-if="tree.import && !isEmpty" color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId } }">Imprimer</UButton>
-        <UButton v-if="tree.import && !isEmpty" color="neutral" variant="subtle" icon="i-lucide-plug" :to="{ name: 'claude', query: { arbre: treeId } }">Connecter Claude</UButton>
-        <UButton color="neutral" variant="subtle" icon="i-lucide-pencil" @click="isEditing = true">Modifier</UButton>
-        <UButton color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer</UButton>
+        <AncestorProgress v-if="progress" :progress="progress" class="mt-1.5 max-w-2xl" />
       </div>
+      <ActionMenu v-if="hasActions" title="Gérer l’arbre" :groups="actions">
+        <UButton class="h-11 min-w-11 shrink-0 justify-center rounded-xl" color="neutral" variant="outline" icon="i-lucide-settings-2" aria-label="Gérer l’arbre"><span class="max-sm:hidden">Gérer l’arbre</span></UButton>
+      </ActionMenu>
     </div>
 
     <p v-if="!owns" class="max-w-prose text-muted">
@@ -147,78 +187,65 @@ async function removeTree() {
     </section>
 
     <template v-if="tree.import && !isEmpty">
-      <dl class="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        <div v-for="counter in counters" :key="counter.label" class="flex flex-col-reverse rounded-xl p-5 ring ring-default">
-          <dt class="text-sm text-muted">{{ counter.label }}</dt>
-          <dd class="text-3xl font-semibold tracking-tight text-highlighted tabular-nums">{{ formatNumber(counter.value) }}</dd>
-        </div>
-      </dl>
-
-      <section v-if="tree.proposals > 0" aria-labelledby="proposals-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-primary/5 p-5 ring ring-primary/40">
-        <div class="min-w-0 flex-1 basis-64">
-          <h2 id="proposals-title" class="text-lg font-semibold text-highlighted">{{ canPropose(tree.access) ? 'Tes propositions' : 'Propositions' }}</h2>
-          <p class="text-default">{{ plural(tree.proposals, 'proposition attend', 'propositions attendent') }} {{ canPropose(tree.access) ? 'd’être validées. Tu peux encore les modifier.' : 'ta décision. Rien n’est encore dans l’arbre.' }}</p>
-        </div>
-        <UButton icon="i-lucide-list-checks" :to="{ name: 'proposals', params: { treeId } }">Voir les propositions</UButton>
-      </section>
-
-      <NextActs v-if="tree.root" :tree-id="treeId" />
-
-      <CheckSummary :tree-id="treeId" />
-
-      <DuplicateSummary :tree-id="treeId" />
-
-      <LinkSummary :tree-id="treeId" />
-
-      <section v-if="seesActs(tree.access)" aria-labelledby="acts-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default">
-        <div class="min-w-0 flex-1 basis-64">
-          <h2 id="acts-title" class="text-lg font-semibold text-highlighted">Actes et sources</h2>
-          <p class="text-muted">{{ canModify(tree.access) ? 'Saisis un acte, ou dépose des images à rattacher plus tard.' : 'Les actes de cet arbre, leurs images et leurs transcriptions.' }}</p>
-        </div>
-        <div class="flex flex-wrap gap-2">
-          <UButton icon="i-lucide-book-open-text" :to="{ name: 'acts', params: { treeId } }">Voir les actes</UButton>
-          <UButton v-if="canModify(tree.access)" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId } }">Saisir un acte</UButton>
-          <UButton color="neutral" variant="subtle" icon="i-lucide-file-search" :to="{ name: 'missing-acts', params: { treeId } }">Actes manquants</UButton>
-        </div>
-      </section>
-
-      <section aria-labelledby="root-title" class="rounded-xl p-5 ring" :class="tree.root || !mayEdit ? 'ring-default' : 'bg-primary/5 ring-primary/40'">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 id="root-title" class="text-sm text-muted">{{ tree.access.branch ? 'La branche part de' : 'Individu racine (Sosa 1)' }}</h2>
-            <p v-if="tree.root" class="text-lg font-semibold text-highlighted">
-              <RouterLink :to="{ name: 'person', params: { treeId, personId: tree.root.id } }" class="rounded-sm hover:text-primary hover:underline">{{ tree.root.name }}</RouterLink> <span class="ml-1 text-base font-normal text-muted tabular-nums">{{ tree.root.life }}</span>
-            </p>
-            <p v-else-if="!mayEdit" class="max-w-prose text-default">Aucune personne n’est encore choisie.</p>
+      <div class="grid items-start gap-x-8 gap-y-7 lg:grid-cols-2">
+        <div class="flex flex-col gap-7">
+          <section aria-labelledby="root-title">
+            <div class="mb-1.5 flex min-h-8 items-center justify-between gap-4">
+              <h2 id="root-title" class="text-lg font-bold tracking-tight text-highlighted">{{ tree.access.branch ? 'La branche part de' : 'Individu racine (Sosa 1)' }}</h2>
+              <UButton v-if="mayEdit && tree.root" class="-mr-2.5 shrink-0" color="neutral" variant="ghost" @click="isPickingRoot = !isPickingRoot">{{ isPickingRoot ? 'Fermer' : 'Changer de racine' }}</UButton>
+            </div>
+            <UAlert v-if="dataError && !treeData" color="error" variant="subtle" :description="dataError" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
+            <div v-if="tree.root" class="min-h-17.5 rounded-xl bg-default p-1.5 ring ring-default"><PersonCard v-if="root" :tree-id="treeId" :person="root" /></div>
+            <p v-else-if="!mayEdit" class="text-default">Aucune personne n’est encore choisie.</p>
             <p v-else class="max-w-prose text-default">
               Choisis la personne dont tu remontes l’ascendance, toi par exemple. Tu pourras en changer.
               Pour seulement ouvrir une fiche, va dans <RouterLink :to="{ name: 'people', params: { treeId } }" class="font-medium text-primary underline underline-offset-4">Personnes</RouterLink>.
             </p>
-          </div>
-          <div v-if="tree.root" class="flex flex-wrap gap-2">
-            <UButton icon="i-lucide-user-round" :to="{ name: 'person', params: { treeId, personId: tree.root.id } }">Ouvrir la fiche</UButton>
-            <UButton v-if="mayEdit" color="neutral" variant="subtle" @click="isPickingRoot = !isPickingRoot">
-              {{ isPickingRoot ? 'Fermer' : 'Changer de racine' }}
-            </UButton>
-          </div>
-        </div>
-        <PersonPicker v-if="mayEdit && (!tree.root || isPickingRoot)" :key="tree.import.importedAt" class="mt-4" :tree-id="treeId" @choose="chooseRoot" />
-        <UAlert v-if="dataError && !treeData" class="mt-4" color="error" variant="subtle" :description="dataError" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
-        <PersonSheet v-else-if="tree.root && treeData?.personOf.has(tree.root.id)" class="mt-6 border-t border-default pt-6" :tree="treeData" :person-id="tree.root.id" />
-      </section>
+            <PersonPicker v-if="mayEdit && (!tree.root || isPickingRoot)" :key="tree.import.importedAt" class="mt-4" :tree-id="treeId" @choose="chooseRoot" />
+          </section>
 
-      <section v-if="owns" aria-labelledby="report-title" class="space-y-5 rounded-xl p-5 ring ring-default">
-        <div class="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 id="report-title" class="text-lg font-semibold text-highlighted">{{ isHandmade ? 'Commencé dans l’appli' : 'Rapport d’import' }}</h2>
-            <p class="text-sm text-muted">{{ formatDate(tree.import.importedAt) }}</p>
-          </div>
-          <div v-if="!tree.job" class="flex flex-wrap gap-2">
-            <UButton v-if="tree.previous" color="neutral" variant="ghost" icon="i-lucide-undo-2" :to="{ name: 'import', params: { treeId } }">Revenir en arrière</UButton>
-            <UButton color="neutral" variant="subtle" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">Mettre à jour avec un fichier</UButton>
-          </div>
+          <section v-if="tree.root" aria-labelledby="explore-title" class="max-md:hidden">
+            <h2 id="explore-title" class="mb-2.5 text-lg font-bold tracking-tight text-highlighted">Explorer</h2>
+            <ul class="grid grid-cols-2 gap-3">
+              <li v-for="one in explorer" :key="one.title">
+                <RouterLink :to="one.to" class="block h-full rounded-xl bg-default p-4 ring ring-default hover:ring-primary focus-visible:outline-2 focus-visible:outline-primary">
+                  <UIcon :name="one.icon" class="size-6 text-primary" />
+                  <span class="mt-2 block font-semibold text-highlighted">{{ one.title }}</span>
+                  <span class="block text-sm text-muted">{{ one.text }}</span>
+                </RouterLink>
+              </li>
+            </ul>
+          </section>
         </div>
-        <ImportReport v-if="report && !isHandmade" :report="report" />
+
+        <div class="flex flex-col gap-7 empty:hidden">
+          <ToDoList :summary="tree" />
+          <NextActs v-if="tree.root" :tree-id="treeId" />
+        </div>
+      </div>
+
+      <section aria-labelledby="about-title" class="space-y-5">
+        <div class="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2 id="about-title" class="text-lg font-bold tracking-tight text-highlighted">L’arbre</h2>
+          <USelect v-if="owns" :model-value="tree.status" :items="statusItems" class="w-32" aria-label="État de l’arbre" @update:model-value="changeStatus($event as TreeStatus)" />
+        </div>
+        <dl class="grid grid-cols-4 rounded-xl bg-default py-3.5 ring ring-default">
+          <div v-for="counter in counters" :key="counter.label" class="flex min-w-0 flex-col-reverse px-1 text-center">
+            <dt class="truncate text-xs text-muted sm:text-sm">{{ counter.label }}</dt>
+            <dd class="text-lg font-bold text-highlighted tabular-nums sm:text-2xl">{{ formatNumber(counter.value) }}</dd>
+          </div>
+        </dl>
+        <!-- Ouvert après un premier import, le temps de choisir la racine. -->
+        <details v-if="owns" :open="!tree.root && !isHandmade" class="group rounded-xl bg-default px-4 ring ring-default">
+          <summary class="flex min-h-13 cursor-pointer list-none items-center justify-between gap-4 py-2 focus-visible:outline-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden">
+            <span>
+              <h3 class="font-semibold text-highlighted">{{ isHandmade ? 'Commencé dans l’appli' : 'Rapport d’import' }}</h3>
+              <span class="block text-sm text-muted">{{ formatDate(tree.import.importedAt) }}</span>
+            </span>
+            <UIcon v-if="!isHandmade" name="i-lucide-chevron-down" class="size-4.5 shrink-0 text-dimmed transition-transform group-open:rotate-180" />
+          </summary>
+          <ImportReport v-if="report && !isHandmade" :report="report" class="pb-4" />
+        </details>
       </section>
     </template>
 

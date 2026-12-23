@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, inSettings, openScreen, screenLink, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, inSettings, onTree, openScreen, screenLink, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -136,7 +136,7 @@ test('information ignorée, gardée après un réimport', async ({ page }) => {
   await page.getByRole('button', { name: 'Ignorer', exact: true }).click()
   await expect(cell(page, 'Pierre', 'Métier')).toHaveAttribute('aria-label', 'Métier : ignoré')
   await tab(page, 'Accueil').click()
-  await page.getByRole('link', { name: 'Mettre à jour avec un fichier' }).click()
+  await onTree(page, 'Mettre à jour avec un fichier')
   await chooseFile(page, family)
   await page.getByRole('button', { name: 'Mettre l’arbre à jour' }).click()
   await expect(counter(page, 'Individus')).toHaveText('5')

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, witnesses } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, onTree, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -148,7 +148,7 @@ test('supprimer une fiche, la retrouver dans l’historique et l’annuler', asy
   await expect(page.getByRole('main').getByRole('link', { name: /Jean Témoin/ })).toHaveCount(0)
 
   await goTo(page, 'Accueil')
-  await page.getByRole('link', { name: 'Historique' }).click()
+  await onTree(page, 'Historique')
   await expect(page.getByRole('main').getByText(/Jean Témoin, fiche supprimée/)).toBeVisible()
   await expectNoOverflow(page)
   await shot(page, 'historique')

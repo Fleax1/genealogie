@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test } from '@playwright/test'
 import { family, fictionalArchive, file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onTree, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -20,10 +20,10 @@ test('créer un arbre, importer, choisir la racine, réimporter, supprimer', asy
 
   await page.getByLabel('Chercher une personne').fill('temoin jean')
   await page.getByRole('button', { name: /Jean Témoin/ }).click()
-  await expect(page.getByLabel('Individu racine')).toContainText('Jean Témoin ° 1802')
+  await expect(page.getByLabel('Individu racine')).toContainText(/Jean Témoin\s*° 1802/)
 
   // Le réimport attend une confirmation et garde la racine.
-  await page.getByRole('link', { name: 'Mettre à jour avec un fichier' }).click()
+  await onTree(page, 'Mettre à jour avec un fichier')
   await chooseFile(page, file(...family, ...person('I4', 'Rose /Témoin/', '1806')))
   await expect(page.getByText('3 personnes retrouvées, 1 nouvelle, 0 disparue.')).toBeVisible()
   await page.getByRole('button', { name: 'Mettre l’arbre à jour' }).click()
@@ -33,7 +33,7 @@ test('créer un arbre, importer, choisir la racine, réimporter, supprimer', asy
   const overflow = await page.evaluate('document.documentElement.scrollWidth - innerWidth')
   expect(overflow).toBeLessThanOrEqual(0)
 
-  await page.getByRole('button', { name: 'Supprimer' }).click()
+  await onTree(page, 'Supprimer l’arbre')
   await page.getByRole('button', { name: 'Supprimer l’arbre' }).click()
   await expect(page.getByRole('main').getByText(name)).toHaveCount(0)
   await page.reload()
@@ -44,7 +44,7 @@ test('un doute sur la racine pose la question', async ({ page }) => {
   await createTree(page, treeName('Doute'))
   await chooseFile(page, file(...family))
   await page.getByRole('button', { name: /Jean Témoin/ }).click()
-  await page.getByRole('link', { name: 'Mettre à jour avec un fichier' }).click()
+  await onTree(page, 'Mettre à jour avec un fichier')
   await chooseFile(page, file(...person('P1', 'Jean /Témoin/', '1802'), ...person('P2', 'Jean /Témoin/', 'ABT 1803')))
 
   await expect(page.getByText('Qui est-ce dans le nouveau fichier ?')).toBeVisible()
@@ -53,7 +53,7 @@ test('un doute sur la racine pose la question', async ({ page }) => {
   await page.getByRole('radio', { name: /vers 1803/ }).click()
   await next.click()
   await page.getByRole('button', { name: 'Mettre l’arbre à jour' }).click()
-  await expect(page.getByLabel('Individu racine')).toContainText('Jean Témoin ° vers 1803')
+  await expect(page.getByLabel('Individu racine')).toContainText(/Jean Témoin\s*° vers 1803/)
 })
 
 test('un fichier refusé explique pourquoi et laisse réessayer', async ({ page }) => {

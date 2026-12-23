@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CompactPerson } from './compact.ts'
-import { buildSearchIndex, listByName, searchPeople } from './search.ts'
+import { buildSearchIndex, lettersOf, listByName, searchPeople } from './search.ts'
 
 const names: [string, string, Partial<CompactPerson>?][] = [
   ['Jean', 'Témoin'], ['Jeanne', 'Témoin'], ['Étienne', 'Lefèvre'], ['Anne', 'Lefebvre'], ['Zoé', 'Modèle', { otherNames: ['Zoé Lefèvre'] }],
@@ -62,5 +62,13 @@ describe('listByName', () => {
     const list = [['Zoé', 'Émond'], ['Anne', ''], ['Rose', 'Fictif'], ['Élise', 'Fictif'], ['Jean', 'Émile']] as const
     const index = buildSearchIndex(list.map(([given, surname], id) => ({ id, given, surname })))
     expect(listByName(index).map(({ id }) => id)).toEqual([4, 0, 3, 2, 1])
+  })
+})
+
+describe('lettersOf', () => {
+  it('dit où commence chaque lettre, sans tenir compte des accents, les sans-nom à la fin', () => {
+    const list = [['Zoé', 'Émond'], ['Anne', ''], ['Rose', 'Fictif'], ['Élise', 'Fictif'], ['Jean', 'Emile'], ['Luc', 'de Témoin']] as const
+    const people = listByName(buildSearchIndex(list.map(([given, surname], id) => ({ id, given, surname }))))
+    expect(lettersOf(people)).toEqual([{ letter: 'D', at: 0 }, { letter: 'E', at: 1 }, { letter: 'F', at: 3 }, { letter: '#', at: 5 }])
   })
 })

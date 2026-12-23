@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onTree, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -23,7 +23,7 @@ const lines = ({ jean, pierre } = choices, ...more: string[]) => file(
 )
 const update = async (page: Page, content: string) => {
   await tab(page, 'Accueil').click()
-  await page.getByRole('link', { name: 'Mettre à jour avec un fichier' }).click()
+  await onTree(page, 'Mettre à jour avec un fichier')
   await chooseFile(page, content)
   await expect(page.getByRole('heading', { name: 'Ce que ce fichier change' })).toBeVisible()
 }
@@ -69,7 +69,7 @@ test('comparer un nouveau fichier, choisir, puis revenir en arrière', async ({ 
   await expect(counter(page, 'Individus')).toHaveText('5')
   await lifeOf(page, /Jean Témoin/, '1804')
   await tab(page, 'Accueil').click()
-  await page.getByRole('link', { name: 'Revenir en arrière' }).click()
+  await onTree(page, 'Revenir en arrière')
   await page.getByRole('button', { name: 'Revenir à l’état d’avant' }).click()
   await expect(page.getByRole('dialog')).toContainText('redevient exactement comme avant')
   await shot(page, 'retour')

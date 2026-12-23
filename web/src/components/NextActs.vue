@@ -4,42 +4,36 @@ import { previewRows, readingFor } from '../../../core/research.ts'
 import { canEdit, canModify } from '../../../core/sharing.ts'
 import { todayText, useJournal, type ReadingTarget } from '../journal.ts'
 import { useResearch } from '../research.ts'
-import { plural, useTrees } from '../trees.ts'
+import { useTrees } from '../trees.ts'
 import NextActItem from './NextActItem.vue'
 import ReadingEditor from './ReadingEditor.vue'
 
-/** Front de recherche, sur l'accueil d'un arbre : les premiers ancêtres à remonter. */
+/** Sur l'accueil d'un arbre : l'acte par où continuer. Toute la liste a sa page. */
 const props = defineProps<{ treeId: number }>()
 const { trees } = useTrees()
 const access = computed(() => trees.value.find(({ id }) => id === props.treeId)?.access)
 const { tree, front, setDropped } = useResearch(() => props.treeId)
 const { isMine } = useJournal(() => props.treeId)
 const target = ref<ReadingTarget>()
+const first = computed(() => front.value && previewRows(front.value)[0])
 </script>
 
 <template>
-  <section v-if="tree && front" aria-labelledby="research-title" class="rounded-xl p-5 ring ring-default">
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <div class="min-w-0 flex-1 basis-64">
-        <h2 id="research-title" class="text-lg font-semibold text-highlighted">Prochains actes à trouver</h2>
-        <p class="text-muted">
-          <template v-if="front.rows.length > 0">{{ plural(front.rows.length, 'ancêtre direct a', 'ancêtres directs ont') }} un parent inconnu. Voici par où continuer.</template>
-          <template v-else>Aucun parent à chercher pour l’instant.</template>
-        </p>
-      </div>
-      <div class="flex flex-wrap gap-2">
-        <UButton v-if="front.rows.length + front.dropped.length > 0" icon="i-lucide-compass" :to="{ name: 'research', params: { treeId } }">Voir toute la liste</UButton>
-        <UButton v-if="isMine" color="neutral" variant="subtle" icon="i-lucide-notebook-pen" :to="{ name: 'journal', params: { treeId } }">Journal</UButton>
-        <UButton v-if="isMine" color="neutral" variant="subtle" icon="i-lucide-puzzle" :to="{ name: 'cases', params: { treeId } }">Énigmes</UButton>
+  <section v-if="tree && first" aria-labelledby="research-title">
+    <h2 id="research-title" class="mb-2.5 text-lg font-bold tracking-tight text-highlighted">Le prochain acte à trouver</h2>
+    <div class="rounded-xl bg-default p-4 ring ring-default">
+      <ul aria-label="Le prochain acte à trouver">
+        <NextActItem
+          :tree="tree" :row="first" is-narrow
+          :can-enter="access !== undefined && canModify(access)" :can-drop="access !== undefined && canEdit(access)" :can-note="isMine"
+          @drop="setDropped(first.id, first.wanted, true)" @note="target = { reading: readingFor($event, first.id, todayText()) }"
+        />
+      </ul>
+      <div class="mt-4 flex flex-wrap gap-2 border-t border-default pt-4">
+        <UButton v-if="isMine" class="h-11 flex-1 justify-center whitespace-nowrap" icon="i-lucide-globe" :to="{ name: 'roadmap', query: { depuis: treeId } }">Chercher en ligne</UButton>
+        <UButton class="h-11 flex-1 justify-center whitespace-nowrap" color="neutral" variant="outline" icon="i-lucide-compass" :to="{ name: 'research', params: { treeId } }">Voir toute la liste</UButton>
       </div>
     </div>
-    <ul v-if="front.rows.length > 0" class="mt-5 divide-y divide-default border-t border-default pt-4" aria-label="Prochains actes à trouver">
-      <NextActItem
-        v-for="row in previewRows(front)" :key="row.id" :tree="tree" :row="row"
-        :can-enter="access !== undefined && canModify(access)" :can-drop="access !== undefined && canEdit(access)" :can-note="isMine"
-        @drop="setDropped(row.id, row.wanted, true)" @note="target = { reading: readingFor($event, row.id, todayText()) }"
-      />
-    </ul>
     <ReadingEditor v-if="isMine" v-model:target="target" :tree="tree" />
   </section>
 </template>

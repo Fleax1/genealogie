@@ -76,6 +76,17 @@ export function listByName({ people, order }: SearchIndex, isKept?: (id: number)
   return isKept ? list.filter(({ id }) => isKept(id)) : list
 }
 
+/** Où commence chaque lettre dans une liste de listByName. « # » réunit ce qui n'a pas de nom de famille. */
+export function lettersOf(people: readonly Pick<SearchablePerson, 'surname'>[]): { letter: string; at: number }[] {
+  const letters: { letter: string; at: number }[] = []
+  people.forEach(({ surname }, at) => {
+    const letter = letterOf(surname)
+    if (letters.at(-1)?.letter !== letter) letters.push({ letter, at })
+  })
+  return letters
+}
+export const letterOf = (surname: string): string => searchKey(surname).charAt(0).toUpperCase() || '#'
+
 function gap(word: Word, query: string, sound: string): number {
   if (word.text === query) return EXACT
   if (word.text.startsWith(query)) return START

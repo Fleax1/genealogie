@@ -65,7 +65,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 38. Appli sur l'écran d'accueil (PWA) | Fait le 23 décembre 2026, à vérifier sur iPhone |
 | 39. Nouveau design : vue famille et ascendance | Fait le 23 décembre 2026, à vérifier |
 | 40. Nouveau design : fiche d'une personne | Fait le 23 décembre 2026, à vérifier |
-| 41. Nouveau design : accueil d'un arbre et personnes | À faire |
+| 41. Nouveau design : accueil d'un arbre et personnes | Fait le 23 décembre 2026, à vérifier |
 | 42. Nouveau design : autres écrans et ordinateur | À faire |
 
 ## Règles Git
@@ -1203,8 +1203,32 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 - Touche « … » et retrouve ce que tu utilises : imprimer, historique, carte, énigme.
 - Les raccourcis suivent quand tu fais défiler.
 
+## Lot 41. Accueil d'un arbre et Personnes
+
+**Contenu**
+- L'accueil d'un arbre tient en moins de trois écrans de téléphone : l'avancée des ancêtres, la racine, « À faire », le prochain acte à trouver, puis l'arbre lui-même.
+- « Gérer l'arbre » range tout ce qui se fait sur l'arbre entier, en Donner, Compléter et Gérer.
+- « À faire » réunit les propositions, les ancêtres à remonter, les incohérences, les doublons et les autres arbres. Une ligne sans rien à faire ne s'affiche pas.
+- Personnes : la liste est rangée par lettre, avec un alphabet à toucher sur téléphone, le nom en gras et la commune.
+
+**Critères de fin**
+- Toutes les actions d'avant restent accessibles, avec les mêmes droits pour un invité.
+- L'avancée ne compte un ancêtre qu'à sa place dans l'arbre, jamais par estimation.
+- La liste reste fluide avec 50 000 personnes.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- La fiche entière de la racine n'est plus recopiée sur l'accueil : une carte y mène.
+- Un seul acte à trouver sur l'accueil. « Voir toute la liste » mène aux autres.
+- Le rapport d'import est replié une fois la racine choisie.
+
+**À vérifier par toi**
+- Ouvre un arbre : tu vois d'abord où tu en es, puis quoi faire.
+- Touche « Gérer l'arbre » et retrouve partager, exporter, imprimer, historique.
+- Dans Personnes, touche une lettre de l'alphabet, à droite.
+
 ## Choix techniques
 
+- **Avancée des ancêtres** (lot 41) : `core/progress.ts` compte, par génération, les ancêtres connus et les places attendues. `lettersOf`, dans `core/search.ts`, donne les lettres de la liste.
 - **Menus d'actions** (lot 40) : `web/src/actions.ts` décrit une action, `ActionMenu.vue` la montre dans un panneau sur téléphone et un menu sur ordinateur. Une action qui ouvre le choix d'un fichier est immédiate (`isImmediate`), sinon Safari la refuse.
 - **Ligne de vie** (lot 40) : `core/life-line.ts` place la naissance des enfants et réunit les actes cités, `splitDate` sépare l'année du reste.
 - **PWA sans bibliothèque** (lot 38) : un manifeste et un service worker de quinze lignes, `web/public/sw.js`. `vite-plugin-pwa` servirait surtout à garder l'appli hors ligne, ce qui n'est pas voulu. Les tests à l'écran coupent le service worker, sauf `e2e/install.spec.ts`.

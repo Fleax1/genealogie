@@ -25,17 +25,16 @@ test('passer d’une fiche à l’autre sans recharger la page', async ({ page }
   ))
   await page.getByRole('button', { name: /Jean Témoin/ }).click()
 
-  // L'accueil montre la fiche de la racine.
+  // L'accueil mène à la fiche de la racine.
   const root = page.getByLabel('Individu racine')
-  await expect(root.getByRole('heading', { name: 'Naissance' })).toBeVisible()
-  // La même date peut aussi borner une période probable.
-  await expect(root.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Naissance', exact: true }) }).getByText('12 mars 1802')).toBeVisible()
+  await expect(root.getByRole('link')).toContainText('° 1802')
   await page.evaluate('window.sameDocument = true')
   await root.getByRole('link', { name: 'Jean Témoin' }).click()
 
   await expect(title(page)).toHaveText('Jean Témoin')
   await expect(page).toHaveTitle(/^Jean Témoin/)
   await expect(page.getByText('Individu racine')).toBeVisible()
+  await expect(page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Naissance', exact: true }) }).getByText('12 mars 1802')).toBeVisible()
   const relatives = page.getByRole('region', { name: 'Famille' })
   await expect(relatives.getByRole('link')).toHaveText([/Père.*Pierre Témoin|Parent.*Pierre Témoin/, /Anne Fictif/, /Zoé Fictif/, /Louis Témoin/])
   await expect(relatives.getByRole('link', { name: /Demi-frère.*Louis Témoin/ })).toBeVisible()
@@ -74,7 +73,7 @@ test('la liste des personnes ouvre les fiches et se retrouve au retour', async (
   await expect(people.first()).toContainText('Anne Fictif')
   await page.getByRole('button', { name: /Afficher la suite/ }).click()
   await expect(people).toHaveCount(133)
-  await expect(page.getByRole('heading', { name: 'Témoin', exact: true })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'T', exact: true })).toBeVisible()
   await people.last().click()
   await expect(title(page)).toHaveText('Pierre Témoin')
   await page.getByRole('button', { name: 'Retour à la liste' }).click()
@@ -115,6 +114,7 @@ test('les images s’ouvrent en grand, une image absente est signalée', async (
     { name: 'abimee.jpg', content: 'pas une image' }, { name: 'acte.pdf', content: '%PDF-1.4' },
   ]), 'arbre.gdz')
   await page.getByRole('button', { name: /Jean Témoin/ }).click()
+  await page.getByRole('region', { name: /Individu racine/ }).getByRole('link', { name: /Jean Témoin/ }).click()
 
   await expect(page.getByText('Portrait : absent du fichier importé')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Image abîmée (image illisible)' })).toBeVisible()

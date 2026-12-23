@@ -1,7 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { expect, test, type Page } from '@playwright/test'
 import { file, witnesses } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onTree, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -32,7 +32,7 @@ test('connecter Claude à un arbre, changer ce qu’il lit, puis couper la conne
   await createTree(page, name)
   await chooseFile(page, file(...witnesses))
   await expect(counter(page, 'Individus')).toHaveText('4')
-  await page.getByRole('link', { name: 'Connecter Claude' }).click()
+  await onTree(page, 'Connecter Claude')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connecter Claude')
 
   // Les autres essais partagent la même base : seul l'arbre d'où l'on vient est coché.

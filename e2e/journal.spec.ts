@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
-import { chooseFile, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, createTree, forbidOutsideRequests, openScreen, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -21,7 +21,7 @@ const lineage = file(
   ...person('I5', 'Rose /Témoin/', '1834'), place('Testigny'), '1 SEX F',
   '0 @F1@ FAM', '1 HUSB @I2@', '1 WIFE @I3@', '1 CHIL @I1@', '1 CHIL @I5@', '1 MARR', '2 DATE 7 JAN 1830', place('Testigny'),
 )
-const nextActs = (page: Page) => page.getByRole('list', { name: 'Prochains actes à trouver' }).locator(':scope > li')
+const nextActs = (page: Page) => page.getByRole('list', { name: /prochains? actes? à trouver/i }).locator(':scope > li')
 const missing = (page: Page) => page.getByRole('region', { name: 'Actes manquants' }).getByRole('list').first().locator(':scope > li')
 const readings = (page: Page) => page.getByRole('list', { name: 'Journal de recherche' }).locator(':scope > li')
 const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Recherche en archives' }).getByRole('link', { name })
@@ -50,9 +50,9 @@ test('noter un registre lu pour rien : l’appli n’y renvoie plus', async ({ p
   await shot(page, 'noter', false)
   await editor(page).getByRole('button', { name: 'Enregistrer' }).click()
   await expect(page.getByText('Registre noté dans le journal', { exact: true })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Prochains actes à trouver' })).not.toContainText('Acte de mariage')
+  await expect(page.getByRole('region', { name: 'Le prochain acte à trouver' })).not.toContainText('Acte de mariage')
 
-  await page.getByRole('link', { name: 'Journal', exact: true }).click()
+  await openScreen(page, 'Journal')
   await expect(readings(page)).toHaveCount(1)
   await expect(readings(page)).toContainText(/Rien trouvé.*Testigny, France.*3 E 12, vues 1 à 45.*Pierre Témoin.*Anne Fictif/s)
   await expectNoOverflow(page)
@@ -71,7 +71,7 @@ test('noter un registre lu pour rien : l’appli n’y renvoie plus', async ({ p
 
 test('registre à finir : saisie contrôlée, reste à lire, recherche', async ({ page }) => {
   await openTree(page, 'Journal')
-  await page.getByRole('link', { name: 'Journal', exact: true }).click()
+  await openScreen(page, 'Journal')
   await page.getByRole('button', { name: 'Noter un registre' }).click()
   await editor(page).getByRole('button', { name: 'Enregistrer' }).click()
   await expect(editor(page)).toContainText('Choisis ce que contient ce registre.')
@@ -116,7 +116,7 @@ test('registre à finir : saisie contrôlée, reste à lire, recherche', async (
 
 test('actes manquants : tout l’arbre, filtres et classements', async ({ page }) => {
   await openTree(page, 'Actes manquants')
-  await page.getByRole('link', { name: 'Actes manquants' }).click()
+  await openScreen(page, 'Actes manquants')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Actes manquants')
   // Rose n'est pas une ancêtre : elle est là quand même.
   await expect(missing(page).filter({ hasText: 'Rose Témoin' })).not.toHaveCount(0)
@@ -169,7 +169,7 @@ test('50 000 individus : les actes manquants restent fluides', async ({ page }) 
   await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
   await screens.getByRole('link', { name: 'Accueil' }).click()
   const start = Date.now()
-  await page.getByRole('link', { name: 'Actes manquants' }).click()
+  await openScreen(page, 'Actes manquants')
   await expect(missing(page)).toHaveCount(60, { timeout: 60_000 })
   const opened = Date.now() - start
   const typing = Date.now()

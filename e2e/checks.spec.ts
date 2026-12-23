@@ -31,14 +31,14 @@ async function openTree(page: Page, label: string) {
   await createTree(page, treeName(label))
   await chooseFile(page, wrong)
   await page.getByRole('button', { name: /Jean Témoin/ }).click()
-  await expect(page.getByRole('region', { name: 'Incohérences' })).toContainText('1 point impossible et 1 cas rare à vérifier.')
+  await expect(page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Incohérences/ })).toContainText('1 point impossible et 1 cas rare')
 }
 
 test('un point à la fois : corriger une date, juger normal, annuler', async ({ page }) => {
   await openTree(page, 'Incohérences')
-  await page.getByRole('region', { name: 'Incohérences' }).scrollIntoViewIfNeeded()
+  await page.getByRole('region', { name: 'À faire' }).scrollIntoViewIfNeeded()
   await shot(page, 'accueil')
-  await page.getByRole('link', { name: 'Vérifier un par un' }).click()
+  await page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Incohérences/ }).click()
   await expect(page.getByRole('status').filter({ hasText: '1 sur 2' })).toBeVisible()
   await expect(card(page)).toContainText('Fait daté après le décès')
   await expect(card(page)).toContainText('Impossible')
@@ -81,7 +81,7 @@ test('un point à la fois : corriger une date, juger normal, annuler', async ({ 
 
 test('depuis une fiche, et avec d’autres seuils', async ({ page }) => {
   await openTree(page, 'Seuils')
-  await page.getByRole('region', { name: 'Incohérences' }).getByRole('link').click()
+  await page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Incohérences/ }).click()
   await page.getByRole('button', { name: 'Suivant' }).click()
   await facts(page).nth(1).getByRole('link', { name: 'Rose Témoin' }).click()
   const own = page.getByRole('region', { name: 'À vérifier' })

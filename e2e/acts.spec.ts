@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, witnesses } from '../tests/support/family.ts'
-import { addToSheet, chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
+import { addToSheet, chooseFile, counter, createTree, forbidOutsideRequests, onSheet, onTree, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -54,7 +54,7 @@ const choose = async (page: Page, label: string | RegExp, option: string | RegEx
 
 test('déposer des images, en saisir une avec les personnes citées, puis la relire', async ({ page }) => {
   await openTree(page, 'Actes')
-  await page.getByRole('link', { name: 'Voir les actes' }).click()
+  await onTree(page, 'Voir les actes')
   await expect(main(page)).toContainText('Aucun acte pour l’instant')
   await pick(page, 'Déposer des images', [await register(page, 'deces-1850.png', 'Décès, 1850'), await register(page, 'mariage-1812.png', 'Mariages, 1812')])
   await expect(main(page).getByRole('listitem')).toHaveCount(2)
@@ -172,7 +172,7 @@ test('garder deux dates contradictoires côte à côte, et préférer l’une', 
 
 test('saisir un mariage avec les parents des deux époux', async ({ page }) => {
   await openTree(page, 'Mariage')
-  await page.getByRole('link', { name: 'Saisir un acte' }).click()
+  await onTree(page, 'Saisir un acte')
   await choose(page, 'Sorte d’acte', 'Mariage')
   await page.getByRole('combobox', { name: 'Premier époux ou épouse' }).fill('jean')
   await page.getByRole('option', { name: /^Jean Témoin/ }).click()
@@ -205,7 +205,7 @@ const placeOf = async (page: Page) => {
 
 test('lire un acte en le glissant, sans faire défiler', async ({ page, isMobile }) => {
   await openTree(page, 'Lecture')
-  await page.getByRole('link', { name: 'Voir les actes' }).click()
+  await onTree(page, 'Voir les actes')
   await pick(page, 'Déposer des images', [await register(page, 'registre.png', 'Décès, 1850')])
   await main(page).getByRole('link', { name: /registre/ }).click()
   const zone = page.getByRole('group', { name: 'Image de l’acte, à glisser et à zoomer' })

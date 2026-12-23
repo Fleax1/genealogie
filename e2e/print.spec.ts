@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { file } from '../tests/support/family.ts'
 import { readPdf } from '../tests/support/pdf.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, onTree, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => {
   forbidOutsideRequests(page, baseURL)
@@ -57,7 +57,7 @@ test('imprimer une fiche, une famille et une liste d’ascendance', async ({ pag
   await expect(counter(page, 'Individus')).toHaveText('8')
   await page.getByLabel('Chercher une personne').fill('jean')
   await page.getByRole('button', { name: /Jean Baptiste Témoin/ }).click()
-  await page.getByRole('link', { name: 'Ouvrir la fiche' }).click()
+  await page.getByRole('region', { name: /Individu racine/ }).getByRole('link').click()
   await onSheet(page, 'Imprimer')
 
   // L'aperçu arrive seul, et c'est le PDF lui-même.
@@ -105,7 +105,7 @@ test('imprimer un arbre dessiné, de la page à l’affiche', async ({ page }) =
   await createTree(page, treeName('Affiche'))
   await chooseFile(page, tree)
   await expect(counter(page, 'Individus')).toHaveText('8')
-  await page.getByRole('link', { name: 'Imprimer' }).click()
+  await onTree(page, 'Imprimer')
   await page.getByLabel('Chercher une personne').fill('paul')
   await page.getByRole('button', { name: /Paul Témoin/ }).click()
 
@@ -158,7 +158,7 @@ test('imprimer un lien de parenté, les statistiques et les lacunes', async ({ p
   const home = page.url()
 
   // Le lien se choisit aussi depuis la page « Imprimer ».
-  await page.getByRole('link', { name: 'Imprimer' }).click()
+  await onTree(page, 'Imprimer')
   await page.getByLabel('Chercher une personne').fill('paul')
   await page.getByRole('button', { name: /Paul Témoin/ }).click()
   await page.getByRole('radio', { name: /Lien de parenté/ }).click()
@@ -218,7 +218,7 @@ test('faire un livre de famille, avec un titre et un mot pour commencer', async 
   await createTree(page, treeName('Livre'))
   await chooseFile(page, tree)
   await expect(counter(page, 'Individus')).toHaveText('8')
-  await page.getByRole('link', { name: 'Imprimer' }).click()
+  await onTree(page, 'Imprimer')
   await page.getByLabel('Chercher une personne').fill('paul')
   await page.getByRole('button', { name: /Paul Témoin/ }).click()
 

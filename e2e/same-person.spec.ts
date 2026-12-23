@@ -87,7 +87,7 @@ test('une personne à la fois : relier, retrouver le lien des deux côtés, dél
 
 test('deux personnes différentes : la paire part, et se retrouve', async ({ page }) => {
   await openTrees(page, 'Refus')
-  await page.getByRole('link', { name: 'Comparer mes arbres' }).click()
+  await openScreen(page, 'Autres arbres')
   await expect(counter(page, 'sur 3')).toBeVisible()
   while (!(await card(page).textContent())?.includes('Rose Exemple')) await page.getByRole('button', { name: 'Suivant' }).click()
   await page.getByRole('button', { name: 'Deux personnes', exact: true }).click()

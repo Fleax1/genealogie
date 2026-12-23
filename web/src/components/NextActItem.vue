@@ -9,7 +9,7 @@ import ActToFind from './ActToFind.vue'
 import PersonLink from './PersonLink.vue'
 
 /** Un ancêtre dont un parent manque, et l'acte à chercher d'abord. */
-const props = defineProps<{ tree: LoadedTree; row: FrontRow; canEnter: boolean; canDrop: boolean; /** Le journal et les énigmes sont à lui. */ canNote: boolean; /** Montre aussi les actes à essayer ensuite. */ isFull?: boolean }>()
+const props = defineProps<{ tree: LoadedTree; row: FrontRow; canEnter: boolean; canDrop: boolean; /** Le journal et les énigmes sont à lui. */ canNote: boolean; /** Montre aussi les actes à essayer ensuite. */ isFull?: boolean; /** Dans une colonne étroite, tout s'empile. */ isNarrow?: boolean }>()
 defineEmits<{ drop: []; note: [act: NextAct] }>()
 const { colorOf } = useBranchColors()
 
@@ -23,7 +23,7 @@ const color = computed(() => colorOf(branchOf(props.row.sosa[0]!)))
 <template>
   <li class="flex gap-3 py-4 first:pt-0 last:pb-0">
     <span class="w-1 shrink-0 rounded-full" :style="{ background: color ?? 'var(--ui-border-accented)' }" aria-hidden="true" />
-    <div class="grid min-w-0 flex-1 gap-x-6 gap-y-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
+    <div class="grid min-w-0 flex-1 gap-x-6 gap-y-3" :class="!isNarrow && 'sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]'">
       <div class="min-w-0">
         <p class="text-xs font-medium text-muted tabular-nums">{{ formatSosa(row.sosa) }}</p>
         <p class="break-words"><PersonLink :tree="tree" :person-id="row.id" /></p>
@@ -40,7 +40,7 @@ const color = computed(() => colorOf(branchOf(props.row.sosa[0]!)))
           <p v-if="row.searched" class="mt-1 text-muted">Déjà cherché sans succès : {{ brief(row.searched) }}.</p>
         </template>
       </div>
-      <div class="flex items-start gap-1 sm:justify-end">
+      <div class="flex items-start gap-1" :class="!isNarrow && 'sm:justify-end'">
         <UButton v-if="canEnter" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="entryOf(tree.treeId, row.id, act)">Saisir l’acte</UButton>
         <UButton v-if="canNote && act" color="neutral" variant="ghost" icon="i-lucide-notebook-pen" aria-label="Noter un registre lu" title="Noter un registre lu" @click="$emit('note', act)" />
         <UButton v-if="canNote" color="neutral" variant="ghost" icon="i-lucide-puzzle" aria-label="Ouvrir une énigme" title="Ouvrir une énigme" :to="{ name: 'cases', params: { treeId: tree.treeId }, query: { personne: row.id, cherche: row.wanted.join(',') } }" />

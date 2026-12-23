@@ -7,7 +7,7 @@ import type { SearchablePerson } from '../../../core/search.ts'
 import PersonDisc from './PersonDisc.vue'
 
 /** Une personne dans une liste : la toucher ouvre sa fiche. */
-const props = defineProps<{ treeId: number; person: SearchablePerson; role?: string; sosa?: string | undefined; /** Personne ou lien seulement proposés. */ isDraft?: boolean }>()
+const props = defineProps<{ treeId: number; person: SearchablePerson; role?: string; sosa?: string | undefined; /** Personne ou lien seulement proposés. */ isDraft?: boolean; /** Commune, après les années. */ place?: string; /** Dans une liste rangée par nom. */ hasBoldSurname?: boolean }>()
 defineEmits<{ review: [] }>()
 /** Sans fiche à ouvrir, elle montre sa proposition. */
 const hasSheet = computed(() => !isDraftId(props.person.id))
@@ -23,8 +23,8 @@ const hasSheet = computed(() => !isDraftId(props.person.id))
     <!-- Le rôle se lit d'abord, et s'affiche sous le nom. -->
     <span class="flex min-w-0 flex-1 flex-wrap text-sm text-muted">
       <span v-if="role" class="order-2">{{ role }}<template v-if="isDraft">, proposition</template><template v-if="person.life">,&nbsp;</template></span>
-      <span class="order-1 w-full text-base font-medium break-words text-highlighted group-hover:text-primary">{{ displayName(person) }}</span>
-      <span v-if="person.life" class="order-3 tabular-nums">{{ person.life }}</span>
+      <span class="order-1 w-full text-base font-medium break-words text-highlighted group-hover:text-primary"><template v-if="hasBoldSurname && person.surname"><span class="font-normal">{{ `${person.given} ` }}</span><span class="font-semibold">{{ person.surname }}</span></template><template v-else>{{ displayName(person) }}</template></span>
+      <span v-if="person.life || place" class="order-3 tabular-nums">{{ [person.life, place].filter(Boolean).join(', ') }}</span>
     </span>
     <span v-if="sosa" class="shrink-0 text-sm text-muted tabular-nums">{{ sosa }}</span>
   </component>

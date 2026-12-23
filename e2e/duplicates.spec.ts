@@ -32,14 +32,14 @@ async function openTree(page: Page, label: string) {
   await createTree(page, treeName(label))
   await chooseFile(page, twice)
   await page.getByRole('button', { name: /Marc Témoin/ }).click()
-  await expect(page.getByRole('region', { name: 'Doublons' })).toContainText('à comparer.')
+  await expect(page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Doublons/ })).toBeVisible()
 }
 
 test('un doublon à la fois : comparer, choisir, fusionner, annuler', async ({ page }) => {
   await openTree(page, 'Doublons')
-  await page.getByRole('region', { name: 'Doublons' }).scrollIntoViewIfNeeded()
+  await page.getByRole('region', { name: 'À faire' }).scrollIntoViewIfNeeded()
   await shot(page, 'accueil')
-  await page.getByRole('region', { name: 'Doublons' }).getByRole('link').click()
+  await page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Doublons/ }).click()
   await expect(counter(page, '1 sur 2')).toBeVisible()
   await expect(card(page)).toContainText('Nés le même jour')
   await expect(card(page).getByRole('region')).toContainText([/Pierre Témoin, Anne Fictif/, /Lise Modèle.*Marc Témoin/s])
@@ -69,7 +69,7 @@ test('un doublon à la fois : comparer, choisir, fusionner, annuler', async ({ p
 
 test('deux personnes différentes : la paire part, et se retrouve', async ({ page }) => {
   await openTree(page, 'Homonymes')
-  await page.getByRole('region', { name: 'Doublons' }).getByRole('link').click()
+  await page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Doublons/ }).click()
   await page.getByRole('button', { name: 'Suivant' }).click()
   await expect(card(page)).toContainText('Rose Exemple')
   await page.getByRole('button', { name: 'Deux personnes', exact: true }).click()
@@ -86,7 +86,7 @@ test('deux personnes différentes : la paire part, et se retrouve', async ({ pag
 
 test('depuis une fiche, puis dans l’historique', async ({ page }) => {
   await openTree(page, 'Depuis une fiche')
-  await page.getByRole('region', { name: 'Doublons' }).getByRole('link').click()
+  await page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Doublons/ }).click()
   await card(page).getByRole('link', { name: 'Jean Témoin' }).first().click()
   await expect(page.getByRole('button', { name: 'Retour aux doublons' })).toBeVisible()
   const own = page.getByRole('region', { name: 'Doublon possible' })

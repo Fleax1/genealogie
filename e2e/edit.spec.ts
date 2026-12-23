@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, witnesses } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, onTree, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -149,7 +149,7 @@ test('un réimport garde les modifications, sans pouvoir annuler celles d’avan
   await expect(title(page)).toHaveText('Gaspard Témoin')
 
   await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name: 'Accueil' }).click()
-  await page.getByRole('link', { name: 'Mettre à jour avec un fichier' }).click()
+  await onTree(page, 'Mettre à jour avec un fichier')
   await chooseFile(page, file(...witnesses, '0 @S1@ SOUR', '1 TITL Registre fictif'))
   await expect(page.getByText('1 fiche modifiée dans l’appli')).toBeVisible()
   await expectNoOverflow(page)
@@ -160,7 +160,7 @@ test('un réimport garde les modifications, sans pouvoir annuler celles d’avan
   await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name: 'Accueil' }).click()
 
   // L'historique reste lisible, sans retour arrière possible.
-  await page.getByRole('link', { name: 'Historique' }).click()
+  await onTree(page, 'Historique')
   await expect(page.getByRole('insertion').getByText('Gaspard')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0)
 })

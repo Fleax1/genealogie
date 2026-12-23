@@ -77,7 +77,7 @@ export const chooseGenerations = (page: Page, name: string) =>
     await expect(page.locator('[role=listbox]')).toHaveCount(0)
   })
 
-/** Une action de la fiche ouverte, rangée derrière « … » ou « Ajouter » : panneau sur téléphone, menu sur ordinateur. */
+/** Une action rangée derrière un bouton (« … », « Ajouter », « Gérer l’arbre ») : panneau sur téléphone, menu sur ordinateur. */
 async function openActions(page: Page, button: string) {
   await page.getByRole('button', { name: button, exact: true }).click()
   const list = page.getByRole(isPhone(page) ? 'dialog' : 'menu')
@@ -86,10 +86,16 @@ async function openActions(page: Page, button: string) {
 }
 export const onSheet = async (page: Page, name: string) => (await openActions(page, 'Toutes les actions')).getByText(name, { exact: true }).click()
 export const addToSheet = async (page: Page, name: string) => (await openActions(page, 'Ajouter')).getByText(name, { exact: true }).click()
-export async function expectNotOnSheet(page: Page, name: RegExp) {
-  const list = await openActions(page, 'Toutes les actions')
-  await expect(list.getByText('Lien avec une autre personne')).toBeVisible()
+export const onTree = async (page: Page, name: string) => (await openActions(page, 'Gérer l’arbre')).getByText(name, { exact: true }).click()
+async function expectAbsent(page: Page, button: string, name: RegExp) {
+  const list = await openActions(page, button)
   await expect(list.getByText(name)).toHaveCount(0)
   await page.keyboard.press('Escape')
   await expect(list).toHaveCount(0)
+}
+export const expectNotOnSheet = (page: Page, name: RegExp) => expectAbsent(page, 'Toutes les actions', name)
+/** Sans aucune action permise, le bouton lui-même est absent. */
+export async function expectNotOnTree(page: Page, name: RegExp) {
+  await expect(page.getByRole('region', { name: 'L’arbre' })).toBeVisible()
+  if (await page.getByRole('button', { name: 'Gérer l’arbre' }).count()) await expectAbsent(page, 'Gérer l’arbre', name)
 }

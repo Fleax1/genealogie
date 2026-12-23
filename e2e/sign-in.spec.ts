@@ -9,7 +9,7 @@ import { branchArchive, OUTSIDE } from '../tests/support/branch.ts'
 import { file, witnesses } from '../tests/support/family.ts'
 import { livingArchive, REVEALING } from '../tests/support/living.ts'
 import { ONLINE_ENV, ONLINE_URL, signInGuest } from './online.ts'
-import { chooseFile, createTree, expectNotOnSheet, openScreen } from './support.ts'
+import { chooseFile, createTree, expectNotOnSheet, expectNotOnTree, onTree, openScreen } from './support.ts'
 import { expectPosition, openProposal } from './claude-tree.ts'
 
 // Une seconde instance, réglée comme en ligne. BASE_URL vise une application déjà lancée : sans objet ici.
@@ -165,7 +165,7 @@ test('partager une seule branche : l’invité ne reçoit rien du reste, et le p
   await chooseFile(page, branchArchive, 'branches.gdz')
   await expect(page.getByText('Rapport d’import')).toBeVisible()
   await page.getByRole('button', { name: /^Choisir/ }).or(page.getByRole('button', { name: 'Octave Témoin' })).first().click()
-  await page.getByRole('link', { name: 'Partager' }).click()
+  await onTree(page, 'Partager')
 
   await expect(page.getByRole('radio', { name: 'Tout l’arbre' })).toBeChecked()
   await page.getByLabel('Adresse de son compte Google').fill('branche@example.com')
@@ -195,7 +195,7 @@ test('partager une seule branche : l’invité ne reçoit rien du reste, et le p
   await guest.getByRole('link', { name: /Arbre à branches/ }).click()
   await expect(guest.getByText('Une branche de cet arbre est partagée avec toi.')).toBeVisible()
   await expect(guest.getByText('La branche part de')).toBeVisible()
-  await expect(guest.getByRole('link', { name: 'Voir les actes' })).toHaveCount(0)
+  await expectNotOnTree(guest, /Voir les actes|Partager|Historique/)
   await checkBothSizes(guest, 'invite-branche')
   const treeUrl = guest.url()
   await guest.getByRole('link', { name: 'Personnes', exact: true }).click()
@@ -235,7 +235,7 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await expect(page.getByText('Rapport d’import')).toBeVisible()
   await page.getByRole('button', { name: /^Choisir/ }).or(page.getByRole('button', { name: 'Paul Témoin' })).first().click()
   await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
-  await page.getByRole('link', { name: 'Partager' }).click()
+  await onTree(page, 'Partager')
 
   // Par défaut : lecture seule, personnes vivantes visibles.
   await expect(page.getByText('Personne d’autre que toi ne voit cet arbre.')).toBeVisible()
@@ -256,8 +256,8 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await checkBothSizes(guest, 'invite-accueil')
   await guest.getByRole('link', { name: /Arbre à partager/ }).click()
   await expect(guest.getByText('Cet arbre est partagé avec toi.')).toBeVisible()
-  for (const name of ['Modifier', 'Supprimer', 'Changer de racine']) await expect(guest.getByRole('button', { name })).toHaveCount(0)
-  for (const name of ['Partager', 'Mettre à jour avec un fichier']) await expect(guest.getByRole('link', { name })).toHaveCount(0)
+  await expect(guest.getByRole('button', { name: 'Changer de racine' })).toHaveCount(0)
+  await expectNotOnTree(guest, /Partager|Nom et couleur|Supprimer|Mettre à jour|Historique|Claude/)
   await expect(guest.getByText('Léa Témoin').first()).toBeVisible()
   await checkBothSizes(guest, 'invite-arbre')
   const treeUrl = guest.url()
@@ -282,7 +282,7 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await expect(guest.getByText('Les informations des personnes vivantes sont masquées.')).toBeVisible()
   await expect(guest.getByText('Certaines informations ne sont pas montrées')).toBeVisible()
   await checkBothSizes(guest, 'invite-arbre-masque')
-  await guest.getByRole('link', { name: 'Télécharger l’arbre' }).click()
+  await onTree(guest, 'Télécharger l’arbre')
   await expect(guest.getByText('les personnes vivantes apparaissent dans le fichier sous le nom')).toBeVisible()
   await guest.getByRole('radio', { name: /^GEDCOM 7/ }).click()
   await guest.getByRole('button', { name: 'Préparer le fichier' }).click()
@@ -301,7 +301,7 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await expect(takes).not.toBeChecked()
   await guest.goto(treeUrl)
   await expect(guest.getByText('Les informations des personnes vivantes sont masquées.')).toBeVisible()
-  await expect(guest.getByRole('link', { name: 'Télécharger l’arbre' })).toHaveCount(0)
+  await expectNotOnTree(guest, /Télécharger|Imprimer/)
   await guest.goto(`${treeUrl}/export`)
   await expect(guest.getByRole('heading', { name: 'Le téléchargement n’est pas ouvert pour toi' })).toBeVisible()
   await guest.goto(treeUrl)
@@ -382,7 +382,7 @@ test('un proche propose, corrige et retire ; le propriétaire valide et refuse',
   await chooseFile(page, file(...witnesses, '0 @S1@ SOUR', '1 TITL Mariages de Testigny, 1765'))
   await expect(page.getByText('Choisis la personne dont tu remontes')).toBeVisible()
   const treeUrl = page.url()
-  await page.getByRole('link', { name: 'Partager' }).click()
+  await onTree(page, 'Partager')
   await page.getByLabel('Adresse de son compte Google').fill('cousin@example.com')
   await page.getByRole('radio', { name: /^Contribution/ }).click()
   await checkBothSizes(page, 'partager-contribution')
@@ -463,8 +463,8 @@ test('un proche propose, corrige et retire ; le propriétaire valide et refuse',
 
   // Le propriétaire les trouve dans la file, avec l'adresse de qui les a faites.
   await page.goto(treeUrl)
-  await expect(page.getByRole('region', { name: 'Propositions', exact: true })).toContainText('4 propositions attendent ta décision')
-  await page.getByRole('link', { name: 'Voir les propositions' }).click()
+  await expect(page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /^4 ?Propositions/ })).toBeVisible()
+  await page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Propositions/ }).click()
   await expect(page.getByText('Propositions de cousin@example.com')).toBeVisible()
   await expectPosition(page, '1 sur 4')
   const card = (title: string) => page.getByRole('article', { name: title, exact: true })

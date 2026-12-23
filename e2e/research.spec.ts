@@ -34,21 +34,20 @@ async function openTree(page: Page, label: string) {
 
 test('accueil : les ancêtres à remonter, et l’acte à saisir', async ({ page }) => {
   await openTree(page, 'Prochains actes')
-  await expect(page.getByRole('region', { name: 'Prochains actes à trouver' })).toContainText('3 ancêtres directs ont un parent inconnu')
-  await expect(list(page)).toHaveCount(3)
-  await expect(list(page).nth(0)).toContainText(/Sosa 2\s*Pierre Témoin.*Parents inconnus.*Acte de mariage avec Anne Fictif.*7 janvier 1830.*Testigny, France/s)
-  await expect(list(page).nth(1)).toContainText(/Sosa 3\s*Anne Fictif.*Mère inconnue.*Acte de naissance.*4 mai 1805.*Bourg-Modèle, France/s)
-  await expect(list(page).nth(2)).toContainText(/Sosa 6\s*Luc Fictif.*Lieu inconnu\. Commence par Bourg-Modèle, France\s*\(naissance de son enfant Anne Fictif\)/s)
+  await expect(page.getByRole('region', { name: 'À faire' }).getByRole('link', { name: /Ancêtres à remonter/ })).toContainText('3')
+  const next = page.getByRole('list', { name: 'Le prochain acte à trouver' }).locator(':scope > li')
+  await expect(next).toHaveCount(1)
+  await expect(next).toContainText(/Sosa 2\s*Pierre Témoin.*Parents inconnus.*Acte de mariage avec Anne Fictif.*7 janvier 1830.*Testigny, France/s)
   await expectNoOverflow(page)
   await shot(page, 'accueil')
 
-  await list(page).nth(0).getByRole('link', { name: 'Saisir l’acte' }).click()
+  await next.getByRole('link', { name: 'Saisir l’acte' }).click()
   await expect(page.getByRole('combobox', { name: 'Sorte d’acte' })).toContainText('Mariage')
   await expect(page.getByRole('main')).toContainText('Pierre Témoin')
   await expect(page.getByRole('main')).toContainText('Anne Fictif')
   // Rien n'est encore saisi : quitter ne demande rien.
   await page.goBack()
-  await expect(list(page)).toHaveCount(3)
+  await expect(next).toHaveCount(1)
 })
 
 test('page complète : filtres, période expliquée et ancêtre écarté', async ({ page }) => {
@@ -56,6 +55,9 @@ test('page complète : filtres, période expliquée et ancêtre écarté', async
   await page.getByRole('link', { name: 'Voir toute la liste' }).click()
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Prochains actes à trouver')
   await expect(list(page)).toHaveCount(3)
+  await expect(list(page).nth(0)).toContainText(/Sosa 2\s*Pierre Témoin.*Parents inconnus.*Acte de mariage avec Anne Fictif.*7 janvier 1830.*Testigny, France/s)
+  await expect(list(page).nth(1)).toContainText(/Sosa 3\s*Anne Fictif.*Mère inconnue.*Acte de naissance.*4 mai 1805.*Bourg-Modèle, France/s)
+  await expect(list(page).nth(2)).toContainText(/Sosa 6\s*Luc Fictif.*Lieu inconnu\. Commence par Bourg-Modèle, France\s*\(naissance de son enfant Anne Fictif\)/s)
   await expect(list(page).nth(0)).toContainText('Ensuite : acte de naissance, vers 1800')
   await expectNoOverflow(page)
   await shot(page, 'liste')

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
 import { openProposal, prepare } from './claude-tree.ts'
-import { chooseFile, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
+import { chooseFile, createTree, forbidOutsideRequests, onSheet, openScreen, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -45,7 +45,7 @@ test('résoudre une énigme : hypothèses, indices pour et contre, registres, pa
   const home = page.url()
 
   // Depuis un ancêtre à remonter, la question et la personne sont déjà là.
-  const next = page.getByRole('list', { name: 'Prochains actes à trouver' }).locator(':scope > li').filter({ hasText: 'Pierre Témoin' })
+  const next = page.getByRole('list', { name: /prochains? actes? à trouver/i }).locator(':scope > li').filter({ hasText: 'Pierre Témoin' })
   await next.getByRole('link', { name: 'Ouvrir une énigme' }).click()
   await expect(editor(page).getByLabel('Question')).toHaveValue('Qui sont les parents de Pierre Témoin ?')
   await expect(editor(page).getByRole('list', { name: 'Personnes concernées' })).toContainText('Pierre Témoin')
@@ -124,7 +124,7 @@ test('résoudre une énigme : hypothèses, indices pour et contre, registres, pa
 
 test('deux fenêtres : la version la plus récente n’est pas écrasée', async ({ page }) => {
   await openTree(page, 'Énigme à deux')
-  await page.getByRole('link', { name: 'Énigmes' }).click()
+  await openScreen(page, 'Énigmes')
   await page.getByRole('button', { name: 'Nouvelle énigme' }).click()
   await editor(page).getByLabel('Question').fill('D’où vient cette famille ?')
   await saveEditor(page)
