@@ -1,5 +1,6 @@
 import { expect } from 'vitest'
 import { applyActEdit, type ActEdit, type ActStore } from '../../core/act-entry.ts'
+import type { CopyTarget } from '../../core/copy-people.ts'
 import { familyLinks, indexRecords } from '../../core/gedcom/family-links.ts'
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { applyRelativeEdit, type RecordDraft, type RelativeEdit } from '../../core/relatives.ts'
@@ -20,7 +21,7 @@ export class MemoryTree {
   links() {
     return familyLinks(indexRecords([...this.records.values()]).byId).map(({ family: familyXref, individual, role }) => ({ family: this.idOf(familyXref)!, individual: this.idOf(individual)!, role }))
   }
-  store(): ActStore {
+  store(): ActStore & CopyTarget {
     const text = (one: GedcomStructure) => JSON.stringify(one)
     return {
       read: (id) => this.records.get(id),
@@ -32,6 +33,7 @@ export class MemoryTree {
       citing: (xref) => [...this.records].filter(([, one]) => text(one).includes(`"pointer":"${xref}"`)).map(([id]) => id),
       photoOf: (xref) => this.photos.get(xref),
       isLiving: (id) => this.living.has(id),
+      ofKind: (tag) => [...this.records].flatMap(([id, one]) => (one.tag === tag ? [{ id, structure: one }] : [])),
       repositories: () => [...this.records.values()].flatMap((one) => (one.tag === 'REPO' ? [{ xref: one.xref!, name: childOf(one, 'NAME')?.payload ?? '' }] : [])),
     }
   }

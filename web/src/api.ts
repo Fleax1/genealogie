@@ -9,6 +9,7 @@ import type { RecordEdit } from '../../core/edit.ts'
 import type { Position } from '../../core/gazetteer.ts'
 import type { ClaudeLink, ClaudeLinkInput, ClaudeTreeAccess, NewClaudeLink } from '../../core/claude-link.ts'
 import type { Pair } from '../../core/duplicates.ts'
+import type { CopyInput, CopyPreview } from '../../core/copy-people.ts'
 import type { MergeEdit, MergePreview } from '../../core/merge-people.ts'
 import type { CheckException, Checks, Limits } from '../../core/checks.ts'
 import type { ExportFormat } from '../../core/gedcom/export.ts'
@@ -120,6 +121,9 @@ export const api = {
   markDistinct: (treeId: number, personIds: Pair, isDistinct: boolean) => call<{ distinct: Pair[] }>('POST', `/trees/${treeId}/duplicates`, { personIds, isDistinct }),
   readMerge: (treeId: number, keptId: number, otherId: number) => call<MergePreview>('GET', `/trees/${treeId}/merges/${keptId}/${otherId}`),
   mergePeople: (treeId: number, version: string, edit: MergeEdit) => call<EditAnswer>('POST', `/trees/${treeId}/merges`, { version, ...edit }),
+  /** `treeId` : l'arbre d'où l'on copie. La réponse d'une copie parle de l'autre. */
+  previewCopy: (treeId: number, input: CopyInput) => call<CopyPreview>('POST', `/trees/${treeId}/copies/preview`, input),
+  copyPeople: (treeId: number, input: CopyInput) => call<EditAnswer>('POST', `/trees/${treeId}/copies`, input),
   readChecks: (treeId: number) => call<Checks>('GET', `/trees/${treeId}/checks`),
   markCheck: (treeId: number, { rule, personIds, print }: CheckException, isNormal: boolean) => call<Checks>('POST', `/trees/${treeId}/checks`, { rule, personIds, print, isNormal }),
   saveCheckLimits: (treeId: number, limits: Limits) => call<Checks>('PUT', `/trees/${treeId}/checks/limits`, limits),

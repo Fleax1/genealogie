@@ -50,6 +50,8 @@ function compareAcross(otherId: number) {
 const mayModify = computed(() => summary.value && canModify(summary.value.access))
 const mayPropose = computed(() => summary.value && canPropose(summary.value.access))
 const hasPlaces = computed(() => tree.value && lifePath(tree.value, personId.value).length > 0)
+/** Un autre arbre à soi, même vide, peut recevoir une copie. */
+const mayCopy = computed(() => summary.value && isOwner(summary.value.access) && trees.value.some((one) => one.id !== treeId && isOwner(one.access)))
 const isRoot = computed(() => summary.value?.root?.id === personId.value)
 
 /** Écran d'où l'on vient, quand c'est une autre fiche ou la liste de cet arbre. */
@@ -64,6 +66,7 @@ const previous = computed(() => {
     const from = name === 'person' ? trees.value.find(({ id }) => id === Number(params.treeId)) : undefined
     return from && `Retour à l’arbre « ${from.name} »`
   }
+  if (name === 'copy') return 'Retour à la copie'
   if (name === 'people') return 'Retour à la liste'
   if (name === 'missing') return 'Retour aux informations manquantes'
   if (name === 'checks') return 'Retour aux incohérences'
@@ -130,6 +133,7 @@ watchEffect(() => {
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
           <UButton v-if="mayModify && tree.people.length > 1 && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-merge" @click="isMerging = true">Fusionner avec…</UButton>
           <UButton v-if="others.length > 0 && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-link-2" @click="isLinking = true">Relier à un autre arbre…</UButton>
+          <UButton v-if="mayCopy" color="neutral" variant="subtle" icon="i-lucide-copy-plus" :to="{ name: 'copy', params: { treeId, personId } }">Copier vers un autre arbre…</UButton>
           <UButton v-if="mayModify" color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer la fiche</UButton>
         </div>
         <UAlert v-if="kept && !kept.has(personId)" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-list-filter" description="Cette personne est hors du filtre « Ancêtres directs ». Sa fiche reste consultable." />

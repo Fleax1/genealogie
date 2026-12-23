@@ -10,6 +10,7 @@ import ClaudePage from './pages/ClaudePage.vue'
 import CasePage from './pages/CasePage.vue'
 import CasesPage from './pages/CasesPage.vue'
 import ChecksPage from './pages/ChecksPage.vue'
+import CopyPage from './pages/CopyPage.vue'
 import DescentPage from './pages/DescentPage.vue'
 import DuplicatesPage from './pages/DuplicatesPage.vue'
 import EmergencyPage from './pages/EmergencyPage.vue'
@@ -67,6 +68,7 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/carte', name: 'map', component: () => import('./pages/MapPage.vue'), meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/personnes', name: 'people', component: PeoplePage },
     { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)', name: 'person', component: PersonPage },
+    { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)/copie', name: 'copy', component: CopyPage },
     { path: '/arbres/:treeId(\\d+)/prochains-actes', name: 'research', component: ResearchPage },
     { path: '/arbres/:treeId(\\d+)/actes-manquants', name: 'missing-acts', component: MissingActsPage },
     { path: '/arbres/:treeId(\\d+)/journal', name: 'journal', component: JournalPage },

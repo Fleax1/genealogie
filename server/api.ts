@@ -13,6 +13,7 @@ import { readActEdit } from '../core/act-entry.ts'
 import { readCase } from '../core/cases.ts'
 import { readException, readLimits } from '../core/checks.ts'
 import { readPair } from '../core/duplicates.ts'
+import { readCopyInput, type CopyPreview } from '../core/copy-people.ts'
 import { EditError, isFields, isRank, readEdit, readLine, readText } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
 import { readReading } from '../core/journal.ts'
@@ -49,14 +50,15 @@ import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { PrinterBusy, type Printer } from './pdf/printer.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
-import { checkActFile, keepPhotos, MAX_ACT_SIZE, MAX_PHOTO_SIZE, PhotoError } from './photo-files.ts'
+import { checkActFile, keepCopies, keepPhotos, MAX_ACT_SIZE, MAX_PHOTO_SIZE, PhotoError } from './photo-files.ts'
 import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
+import { readCopy } from './trees/copies.ts'
 import { readMergePreview } from './trees/merges.ts'
 import { readLinks } from './trees/person-links.ts'
 import { countPending, readDrafts, readProposalFile, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
-import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readCases, readChecks, readCitations, readClaudeLinks, readContact, readDistinct, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readCases, readChecks, readCitations, readClaudeLinks, readContact, readDistinct, readDownloads, readJournal, readReport, readShares, readTree, readVersion } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
@@ -97,6 +99,7 @@ import {
   saveCheckLimits,
   saveContact,
   saveReading,
+  copyPeople,
   undoChange,
   updateTree,
   withdrawAccount,
@@ -543,11 +546,11 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
   })
 
   /** Réponse à une modification ou à une annulation. */
-  const answerEdit = (c: Context<{ Variables: Variables }>, outcome: EditOutcome, stale: string) => {
+  const answerEdit = (c: Context<{ Variables: Variables }>, outcome: EditOutcome, stale: string, scope = c.get('scope')) => {
     if (outcome.state === 'missing') return c.json({ error: 'Cette fiche n’est plus dans l’arbre.' }, 404)
     if (outcome.state === 'stale') return c.json({ error: stale }, 409)
     return c.json<EditAnswer>({
-      tree: summary(c.get('scope')),
+      tree: summary(scope),
       changeId: outcome.state === 'done' ? outcome.changeId : null,
       ...(outcome.state === 'done' && outcome.personId != null && { personId: outcome.personId }),
       ...(outcome.state === 'done' && outcome.actId !== undefined && { actId: outcome.actId }),
@@ -681,6 +684,34 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
     if (!other || !isOwner(other)) return c.json({ error: 'Cet arbre n’existe pas.' }, 404)
     const isDone = await whenFree(() => linkPeople(db, scope, change.personId, other, change.otherId, change.state))
     return isDone ? c.json(readLinks(db, scope, shields)) : c.json({ error: 'Une de ces personnes n’est plus dans son arbre.' }, 404)
+  })
+
+  // Copie vers un autre arbre. L'arbre de l'adresse est seulement lu : c'est l'autre qui change. Réservée au propriétaire des deux.
+  const readCopyRequest = async (c: Context<{ Variables: Variables }>) => {
+    const [scope, input] = [c.get('scope'), readCopyInput(await readJson(c))]
+    if (!input || input.otherTreeId === scope.treeId) return { refusal: c.json({ error: 'Cette copie n’est pas valide.' }, 400) }
+    const other = openTree(db, scope.userId, input.otherTreeId)
+    if (!other || !isOwner(other)) return { refusal: c.json({ error: 'Cet arbre n’existe pas.' }, 404) }
+    const job = jobs.get(other)
+    if (job && job.state !== 'failed') return { refusal: c.json({ error: 'Un import est en cours pour cet arbre. Termine-le ou annule-le avant d’y copier quelqu’un.' }, 409) }
+    const copy = await readCopy(db, dataDir, scope, other, input)
+    return copy ? { scope, other, input, copy } : { refusal: c.json({ error: 'Un des deux arbres a changé entre-temps. Relis ce qui sera copié, puis recommence.' }, 409) }
+  }
+  api.post('/trees/:treeId/copies/preview', async (c) => {
+    const request = await readCopyRequest(c)
+    return request.refusal ?? c.json<CopyPreview>(request.copy.preview)
+  })
+  api.post('/trees/:treeId/copies', refuseDuringImport, async (c) => {
+    const request = await readCopyRequest(c)
+    if (request.refusal) return request.refusal
+    const { scope, other, copy: { files: { files, nameFile } } } = request
+    let { input } = request
+    if (input.otherVersion === '') {
+      await jobs.startEmpty(other)
+      input = { ...input, otherVersion: readVersion(db, other) ?? '' }
+    }
+    const outcome = await keepCopies({ dataDir, treeId: other.treeId }, files, () => copyPeople(db, scope, other, input, nameFile), ({ state }) => state === 'done')
+    return answerEdit(c, outcome, 'Un des deux arbres a changé entre-temps. Relis ce qui sera copié, puis recommence.', other)
   })
 
   // Journal de recherche : privé, donc absent de GUEST_ROUTES. Chaque écriture rend le journal entier.

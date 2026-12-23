@@ -4,7 +4,7 @@ import { familyLinks, pedigreeOf, type FamilyLink } from '../../core/gedcom/fami
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { livingPeople } from '../../core/privacy.ts'
 import type { ActStore } from '../../core/act-entry.ts'
-import type { RecordKind } from '../../core/relatives.ts'
+import type { CopyTarget } from '../../core/copy-people.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { familyMembers, records } from '../db/schema.ts'
 import { findPhoto } from './photos.ts'
@@ -30,11 +30,11 @@ export const readRepositories = (tx: Pick<AppDatabase, 'select'>, { treeId }: Tr
     .where(and(eq(records.treeId, treeId), eq(records.kind, 'REPO'))).orderBy(asc(records.position)).all()
     .flatMap(({ xref, structure }) => (xref === null ? [] : [{ xref, name: childOf(structure, 'NAME')?.payload?.trim() ?? '' }]))
 
-export function openRecordStore(tx: Reader, scope: TreeScope): ActStore {
+export function openRecordStore(tx: Reader, scope: TreeScope): ActStore & CopyTarget {
   const { treeId } = scope
   const idOf = (xref: string) => findXref(tx, scope, xref)?.id
   /** « N » pour les fiches nées dans l'appli : le logiciel d'origine ne donnera pas le même identifiant à quelqu'un d'autre. */
-  const freeXref = (kind: RecordKind, id: number) => {
+  const freeXref = (kind: string, id: number) => {
     const base = `N${kind[0]}${id}`
     for (let rank = 1; ; rank++) {
       const xref = `@${rank === 1 ? base : `${base}X${rank}`}@`
@@ -63,6 +63,9 @@ export function openRecordStore(tx: Reader, scope: TreeScope): ActStore {
       tx.select({ id: records.id }).from(records)
         .where(and(eq(records.treeId, treeId), sql`instr(${records.structure}, ${`"pointer":${JSON.stringify(xref)}`}) > 0`))
         .orderBy(asc(records.position)).all().map(({ id }) => id),
+    ofKind: (tag) =>
+      tx.select({ id: records.id, structure: records.structure }).from(records)
+        .where(and(eq(records.treeId, treeId), eq(records.kind, tag))).orderBy(asc(records.position)).all(),
     repositories: () => readRepositories(tx, scope),
     photoOf: (xref) => findPhoto(tx, scope, xref),
     isLiving(personId) {

@@ -50,7 +50,7 @@ export function useTreeScreens(treeId: () => number) {
       screen('Accueil', 'i-lucide-house', 'tree'),
       screen('Famille', 'i-lucide-network', 'family', [], personId ? { personId } : {}),
       screen('Ascendance', 'i-lucide-git-fork', lastAscents.get(treeId()) ?? 'ascent', ['ascent', 'wheel']),
-      screen('Personnes', 'i-lucide-users-round', 'people', ['person']),
+      screen('Personnes', 'i-lucide-users-round', 'people', ['person', 'copy']),
     ]
   })
   const more = computed(() => {

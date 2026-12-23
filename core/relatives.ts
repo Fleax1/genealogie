@@ -49,10 +49,10 @@ export interface RecordStore {
   read: (id: number) => GedcomStructure | undefined
   /** Première fiche qui porte cet identifiant : c'est elle que vise un lien. */
   idOf: (xref: string) => number | undefined
-  /** Numéro et identifiant libres, pour une nouvelle fiche. */
-  reserve: (kind: RecordKind) => { id: number; xref: string }
+  /** Numéro et identifiant libres, pour une nouvelle fiche. Une copie peut en créer de toute sorte. */
+  reserve: (kind: string) => { id: number; xref: string }
   /** Identifiant libre pour une fiche qui n'en a pas, ou qui partage le sien. */
-  freeXref: (kind: RecordKind, id: number) => string
+  freeXref: (kind: string, id: number) => string
   members: (familyId: number) => { id: number; role: 'partner' | 'child' }[]
   familiesOf: (personId: number) => { id: number; role: 'partner' | 'child' }[]
   /** Fiches qui visent cet identifiant, à tout niveau. */
@@ -84,9 +84,9 @@ type Role = 'partner' | 'child'
 const PARTNER_TAGS = ['HUSB', 'WIFE']
 const MEMBER_TAGS = [...PARTNER_TAGS, 'CHIL']
 const FAMILY_LINKS = new Set([...MEMBER_TAGS, 'FAMC', 'FAMS'])
-const isRole = ({ tag, pointer }: GedcomStructure, role: Role) => pointer !== undefined && pointer !== VOID_POINTER && (role === 'child' ? tag === 'CHIL' : PARTNER_TAGS.includes(tag))
+export const isRole = ({ tag, pointer }: GedcomStructure, role: Role) => pointer !== undefined && pointer !== VOID_POINTER && (role === 'child' ? tag === 'CHIL' : PARTNER_TAGS.includes(tag))
 /** Ce qu'une famille peut perdre sans que l'on perde une information. */
-const EMPTY_FAMILY_TAGS = new Set([...MEMBER_TAGS, 'CHAN', 'CREA', 'UID', 'REFN', 'EXID'])
+export const EMPTY_FAMILY_TAGS = new Set([...MEMBER_TAGS, 'CHAN', 'CREA', 'UID', 'REFN', 'EXID'])
 
 export const link = (tag: string, pointer: string, children: GedcomStructure[] = []): GedcomStructure => ({ ...structure(tag, undefined, children), pointer })
 const insertAt = (parent: GedcomStructure, at: number, child: GedcomStructure) => ({ ...parent, children: parent.children.toSpliced(at < 0 ? parent.children.length : at, 0, child) })
@@ -216,7 +216,7 @@ export class Draft {
     this.#records.set(id, { recordId: id, before: draft ? draft.before : (this.#store.read(id) ?? null), after })
   }
 
-  create(kind: RecordKind, build: (xref: string) => GedcomStructure): number {
+  create(kind: string, build: (xref: string) => GedcomStructure): number {
     const { id, xref } = this.#store.reserve(kind)
     this.#records.set(id, { recordId: id, before: null, after: build(xref) })
     this.#newIds.set(xref, id)
@@ -330,7 +330,7 @@ export class Draft {
     return false
   }
 
-  #refuseLoop(parents: readonly number[], children: readonly number[]) {
+  refuseLoop(parents: readonly number[], children: readonly number[]) {
     const child = children.find((one) => this.isAbove(one, parents))
     if (child !== undefined) throw new LoopError(`Impossible : ${nameOf(this.get(child, 'INDI'))} serait son propre ancêtre.`)
   }
@@ -338,14 +338,14 @@ export class Draft {
   addPartner(familyId: number, personId: number) {
     const [partners, children] = [this.members(familyId, 'partner'), this.members(familyId, 'child')]
     if (partners.includes(personId)) throw new EditError('Cette personne est déjà dans cette famille.')
-    this.#refuseLoop([personId], children)
+    this.refuseLoop([personId], children)
     this.#write(familyId, personId, 'partner')
     this.set(personId, rebuild(this.get(personId, 'INDI'), new Map(), [link('FAMS', this.xref(familyId, 'FAM'))]))
   }
 
   addChild(familyId: number, personId: number, pedigree: PedigreeChoice) {
     if (this.members(familyId, 'child').includes(personId)) throw new EditError('Cette personne est déjà dans cette famille.')
-    this.#refuseLoop(this.members(familyId, 'partner'), [personId])
+    this.refuseLoop(this.members(familyId, 'partner'), [personId])
     this.#write(familyId, personId, 'child')
     this.set(personId, rebuild(this.get(personId, 'INDI'), new Map(), [withPedigree(link('FAMC', this.xref(familyId, 'FAM')), pedigree)]))
   }
@@ -360,7 +360,7 @@ export class Draft {
   moveChildren(from: number, to: number) {
     const [old, xref] = [this.xref(from, 'FAM'), this.xref(to, 'FAM')]
     const [children, known] = [this.members(from, 'child'), this.members(to, 'child')]
-    this.#refuseLoop(this.members(to, 'partner'), children)
+    this.refuseLoop(this.members(to, 'partner'), children)
     for (const child of children) {
       if (!known.includes(child)) this.#write(to, child, 'child')
       const person = this.get(child, 'INDI')

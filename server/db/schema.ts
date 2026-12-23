@@ -3,6 +3,7 @@ import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable,
 import { SHARE_BRANCH_KINDS } from '../../core/branch.ts'
 import { CASE_STATES, type Clue, type Hypothesis } from '../../core/cases.ts'
 import type { CheckRule, Limits } from '../../core/checks.ts'
+import type { CopyCounts } from '../../core/copy-people.ts'
 import type { DateKind } from '../../core/dates.ts'
 import { EXPORT_FORMATS } from '../../core/gedcom/export.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
@@ -590,6 +591,20 @@ export interface MergedRefs {
   shares?: { userId: string; before: number; after: number }[]
 }
 
+/** Copie de fiches venues d'un autre arbre. Le nom de cet arbre est privé : seul le propriétaire le lit. */
+export interface CopiedPeople {
+  from: { treeId: number; name: string }
+  counts: CopyCounts
+  /** Personne d'où partait la copie, dans cet arbre. */
+  startId: number | null
+  /** De chaque source, image, note ou dépôt de départ vers sa copie : la prochaine copie les reprend. */
+  docs: [number, number][]
+  /** Liens « même personne » posés avec des fiches qui étaient déjà là. Ils suivent l'annulation. */
+  links: [one: { treeId: number; id: number }, other: { treeId: number; id: number }][]
+  /** Ce changement retire la copie au lieu de la faire. */
+  isRemoved?: true
+}
+
 /** Historique : un changement fait dans l'application. L'import n'en est pas un, il est dans `imports`. */
 export const changes = sqliteTable(
   'changes',
@@ -604,6 +619,8 @@ export const changes = sqliteTable(
     undoes: integer(),
     /** Pour une fusion, ou son annulation. */
     merged: text({ mode: 'json' }).$type<MergedRefs>(),
+    /** Pour une copie depuis un autre arbre, ou son annulation. */
+    copied: text({ mode: 'json' }).$type<CopiedPeople>(),
     authorId: text('author_id').notNull().references(() => users.id),
     origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
     status: text({ enum: ['official', 'draft'] }).notNull(),

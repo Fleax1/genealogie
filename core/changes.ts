@@ -1,3 +1,4 @@
+import type { CopyCounts } from './copy-people.ts'
 import { formatDate } from './date-format.ts'
 import { pedigreeOf } from './gedcom/family-links.ts'
 import { readAct, type ActFields } from './acts.ts'
@@ -44,14 +45,16 @@ export interface TreeChange {
   email?: string
   /** Fiches touchées, avec les personnes concernées : elle-même, ou les conjoints d'une union. */
   records: ChangedRecord[]
+  /** Copie depuis un autre arbre, ou son retrait. Ses fiches sont trop nombreuses pour être détaillées : `records` est vide. */
+  copy?: { counts: CopyCounts; /** Nom de l'autre arbre, pour le propriétaire seulement. */ from?: string; isRemoved?: true }
   /** Annulation d'un autre changement. */
   isUndo: boolean
   /** Proposition de Claude, que cet auteur a validée. */
   isFromClaude?: true
   /** Proposition d'un proche, que cet auteur a validée. L'adresse est pour le propriétaire seulement. */
   proposedBy?: { isMine?: true; email?: string }
-  /** « undone » : annulé depuis. « replaced » : un fichier a été importé depuis, il ne s'annule plus. */
-  state: 'undoable' | 'covered' | 'undone' | 'replaced'
+  /** « undone » : annulé depuis. « replaced » : un fichier a été importé depuis, il ne s'annule plus. « locked » : seul le propriétaire peut l'annuler. */
+  state: 'undoable' | 'covered' | 'undone' | 'replaced' | 'locked'
 }
 export interface TreeHistory {
   changes: TreeChange[]

@@ -147,11 +147,11 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
     const ownerId = tx.select({ id: trees.ownerId }).from(trees).where(eq(trees.id, treeId)).get()?.id
     const authors = [...new Set(page.flatMap(({ authorId, proposedBy }) => [authorId, ...(proposedBy === null ? [] : [proposedBy])]))]
     const emails = new Map(authors.length === 0 ? [] : tx.select({ id: users.id, email: users.email }).from(users).where(inArray(users.id, authors)).all().map(({ id, email }) => [id, email]))
-    const people = readCitedPeople(tx, scope, page)
+    const people = readCitedPeople(tx, scope, page.filter(({ copied }) => !copied))
 
     const stateOf = (change: StoredChange): TreeChange['state'] => {
       if (change.importId !== importId) return 'replaced'
-      if (isUndoable(tx, scope, change, importId)) return 'undoable'
+      if (isUndoable(tx, scope, change, importId)) return change.copied && !isOwner(scope) ? 'locked' : 'undoable'
       return undoneBy.has(change.id) ? 'undone' : 'covered'
     }
     return {
@@ -166,7 +166,8 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
           author,
           // Un invité n'a pas à connaître l'adresse des autres.
           ...(author === 'guest' && email && isOwner(scope) && { email }),
-          records: change.records.flatMap((record) => describeRecord(record, people, change.merged)),
+          records: change.copied ? [] : change.records.flatMap((record) => describeRecord(record, people, change.merged)),
+          ...(change.copied && { copy: { counts: change.copied.counts, ...(isOwner(scope) && { from: change.copied.from.name }), ...(change.copied.isRemoved && { isRemoved: true as const }) } }),
           isUndo: change.undoes !== null,
           ...(change.origin === 'claude' && { isFromClaude: true as const }),
           ...(change.proposedBy !== null && { proposedBy: { ...(change.proposedBy === scope.userId && { isMine: true as const }), ...(guest && { email: guest }) } }),

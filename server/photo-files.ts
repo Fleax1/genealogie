@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto'
-import { mkdir, open, readdir, rename, rm, stat, statfs } from 'node:fs/promises'
+import { copyFile, mkdir, open, readdir, rename, rm, stat, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { FileType } from '../core/photos.ts'
 import { whenFree } from './db/database.ts'
@@ -51,14 +51,18 @@ export function checkActFile(content: Uint8Array): void {
 export const listPhotos = async (dataDir: string, treeId: number): Promise<Set<string>> =>
   new Set(await readdir(dataPaths(dataDir).photos(treeId)).catch(() => []))
 
+async function checkRoom(folder: string, size: number): Promise<void> {
+  if ((await folderSize(folder)) + size > MAX_ALBUM_SIZE) throw new PhotoError('Cet arbre a atteint sa limite de 500 Mo de photos.')
+  const { bavail, bsize } = await statfs(folder)
+  if (bavail * bsize < size + MIN_FREE_SPACE) throw new PhotoError('Il n’y a plus assez de place sur le serveur pour une nouvelle photo.')
+}
+
 /** Range un fichier avec les photos de l'arbre. Renvoie son nom. `check` : une photo réduite par le navigateur, ou un acte. */
 export async function storePhoto(dataDir: string, treeId: number, content: Uint8Array, check = checkPhoto): Promise<string> {
   check(content)
   const folder = dataPaths(dataDir).photos(treeId)
   await mkdir(folder, { recursive: true })
-  if ((await folderSize(folder)) + content.length > MAX_ALBUM_SIZE) throw new PhotoError('Cet arbre a atteint sa limite de 500 Mo de photos.')
-  const { bavail, bsize } = await statfs(folder)
-  if (bavail * bsize < MIN_FREE_SPACE) throw new PhotoError('Il n’y a plus assez de place sur le serveur pour une nouvelle photo.')
+  await checkRoom(folder, content.length)
 
   const name = newName(sniffType(content)!)
   const path = join(folder, name)
@@ -72,6 +76,48 @@ export async function storePhoto(dataDir: string, treeId: number, content: Uint8
   }
   await rename(`${path}.partiel`, path)
   return name
+}
+
+/** Un fichier à copier, et son nom parmi les photos de l'autre arbre. */
+export interface FileCopy {
+  path: string
+  name: string
+  size: number
+}
+/** Taille d'un fichier et nom de sa copie. « missing » s'il n'est plus là, « unsupported » si ce n'est pas une image que l'appli range. */
+export async function prepareFileCopy(path: string): Promise<FileCopy | 'missing' | 'unsupported'> {
+  const file = await open(path).catch(() => undefined)
+  if (!file) return 'missing'
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(16), 0, 16, 0)
+    const type = sniffType(buffer.subarray(0, bytesRead))
+    return type ? { path, name: newName(type), size: (await file.stat()).size } : 'unsupported'
+  } finally {
+    await file.close()
+  }
+}
+/** Copie des fichiers avec les photos d'un arbre, puis écrit dans la base ce qui les cite. Ils ne restent pas si l'écriture n'a pas lieu. */
+export async function keepCopies<T>({ dataDir, treeId }: { dataDir: string; treeId: number }, files: readonly FileCopy[], write: () => T, isDone: (outcome: T) => boolean): Promise<T> {
+  const folder = dataPaths(dataDir).photos(treeId)
+  let isKept = false
+  try {
+    if (files.length > 0) {
+      await mkdir(folder, { recursive: true })
+      await checkRoom(folder, files.reduce((sum, { size }) => sum + size, 0))
+    }
+    for (const { path, name } of files) {
+      const partial = join(folder, `${name}.partiel`)
+      await copyFile(path, partial)
+      const file = await open(partial, 'r+')
+      await file.sync().finally(() => file.close())
+      await rename(partial, join(folder, name))
+    }
+    const outcome = await whenFree(write)
+    isKept = isDone(outcome)
+    return outcome
+  } finally {
+    if (!isKept) for (const { name } of files) for (const one of [name, `${name}.partiel`]) await discardPhoto(dataDir, treeId, one)
+  }
 }
 
 export const discardPhoto = (dataDir: string, treeId: number, name: string) => rm(join(dataPaths(dataDir).photos(treeId), name), { force: true })

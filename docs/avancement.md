@@ -16,7 +16,7 @@ Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absen
 
 Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 33 à tester.**
 
-Phase 7 « Compléter », la dernière, commencée le 23 décembre 2026 : le propriétaire a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 34 à 37). La carte animée, prévue ici, est déjà faite. **Lots 34 à 36 à tester. Lot 37 pas commencé.**
+Phase 7 « Compléter », la dernière, commencée le 23 décembre 2026 : le propriétaire a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 34 à 37). La carte animée, prévue ici, est déjà faite. **Tous les lots sont faits. Lots 34 à 37 à tester.** C'est la fin du programme prévu.
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -61,7 +61,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 34. Livre de branche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 35. Partage d'une seule branche | Fait le 23 décembre 2026, à vérifier en ligne |
 | 36. Lien « même personne » entre arbres | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 37. Copie d'une fiche ou d'une branche vers un autre arbre | À faire |
+| 37. Copie entre arbres | Fait le 23 décembre 2026, à vérifier à l'écran |
 
 ## Règles Git
 
@@ -1094,6 +1094,39 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 - Écarte une paire, puis retrouve-la sous « Différentes ».
 - Sur une fiche, « Relier à un autre arbre… » : choisis une personne à la main.
 
+## Lot 37. Copie entre arbres
+
+**Contenu**
+- Sur une fiche, « Copier vers un autre arbre… » : la personne seule, avec ses ancêtres, avec ses descendants et leurs conjoints, ou les deux.
+- Les sources, les images, les portraits, les notes partagées et les dépôts cités suivent.
+- « Déjà dans… ? » : l'appli montre les personnes qui semblent y être déjà. Une ressemblance presque sûre est cochée d'avance, une ressemblance possible attend une réponse. Une même personne n'est pas copiée : la copie se rattache à sa fiche.
+- Un aperçu dit ce qui sera copié avant de le faire : personnes, familles, sources, images, et ce qui ne peut pas suivre.
+- Chaque copie est reliée à sa fiche de départ, comme au lot 36.
+- Toute la copie s'annule d'un coup, dans l'historique de l'arbre d'arrivée, et se rétablit de même.
+
+**Critères de fin**
+- L'arbre de départ est identique avant et après, liens « même personne » mis à part.
+- Une seconde copie ne crée ni personne, ni source, ni image en double.
+- Une personne déjà là garde ses informations. Elle ne reçoit que des liens de famille qui lui manquaient.
+- Un invité ne copie rien, même avec les deux arbres en modification. L'historique ne lui dit pas de quel arbre vient une copie.
+- La base est copiée avant la migration.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Une personne déjà là qui a d'autres parents les garde. L'aperçu le dit, et les parents copiés ne lui sont pas rattachés.
+- Un couple déjà là garde ses informations. S'il n'en avait aucune, celles de la copie arrivent.
+- Un témoin ou un parrain resté dans l'autre arbre garde son nom en toutes lettres.
+- Les frères et sœurs ne font pas partie d'une branche, comme pour le partage.
+- Journal, énigmes, propositions, informations ignorées, exceptions et lieux placés à la main ne sont pas copiés.
+- Une source déjà copiée est reprise telle qu'elle est là-bas, même si elle a changé ici depuis.
+- 2 000 personnes au plus par copie. Les images comptent dans la limite de 500 Mo de photos de l'arbre d'arrivée.
+- Une copie ne s'annule plus si une des fiches copiées a changé depuis : il faut d'abord annuler ce changement, comme pour tout l'historique. Une source reprise par une autre copie reste en place.
+
+**À vérifier par toi**
+- Sur une fiche, « Copier vers un autre arbre… », « Avec ses ancêtres » : l'aperçu est-il juste ?
+- Copie, puis regarde la fiche là-bas : famille, sources, images.
+- Refais la même copie : l'appli doit dire qu'il n'y a rien à copier.
+- Dans l'historique de l'arbre d'arrivée, annule la copie.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -1446,6 +1479,11 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
   - les lignes gardent l'identifiant d'origine. À la lecture, une fiche fusionnée est suivie jusqu'à celle qui reste : annuler une fusion rend donc le lien sans rien réécrire. La table n'a pas à entrer dans `findRefs` ni dans `applyRefs` ;
   - les autres arbres ne sont chargés qu'à l'ouverture de la comparaison. Deux arbres fictifs de 50 000 individus sont comparés en 4 s environ, par pas de moins de 20 ms ;
   - le lot 37 posera ses liens avec `linkPeople`.
+- **Copie entre arbres** (lot 37) : `core/copy-people.ts` prépare les fiches à écrire, sur le même `Draft` que les liens de famille ; `server/trees/copies.ts` lit les deux arbres ; `copyPeople` du service d'écriture fait un seul changement. Migration 0022, colonne `changes.copied`. Précisions :
+  - une source, une note ou un dépôt est reconnu par une copie précédente (`docs`), sinon par un contenu identique ; une image, par une copie précédente seulement ;
+  - les liens posés avec des fiches déjà là sont gardés dans `changes.copied.links` et suivent l'annulation. Les autres s'éteignent seuls avec leur fiche ;
+  - les fichiers rejoignent le dossier des photos sous un nouveau nom, en JPEG, PNG, WebP ou PDF seulement. Ils sont effacés si l'écriture n'a pas lieu ;
+  - mesuré avec 2 500 personnes : aperçu 1,4 s, copie 7,6 s, annulation 2 s, pendant lesquelles le serveur ne répond pas. D'où la limite.
 - **Livre de branche** (lot 34) : `core/print-book.ts` choisit et range, `core/print-story.ts` écrit les phrases, `server/pdf/book.typ` met en page. Aucune migration. Précisions :
   - Typst décode en entier, et garde en mémoire, chaque image qu'il pose : 25 pages de registre prenaient 750 Mo. Un JPEG est donc glissé dans un SVG (`server/pdf/pictures.ts`) : il est recopié tel quel dans le PDF, sans perte. Le sens de prise de vue (Exif) y est appliqué à la main ;
   - les autres formats passent encore par Typst, qui les vérifie, dans la limite de 60 millions de points en tout (`MAX_DECODED`) ;
@@ -1484,6 +1522,7 @@ Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchai
 
 ## Idées hors lot
 
+- Copie : comparer deux fiches reliées et reprendre une information de l'une dans l'autre ; copier les GIF (lot 37).
 - Autres arbres : relier d'un coup toutes les paires probables, montrer les liens dans l'historique, les donner à Claude (lot 36).
 - Livre : les pages des actes en PDF, un titre et un mot gardés sur le serveur, une couverture avec une photo choisie, et les fonds perdus d'un imprimeur (lot 34).
 - Construire l'index de recherche par tranches, avec `web/src/idle.ts` : sur 50 000 individus, il fige l'écran environ 0,3 s peu après le chargement, et fait parfois échouer la mesure de vitesse des fiches (constaté au lot 33).

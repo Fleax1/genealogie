@@ -7,6 +7,7 @@ import { canModify } from '../../../core/sharing.ts'
 import { api } from '../api.ts'
 import ChangedRecords from '../components/ChangedRecords.vue'
 import MissingTree from '../components/MissingTree.vue'
+import { copyText } from '../copy-text.ts'
 import { useEditing } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
 import { messageOf, useTrees } from '../trees.ts'
@@ -56,7 +57,7 @@ async function cancel({ id }: TreeChange) {
 const time = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 const authorOf = ({ author, email }: TreeChange) => (author === 'me' ? 'Toi' : author === 'owner' ? 'Le propriétaire' : (email ?? 'Un invité'))
 const noteOf = ({ state }: TreeChange) =>
-  state === 'undone' ? 'Annulé' : state === 'replaced' ? 'Fait avant le dernier import' : state === 'covered' ? 'Suivi d’un changement plus récent sur la même fiche' : ''
+  state === 'undone' ? 'Annulé' : state === 'replaced' ? 'Fait avant le dernier import' : state === 'locked' ? 'Seul le propriétaire de l’arbre peut l’annuler' : state === 'covered' ? 'Suivi d’un changement plus récent sur la même fiche' : ''
 </script>
 
 <template>
@@ -77,7 +78,11 @@ const noteOf = ({ state }: TreeChange) =>
       <li v-for="change in history.changes" :key="change.id" class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4 sm:px-5">
         <div class="min-w-0 flex-1 basis-64 space-y-2">
           <p class="text-sm text-muted">{{ authorOf(change) }}, {{ time.format(change.at) }}<template v-if="change.isUndo">, annulation</template><template v-if="change.isFromClaude">, proposé par Claude</template><template v-else-if="change.proposedBy">, proposé par {{ change.proposedBy.isMine ? 'toi' : (change.proposedBy.email ?? 'un proche') }}</template></p>
-          <ChangedRecords :tree="tree" :records="change.records" :class="change.state === 'undone' && 'opacity-60'" />
+          <div v-if="change.copy" :class="change.state === 'undone' && 'opacity-60'">
+            <p class="font-medium break-words text-highlighted">{{ change.copy.isRemoved ? 'Copie retirée' : 'Copie depuis un autre arbre' }}<template v-if="change.copy.from"> : « {{ change.copy.from }} »</template></p>
+            <p class="text-default">{{ copyText(change.copy.counts) }}</p>
+          </div>
+          <ChangedRecords v-else :tree="tree" :records="change.records" :class="change.state === 'undone' && 'opacity-60'" />
           <p v-if="noteOf(change)" class="text-sm text-muted">{{ noteOf(change) }}</p>
         </div>
         <UButton v-if="change.state === 'undoable'" color="neutral" variant="subtle" size="sm" icon="i-lucide-undo-2" :loading="busy === change.id" @click="cancel(change)">{{ change.isUndo ? 'Rétablir' : 'Annuler' }}</UButton>
