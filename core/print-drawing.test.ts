@@ -18,6 +18,11 @@ const complete = (generations: number, more?: (id: number) => Partial<CompactPer
     Array.from({ length: (count - 1) / 2 }, (_, index) => ({ id: 10_000 + index, partners: [2 * index + 2, 2 * index + 3], children: [index + 1], marriage: { date: '1825' } })),
   )
 }
+/** Mêmes numéros, pour les seuls ancêtres donnés. */
+const ancestorsOf = (known: readonly number[]) => treeOf(known.map((id) => person(id)), known.flatMap((id) => {
+  const partners = [2 * id, 2 * id + 1].filter((one) => known.includes(one))
+  return partners.length > 0 ? [{ id: 10_000 + id, partners, children: [id] }] : []
+}))
 const draw = (tree: TreeIndex, subject: DrawnSubject, more: Partial<DrawingSetup> = {}, contents: readonly PrintContent[] = PRINT_CONTENTS, max?: number) => {
   const document = prepareDrawing({ tree, rootId: 1, contents }, subject, setup(more), max)
   if (document.kind !== 'drawing') throw new Error('Mauvais document')
@@ -112,6 +117,38 @@ describe('arbre d’ascendance', () => {
     expect(branches).toEqual([])
   })
 
+  it('ajoute les frères et sœurs, sans répéter le nom de famille ni montrer une personne masquée', () => {
+    const tree = treeOf([person(1), person(2), person(3), person(4, { given: 'Rose' }), person(5, { given: 'Luce', surname: 'Autre' }), person(6, { given: 'Secret', isHidden: true })], [
+      { id: 20, partners: [2, 3], children: [1, 4, 6] }, { id: 21, partners: [3], children: [5] },
+    ])
+    const texts = (contents?: readonly PrintContent[]) => allTexts(draw(tree, { kind: 'ascent', personId: 1 }, { paper: 'a2' }, contents).drawing).join(' ')
+    expect(texts()).toMatch(/Frères et sœurs : Rose \(1800 – 1870\)/)
+    expect(texts()).toMatch(/demi-sœurs : Luce Autre/)
+    expect(texts()).not.toContain('Secret')
+    expect(texts(PRINT_CONTENTS.filter((one) => one !== 'siblings'))).not.toMatch(/Rose|Luce/)
+  })
+
+  it('élargit les cases plutôt que de couper un nom', () => {
+    const surname = 'Fictifandrianampoinimerina'
+    const { drawing } = draw(complete(3, (id) => (id === 5 ? { surname } : {})), { kind: 'ascent', personId: 1 }, { paper: 'a2' })
+    check(drawing)
+    expect(allTexts(drawing).join(' ')).toContain(surname)
+  })
+
+  it('glisse une petite branche à côté d’une grande', () => {
+    // Le père n'a pas de parents connus. Ceux de la mère sont connus sur trois générations.
+    const known = [1, 2, 3, 6, 7, 12, 13, 14, 15, ...Array.from({ length: 8 }, (_, index) => 24 + index)]
+    const { drawing } = draw(ancestorsOf(known), { kind: 'ascent', personId: 1 }, { paper: 'a2' })
+    check(drawing)
+    expect(drawing.pages).toHaveLength(1)
+    const cards = cardsOf(drawing.pages[0]!)
+    expect(cards).toHaveLength(known.length)
+    const columns = [...new Set(cards.map(({ x }) => x))].toSorted((x, y) => x - y)
+    const [father] = cards.filter(({ x }) => x === columns[1]).toSorted((one, other) => one.y - other.y)
+    // Le haut de la dernière colonne dépasse la case du père : aucune rangée ne lui est réservée.
+    expect(Math.min(...cards.filter(({ x }) => x === columns.at(-1)).map(({ y }) => y))).toBeLessThan(father!.y)
+  })
+
   it('garde un nom très long en entier, et refuse ce qui ne tiendra jamais', () => {
     const long = 'Marie Antoinette Joséphine Philomène Bernadette Catherine Marguerite de la Tour Fictive'
     const { drawing } = draw(complete(3, (id) => (id === 5 ? { given: long } : {})), { kind: 'ascent', personId: 1 })
@@ -185,6 +222,20 @@ describe('roue imprimée', () => {
         expect(angle).toBeLessThan(start + step + 0.01)
       }
       expect(Math.abs(mark.angle ?? 0)).toBeLessThanOrEqual(90)
+    }
+  })
+  it('donne la place des ancêtres inconnus aux branches connues, sur une seule roue', () => {
+    // Le père n'a pas de parents connus. Une seule lignée monte jusqu'à la huitième génération.
+    const known = [1, 2, 3, 6, 7, 14, 15, 28, 29, 56, 57, 112, 113, 224, 225]
+    const tree = ancestorsOf(known)
+    for (const paper of ['a2', 'a0'] as const) {
+      const { drawing } = draw(tree, { kind: 'wheel', personId: 1 }, { paper })
+      check(drawing)
+      expect(drawing.pages).toHaveLength(1)
+      expect(drawing.pages[0]!.filter(({ kind }) => kind === 'shape')).toHaveLength(known.length)
+      expect(allTexts(drawing).join()).not.toContain('Suite')
+      // La roue grandit jusqu'au plus grand texte permis, ou presque.
+      expect(drawing.points.body).toBeGreaterThan(20)
     }
   })
   it('continue sur d’autres roues, avec les numéros de tout l’arbre', () => {

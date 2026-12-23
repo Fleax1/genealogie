@@ -1,6 +1,6 @@
 import { ancestorsOf, BRANCHES, branchOf, directAncestors, generationOf, keepsNumber, parentageOf, type Ancestors, type Branch } from './ancestors.ts'
 import { layoutAscent } from './ascent-view.ts'
-import { jobsOf, type CompactEvent, type CompactPerson, type TreeIndex } from './compact.ts'
+import { jobsOf, relativesOf, type CompactEvent, type CompactPerson, type TreeIndex } from './compact.ts'
 import { formatDate } from './date-format.ts'
 import { descendantsOf, shownPlaces, type Descendant } from './descendants.ts'
 import { descendantLabel } from './kinship.ts'
@@ -40,9 +40,24 @@ export class Writer {
     if (!event) return undefined
     const own = event.tag ?? tag
     const date = this.has('dates') ? (event.date ? formatDate(event.date) : event.phrase) : undefined
-    const place = this.has('places') && event.place !== undefined ? this.#input.tree.places[event.place]?.split(',').map((part) => part.trim()).find(Boolean) : undefined
+    const place = this.has('places') && event.place !== undefined ? this.#input.tree.places[event.place]?.split(',').map((part) => part.trim()).find(Boolean)?.replace(/^(Le|La|Les) /, '$1\u00A0') : undefined
     const text = [date, place].filter(Boolean).join(', ')
     return text ? `${SIGNS[own] ?? `${eventLabel(own)} :`} ${text}` : undefined
+  }
+
+  /** « Frères et sœurs : Léon (1875 – 1902), Rose ». Le nom de famille n'est écrit que s'il diffère. */
+  siblings(person: CompactPerson): Run[][] {
+    if (!this.has('siblings')) return []
+    const { siblings, halfSiblings } = relativesOf(this.#input.tree, person.id)
+    const nameOf = (one: CompactPerson) => {
+      const name = one.given && one.surname === person.surname ? one.given : displayName(one)
+      return one.life && this.has('dates') ? `${name} (${one.life.replaceAll(' ', '\u00A0')})` : name
+    }
+    return ([['Frères et sœurs', siblings], ['Demi-frères et demi-sœurs', halfSiblings]] as const).flatMap(([label, list]): Run[][] => {
+      // Une personne masquée n'apprendrait rien.
+      const known = list.filter((one) => !one.isHidden)
+      return known.length > 0 ? [[this.soft(`${label} :`), this.plain(known.map(nameOf).join(', '))]] : []
+    })
   }
 
   portrait(person: CompactPerson): string | undefined {
@@ -53,7 +68,7 @@ export class Writer {
   }
 
   /** Numéro et nom, puis naissance, `middle`, décès et métiers. */
-  card(person: CompactPerson, number: string | undefined, middle: Run[][]): Pick<PrintNode, 'name' | 'text' | 'portrait'> {
+  card(person: CompactPerson, number: string | undefined, middle: Run[][], after: Run[][] = []): Pick<PrintNode, 'name' | 'text' | 'portrait'> {
     const { body } = this.#sizes
     const name = displayName(person)
     const jobs = this.has('jobs') ? [...new Set(jobsOf(person).map(({ text }) => text.trim()).filter(Boolean))] : []
@@ -67,6 +82,7 @@ export class Writer {
         ...middle,
         ...line(this.event('DEAT', person.death)),
         ...line(jobs.join(', ')),
+        ...after,
       ],
       ...(portrait && { portrait }),
     }
@@ -91,7 +107,7 @@ function ascentTree(tree: TreeIndex, ancestors: Ancestors, kept: ReadonlySet<num
     const isFirst = child !== undefined && (sosa % 2n === 0n || !personAt.has(sosa - 1n))
     const marriage = isFirst ? writer.event('MARR', parentageOf(tree, child)?.family.marriage) : undefined
     const card = firstSosa === undefined
-      ? writer.card(person, formatNumber(sosa), [...(marriage ? [[writer.soft(marriage)]] : []), ...(ancestors.uncertain.has(id) ? [[writer.soft('Parents incertains')]] : [])])
+      ? writer.card(person, formatNumber(sosa), [...(marriage ? [[writer.soft(marriage)]] : []), ...(ancestors.uncertain.has(id) ? [[writer.soft('Parents incertains')]] : [])], writer.siblings(person))
       : writer.card({ id, given: person.given, surname: person.surname }, formatNumber(sosa), [])
     const node: PrintNode = {
       key: keyOf(sosa), generation, ...card, children: [], ...(writer.has('colors') && { branch }),
