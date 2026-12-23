@@ -35,6 +35,8 @@ export interface Located {
   name: string
   /** Pays, si la position en désigne un. */
   country?: string | undefined
+  /** Code du département ou de la région, si un seul est possible. */
+  area?: string
   /** Plusieurs lieux portent ce nom, ou le fichier dit « près de… ». */
   isUnsure?: true
   /** Position donnée par le fichier, ou choisie à la main. */
@@ -183,6 +185,7 @@ export function countryNeeded(place: string): string {
 }
 
 const areaName = ({ areas }: CountryIndex, rank: number) => areas[rank]?.[1] ?? ''
+const areaCode = ({ areas }: CountryIndex, rank: number) => (areas[rank]?.[0] ? { area: areas[rank]![0] } : {})
 /** « Rouen, Seine-Maritime », mais « Paris » tout court. */
 const nameIn = (town: string, area: string) => (area && area !== town ? `${town}, ${area}` : town)
 const centre = (points: readonly Position[]): Position => [
@@ -222,12 +225,13 @@ function inCountry(index: CountryIndex, reading: Reading): Located | undefined {
     if (!town) continue
     // « Paris, France » ne laisse pas de doute, même si un hameau porte ce nom.
     const isShared = !isGreat(town.name) && matching.some((other) => other.area !== town.area || distanceKm(other.at, town.at) > 15)
-    return { at: town.at, level: 'town', name: nameIn(frenchName(index.code, town.name), areaName(index, town.area)), country: index.code, ...unsure(isVague || isShared) }
+    const isOneArea = isGreat(town.name) || matching.every((other) => other.area === town.area)
+    return { at: town.at, level: 'town', name: nameIn(frenchName(index.code, town.name), areaName(index, town.area)), country: index.code, ...(isOneArea && areaCode(index, town.area)), ...unsure(isVague || isShared) }
   }
   const smallest = areas.toSorted((a, b) => a.ranks.length - b.ranks.length)[0]
   if (!smallest) return undefined
   const at = centre(smallest.ranks.map((rank) => [index.areas[rank]![2], index.areas[rank]![3]]))
-  return { at, level: smallest.ranks.length > 1 ? 'region' : 'area', name: smallest.name, country: index.code }
+  return { at, level: smallest.ranks.length > 1 ? 'region' : 'area', name: smallest.name, country: index.code, ...(smallest.ranks.length === 1 && areaCode(index, smallest.ranks[0]!)) }
 }
 
 let countryNames: Intl.DisplayNames | undefined
@@ -293,6 +297,17 @@ export function findTowns({ code, byName, areas }: CountryIndex, text: string, l
     if (name.startsWith(key)) for (const town of towns) found.add(town)
   }
   return [...found].slice(0, limit).map(({ name, area, at }) => ({ at, level: 'town', name: nameIn(frenchName(code, name), areas[area]?.[1] ?? '') }))
+}
+
+/** Lieu de la liste le plus proche d'une position, dans ce rayon. Donne le code de son département. */
+export function areaNear({ towns, areas }: CountryIndex, at: Position, withinKm: number): string | undefined {
+  let nearest: Town | undefined
+  let least = withinKm
+  for (const town of towns) {
+    const km = distanceKm(at, town.at)
+    if (km <= least) [nearest, least] = [town, km]
+  }
+  return (nearest && areas[nearest.area]?.[0]) || undefined
 }
 
 const RADIUS_KM = 6371

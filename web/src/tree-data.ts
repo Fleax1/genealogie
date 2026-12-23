@@ -1,4 +1,4 @@
-import { computed, shallowReactive, shallowRef, watch, type ShallowRef } from 'vue'
+import { computed, onScopeDispose, shallowReactive, shallowRef, watch, type ShallowRef } from 'vue'
 import { indexTree, type Marks, type TreeIndex } from '../../core/compact.ts'
 import type { PlaceMark } from '../../core/gazetteer.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
@@ -19,6 +19,12 @@ const KEPT_TREES = 3
 const KEPT_DETAILS = 200
 
 const loaded = shallowReactive(new Map<number, LoadedTree>())
+/** Arbres qu'un écran montre ensemble : ils restent en mémoire tant qu'il est ouvert. */
+const pinned = new Set<number>()
+export function pinTree(treeId: number) {
+  pinned.add(treeId)
+  onScopeDispose(() => pinned.delete(treeId))
+}
 const errors = shallowReactive(new Map<number, string>())
 const pending = new Map<string, Promise<void>>()
 /** Dernière version demandée : une réponse plus ancienne, arrivée en retard, est ignorée. */
@@ -51,7 +57,7 @@ async function read(treeId: number, version: string) {
     loaded.delete(treeId)
     loaded.set(treeId, tree)
     errors.delete(treeId)
-    for (const old of [...loaded.keys()].slice(0, -KEPT_TREES)) loaded.delete(old)
+    for (const old of [...loaded.keys()].slice(0, -KEPT_TREES)) if (!pinned.has(old)) loaded.delete(old)
     setTimeout(tree.searchIndex, 200)
   } catch (error) {
     errors.set(treeId, messageOf(error))

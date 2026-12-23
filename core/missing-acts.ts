@@ -54,7 +54,7 @@ export interface ActFilter {
 export const emptyActFilter = (): ActFilter => ({ text: '', field: 'all', branch: 'all', from: null, to: null })
 
 /** Toutes les conditions s'ajoutent. Un acte sans aucune date possible ne passe pas un filtre d'années. */
-export function filterActs(rows: readonly MissingAct[], { personOf }: Pick<TreeIndex, 'personOf'>, { text, field, branch, from, to }: ActFilter, ancestors?: Ancestors): MissingAct[] {
+export function filterActs<Row extends MissingAct>(rows: readonly Row[], { personOf }: Pick<TreeIndex, 'personOf'>, { text, field, branch, from, to }: ActFilter, ancestors?: Ancestors): Row[] {
   const words = searchKey(text).split(' ').filter(Boolean)
   const keys = new Map<string, string>()
   const keyOf = (one: string) => {

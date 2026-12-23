@@ -14,7 +14,7 @@ Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le proprié
 
 Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Tous les lots sont faits. Lots 23 à 27 à tester.**
 
-Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 30 à tester.**
+Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 31 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -53,7 +53,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 28. Front de recherche : prochains actes à trouver | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 29. Actes manquants et journal de recherche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 30. Dossiers d'énigme | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 31. Feuille de route par dépôt d'archives | À faire |
+| 31. Feuille de route par dépôt d'archives | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 32. Contrôles de cohérence | À faire |
 | 33. Doublons et fusion | À faire |
 
@@ -894,7 +894,32 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
 
 ## Lot 31. Feuille de route
 
-- Ce qui est à chercher dans chaque dépôt d'archives, tous arbres confondus, sans mélanger les données des arbres. À emporter en PDF.
+**Contenu**
+- « Feuille de route », depuis l'accueil de l'appli ou la recherche en archives d'un arbre : les actes à chercher dans chaque dépôt d'archives, puis dans chaque commune, tous arbres réunis. Chaque ligne dit de quel arbre elle vient.
+- Le dépôt vient du département de la commune : « Rouen (76) » et « Rouen, Seine-Inférieure » sont au même endroit. À l'étranger, un dépôt par pays.
+- À part : les mairies, pour les actes de moins de 75 ans ; les communes dont le département reste à préciser ; les actes sans aucun lieu.
+- Choix des arbres, filtre par nom ou commune, sorte d'acte, ancêtres directs seulement.
+- « Saisir l'acte » et « Noter un registre lu » depuis chaque ligne. Un registre lu sans rien trouver sort de la feuille.
+- PDF d'un dépôt ou de tous : une case à cocher, l'acte, la personne et ses parents, le registre à reprendre, et une colonne vide pour la cote et la vue.
+
+**Critères de fin**
+- Entre deux départements possibles, l'appli ne choisit pas : la commune est « à préciser ».
+- Le journal d'un arbre n'agit que sur cet arbre, et seul son propriétaire a la feuille. Un invité n'a ni bouton ni page, et le serveur refuse son PDF.
+- Le PDF et l'écran partent du même calcul. Aucun texte sous 8 points, rien hors de la page.
+- Sur 50 000 individus, en local : filtre sous 1 s.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Tous ses arbres, sauf ceux archivés. Les arbres partagés par quelqu'un d'autre n'y sont pas.
+- Tout l'arbre, frères et sœurs compris, comme « Actes manquants ». Une case réduit aux ancêtres directs, sans suivre le filtre de chaque arbre.
+- Toujours les archives départementales, jamais celles d'une ville.
+- Un acte sans lieu connu est rangé dans la commune à essayer d'abord, et la ligne le dit.
+- Dans une commune : naissances, mariages, puis décès, par année, comme dans les registres.
+
+**À vérifier par toi**
+- Accueil, « Feuille de route » : les dépôts sont-ils les bons ?
+- Regarde « Dépôt à préciser » : place une de ces communes sur la carte de son arbre, elle rejoint son département.
+- « Imprimer » sur un dépôt : emporterais-tu cette feuille ?
+- Note un registre lu sans résultat : l'acte sort de la feuille.
 
 ## Lot 32. Contrôles de cohérence
 
@@ -1237,6 +1262,11 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
   - les routes `/cases` et `/citations` sont absentes de `GUEST_ROUTES`, et les pistes sont retirées de la file de tout autre que le propriétaire ;
   - pour le lot 33, une fusion de deux fiches devra remplacer l'identifiant dans `personIds` et dans `hypotheses[].personId`, et suivre `clues[].actId` si un acte change de numéro.
 
+- **Feuille de route** (lot 31) : `core/roadmap.ts` dit où aller, `core/missing-acts.ts` reste la règle de ce qui manque. Le navigateur lit chaque arbre et réunit les lignes, `server/pdf/run-roadmap.ts` fait de même pour le PDF. Aucune migration.
+  - `Located.area` (`core/gazetteer.ts`) n'est donné que si un seul département est possible. Une position précise choisie sur la carte le donne aussi, par la commune la plus proche à moins de 15 km ;
+  - la Seine et la Seine-et-Oise renvoient à tous les départements qui les ont remplacées. Leurs communes sont donc mieux placées sur la carte aussi ;
+  - les noms des services viennent du département, sauf ceux de `archivesOf` (`core/french-areas.ts`).
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -1256,7 +1286,8 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
 
 - Donner à Claude les témoins et parrains qui reviennent (lot 30).
 - Énigmes : repérer les homonymes de la même commune, exporter ou imprimer un dossier (lot 30).
-- Imprimer ou exporter le journal de recherche et la liste des actes manquants (lot 29, proche du lot 31).
+- Imprimer ou exporter le journal de recherche (lot 29). Les actes manquants s'impriment avec la feuille de route (lot 31).
+- Feuille de route : archives d'une ville ou de l'outre-mer (ANOM), adresse et horaires d'un dépôt, lien vers ses registres en ligne (lot 31).
 - Donner à Claude le journal entier, ou lui laisser proposer une lecture à y noter (lot 29).
 - Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).
 - PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).

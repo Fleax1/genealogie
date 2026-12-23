@@ -13,5 +13,21 @@ export const FRENCH_REGIONS: Record<string, string> = {
 /** Anciens noms et noms abrégés de départements. */
 export const FORMER_DEPARTMENTS: Record<string, string> = {
   'Basses-Alpes': '04', 'Bouches du Rhône': '13', 'Charente-Inférieure': '17', 'Côtes-du-Nord': '22', 'Loire-Inférieure': '44', 'Basses-Pyrénées': '64', 'Bas-Rhin': '67', 'Haut-Rhin': '68', Réunion: '974',
-  'La Réunion': '974', 'Île Bourbon': '974', 'Île de La Réunion': '974', Bourbon: '974', 'Seine-Inférieure': '76', 'Seine-et-Oise': '78', Seine: '75', Meurthe: '54', Corse: '2A 2B', 'Corse-du-Sud': '2A', Guyane: '973', 'Guyane française': '973',
+  'La Réunion': '974', 'Île Bourbon': '974', 'Île de La Réunion': '974', Bourbon: '974', 'Seine-Inférieure': '76', 'Seine-et-Oise': '78 91 92 93 94 95', Seine: '75 92 93 94', Meurthe: '54', Corse: '2A 2B', 'Corse-du-Sud': '2A', Guyane: '973', 'Guyane française': '973',
 }
+
+const ARTICLES: [article: string, departments: string][] = [
+  ['de l’', 'Ain, Aisne, Allier, Ardèche, Ariège, Aube, Aude, Aveyron, Eure, Hérault, Indre, Isère, Oise, Orne, Yonne, Essonne'],
+  ['d’', 'Eure-et-Loir, Ille-et-Vilaine, Indre-et-Loire'],
+  ['du ', "Calvados, Cantal, Cher, Doubs, Finistère, Gard, Gers, Jura, Loiret, Lot, Morbihan, Nord, Pas-de-Calais, Puy-de-Dôme, Rhône, Tarn, Var, Val-de-Marne, Val-d'Oise, Territoire de Belfort"],
+  ['des ', "Alpes-de-Haute-Provence, Hautes-Alpes, Alpes-Maritimes, Ardennes, Bouches-du-Rhône, Côtes-d'Armor, Landes, Deux-Sèvres, Pyrénées-Atlantiques, Hautes-Pyrénées, Pyrénées-Orientales, Vosges, Yvelines, Hauts-de-Seine"],
+  ['de ', 'Saône-et-Loire, Seine-et-Marne, Loir-et-Cher, Lot-et-Garonne, Maine-et-Loire, Meurthe-et-Moselle, Tarn-et-Garonne, Vaucluse, Mayotte, La Réunion'],
+]
+const articles = new Map(ARTICLES.flatMap(([article, names]) => names.split(', ').map((name) => [name, article])))
+/** Services dont le nom ne suit pas celui du département. */
+const OTHER_ARCHIVES: Record<string, string> = {
+  67: 'Archives d’Alsace, Bas-Rhin', 68: 'Archives d’Alsace, Haut-Rhin', 75: 'Archives de Paris', 972: 'Archives de la Martinique', 973: 'Archives de la Guyane',
+}
+/** « Archives départementales de la Seine-Maritime » */
+export const archivesOf = (code: string, name: string): string =>
+  OTHER_ARCHIVES[code] ?? `Archives départementales ${articles.get(name) ?? 'de la '}${name.replaceAll('\'', '’')}`
