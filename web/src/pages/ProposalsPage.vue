@@ -146,7 +146,7 @@ const headingOf = ({ from, title, email, createdAt }: ProposalSession) =>
 function onKey(event: KeyboardEvent) {
   const from = event.target as HTMLElement | null
   if (event.ctrlKey || event.metaKey || event.altKey || isMine.value || isOpen.value || view.value !== 'pending' || all.value.length === 0) return
-  if (from?.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="listbox"], [role="menu"], [aria-label="Image agrandie"]')) return
+  if (from?.closest('input, textarea, select, [contenteditable], [role="dialog"], [role="listbox"], [role="menu"], [aria-label="Image agrandie"], [aria-label="Pages du PDF"]')) return
   const rank = all.value.findIndex(({ id }) => id === current.value)
   const one = all.value[rank]
   const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
@@ -216,7 +216,7 @@ onBeforeUnmount(() => {
             <ProposalCard
               v-for="one in session.proposals" :key="one.id" :ref="(card) => keep(one.id, card)" :tree="tree" :view="one" :is-busy="busy === one.id" :is-mine="isMine"
               :class="current === one.id && view === 'pending' && 'bg-primary/5 ring-2 ring-inset ring-primary/50 first:rounded-t-xl last:rounded-b-xl'"
-              @focusin="current = one.id" @accept="validate(one)" @correct="correct(one)" @refuse="askRefusal(one)" @reopen="reopen(one)"
+              @focusin="current = one.id" @accept="validate(one)" @correct="correct(one)" @refuse="askRefusal(one)" @reopen="reopen(one)" @attached="read"
             />
           </div>
         </section>

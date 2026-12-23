@@ -14,7 +14,7 @@ import { checkPhoto, PhotoError, storePhoto } from '../photo-files.ts'
  * gardent leur fichier : ils ne sont ni doublés, ni donnés pour des changements.
  */
 
-const EXPORTED_PHOTO = /^images\/photo-(\d+)(?:-\d+)?\.jpg$/
+const EXPORTED_PHOTO = /^images\/photo-(\d+)(?:-\d+)?\.(?:jpg|png|webp|pdf)$/
 const hashOf = (content: Uint8Array) => createHash('sha256').update(content).digest('hex')
 
 interface Images {

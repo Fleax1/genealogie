@@ -13,6 +13,7 @@ declare module 'vue' {
   export interface GlobalComponents {
     ActFieldset: typeof import('./src/components/ActFieldset.vue')['default']
     ActImages: typeof import('./src/components/ActImages.vue')['default']
+    ActPdf: typeof import('./src/components/ActPdf.vue')['default']
     ActPicker: typeof import('./src/components/ActPicker.vue')['default']
     AddRelativeMenu: typeof import('./src/components/AddRelativeMenu.vue')['default']
     AgeCard: typeof import('./src/components/AgeCard.vue')['default']
@@ -81,6 +82,7 @@ declare module 'vue' {
     PlacePlacer: typeof import('./src/components/PlacePlacer.vue')['default']
     PlacesSlideover: typeof import('./src/components/PlacesSlideover.vue')['default']
     PortraitEditor: typeof import('./src/components/PortraitEditor.vue')['default']
+    ProofAdder: typeof import('./src/components/ProofAdder.vue')['default']
     ProofFields: typeof import('./src/components/ProofFields.vue')['default']
     ProposalCard: typeof import('./src/components/ProposalCard.vue')['default']
     ProposalEditor: typeof import('./src/components/ProposalEditor.vue')['default']

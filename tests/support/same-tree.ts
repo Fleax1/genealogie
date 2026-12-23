@@ -28,7 +28,7 @@ export function contentOf({ db, dataDir }: Pick<TestServer, 'db' | 'dataDir'>, t
   const tree = db.$client.prepare('SELECT root_id FROM trees WHERE id = ?').get(treeId) as { root_id: number }
   return {
     records: rows.map(({ structure }) => JSON.parse(structure as string) as GedcomStructure).filter(({ tag }) => tag !== 'HEAD')
-      .flatMap((record) => toLines([record])).map((line) => line.replace(/photos\/\d{24}\.jpg|images\/(photo|portrait)-\d+\.jpg/, 'PHOTO')),
+      .flatMap((record) => toLines([record])).map((line) => line.replace(/photos\/\d{24}\.\w+|images\/(photo|portrait)-\d+\.\w+/, 'PHOTO')),
     root: rankOf.get(tree.root_id) ?? null,
     ...Object.fromEntries(['individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'place_positions', 'media_files'].map((name) => [name, table(name)])),
   }

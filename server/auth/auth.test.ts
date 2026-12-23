@@ -95,7 +95,8 @@ describe('connexion Google', () => {
 
 describe('contrôle d’accès', () => {
   /** Seules ces routes répondent sans connexion. */
-  const OPEN = ['/session', '/contact', '/health/backup', '/auth/sign-in/social', '/auth/callback/google', '/auth/sign-out', '/auth/emergency', '/oauth/register', '/oauth/token']
+  // L'adresse d'envoi d'un fichier de Claude est sa propre clé : files.test.ts vérifie qu'elle ne sert qu'une fois.
+  const OPEN = ['/claude-files/:token', '/session', '/contact', '/health/backup', '/auth/sign-in/social', '/auth/callback/google', '/auth/sign-out', '/auth/emergency', '/oauth/register', '/oauth/token']
 
   it('répond 401 sur chaque route de l’API, images comprises', async () => {
     const treeId = createTree(server.db, OWNER_ID, { name: 'Nom secret', color: 'teal', status: 'active' })

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { PRINT_CONTENTS } from '../core/print.ts'
 import { prepare } from './claude-tree.ts'
 import { counter, forbidOutsideRequests } from './support.ts'
 
@@ -76,6 +77,43 @@ test('lire, corriger, valider et refuser ce que Claude propose', async ({ page }
   await page.getByRole('button', { name: 'Annuler' }).first().click()
   await page.goto(`/arbres/${treeId}/propositions`)
   await expect(page.getByRole('article')).toHaveCount(1)
+  await client.close()
+})
+
+test('lire l’acte que Claude joint avant de le valider', async ({ page }) => {
+  const { client, ask, sessionId, treeId, pierre } = await prepare(page)
+  const base = { sessionId, reason: 'L’acte nomme le père de Pierre.' }
+  const act = await ask('propose_source', { ...base, title: 'Baptême fictif de Pierre', link: 'https://archives.test/vue/3', transcription: 'Le trois mai a été baptisé Pierre, fils de Marc Témoin.' })
+  await ask('propose_person', { ...base, given: 'Marc', surname: 'Témoin', sex: 'M', isDead: true, source: { proposalId: act.proposalId, confidence: 'proven' }, relation: { kind: 'parent', of: { personId: pierre } } })
+  await page.goto(`/arbres/${treeId}/propositions`)
+  const [source, marc] = [card(page, 'Source : Baptême fictif de Pierre'), card(page, 'Marc Témoin, père de Pierre Témoin')]
+  await expect(source).toContainText('L’image de l’acte n’est pas jointe.')
+  await expect(source.getByRole('link', { name: 'Voir en ligne' })).toHaveAttribute('href', 'https://archives.test/vue/3')
+  await expect(source.getByRole('blockquote')).toContainText('fils de Marc Témoin')
+  await shot(page, 'sans-image')
+
+  // Claude envoie un PDF, puis l'utilisateur ajoute lui-même une image.
+  const { url } = await ask('create_upload_link', { proposalId: act.proposalId })
+  const printed = await page.request.post(`/api/trees/${treeId}/print`, { data: { subject: { kind: 'person', personId: pierre }, paper: 'a4', textSize: 'normal', contents: PRINT_CONTENTS } })
+  expect((await page.request.put(url, { data: await printed.body(), headers: { 'content-type': 'application/octet-stream' } })).status()).toBe(200)
+  await page.reload()
+  await expect(source.getByRole('region', { name: 'PDF de l’acte' }).locator('canvas[data-drawn]').first()).toBeVisible()
+  const acts = (await (await page.request.get(`/api/trees/${treeId}/acts`)).json()) as { acts: { image: { recordId: number; position: number } }[] }
+  const { recordId, position } = acts.acts[0]!.image
+  const drawing = await (await page.request.get(`/api/trees/${treeId}/media/${recordId}/${position}`)).body()
+  await source.getByLabel('Choisir l’image de l’acte').setInputFiles({ name: 'acte.png', mimeType: 'image/png', buffer: drawing })
+  // L'acte se lit aussi à côté de la personne qu'il prouve.
+  for (const one of [source, marc]) await expect(one.getByRole('region', { name: 'Images de l’acte' }).getByRole('img')).toHaveJSProperty('naturalWidth', 900)
+  await expect(source).not.toContainText('n’est pas jointe')
+  expect(((await (await page.request.get(`/api/trees/${treeId}/acts`)).json()) as { acts: unknown[] }).acts).toHaveLength(1)
+  await shot(page, 'acte-joint')
+  await expectNoOverflow(page)
+
+  await marc.getByRole('button', { name: 'Valider avec celle dont elle dépend' }).click()
+  await expect(page.getByText('Rien à valider')).toBeVisible()
+  await page.goto(`/arbres/${treeId}/actes`)
+  await page.getByRole('link', { name: 'Baptême fictif de Pierre' }).first().click()
+  await expect(page.getByRole('region', { name: 'Images de l’acte' }).getByRole('img')).toBeVisible()
   await client.close()
 })
 

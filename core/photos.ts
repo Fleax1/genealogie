@@ -12,7 +12,11 @@ import { childOf, type GedcomStructure } from './gedcom/model.ts'
 export const PHOTO_FOLDER = 'photos'
 export const PORTRAIT_TAG = '_PORTRAIT'
 /** Des chiffres seulement : un mot du nom d'un fichier ne doit pas passer pour un prénom. */
-const PHOTO_NAME = /^\d{24}\.jpg$/
+const PHOTO_NAME = /^\d{24}\.(jpg|png|webp|pdf)$/
+/** Une photo est en JPEG : le navigateur l'a réduite. Un acte joint par Claude garde son format. */
+export const FILE_TYPES = { jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', pdf: 'application/pdf' } as const
+export type FileType = keyof typeof FILE_TYPES
+export const typeOfFile = (name: string) => name.slice(name.lastIndexOf('.') + 1) as FileType
 const PREFIX = `${PHOTO_FOLDER}/`
 
 /** Vrai pour un fichier rangé avec les photos. Ceux d'un import ont un nom plus court. */
@@ -30,7 +34,7 @@ export type PhotoEdit =
   | { kind: 'no-portrait' }
 
 export const newPhotoRecord = (xref: string, name: string): GedcomStructure =>
-  ({ ...structure('OBJE', undefined, [structure('FILE', PREFIX + name, [structure('FORM', 'image/jpeg')])]), xref })
+  ({ ...structure('OBJE', undefined, [structure('FILE', PREFIX + name, [structure('FORM', FILE_TYPES[typeOfFile(name)])])]), xref })
 
 const fileName = (path: string | undefined) => {
   const name = path?.startsWith(PREFIX) ? path.slice(PREFIX.length) : ''

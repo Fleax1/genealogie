@@ -12,7 +12,7 @@ import type { MissingField } from '../../core/missing.ts'
 import {
   addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, setCaption, setPortrait, type Crop, type PhotoEdit,
 } from '../../core/photos.ts'
-import { correctProposal, inOrder, MAX_CONTRIBUTED, MAX_PENDING, needsOf, type Proposal } from '../../core/proposals.ts'
+import { correctProposal, imagesOf, inOrder, MAX_CONTRIBUTED, MAX_PENDING, MAX_PROOFS, needsOf, type Proposal } from '../../core/proposals.ts'
 import { applyRelativeEdit, type NewPerson, type RelativeEdit } from '../../core/relatives.ts'
 import { canPropose, INVITATION_DAYS, type DownloadFormat, type ShareInput } from '../../core/sharing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
@@ -819,7 +819,7 @@ export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number):
   )
 }
 
-// Propositions de Claude et des proches. Les quatre premières fonctions sont les seules que la porte de Claude appelle : aucune ne touche à l'arbre.
+// Propositions de Claude et des proches. Les quatre premières fonctions et `attachToProposal` sont les seules que la porte de Claude appelle : aucune ne touche à l'arbre.
 
 /** Ouvre une séance de recherche. Renvoie son numéro. */
 export function openSession(db: AppDatabase, { treeId, userId, seesLiving }: TreeScope, linkName: string, title: string): number {
@@ -880,7 +880,10 @@ function queueProposal(tx: Writer, scope: TreeScope, sessionId: number, proposal
   if (!prepared || print === undefined) throw error!
   if (needs.length > MAX_NEEDS) throw new EditError(`Trop de propositions s’enchaînent : ${MAX_NEEDS} au plus. ${words.decide}`)
 
-  const row = { content: proposal, title: book.titleOf(proposal.content), print, changeId: null, madeId: null, isCorrected: false }
+  // Une source réécrite garde les images déjà jointes, sauf si d'autres les remplacent.
+  const joined = before ? imagesOf(before.content.content) : []
+  const kept: Proposal = joined.length > 0 && proposal.content.kind === 'act' && !proposal.content.images ? { ...proposal, content: { ...proposal.content, images: [...joined] } } : proposal
+  const row = { content: kept, title: book.titleOf(proposal.content), print, changeId: null, madeId: null, isCorrected: false }
   if (replaces !== undefined) {
     tx.update(proposals).set(row).where(and(eq(proposals.treeId, treeId), eq(proposals.id, replaces))).run()
     return { id: replaces, title: row.title, needs }
@@ -908,6 +911,25 @@ export function contribute(db: AppDatabase, scope: TreeScope, proposal: Proposal
       const sessionId = before?.sessionId ?? findOpenSession(tx, scope, now - DAY)
         ?? tx.insert(proposalSessions).values({ treeId, origin: 'contributor', title: '', linkName: '', seesLiving, authorId: userId, createdAt: now }).returning({ id: proposalSessions.id }).get().id
       return queueProposal(tx, scope, sessionId, proposal, replaces, CONTRIBUTOR_QUEUE)
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/**
+ * Joint des images ou des PDF, déjà rangés sur le disque, à une source encore en attente. Aucune fiche ne les cite avant sa
+ * validation. Renvoie leur nombre, undefined si cette proposition n'en reçoit pas.
+ */
+export function attachToProposal(db: AppDatabase, scope: TreeScope, id: number, names: readonly string[]): number | undefined {
+  return db.transaction(
+    (tx) => {
+      const one = openProposals(tx, scope).find(id)
+      if (one?.state !== 'pending' || one.content.content.kind !== 'act' || !findSession(tx, scope, one.sessionId)) return undefined
+      const { content } = one.content
+      const images = [...(content.images ?? []), ...names]
+      if (images.length > MAX_PROOFS) throw new EditError(`Une proposition porte ${MAX_PROOFS} fichiers au plus.`)
+      tx.update(proposals).set({ content: { ...one.content, content: { ...content, images } } }).where(and(eq(proposals.treeId, scope.treeId), eq(proposals.id, id))).run()
+      return images.length
     },
     { behavior: 'immediate' },
   )

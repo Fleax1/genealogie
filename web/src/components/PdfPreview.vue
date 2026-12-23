@@ -67,7 +67,7 @@ watch(() => props.content, async (content) => {
   const mine = ++opening
   try {
     // Le lecteur prend possession des octets : le téléchargement garde les siens.
-    const next = await getDocument({ data: content.slice(0), useWasm: false }).promise
+    const next = await getDocument({ data: content.slice(0), useWasm: false, wasmUrl: new URL('/assets/pdf/', location.href).href }).promise
     if (mine !== opening) return void next.loadingTask.destroy()
     const first = (await next.getPage(1)).getViewport({ scale: 1 })
     if (mine !== opening) return void next.loadingTask.destroy()
