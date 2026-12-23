@@ -63,6 +63,21 @@ test('corriger une naissance, puis l’annuler depuis l’historique', async ({ 
   expect(await page.evaluate('window.sameDocument')).toBe(true)
 })
 
+test('« Modifier le nom » touché avant l’arrivée des détails ouvre quand même le formulaire', async ({ page }) => {
+  await openJean(page, 'Trop tôt')
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route(/\/api\/trees\/\d+\/people\/\d+$/, async (route) => {
+    await held
+    await route.continue()
+  })
+  await page.reload()
+  await page.getByRole('button', { name: 'Modifier le nom' }).click()
+  await expect(dialog(page)).toHaveCount(0)
+  release()
+  await expect(dialog(page).getByLabel('Prénoms')).toHaveValue('Jean')
+})
+
 test('ajouter un métier et un mariage, changer le nom, supprimer', async ({ page }) => {
   await openJean(page, 'Ajouter')
   await page.getByRole('button', { name: 'Ajouter un événement' }).click()

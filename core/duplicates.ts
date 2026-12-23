@@ -131,14 +131,28 @@ export function* stepDuplicates(tree: TreeIndex): Generator<undefined, Duplicate
   }
 
   // 1. Paires à comparer : même nom avec un indice en commun, ou deux proches de la même personne.
+  const differ = (a: Profile, b: Profile) => {
+    const [x, y] = [a.person.sex, b.person.sex]
+    return (x === 'M' && y === 'F') || (x === 'F' && y === 'M')
+  }
+  /** Sexe, vies ou noms incompatibles, ou un couple : rien d'autre n'y changera rien. */
+  const isExcluded = (a: Profile, b: Profile) =>
+    differ(a, b) || gapOf(a.birth, b.birth) > LOOSE_DAYS || gapOf(a.death, b.death) > LOOSE_DAYS
+    // Une vie finie avant le début de l'autre.
+    || (a.death !== undefined && b.birth !== undefined && a.death.max < b.birth.min) || (b.death !== undefined && a.birth !== undefined && b.death.max < a.birth.min)
+    || a.partners.includes(b.person.id) || !compareNames(a.name, b.name)
+  /** Seules les paires possibles sont retenues : une liste de toutes les autres figerait l'écran d'un très grand arbre. */
   const candidates = new Map<string, Pair>()
-  const offer = (a: number, b: number) => {
-    if (a === b || !profiles.has(a) || !profiles.has(b)) return
-    const pair = pairOf(a, b)
+  const offer = (one: number, other: number) => {
+    const [a, b] = [profiles.get(one), profiles.get(other)]
+    if (one === other || !a || !b || isExcluded(a, b)) return
+    const pair = pairOf(one, other)
     candidates.set(keyOfPair(pair), pair)
   }
   const crowds = new Map<string, number[]>()
+  let ranked = 0
   for (const [id, { name: { given, surname } }] of profiles) {
+    if (ranked++ % 200 === 0) yield
     if (surname === '') continue
     for (const word of given) {
       const key = `${word} ${surname}`
@@ -214,10 +228,6 @@ export function* stepDuplicates(tree: TreeIndex): Generator<undefined, Duplicate
     if (left.some((one) => right.some((other) => ['same', 'close'].includes(compareNames(one.name, other.name) ?? '') && !differ(one, other) && !isKin(one, other)))) return 'alike'
     return left.length > 0 && right.length > 0 && !left.some((one) => right.some((other) => compareNames(one.name, other.name))) ? 'clash' : undefined
   }
-  const differ = (a: Profile, b: Profile) => {
-    const [x, y] = [a.person.sex, b.person.sex]
-    return (x === 'M' && y === 'F') || (x === 'F' && y === 'M')
-  }
   /** Un père et un père, une mère et une mère : deux noms sans rapport disent deux familles. */
   const parentsClash = (a: Profile, b: Profile) => ['M', 'F'].some((sex) => {
     const own = (one: Profile) => one.parents.flatMap((id) => (personOf.get(id)?.sex === sex ? (profiles.get(id) ?? []) : []))
@@ -231,11 +241,6 @@ export function* stepDuplicates(tree: TreeIndex): Generator<undefined, Duplicate
     if (count++ % 5 === 0) yield
     const [a, b] = personIds.map((id) => profiles.get(id)!) as [Profile, Profile]
     const named = compareNames(a.name, b.name)
-    if (!named || differ(a, b) || a.partners.includes(personIds[1])) continue
-    // Une vie finie avant le début de l'autre.
-    if (gapOf(a.death, b.birth) > 0 && a.death!.max < b.birth!.min) continue
-    if (gapOf(b.death, a.birth) > 0 && b.death!.max < a.birth!.min) continue
-
     const kin = { parents: compareKin(a, b, 'parents'), partners: compareKin(a, b, 'partners'), children: compareKin(a, b, 'children') }
     // Un enfant du même nom, mais d'un autre couple, ne dit rien.
     if (kin.children === 'alike' && kin.partners === 'clash') kin.children = undefined

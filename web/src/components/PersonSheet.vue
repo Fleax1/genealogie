@@ -82,13 +82,19 @@ function editEvent({ familyId, at }: PersonDetails['events'][number]) {
     if (record && input) contribution.value = { kind: 'new', title: 'Proposer une correction', content: contributedEvent(props.tree, props.personId, record.recordId, input, input) }
   } else if (record && at !== undefined) target.value = { kind: 'event', record, at, input }
 }
+/** Demandé avant l'arrivée des détails : le formulaire s'ouvre dès qu'ils sont là. */
+const isAwaited = ref(false)
 const editIdentity = () => {
+  isAwaited.value = !person.value
   if (!person.value) return
   if (mayPropose.value) {
     const { names: [main], sex } = person.value
     contribution.value = { kind: 'new', title: 'Proposer un nom', content: { kind: 'identity', person: { id: props.personId }, given: main?.given ?? '', surname: main?.surname ?? '', nickname: main?.nickname ?? '', sex } }
   } else target.value = { kind: 'identity', record: person.value }
 }
+watch(person, () => {
+  if (isAwaited.value) editIdentity()
+})
 const editNotes = () => {
   if (mayPropose.value) contribution.value = { kind: 'new', title: 'Proposer une note', content: { kind: 'note', person: { id: props.personId }, text: '' } }
   else if (person.value) target.value = { kind: 'notes', record: person.value }
@@ -148,6 +154,7 @@ watch([() => props.tree, () => props.personId], () => {
   shown.value = undefined
 })
 watch(() => props.personId, () => {
+  isAwaited.value = false
   target.value = contribution.value = sources.value = reviewing.value = undefined
 })
 </script>

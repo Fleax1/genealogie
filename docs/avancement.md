@@ -1341,7 +1341,7 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 - **Doublons et fusion** (lot 33) : `core/duplicates.ts` trouve les paires, `core/merge-people.ts` prépare les fiches réunies, `server/trees/merges.ts` liste ce qui les cite ailleurs. Les paires écartées sont dans `duplicate_exceptions`. Précisions :
   - `changes.merged` garde ce qu'une fusion a changé hors des fiches, avant et après, pour l'annuler. Il est privé et ne sort pas avec l'historique ;
   - toute nouvelle table qui cite une personne sans clé étrangère doit entrer dans `findRefs` et dans `applyRefs` ;
-  - le calcul se fait dans le navigateur, par tranches (`web/src/idle.ts`, partagé avec les incohérences). Sur 50 000 individus fictifs, il prend environ 10 s en arrière-plan.
+  - le calcul se fait dans le navigateur, par tranches (`web/src/idle.ts`, partagé avec les incohérences). Sur 50 000 individus fictifs, il prend environ 3 s en arrière-plan, par pas de 5 ms au plus.
 
 ## Constats sur les fichiers du propriétaire
 
@@ -1359,6 +1359,8 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 
 ## Idées hors lot
 
+- Construire l'index de recherche par tranches, avec `web/src/idle.ts` : sur 50 000 individus, il fige l'écran environ 0,3 s peu après le chargement, et fait parfois échouer la mesure de vitesse des fiches (constaté au lot 33).
+- Donner à Claude les doublons probables d'un arbre (lot 33).
 - Donner à Claude les incohérences d'un arbre, et signaler en option un enfant né avant le mariage (lot 32).
 - Donner à Claude les témoins et parrains qui reviennent (lot 30).
 - Énigmes : repérer les homonymes de la même commune, exporter ou imprimer un dossier (lot 30).
