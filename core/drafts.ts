@@ -3,7 +3,7 @@ import type { GedcomStructure } from './gedcom/model.ts'
 import { readRecord } from './gedcom/project.ts'
 import { lifespan, yearLabel } from './lifespan.ts'
 import type { Ref } from './proposals.ts'
-import { BIRTH_TAGS, DEATH_TAGS, eventFrom, hasHappened } from './missing.ts'
+import { BIRTH_TAGS, DEATH_TAGS, eventFrom, hasHappened } from './life-events.ts'
 
 /**
  * Brouillons : ce que les propositions en attente ajouteraient à l'arbre, pour les arbres dessinés et les fiches.

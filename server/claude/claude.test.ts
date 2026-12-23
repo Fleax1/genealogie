@@ -8,7 +8,7 @@ import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { livingFamily, REVEALING } from '../../tests/support/living.ts'
 import { snapshot, startTestServer, type TestServer } from '../../tests/support/server.ts'
 import { openClaudeTrees } from '../trees/access.ts'
-import { ensureOwners, forgetExpired, forgetSessions } from '../trees/writer.ts'
+import { ensureOwners, forgetExpired, forgetSessions } from '../trees/writer/accounts.ts'
 
 const DAY = 24 * 3600 * 1000
 let server: TestServer

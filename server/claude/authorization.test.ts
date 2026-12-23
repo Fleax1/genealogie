@@ -8,7 +8,7 @@ import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { livingFamily, REVEALING } from '../../tests/support/living.ts'
 import { startTestServer, type TestServer } from '../../tests/support/server.ts'
 import { findClaudeLink } from '../trees/access.ts'
-import { forgetExpired, forgetSessions } from '../trees/writer.ts'
+import { forgetExpired, forgetSessions } from '../trees/writer/accounts.ts'
 import { connect as openAgain } from '../db/database.ts'
 import { ClaudeAuthorizations, hashToken } from './authorization.ts'
 

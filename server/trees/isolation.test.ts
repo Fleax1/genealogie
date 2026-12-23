@@ -16,7 +16,7 @@ import { openTree } from './access.ts'
 import { readCompactTree } from './person-queries.ts'
 import { readDownloads, readShares } from './queries.ts'
 import { Shields } from './shields.ts'
-import { changeShare, inviteGuest, recordDownload, removeShare } from './writer.ts'
+import { changeShare, inviteGuest, recordDownload, removeShare } from './writer/shares.ts'
 
 let server: TestServer
 beforeEach(async () => {

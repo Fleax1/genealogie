@@ -15,7 +15,7 @@ import { storePhoto } from '../photo-files.ts'
 import type { TreeScope } from './access.ts'
 import { readProposals, readSessionStatuses } from './proposals.ts'
 import { OWNER_ID } from './queries.ts'
-import { attachToProposal, openSession, saveProposal, withdrawProposals } from './writer.ts'
+import { attachToProposal, openSession, saveProposal, withdrawProposals } from './writer/proposals.ts'
 
 /** Des proches proposent, le propriétaire ou un éditeur valide. */
 

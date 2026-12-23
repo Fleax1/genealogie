@@ -4,7 +4,8 @@ import { fictionalArchive } from '../../tests/support/family.ts'
 import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { startTestServer, type TestServer } from '../../tests/support/server.ts'
 import { OWNER_ID } from '../trees/queries.ts'
-import { createTree, ensureOwners } from '../trees/writer.ts'
+import { ensureOwners } from '../trees/writer/accounts.ts'
+import { createTree } from '../trees/writer/trees.ts'
 import { createEmergencyLink, EMERGENCY_MINUTES } from './emergency.ts'
 
 let server: TestServer

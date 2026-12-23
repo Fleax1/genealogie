@@ -1,5 +1,5 @@
 import type { Ancestors } from './ancestors.ts'
-import { BIRTH_TAGS } from './missing.ts'
+import { BIRTH_TAGS } from './life-events.ts'
 import type { CompactEvent, CompactPerson, TreeIndex } from './compact.ts'
 import { parseDate } from './dates.ts'
 import { keepCedilla, phoneticKey } from './phonetic.ts'

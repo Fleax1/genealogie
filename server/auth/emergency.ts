@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import type { AppDatabase } from '../db/database.ts'
-import { saveEmergencyLink } from '../trees/writer.ts'
+import { saveEmergencyLink } from '../trees/writer/accounts.ts'
 
 export const EMERGENCY_MINUTES = 15
 

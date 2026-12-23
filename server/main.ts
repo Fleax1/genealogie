@@ -6,7 +6,7 @@ import { readConfig } from './config.ts'
 import { lockDataFolder } from './lock.ts'
 import { whenFree } from './db/database.ts'
 import { startServices } from './start.ts'
-import { forgetExpired } from './trees/writer.ts'
+import { forgetExpired } from './trees/writer/accounts.ts'
 
 const prepare = async () => {
   const config = readConfig(process.env)

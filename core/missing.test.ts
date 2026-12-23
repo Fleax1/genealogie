@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { gregorianToJdn } from './calendars.ts'
 import { indexTree, type CompactFamily, type CompactPerson, type CompactTree } from './compact.ts'
-import { assess, eventFrom, gapsOf, type FieldStatus, type MissingField } from './missing.ts'
+import { eventFrom } from './life-events.ts'
+import { assess, gapsOf, type FieldStatus, type MissingField } from './missing.ts'
 
 const TODAY = gregorianToJdn(2026, 12, 22)
 type Someone = Partial<CompactPerson> & { id: number }

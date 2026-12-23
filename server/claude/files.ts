@@ -3,7 +3,7 @@ import { EditError } from '../../core/edit.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { checkActFile, keepPhotos, PhotoError, sniffType } from '../photo-files.ts'
 import { openClaudeTrees, type TreeScope } from '../trees/access.ts'
-import { attachToProposal } from '../trees/writer.ts'
+import { attachToProposal } from '../trees/writer/proposals.ts'
 import { ToolError } from './answers.ts'
 import { DownloadError, type Download } from './download.ts'
 

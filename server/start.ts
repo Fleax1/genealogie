@@ -9,7 +9,7 @@ import { tidyAllFiles } from './files.ts'
 import { ImportJobs } from './imports/jobs.ts'
 import { Printer } from './pdf/printer.ts'
 import { readTreeFiles } from './trees/photos.ts'
-import { ensureOwners, forgetExpired } from './trees/writer.ts'
+import { ensureOwners, forgetExpired } from './trees/writer/accounts.ts'
 
 export interface ServiceOptions extends ConnectOptions {
   access?: Access

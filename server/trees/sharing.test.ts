@@ -11,7 +11,7 @@ import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { livingArchive, livingFamily, REVEALING } from '../../tests/support/living.ts'
 import { dumpTree, startTestServer, type TestServer } from '../../tests/support/server.ts'
 import { OWNER_ID } from './queries.ts'
-import { ensureOwners, forgetExpired } from './writer.ts'
+import { ensureOwners, forgetExpired } from './writer/accounts.ts'
 
 const DAY = 24 * 3600 * 1000
 const guestProfile = { sub: 'google-cousine', email: 'cousine@example.com' }

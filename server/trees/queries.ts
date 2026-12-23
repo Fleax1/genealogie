@@ -1,5 +1,6 @@
 import { and, asc, count, desc, eq, gt, inArray, like, ne } from 'drizzle-orm'
 import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact } from '../../core/account.ts'
+import type { ShareBranch } from '../../core/branch.ts'
 import { peopleOfCase, type Case } from '../../core/cases.ts'
 import { DEFAULT_LIMITS, type Checks } from '../../core/checks.ts'
 import type { ClaudeLink, ClaudeTreeAccess } from '../../core/claude-link.ts'
@@ -13,10 +14,14 @@ import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { accounts, cases, checkExceptions, checkLimits, changes, claudeTokens, claudeTokenTrees, downloads, duplicateExceptions, events, exemptions, imports, individuals, names, personLinks, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
-import { branchIn, type TreeScope } from './access.ts'
+import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
 type Reader = Pick<AppDatabase, 'select'>
+
+/** Branche d'un partage. Sans personne de départ, elle reste une branche, vide : le partage ne s'élargit jamais. */
+export const branchIn = ({ branchKind, branchPersonId }: Pick<typeof shares.$inferSelect, 'branchKind' | 'branchPersonId'>): ShareBranch | null =>
+  branchKind === null ? null : { kind: branchKind, personId: branchPersonId ?? 0 }
 
 /**
  * Premier compte de l'application, le même avec ou sans connexion : ses arbres

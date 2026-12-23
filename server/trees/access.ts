@@ -1,9 +1,8 @@
 import { and, eq, gt } from 'drizzle-orm'
-import type { ShareBranch } from '../../core/branch.ts'
 import type { ShareRole, TreeAccess } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { claudeGrants, claudeTokens, shares, trees } from '../db/schema.ts'
-import { hasOwnSpace, readClaudeTrees } from './queries.ts'
+import { branchIn, hasOwnSpace, readClaudeTrees } from './queries.ts'
 
 declare const granted: unique symbol
 
@@ -28,9 +27,6 @@ export const withoutLiving = (scope: TreeScope): TreeScope => ({ ...scope, seesL
 export const viewOf = ({ seesLiving, branch }: TreeAccess): string => [seesLiving ? 'entier' : 'masqué', ...(branch ? [branch.kind, branch.personId] : [])].join('.')
 
 type ShareRow = Pick<typeof shares.$inferSelect, 'role' | 'seesLiving' | 'canDownload' | 'branchKind' | 'branchPersonId'>
-/** Branche d'un partage. Sans personne de départ, elle reste une branche, vide : le partage ne s'élargit jamais. */
-export const branchIn = ({ branchKind, branchPersonId }: Pick<ShareRow, 'branchKind' | 'branchPersonId'>): ShareBranch | null =>
-  branchKind === null ? null : { kind: branchKind, personId: branchPersonId ?? 0 }
 function accessOf({ role, seesLiving, canDownload, ...row }: ShareRow): TreeAccess {
   const branch = branchIn(row)
   // Une branche ne s'ouvre qu'en lecture : modifier montrerait des fiches entières.

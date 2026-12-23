@@ -16,7 +16,7 @@ import { openTree, type TreeScope } from '../trees/access.ts'
 import { readCurrentTree, type CurrentTree } from '../trees/merge-source.ts'
 import { readPhotoNames, readPortraitNames } from '../trees/photos.ts'
 import { readCounts, readCurrentImport, readPerson } from '../trees/queries.ts'
-import { carriedKey, replaceTreeContent, restoreTree, type StoredMedia } from '../trees/writer.ts'
+import { carriedKey, replaceTreeContent, restoreTree, type StoredMedia } from '../trees/writer/content.ts'
 import { adoptImages, storePortraits } from './app-images.ts'
 
 export interface ImportRequest {

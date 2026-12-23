@@ -209,6 +209,20 @@ export const claudeGrants = sqliteTable(
 /** Réglages de l'application entière. */
 export const settings = sqliteTable('settings', { key: text().primaryKey(), value: text().notNull() })
 
+/** Auteur, origine et statut, que porte toute donnée d'arbre. */
+const provenance = () => ({
+  authorId: text('author_id').notNull().references(() => users.id),
+  origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+  status: text({ enum: ['official', 'draft'] }).notNull(),
+  createdAt: integer('created_at').notNull(),
+})
+export interface Provenance {
+  authorId: string
+  origin: 'import' | 'manual' | 'claude'
+  status: 'official' | 'draft'
+  createdAt: number
+}
+
 /** Un import réussi. Le plus récent est celui en place. */
 export const imports = sqliteTable(
   'imports',
@@ -237,10 +251,7 @@ export const records = sqliteTable(
     /** Rang dans le fichier. */
     position: integer().notNull(),
     structure: text({ mode: 'json' }).$type<GedcomStructure>().notNull(),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     unique('records_tree_id').on(table.treeId, table.id),
@@ -368,10 +379,7 @@ export const exemptions = sqliteTable(
     treeId: treeId(),
     individualId: integer('individual_id').notNull(),
     field: text({ enum: MISSING_FIELDS }).notNull(),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     primaryKey({ columns: [table.treeId, table.individualId, table.field] }),
@@ -394,10 +402,7 @@ export const placePositions = sqliteTable(
     longitude: real().notNull(),
     /** Vide pour les positions enregistrées avant ce choix : le texte du lieu décide. */
     isApproximate: integer('is_approximate', { mode: 'boolean' }),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     primaryKey({ columns: [table.treeId, table.place] }),
@@ -431,10 +436,7 @@ export const readings = sqliteTable(
     personIds: text('person_ids', { mode: 'json' }).$type<number[]>().notNull(),
     /** Jour de la lecture, « 2026-12-23 ». */
     readOn: text('read_on').notNull(),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     index('readings_tree').on(table.treeId, table.readOn),
@@ -463,10 +465,7 @@ export const cases = sqliteTable(
     clues: text({ mode: 'json' }).$type<Clue[]>().notNull(),
     /** Augmente à chaque écriture. */
     revision: integer().notNull().default(1),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
     updatedAt: integer('updated_at').notNull(),
   },
   (table) => [
@@ -488,10 +487,7 @@ export const checkExceptions = sqliteTable(
     rule: text().$type<CheckRule>().notNull(),
     personIds: text('person_ids', { mode: 'json' }).$type<number[]>().notNull(),
     print: text().notNull(),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     primaryKey({ columns: [table.treeId, table.rule, table.personIds, table.print] }),
@@ -511,10 +507,7 @@ export const duplicateExceptions = sqliteTable(
     /** Le plus petit des deux numéros. */
     firstId: integer('first_id').notNull(),
     secondId: integer('second_id').notNull(),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     primaryKey({ columns: [table.treeId, table.firstId, table.secondId] }),
@@ -537,10 +530,7 @@ export const personLinks = sqliteTable(
     otherTreeId: integer('other_tree_id').notNull().references(() => trees.id, { onDelete: 'cascade' }),
     otherId: integer('other_id').notNull(),
     state: text({ enum: LINK_STATES }).notNull(),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     primaryKey({ columns: [table.treeId, table.personId, table.otherTreeId, table.otherId] }),
@@ -558,10 +548,7 @@ export const checkLimits = sqliteTable(
   {
     treeId: integer('tree_id').primaryKey().references(() => trees.id, { onDelete: 'cascade' }),
     limits: text({ mode: 'json' }).$type<Limits>().notNull(),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     check('check_limits_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
@@ -621,10 +608,7 @@ export const changes = sqliteTable(
     merged: text({ mode: 'json' }).$type<MergedRefs>(),
     /** Pour une copie depuis un autre arbre, ou son annulation. */
     copied: text({ mode: 'json' }).$type<CopiedPeople>(),
-    authorId: text('author_id').notNull().references(() => users.id),
-    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
-    status: text({ enum: ['official', 'draft'] }).notNull(),
-    createdAt: integer('created_at').notNull(),
+    ...provenance(),
   },
   (table) => [
     unique('changes_tree_id').on(table.treeId, table.id),
@@ -634,13 +618,9 @@ export const changes = sqliteTable(
 )
 
 /** Rang, origine et informations ignorées d'un enregistrement supprimé. */
-export interface KeptRecord {
+export interface KeptRecord extends Provenance {
   position: number
-  authorId: string
-  origin: 'import' | 'manual' | 'claude'
-  status: 'official' | 'draft'
-  createdAt: number
-  marks: { field: MissingField; authorId: string; origin: 'import' | 'manual' | 'claude'; status: 'official' | 'draft'; createdAt: number }[]
+  marks: (Provenance & { field: MissingField })[]
 }
 
 /** Enregistrements touchés par un changement, avant et après. Sans lien vers `records` : l'historique survit à un réimport. */
