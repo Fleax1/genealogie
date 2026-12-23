@@ -20,6 +20,9 @@ export interface TreeScope extends Readonly<TreeAccess> {
 const grant = (treeId: number, userId: string, access: TreeAccess) => ({ treeId, userId, ...access }) as TreeScope
 const OWNER: TreeAccess = { role: 'owner', seesLiving: true, canDownload: true }
 
+/** Le même accès, sans les personnes vivantes : jamais plus de droits. */
+export const withoutLiving = (scope: TreeScope): TreeScope => ({ ...scope, seesLiving: false })
+
 /** undefined si l'arbre n'existe pas ou n'est pas ouvert à cet utilisateur : la différence n'est jamais révélée. Relu à chaque demande. */
 export function openTree(db: AppDatabase, userId: string, treeId: number): TreeScope | undefined {
   const own = db.select({ id: trees.id }).from(trees).where(and(eq(trees.id, treeId), eq(trees.ownerId, userId))).get()

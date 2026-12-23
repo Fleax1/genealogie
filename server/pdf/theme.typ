@@ -46,5 +46,8 @@
 }
 #let backdrop = if name == "decorative" { (fill: theme.paper, background: ornament) } else { (:) }
 
+// Dans un livre, le cadre est pour la couverture : les autres pages gardent leur place pour le récit.
+#let page-tint = if name == "decorative" { (fill: theme.paper) } else { (:) }
+
 // Niveaux d'un graphique, du plus soutenu au plus clair. Les nombres sont toujours écrits à côté.
 #let shades = if name == "ink" { (luma(25%), luma(60%), luma(85%), white) } else { (100%, 68%, 42%, 20%).map(part => color.mix((theme.accent, part), (theme.card, 100% - part))) }

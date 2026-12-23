@@ -288,9 +288,10 @@ class TreePlanner {
   /** Le moins de pages, puis des mots entiers, puis le plus grand texte. */
   best(bandOf: (sheet: Sheet, isSingle: boolean) => number): Plan {
     const every = CARD_WIDTHS.map((width) => new Cards(width, this.#setup))
-    for (const mode of MODES) {
+    // Dans un livre, une page montre un arbre d'un seul tenant, ou moins de générations.
+    for (const mode of this.#setup.isInBook ? MODES.slice(0, 1) : MODES) {
       let best: Plan | undefined
-      for (const isWide of [true, false]) {
+      for (const isWide of this.#setup.isInBook ? [false] : [true, false]) {
         const sheet = sheetOf(this.#setup.paper, isWide)
         const band = bandOf(sheet, mode !== 'pages')
         for (const cards of every) {

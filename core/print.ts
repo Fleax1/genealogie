@@ -2,7 +2,7 @@ import type { AncestorFilter, Branch, Side } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
 import { FIELD_STATES, isMissingField, type FieldState, type MissingField } from './missing.ts'
 import { PLACE_EVENTS, type MissingFilter, type MissingSort, type PlaceEvent } from './missing-list.ts'
-import { displayName, HIDDEN_NAME } from './names.ts'
+import { displayName, HIDDEN_NAME, ofPerson } from './names.ts'
 import { SCOPES, THEMES as STAT_THEMES, type Scope, type Theme as StatTheme } from './stat-source.ts'
 import type { JobAxis, Sex, StatisticsFilter } from './statistics.ts'
 
@@ -25,8 +25,8 @@ export type TextSize = keyof typeof TEXT_SIZES
 /** Plancher du cahier des charges : rien n'est écrit plus petit sur le papier. */
 export const MIN_POINTS = 8
 
-/** Contenu au choix. Les noms y sont toujours. « siblings » : frères et sœurs, dans l'arbre d'ascendance. « colors » : couleurs des quatre branches, dans les arbres dessinés. */
-export const PRINT_CONTENTS = ['dates', 'places', 'jobs', 'photos', 'sosa', 'notes', 'sources', 'siblings', 'colors'] as const
+/** Contenu au choix. Les noms y sont toujours. « siblings » : frères et sœurs, dans l'arbre d'ascendance. « colors » : couleurs des quatre branches, dans les arbres dessinés. « acts » : image et texte de chaque acte, dans un livre. */
+export const PRINT_CONTENTS = ['dates', 'places', 'jobs', 'photos', 'sosa', 'notes', 'sources', 'siblings', 'colors', 'acts'] as const
 export type PrintContent = (typeof PRINT_CONTENTS)[number]
 
 export type PrintSubject =
@@ -37,6 +37,25 @@ export type PrintSubject =
   | LinkSubject
   | StatisticsSubject
   | MissingSubject
+  | BookSubject
+
+/** Livre d'une branche, à partir d'une personne. */
+export interface BookSubject {
+  kind: 'book'
+  personId: number
+  way: 'ancestors' | 'descendants'
+  /** Pour les ancêtres seulement. */
+  side?: Side
+  /** Dernière génération, la personne de départ étant la première. */
+  to?: number
+  /** Personnes vivantes remplacées par « Personne vivante », même pour qui les voit dans l'appli. */
+  hidesLiving?: true
+  /** Titre et mot d'introduction écrits par l'utilisateur. */
+  title?: string
+  preface?: string
+}
+export const MAX_BOOK_TITLE = 120
+export const MAX_PREFACE = 5000
 
 /** Schéma du lien entre deux personnes. `link` : rang du lien dessiné, du plus proche au plus lointain, ou tous. */
 export interface LinkSubject { kind: 'link'; personId: number; otherId: number; link?: number | 'all' }
@@ -72,8 +91,9 @@ export type DrawnSubject =
 export const isDrawnKind = (kind: PrintSubject['kind']) => ['ascent', 'wheel', 'descent', 'link'].includes(kind)
 /** Contenu qui a un sens dans chaque document. */
 export function contentsOf(kind: PrintSubject['kind']): readonly PrintContent[] {
-  const without = (...left: PrintContent[]) => PRINT_CONTENTS.filter((one) => !left.includes(one))
+  const without = (...left: PrintContent[]) => PRINT_CONTENTS.filter((one) => one !== 'acts' && !left.includes(one))
   switch (kind) {
+    case 'book': return PRINT_CONTENTS
     case 'ancestors': return without('sosa', 'notes', 'sources', 'siblings', 'colors')
     case 'ascent': return without('notes', 'sources')
     case 'descent': return without('notes', 'sources', 'siblings')
@@ -142,6 +162,16 @@ function readMissing({ filter, sort, fields, isSought }: Record<string, unknown>
   }
 }
 
+function readBook(personId: number, { way, side, to, hidesLiving, title, preface }: Record<string, unknown>): BookSubject | undefined {
+  const isText = (one: unknown, longest: number): one is string | undefined => one === undefined || (typeof one === 'string' && one.length <= longest)
+  if ((way !== 'ancestors' && way !== 'descendants') || !isGeneration(to) || !isText(title, MAX_BOOK_TITLE) || !isText(preface, MAX_PREFACE)) return undefined
+  if (side !== undefined && ((side !== 'paternal' && side !== 'maternal') || way === 'descendants')) return undefined
+  return {
+    kind: 'book', personId, way, ...(side && { side }), ...(to !== undefined && { to }), ...(hidesLiving === true && { hidesLiving }),
+    ...(title?.trim() && { title: title.trim() }), ...(preface?.trim() && { preface: preface.trim() }),
+  }
+}
+
 function readSubject(value: unknown): PrintSubject | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const { kind, personId, familyId, side, from, to, isDirect } = value as Record<string, unknown>
@@ -158,6 +188,7 @@ function readSubject(value: unknown): PrintSubject | undefined {
     return isId(otherId) && (link === undefined || link === 'all' || isId(link)) ? { kind, personId, otherId, ...(link !== undefined && { link }) } : undefined
   }
   if (kind === 'person') return { kind, personId }
+  if (kind === 'book') return readBook(personId, value as Record<string, unknown>)
   if (!isGeneration(from) || !isGeneration(to) || (side !== undefined && side !== 'paternal' && side !== 'maternal')) return undefined
   if (kind === 'ascent' || kind === 'wheel') return { kind, personId, ...(side && { side }), ...(to !== undefined && { to }) }
   if (kind === 'descent') return { kind, personId, ...(to !== undefined && { to }), ...(isDirect === true && { isDirect }) }
@@ -173,6 +204,8 @@ export function readPrintRequest(value: unknown): PrintRequest | undefined {
   const subject = readSubject(asked)
   if (!subject || !PAPERS.includes(paper as Paper) || (textSize !== 'normal' && textSize !== 'large')) return undefined
   if (!THEMES.includes(theme as Theme) || (!isDrawnKind(subject.kind) && !HOME_PAPERS.some((one) => one === paper))) return undefined
+  // Un livre se relie : il n'existe qu'en A4.
+  if (subject.kind === 'book' && paper !== 'a4') return undefined
   if (!Array.isArray(contents) || !contents.every((one) => PRINT_CONTENTS.includes(one as PrintContent))) return undefined
   return { subject, paper: paper as Paper, theme: theme as Theme, textSize, contents: PRINT_CONTENTS.filter((one) => contents.includes(one)) }
 }
@@ -195,6 +228,8 @@ export function printTitle(tree: TreeIndex, subject: PrintSubject, name = ''): s
     return names && names.join(' et ')
   }
   const person = tree.personOf.get(subject.personId)
+  // Un livre s'appelle comme sa couverture. « Personne vivante » n'est pas un nom à y écrire.
+  if (person && subject.kind === 'book') return subject.title ?? (person.isHidden ? 'Livre de famille' : `Les ${subject.way === 'ancestors' ? 'ancêtres' : 'descendants'} ${ofPerson(displayName(person))}`)
   return person && displayName(person)
 }
 
@@ -202,6 +237,8 @@ const FILE_LABELS: Record<PrintSubject['kind'], string> = {
   person: 'Fiche', family: 'Fiche familiale', ancestors: 'Ascendance',
   ascent: 'Arbre d’ascendance', descent: 'Arbre de descendance', wheel: 'Roue d’ascendance',
   link: 'Lien de parenté', statistics: 'Statistiques', missing: 'Informations manquantes',
+  // Son titre se suffit.
+  book: '',
 }
 /** « Fiche Jean Témoin.pdf ». */
 export function printFileName(kind: PrintSubject['kind'], title: string): string {
@@ -242,6 +279,13 @@ export interface PrintedSource {
   title: string
   detail: string
   link?: string
+  /** Transcriptions et images de l'acte, dans un livre. */
+  texts?: string[]
+  pictures?: string[]
+  /** Source plus haut dans la liste, qui porte déjà la même image ou le même texte. */
+  sameAs?: number
+  /** L'acte est aussi gardé en PDF, qui ne s'imprime pas dans un livre. */
+  hasPdf?: true
 }
 
 export interface PrintedUnion {
@@ -309,6 +353,64 @@ export interface PrintedDrawing {
   pages: PrintMark[][]
 }
 
+/** Ce qu'un livre raconte d'une personne. */
+export interface PrintedTale extends PrintedPerson {
+  /** Repère de la page où elle est racontée. */
+  key: string
+  number?: string
+  portrait?: string
+  /** Déjà racontée à cet autre repère : le reste n'est pas répété. */
+  sameAs?: string
+  otherNames: string[]
+  parents: (PrintedPerson & { to?: string })[]
+  /** Phrases, dans l'ordre de la vie. */
+  story: PrintedNote[]
+  /** Ses unions qui ne sont pas racontées ici. */
+  unions: PrintedUnion[]
+  links: string[]
+  notes: PrintedRemark[]
+}
+export interface PrintedRemark extends PrintedNote {
+  /** Événement dont parle la note. */
+  label?: string
+}
+/** Enfant d'un couple : un renvoi vers sa page, ou son histoire sur place. */
+export interface PrintedBookChild extends PrintedPerson {
+  number?: string
+  to?: string
+  tale?: PrintedTale
+}
+export interface PrintedCouple {
+  /** « Avec Rose Exemple », si la personne a plusieurs unions. */
+  title?: string
+  partner?: PrintedTale
+  story: PrintedNote[]
+  children: PrintedBookChild[]
+  notes: PrintedRemark[]
+}
+export interface PrintedEntry {
+  /** Une personne, ou les deux parents d'une personne du chapitre d'avant. */
+  heads: PrintedTale[]
+  couples: PrintedCouple[]
+  /** Ce qui rend un lien peu sûr. */
+  warnings: string[]
+  photos: { key: string; caption: string }[]
+}
+export interface PrintedBook {
+  /** Portraits de la couverture. */
+  portraits: string[]
+  preface: string[]
+  figures: { value: string; label: string }[]
+  /** « Métiers » : les plus fréquents, avec leur nombre. */
+  highlights: { label: string; items: string[] }[]
+  /** Comment lire les numéros. */
+  numbering?: string
+  drawing?: PrintedDrawing
+  chapters: { title: string; detail: string; entries: PrintedEntry[] }[]
+  /** Par nom de famille. `to` : repère de la page. */
+  index: { surname: string; people: { name: string; life?: string; to: string }[] }[]
+}
+
 interface PrintedBase {
   title: string
   subtitle: string
@@ -322,6 +424,7 @@ export type PrintedDocument =
   | (PrintedBase & { kind: 'family'; partners: PrintedSheet[]; facts: PrintedFact[]; children: PrintedChild[]; notes: PrintedNote[]; photos: { key: string; caption: string }[] })
   | (PrintedBase & { kind: 'ancestors'; generations: PrintedGeneration[] })
   | (PrintedBase & { kind: 'drawing'; drawing: PrintedDrawing })
+  | (PrintedBase & { kind: 'book'; book: PrintedBook })
   /** `details` : ce que le document compte, une ligne chacun. */
   | (PrintedBase & { kind: 'statistics'; details: string[]; themes: PrintedTheme[] })
   | (PrintedBase & { kind: 'missing'; details: string[]; columns: { label: string; count: number }[]; rows: PrintedGapRow[] })

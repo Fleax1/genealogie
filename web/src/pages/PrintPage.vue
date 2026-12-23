@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ancestorsOf, generationOf, type Side } from '../../../core/ancestors.ts'
 import { descendantsOf } from '../../../core/descendants.ts'
 import { displayName } from '../../../core/names.ts'
-import { contentsOf, HOME_PAPERS, isDrawnKind, PAPERS, PRINT_CONTENTS, TEXT_SIZES, THEMES, type Paper, type PrintContent, type PrintRequest, type PrintSubject, type TextSize, type Theme } from '../../../core/print.ts'
+import { contentsOf, HOME_PAPERS, isDrawnKind, MAX_BOOK_TITLE, MAX_PREFACE, PAPERS, PRINT_CONTENTS, TEXT_SIZES, THEMES, type BookSubject, type Paper, type PrintContent, type PrintRequest, type PrintSubject, type TextSize, type Theme } from '../../../core/print.ts'
 import { fullLinkLabel, relationshipBetween } from '../../../core/relationship.ts'
 import { THEME_LABELS, THEMES as STAT_THEMES, type Theme as StatTheme } from '../../../core/stat-source.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
@@ -19,8 +19,9 @@ import { useTreeData } from '../tree-data.ts'
 import { formatSize, messageOf, plural, useTrees } from '../trees.ts'
 
 type Kind = PrintSubject['kind']
+type Way = BookSubject['way']
 /** Nom de chaque document dans l'adresse de la page. */
-const NAMES: Record<Kind, string> = { person: 'fiche', family: 'famille', ancestors: 'ascendance', ascent: 'arbre-ascendance', descent: 'arbre-descendance', wheel: 'roue', link: 'lien', statistics: 'statistiques', missing: 'lacunes' }
+const NAMES: Record<Kind, string> = { book: 'livre', person: 'fiche', family: 'famille', ancestors: 'ascendance', ascent: 'arbre-ascendance', descent: 'arbre-descendance', wheel: 'roue', link: 'lien', statistics: 'statistiques', missing: 'lacunes' }
 
 const { trees } = useTrees()
 const route = useRoute()
@@ -76,6 +77,7 @@ const unions = computed(() => (personId.value === undefined ? [] : (tree.value?.
 const chosenUnion = ref<number>()
 const familyId = computed({ get: () => (unions.value.find(({ value }) => value === chosenUnion.value) ?? unions.value[0])?.value, set: (id) => (chosenUnion.value = id) })
 const kinds = computed((): { value: Kind; label: string; description: string; disabled?: boolean }[] => [
+  { value: 'book', label: 'Livre de famille', description: 'Toute une branche racontée, avec ses photos et ses actes. À offrir.' },
   { value: 'person', label: 'Fiche individuelle', description: 'Sa vie, sa famille, ses notes et ses sources.' },
   { value: 'family', label: 'Fiche familiale', description: unions.value.length > 0 || !person.value ? 'Un couple, ses parents et ses enfants.' : 'Aucune union connue pour cette personne.', disabled: person.value !== undefined && unions.value.length === 0 },
   { value: 'ancestors', label: 'Liste d’ascendance', description: 'Ses ancêtres, génération par génération.' },
@@ -96,15 +98,31 @@ const { settings: filter, isOn } = useAncestorFilter(() => treeId)
 const side = ref<Side | 'both'>((isOn.value && filter.value.side) || 'both')
 const from = ref(isOn.value ? (filter.value.from ?? 1) : 1)
 const to = ref(isOn.value ? (filter.value.to ?? Infinity) : Infinity)
+// Livre : vers les ancêtres ou les descendants, avec des mots écrits par l'utilisateur.
+const way = ref<Way>(route.query.sens === 'descendants' ? 'descendants' : 'ancestors')
+const ways = [{ value: 'ancestors', label: 'Ses ancêtres' }, { value: 'descendants', label: 'Ses descendants' }]
+interface BookWords { title: string; preface: string }
+/** Gardé dans ce navigateur, pour chaque arbre : les mots de chaque livre, et le choix sur les personnes vivantes. */
+const books = stored<{ hidesLiving: boolean; words: Record<string, BookWords> }>(`livre.${treeId}`, { hidesLiving: false, words: {} }, (value): value is { hidesLiving: boolean; words: Record<string, BookWords> } =>
+  isRecord(value) && typeof value.hidesLiving === 'boolean' && isRecord(value.words) && Object.values(value.words).every((one) => isRecord(one) && typeof one.title === 'string' && typeof one.preface === 'string'))
+const words = computed((): BookWords => books.value.words[`${personId.value}.${way.value}`] ?? { title: '', preface: '' })
+const write = (next: Partial<BookWords>) => {
+  books.value = { ...books.value, words: { ...books.value.words, [`${personId.value}.${way.value}`]: { ...words.value, ...next } } }
+}
+const bookTitle = computed({ get: () => words.value.title, set: (title) => write({ title }) })
+const preface = computed({ get: () => words.value.preface, set: (preface) => write({ preface }) })
+const hidesLiving = computed({ get: () => books.value.hidesLiving, set: (hidesLiving) => (books.value = { ...books.value, hidesLiving }) })
+
 /** Documents qui remontent vers les ancêtres. */
-const hasSides = computed(() => ['ancestors', 'ascent', 'wheel'].includes(kind.value))
+const hasSides = computed(() => ['ancestors', 'ascent', 'wheel'].includes(kind.value) || (kind.value === 'book' && way.value === 'ancestors'))
+const goesDown = computed(() => kind.value === 'descent' || (kind.value === 'book' && way.value === 'descendants'))
 const isDrawing = computed(() => isDrawnKind(kind.value))
 /** Descendance réduite aux ancêtres directs de l'individu racine. */
 const isDirect = ref(isOn.value)
 const highest = computed(() => {
   let last = 1
   if (!tree.value || !person.value) return last
-  if (kind.value === 'descent') return descendantsOf(tree.value, person.value.id)?.generations ?? last
+  if (goesDown.value) return descendantsOf(tree.value, person.value.id)?.generations ?? last
   if (hasSides.value) for (const numbers of ancestorsOf(tree.value, person.value.id).numbers.values()) last = Math.max(last, generationOf(numbers.at(-1)!))
   return last
 })
@@ -123,19 +141,25 @@ const chooseTo = (value: number) => {
 
 interface Layout { paper: Paper; theme: Theme; textSize: TextSize; contents: PrintContent[] }
 /** Gardé dans ce navigateur, d'un document à l'autre. */
-const layout = stored<Layout>('impression', { paper: 'a4', theme: 'sober', textSize: 'normal', contents: [...PRINT_CONTENTS] }, (value): value is Layout =>
+const layoutOf = (key: string, theme: Theme) => stored<Layout>(key, { paper: 'a4', theme, textSize: 'normal', contents: [...PRINT_CONTENTS] }, (value): value is Layout =>
   isRecord(value) && PAPERS.includes(value.paper as Paper) && THEMES.includes(value.theme as Theme) && typeof value.textSize === 'string' && value.textSize in TEXT_SIZES && Array.isArray(value.contents) && value.contents.every((one) => PRINT_CONTENTS.includes(one)))
+const usualLayout = layoutOf('impression', 'sober')
+/** Un livre est fait pour être offert : il a ses propres réglages, et part du style décoratif. */
+const bookLayout = layoutOf('impression.livre', 'decorative')
+const layout = computed({ get: () => (kind.value === 'book' ? bookLayout : usualLayout).value, set: (next) => ((kind.value === 'book' ? bookLayout : usualLayout).value = next) })
 /** Une affiche n'a de sens que pour un arbre dessiné : les autres documents gardent le papier de la maison. */
-const paper = computed((): Paper => (isDrawing.value || HOME_PAPERS.some((one) => one === layout.value.paper) ? layout.value.paper : 'a4'))
+const paper = computed((): Paper => kind.value === 'book' ? 'a4' : (isDrawing.value || HOME_PAPERS.some((one) => one === layout.value.paper) ? layout.value.paper : 'a4'))
 const papers = computed(() => (isDrawing.value
   ? [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3' }, { value: 'a2', label: 'Affiche A2, 42 × 59 cm' }, { value: 'a1', label: 'Affiche A1, 59 × 84 cm' }, { value: 'a0', label: 'Affiche A0, 84 × 119 cm' }]
   : [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3, à l’horizontale' }]))
 const themes = [{ value: 'sober', label: 'Sobre' }, { value: 'decorative', label: 'Décoratif' }, { value: 'ink', label: 'Noir et blanc, économe en encre' }]
 const textSizes = [{ value: 'normal', label: `Normal, ${TEXT_SIZES.normal.body} points` }, { value: 'large', label: `Grand, ${TEXT_SIZES.large.body} points` }]
-const CONTENT_LABELS: Record<PrintContent, string> = { dates: 'Dates', places: 'Lieux', jobs: 'Métiers', photos: 'Photos', sosa: 'Numéros Sosa', notes: 'Notes', sources: 'Sources', siblings: 'Frères et sœurs', colors: 'Couleurs des branches' }
+const CONTENT_LABELS: Record<PrintContent, string> = { dates: 'Dates', places: 'Lieux', jobs: 'Métiers', photos: 'Photos', sosa: 'Numéros Sosa', notes: 'Notes', sources: 'Sources', siblings: 'Frères et sœurs', acts: 'Images et textes des actes', colors: 'Couleurs des branches' }
 const contentItems = computed(() => contentsOf(kind.value)
   // Le noir et blanc n'a pas de couleur à montrer.
   .filter((one) => one !== 'colors' || layout.value.theme !== 'ink')
+  // Les actes suivent les sources ; un livre de descendance raconte déjà les frères et sœurs.
+  .filter((one) => kind.value !== 'book' || (one === 'acts' ? layout.value.contents.includes('sources') : one !== 'siblings' || way.value === 'ancestors'))
   .map((value) => ({ value, label: value === 'sosa' && isDrawing.value ? 'Numéros' : CONTENT_LABELS[value] })))
 const toggle = (content: PrintContent, isKept: boolean) => {
   layout.value = { ...layout.value, contents: PRINT_CONTENTS.filter((one) => (one === content ? isKept : layout.value.contents.includes(one))) }
@@ -149,6 +173,13 @@ const subject = computed((): PrintSubject | undefined => {
   if (kind.value === 'family') return familyId.value === undefined ? undefined : { kind: 'family', familyId: familyId.value }
   if (kind.value === 'person') return { kind: 'person', personId: person.value.id }
   const until = lastShown.value < highest.value && { to: lastShown.value }
+  if (kind.value === 'book') {
+    return {
+      kind: 'book', personId: person.value.id, way: way.value, ...(way.value === 'ancestors' && side.value !== 'both' && { side: side.value }), ...until,
+      ...(summary.value?.access.seesLiving && hidesLiving.value && { hidesLiving: true }),
+      ...(bookTitle.value.trim() && { title: bookTitle.value.trim() }), ...(preface.value.trim() && { preface: preface.value.trim() }),
+    }
+  }
   if (kind.value === 'descent') return { kind: 'descent', personId: person.value.id, ...until, ...(isDirect.value && { isDirect: true }) }
   if (kind.value !== 'ancestors') return { kind: kind.value, personId: person.value.id, ...(side.value !== 'both' && { side: side.value }), ...until }
   return {
@@ -213,11 +244,12 @@ onUnmounted(() => {
   abandon()
   forget()
 })
-watch([kind, personId, otherId, chosenLink, statThemes], () => {
+watch([kind, personId, otherId, chosenLink, statThemes, way], () => {
   if (route.name !== 'print') return
   void router.replace({ query: {
     document: NAMES[kind.value], ...(!isWhole.value && personId.value !== undefined && { personne: personId.value }),
     ...(kind.value === 'link' && otherId.value !== undefined && { avec: otherId.value, ...(chosenLink.value !== 0 && { lien: chosenLink.value === 'all' ? 'tous' : chosenLink.value + 1 }) }),
+    ...(kind.value === 'book' && way.value === 'descendants' && { sens: 'descendants' }),
     ...(kind.value === 'statistics' && statThemes.value.length < STAT_THEMES.length && { themes: statThemes.value.join(',') }),
   } })
 })
@@ -289,7 +321,8 @@ const legend = 'mb-2 text-lg font-semibold text-highlighted'
           </div>
         </fieldset>
         <UCheckbox v-if="kind === 'missing'" v-model="isSought" size="lg" label="Seulement les personnes à compléter" description="Sans celles à qui rien ne manque dans ces colonnes." />
-        <div v-if="hasSides || kind === 'descent'" class="space-y-4">
+        <URadioGroup v-if="kind === 'book'" v-model="way" legend="Qui raconter ?" :items="ways" size="lg" :ui="{ legend }" />
+        <div v-if="hasSides || goesDown" class="space-y-4">
           <UFormField v-if="hasSides" label="Côté"><USelect v-model="side" :items="sides" size="lg" class="w-full" /></UFormField>
           <div v-if="kind === 'ancestors'" class="grid grid-cols-2 gap-3">
             <UFormField label="De la"><USelect :model-value="firstShown" :items="generations" size="lg" class="w-full" @update:model-value="chooseFrom(Number($event))" /></UFormField>
@@ -297,6 +330,12 @@ const legend = 'mb-2 text-lg font-semibold text-highlighted'
           </div>
           <UFormField v-else label="Jusqu’à la"><USelect :model-value="lastShown" :items="generations" size="lg" class="w-full" @update:model-value="chooseTo(Number($event))" /></UFormField>
           <UCheckbox v-if="kind === 'descent' && summary.root" v-model="isDirect" size="lg" label="Ancêtres directs seulement" :description="`Seulement la lignée qui mène à ${summary.root.name}.`" />
+        </div>
+
+        <div v-if="kind === 'book'" class="space-y-4">
+          <UFormField label="Titre du livre" help="Vide, le titre est écrit pour toi."><UInput v-model.lazy="bookTitle" :maxlength="MAX_BOOK_TITLE" size="lg" class="w-full" /></UFormField>
+          <UFormField label="Un mot pour commencer" help="Une dédicace, une histoire. Sur sa propre page, après la couverture."><UTextarea v-model.lazy="preface" :maxlength="MAX_PREFACE" :rows="4" autoresize :maxrows="12" size="lg" class="w-full" /></UFormField>
+          <UCheckbox v-if="summary.access.seesLiving" v-model="hidesLiving" size="lg" label="Masquer les personnes vivantes" description="Leur nom, leurs dates et leurs photos ne seront pas dans le livre." />
         </div>
 
         <fieldset v-if="contentItems.length > 0">
@@ -307,7 +346,7 @@ const legend = 'mb-2 text-lg font-semibold text-highlighted'
         </fieldset>
 
         <div class="space-y-4">
-          <UFormField label="Papier"><USelect :model-value="paper" :items="papers" size="lg" class="w-full" @update:model-value="layout = { ...layout, paper: $event as Paper }" /></UFormField>
+          <UFormField v-if="kind !== 'book'" label="Papier"><USelect :model-value="paper" :items="papers" size="lg" class="w-full" @update:model-value="layout = { ...layout, paper: $event as Paper }" /></UFormField>
           <UFormField label="Style"><USelect :model-value="layout.theme" :items="themes" size="lg" class="w-full" @update:model-value="layout = { ...layout, theme: $event as Theme }" /></UFormField>
           <UFormField label="Taille du texte" :help="isDrawing ? 'Un petit dessin grandit pour remplir sa feuille.' : undefined"><USelect :model-value="layout.textSize" :items="textSizes" size="lg" class="w-full" @update:model-value="layout = { ...layout, textSize: $event as TextSize }" /></UFormField>
         </div>

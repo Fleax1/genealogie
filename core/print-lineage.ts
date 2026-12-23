@@ -120,7 +120,7 @@ function ascentTree(tree: TreeIndex, ancestors: Ancestors, kept: ReadonlySet<num
   return { root: byNumber.get(1n)!, moreLabel: 'Autre parent', columnTitle: (generation) => (generation <= 4 ? generationTitle(generation) : `Génération ${generation}`) }
 }
 
-const plurals = (label: string) => label.split('-').map((word) => (word === 'Arrière' || word === 'arrière' ? word : `${word}s`)).join('-')
+export const plurals = (label: string) => label.split('-').map((word) => (word === 'Arrière' || word === 'arrière' ? word : `${word}s`)).join('-')
 
 function descentTree({ tree, rootId }: PrintInput, subject: Extract<DrawnSubject, { kind: 'descent' }>, writer: Writer, max: number): PrintTree {
   const descent = descendantsOf(tree, subject.personId)!

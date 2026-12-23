@@ -127,6 +127,8 @@ const ZONES: [name: string, latitude: number, longitude: number][] = [
 /** « Côte Malabar », « côtes du Malabar » et « à la côte de Malabar » désignent la même région. */
 const zoneKey = (text: string) => searchKey(text).replace(/\b(?:a|au|aux|de|du|des|d|la|le|les|l)\b/g, ' ').replace(/\bcotes\b/g, 'cote').replace(/\bmalaises\b/g, 'malaise').replace(/\s+/g, ' ').trim()
 const zones = new Map(ZONES.map(([name, ...at]) => [zoneKey(name), { name, at: at as Position }]))
+/** Vrai pour une région du monde, comme « Côte de Malabar ». */
+export const isZone = (text: string): boolean => zones.has(zoneKey(text))
 /** Plus précis que le pays qui l'accompagne : « Côte de Malabar, Inde ». */
 const isCoast = (text: string) => /^(?:cote|presqu ile|peninsule) /.test(zoneKey(text))
 

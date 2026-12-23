@@ -20,7 +20,8 @@ export interface PrintInput {
 /** Fiche complète d'une personne, avec les droits de celle qui imprime. */
 export type ReadDetails = (personId: number) => PersonDetails | undefined
 
-const upperFirst = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
+const isPrintable = ({ kind, state }: Media) => kind === 'image' && state === 'stored'
+export const upperFirst = (text: string) => text.charAt(0).toLocaleUpperCase('fr') + text.slice(1)
 
 /** « Baptême », « 3 mars 1802, Rouen ». undefined s'il ne reste rien à dire. */
 export function compactFact({ places }: TreeIndex, label: string, event: CompactEvent | undefined, has: (content: PrintContent) => boolean): { label: string; text: string } | undefined {
@@ -31,16 +32,19 @@ export function compactFact({ places }: TreeIndex, label: string, event: Compact
   return text ? { label: event.tag ? eventLabel(event.tag) : label, text: breakable(text) } : undefined
 }
 
-/** Prépare une fiche : ce qui est coché, les sources numérotées une seule fois, les images à chercher. */
-class SheetWriter {
+/** Prépare ce qui est dit d'une personne : ce qui est coché, les sources numérotées une seule fois, les images à chercher. */
+export class SheetWriter {
   readonly #input: PrintInput
   readonly #ancestors: Ancestors | undefined
   readonly #sources = new Map<string, PrintedSource>()
   readonly images: PrintImage[] = []
+  readonly #hasActs: boolean
   isPartial = false
 
-  constructor(input: PrintInput) {
+  /** `hasActs` : chaque source porte aussi l'image et le texte de son acte, s'ils sont cochés. */
+  constructor(input: PrintInput, hasActs = false) {
     this.#input = input
+    this.#hasActs = hasActs && input.contents.includes('acts')
     this.#ancestors = input.rootId === null || !this.has('sosa') ? undefined : ancestorsOf(input.tree, input.rootId)
   }
 
@@ -65,21 +69,28 @@ class SheetWriter {
   }
   photos(media: readonly Media[]): { key: string; caption: string }[] {
     if (!this.has('photos')) return []
-    return media.filter(({ kind, state }) => kind === 'image' && state === 'stored').map(({ recordId, position, title, caption }) => ({
-      key: this.#image({ key: `media-${recordId}-${position}`, kind: 'media', recordId, position }), caption: breakable(caption ?? title),
-    }))
+    return media.filter(isPrintable).map((one) => ({ key: this.#mediaKey(one), caption: breakable(one.caption ?? one.title) }))
   }
+  #mediaKey = ({ recordId, position }: Media) => this.#image({ key: `media-${recordId}-${position}`, kind: 'media', recordId, position })
 
   /** Une même source, à la même page, ne prend qu'un numéro. */
   refs(citations: readonly Citation[]): number[] {
     if (!this.has('sources')) return []
-    const numbers = citations.map(({ title, page, author, publication, repository, register, view, link }) => {
+    const numbers = citations.map(({ title, page, author, publication, repository, register, view, link, text, media }) => {
       const detail = [page, author, publication, repository, register && `registre ${register}`, view && `vue ${view}`].filter(Boolean).join(', ')
       const key = JSON.stringify([title, detail, link])
       let source = this.#sources.get(key)
       if (!source) {
         source = { number: this.#sources.size + 1, title: breakable(title), detail: breakable(detail), ...(link && isWebAddress(link) && { link: breakable(link) }) }
         this.#sources.set(key, source)
+      }
+      if (this.#hasActs) {
+        // Deux citations du même acte peuvent en donner chacune une partie.
+        const texts = new Set([...(source.texts ?? []), ...(text ? [breakable(text)] : [])])
+        const pictures = new Set([...(source.pictures ?? []), ...media.filter(isPrintable).map((one) => this.#mediaKey(one))])
+        if (media.some(({ kind, state }) => kind === 'pdf' && state === 'stored')) source.hasPdf = true
+        if (texts.size > 0) source.texts = [...texts]
+        if (pictures.size > 0) source.pictures = [...pictures]
       }
       return source.number
     })
@@ -95,7 +106,7 @@ class SheetWriter {
   }
 
   /** undefined si le fichier ne dit pas de qui il s'agit. */
-  #associate({ role, personId, name, life }: Associate): string | undefined {
+  associate({ role, personId, name, life }: Associate): string | undefined {
     const person = personId === undefined ? undefined : this.#input.tree.personOf.get(personId)
     const who = [person && displayName(person), name].filter(Boolean).join(' ')
     if (!who) return undefined
@@ -119,7 +130,7 @@ class SheetWriter {
         isBare ? 'Date et lieu inconnus' : undefined,
         event.age && this.has('dates') ? `Âge : ${formatAge(event.age)}` : undefined,
         event.cause && `Cause : ${event.cause}`,
-        ...event.associates.map((one) => this.#associate(one)),
+        ...event.associates.map((one) => this.associate(one)),
       ].flatMap((line) => (line ? [breakable(line)] : [])),
       notes: notes.map(({ text }) => text),
       refs,
@@ -159,7 +170,7 @@ class SheetWriter {
         ...relatives.halfSiblings.map((one) => this.line(one, halfSiblingLabel(one.sex))),
       ],
       links: [
-        ...associates.flatMap((one) => this.#associate(one) ?? []),
+        ...associates.flatMap((one) => this.associate(one) ?? []),
         ...appearances.map(({ personIds, role, event, date }) =>
           breakable(`Citation dans la fiche de ${personIds.map(this.nameOf).join(' et ')} (${[lowerFirst(role), event && lowerFirst(event), date && this.has('dates') && formatDate(date)].filter(Boolean).join(', ')})`)),
       ],

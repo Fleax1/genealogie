@@ -172,6 +172,33 @@ describe('impression', () => {
     expect(await refuse({ kind: 'person', personId: await idOf(other, 'zoé') })).toEqual([400, 'Cette personne n’est plus dans l’arbre.'])
   })
 
+  it('fait un livre complet dans les trois styles, avec les mots de l’utilisateur', async () => {
+    const id = await server.createTree('Famille : Témoin')
+    const lines = [...witnesses.flatMap((line) => (line === '0 @I1@ INDI' ? [line, '1 SOUR @S1@'] : [line])), '0 @S1@ SOUR', '1 TITL Registre de Testigny', '1 OBJE @O1@', '1 OBJE @O2@', '0 @O1@ OBJE', '1 FILE acte.png', '2 FORM image/png', '0 @O2@ OBJE', '1 FILE abimee.jpg', '2 FORM image/jpeg']
+    await server.importFile(id, buildZip([{ name: 'gedcom.ged', content: file(...lines) }, { name: 'acte.png', content: tinyPng }, { name: 'abimee.jpg', content: Buffer.concat([Buffer.from([0xff, 0xd8]), Buffer.alloc(500, 7)]) }]), 'a.gdz')
+    const books = [
+      [{ way: 'ancestors', personId: await idOf(id, 'jean'), preface: 'À mes #cousins, *tous* $x$\n<fin>' }, 'Les ancêtres de Jean Témoin.pdf', ['Jean naît le 12 mars 1802', 'Ses parents', 'À mes #cousins, *tous* $x$', '<fin>', 'Les actes et les sources', 'Registre de Testigny']],
+      [{ way: 'descendants', personId: await idOf(id, 'pierre'), title: 'Chez nous' }, 'Chez nous.pdf', ['Chez nous', 'Ses enfants', 'Jean Témoin']],
+    ] as const
+    for (const [subject, name, words] of books) {
+      for (const [theme, textSize] of [['sober', 'normal'], ['decorative', 'large'], ['ink', 'normal']] as const) {
+        const response = await server.print(id, { kind: 'book', ...subject }, { theme, textSize })
+        const { text, smallest, isInside, pages } = await open(response)
+        expect(decodeURIComponent(response.headers.get('content-disposition')!)).toMatch(new RegExp(`''${name}$`))
+        const flat = text.replace(/\s+/g, ' ')
+        for (const word of [...words, 'Sommaire', 'Index des personnes']) expect(flat).toContain(word)
+        expect(isInside).toBe(true)
+        expect(smallest).toBeGreaterThanOrEqual(MIN_POINTS)
+        expect(new Set(pages.map(({ width, height }) => `${width} ${height}`))).toEqual(new Set(['210 297']))
+        expect(response.headers.get('x-images-left-out')).toBe('1')
+      }
+    }
+    const jean = books[0][0].personId
+    for (const [subject, more] of [[{ way: 'ancestors' }, { paper: 'a3' }], [{ way: 'cousins' }, {}], [{ way: 'descendants', side: 'paternal' }, {}], [{ way: 'ancestors', title: 'x'.repeat(500) }, {}]] as const) {
+      expect((await server.print(id, { kind: 'book', personId: jean, ...subject }, more)).status).toBe(400)
+    }
+  })
+
   it('un document abandonné laisse sa place au suivant', async () => {
     const id = await load(...witnesses)
     const body = JSON.stringify(printing({ kind: 'person', personId: await idOf(id, 'jean') }))
@@ -213,7 +240,8 @@ describe('impression par un invité', () => {
     const familyId = (server.db.$client.prepare("SELECT id FROM records WHERE tree_id = ? AND kind = 'FAM' ORDER BY position").all(id) as { id: number }[])[0]!.id
     const guest = await invite({ seesLiving: false })
     const subjects = [{ kind: 'person', personId: paul }, { kind: 'family', familyId }, { kind: 'ancestors', personId: tomas },
-      { kind: 'ascent', personId: tomas }, { kind: 'wheel', personId: tomas }, { kind: 'descent', personId: paul }, { kind: 'link', personId: paul, otherId: tomas }]
+      { kind: 'ascent', personId: tomas }, { kind: 'wheel', personId: tomas }, { kind: 'descent', personId: paul }, { kind: 'link', personId: paul, otherId: tomas },
+      { kind: 'book', personId: paul, way: 'descendants' }, { kind: 'book', personId: paul, way: 'ancestors' }, { kind: 'book', personId: tomas, way: 'ancestors' }]
     for (const subject of subjects) {
       // Le même contrôle trouve bien ces mots dans le document du propriétaire.
       expect((await open(await print(owner, subject))).text).toMatch(REVEALING)
@@ -221,6 +249,12 @@ describe('impression par un invité', () => {
       expect(REVEALING.exec(text + info)).toBeNull()
       expect(text.replace(/\s+/g, ' ')).toContain('Paul Témoin')
       expect(text.replace(/\s+/g, ' ')).toContain('Personne vivante')
+    }
+    // Le propriétaire peut retirer lui-même les personnes vivantes d'un livre à donner.
+    for (const subject of subjects.filter(({ kind }) => kind === 'book')) {
+      const { text, info } = await open(await print(owner, { ...subject, hidesLiving: true }))
+      expect(REVEALING.exec(text + info)).toBeNull()
+      expect(text.replace(/\s+/g, ' ')).toContain('Paul Témoin')
     }
     // Une personne masquée ne compte ni dans les nombres, ni dans la liste des lacunes.
     const whole = [

@@ -16,6 +16,8 @@ Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absen
 
 Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 33 à tester.**
 
+Phase 7 « Compléter », la dernière, commencée le 23 décembre 2026 : le propriétaire a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 34 à 37). La carte animée, prévue ici, est déjà faite. **Lot 34 à tester. Lots 35 à 37 pas commencés.**
+
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
 | Lot | État |
@@ -56,6 +58,10 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 31. Chercher en ligne, site d'archives par site | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 32. Contrôles de cohérence | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 33. Doublons et fusion | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 34. Livre de branche | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 35. Partage d'une seule branche | À faire |
+| 36. Lien « même personne » entre arbres | À faire |
+| 37. Copie d'une fiche ou d'une branche vers un autre arbre | À faire |
 
 ## Règles Git
 
@@ -997,6 +1003,43 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 - Fusionne deux fiches, ouvre la fiche réunie, puis annule depuis l'historique : les deux fiches reviennent.
 - Touche « Deux personnes », puis « Annuler ».
 
+## Phase 7. Découpage
+
+- **34. Livre de branche** : un PDF à offrir, qui raconte une branche avec ses photos et ses actes.
+- **35. Partage d'une seule branche** : inviter un proche à partir d'un individu, sans ouvrir le reste de l'arbre. Le serveur retire le reste avant d'envoyer, dans tous les écrans, l'export et les PDF.
+- **36. Lien « même personne »** : relier deux fiches de deux arbres. L'appli propose, le propriétaire confirme, un refus est retenu. Chacune garde ses données. Le lien n'est visible que par qui a accès aux deux arbres.
+- **37. Copie entre arbres** : copier une fiche ou une branche, avec ses sources et ses médias, et relier au passage les personnes déjà présentes. Il suit le lot 36, car une copie crée des liens « même personne ».
+
+## Lot 34. Livre de branche
+
+**Contenu**
+- « Livre de famille », premier choix de la page « Imprimer ». Il raconte les ancêtres ou les descendants d'une personne : couverture avec les portraits, un mot du propriétaire, sommaire, quelques chiffres, un dessin de la branche, un chapitre par génération, les actes et les sources, puis l'index des personnes avec leurs pages.
+- Chaque vie est écrite en phrases, à partir de ce que l'arbre contient, et rien d'autre. Une date approximative le reste. Les notes, les photos et les témoins suivent.
+- Les images des actes et leurs transcriptions sont à la fin, numérotées. Un acte cité plusieurs fois n'est montré qu'une fois.
+- Réglages : ancêtres ou descendants, côté, dernière génération, titre, « Un mot pour commencer », contenu, style et taille du texte.
+- « Masquer les personnes vivantes » fait un livre à donner hors de la famille, sans changer l'arbre.
+- Tous les PDF acceptent maintenant plus d'images, et les photos de côté y sont remises debout.
+
+**Critères de fin**
+- Aucune phrase ne dit plus que l'arbre : pas d'âge calculé sur une date approximative, pas de lieu ni de métier inventé.
+- Aucun texte sous 8 points, rien hors de la page, dans les trois styles.
+- Le livre d'un invité, ou un livre sans les personnes vivantes, ne nomme ni ne compte une personne masquée.
+- Une image abîmée ou trop lourde est laissée de côté, et la page le dit.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Style décoratif au départ, et tout est coché. Le livre garde ses propres réglages, à part des autres documents.
+- A4 seulement. Le titre et le mot du début sont gardés dans ce navigateur, pas sur le serveur.
+- Les personnes vivantes y sont au départ, comme pour le partage.
+- Les frères et sœurs des ancêtres sont racontés en court, sous leurs parents.
+- 1 000 personnes au plus, et 60 Mo d'images. Les photos passent avant les actes.
+- Un acte en PDF est cité, mais ses pages n'y sont pas.
+
+**À vérifier par toi**
+- « Imprimer », « Livre de famille », pour toi : la couverture, un chapitre et les actes te plaisent-ils ? Les phrases sonnent-elles juste ?
+- Écris un titre et un mot, puis clique ailleurs : l'aperçu se met à jour.
+- Essaie « Ses descendants » avec un ancêtre lointain.
+- Coche « Masquer les personnes vivantes » : leurs noms disparaissent.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -1343,6 +1386,12 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
   - toute nouvelle table qui cite une personne sans clé étrangère doit entrer dans `findRefs` et dans `applyRefs` ;
   - le calcul se fait dans le navigateur, par tranches (`web/src/idle.ts`, partagé avec les incohérences). Sur 50 000 individus fictifs, il prend environ 3 s en arrière-plan, par pas de 5 ms au plus.
 
+- **Livre de branche** (lot 34) : `core/print-book.ts` choisit et range, `core/print-story.ts` écrit les phrases, `server/pdf/book.typ` met en page. Aucune migration. Précisions :
+  - Typst décode en entier, et garde en mémoire, chaque image qu'il pose : 25 pages de registre prenaient 750 Mo. Un JPEG est donc glissé dans un SVG (`server/pdf/pictures.ts`) : il est recopié tel quel dans le PDF, sans perte. Le sens de prise de vue (Exif) y est appliqué à la main ;
+  - les autres formats passent encore par Typst, qui les vérifie, dans la limite de 60 millions de points en tout (`MAX_DECODED`) ;
+  - mesuré : 60 images et 73 Mo font 634 Mo de mémoire, 25 images et 30 Mo en font 362, 150 pages sans image en font 454. Le conteneur est limité à 1 Go ;
+  - un livre sans les personnes vivantes lit l'arbre avec les droits d'un invité qui ne les voit pas (`withoutLiving`) : le masquage reste écrit à un seul endroit.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -1375,6 +1424,7 @@ Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchai
 
 ## Idées hors lot
 
+- Livre : les pages des actes en PDF, un titre et un mot gardés sur le serveur, une couverture avec une photo choisie, et les fonds perdus d'un imprimeur (lot 34).
 - Construire l'index de recherche par tranches, avec `web/src/idle.ts` : sur 50 000 individus, il fige l'écran environ 0,3 s peu après le chargement, et fait parfois échouer la mesure de vitesse des fiches (constaté au lot 33).
 - Donner à Claude les doublons probables d'un arbre (lot 33).
 - Donner à Claude les incohérences d'un arbre, et signaler en option un enfant né avant le mariage (lot 32).

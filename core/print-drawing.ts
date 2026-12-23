@@ -15,6 +15,8 @@ export interface DrawingSetup {
   /** Nom de l'arbre et jour d'impression, en bas de page. */
   tree: string
   day: string
+  /** Dessin placé dans un livre : feuille debout, sans pied de page. */
+  isInBook?: true
 }
 
 /** Un point typographique, en millimètres. */
@@ -292,7 +294,7 @@ export function assemble({ sheet, growth, count, pageOf: drawnPage, draw, entrie
   const { body, small } = TEXT_SIZES[setup.textSize]
   return {
     width: sheet.width, height: sheet.height, points: { body: body * growth, small: small * growth },
-    pages: pages.map((marks, index) => [...marks, ...foot(sheet, index + 1, pages.length, setup)]),
+    pages: pages.map((marks, index) => [...marks, ...(setup.isInBook ? [] : foot(sheet, index + 1, pages.length, setup))]),
   }
 }
 

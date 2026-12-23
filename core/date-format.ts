@@ -81,6 +81,16 @@ export function formatParsedDate({ kind, start, end = start }: ParsedDate): stri
   }
 }
 
+/** Date dans une phrase : « le 12 mars 1802 », « en mars 1802 », « vers 1802 ». Un texte non compris reste entre parenthèses. */
+export function whenText(raw: string): string {
+  const date = parseDate(raw)
+  if (!date) return `(${raw})`
+  if (date.kind !== 'exact') return formatParsedDate(date)
+  if (date.start.day !== undefined) return withArticle(date.start)
+  const text = simpleText(date.start)
+  return text.startsWith('an ') ? `en l’${text}` : `en ${text}`
+}
+
 const AGE_UNITS: Record<string, readonly [one: string, many: string]> = {
   y: ['an', 'ans'], m: ['mois', 'mois'], w: ['semaine', 'semaines'], d: ['jour', 'jours'],
 }

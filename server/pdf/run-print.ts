@@ -2,6 +2,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { indexTree } from '../../core/compact.ts'
 import { prepareAncestors } from '../../core/print-ancestors.ts'
+import { prepareBook } from '../../core/print-book.ts'
 import { prepareDrawing } from '../../core/print-lineage.ts'
 import { prepareLink } from '../../core/print-link.ts'
 import { prepareMissing } from '../../core/print-missing.ts'
@@ -10,7 +11,7 @@ import { prepareStatistics } from '../../core/print-statistics.ts'
 import { PrintError, printFileName, printTitle, TEXT_SIZES, type PrintedDocument, type PrintImage, type PrintRequest } from '../../core/print.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { dataPaths, MEDIA_FOLDER } from '../files.ts'
-import { openTree, type TreeScope } from '../trees/access.ts'
+import { openTree, withoutLiving, type TreeScope } from '../trees/access.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from '../trees/person-queries.ts'
 import { readTree } from '../trees/queries.ts'
 import { Shields, today } from '../trees/shields.ts'
@@ -38,7 +39,7 @@ export interface PrintResult {
 
 /** Images d'un document. Au-delà, elles sont laissées de côté et le nombre est annoncé : la mémoire du serveur est comptée. */
 const MAX_IMAGE = 15 * 1024 ** 2
-const MAX_IMAGES = 40 * 1024 ** 2
+const MAX_IMAGES = 60 * 1024 ** 2
 
 function readImages(db: AppDatabase, scope: TreeScope, dataDir: string, shields: Shields, wanted: readonly PrintImage[]) {
   const paths = dataPaths(dataDir)
@@ -64,9 +65,10 @@ function readImages(db: AppDatabase, scope: TreeScope, dataDir: string, shields:
 
 /** Prépare un document avec ce que cet utilisateur voit à l'écran : les mêmes lectures, donc le même masquage. Ne change rien à l'arbre. */
 export function runPrint(db: AppDatabase, { dataDir, treeId, userId, seesLiving, request }: PrintJob, now = new Date()): PrintResult {
-  const scope = openTree(db, userId, treeId)
-  if (!scope?.canDownload || scope.seesLiving !== seesLiving) throw new PrintError('Ton accès à cet arbre a changé. Recommence.')
+  const opened = openTree(db, userId, treeId)
+  if (!opened?.canDownload || opened.seesLiving !== seesLiving) throw new PrintError('Ton accès à cet arbre a changé. Recommence.')
   const { subject, paper, theme, textSize, contents } = request
+  const scope = subject.kind === 'book' && subject.hidesLiving ? withoutLiving(opened) : opened
   // Le jour en France, pas celui du serveur.
   const day = now.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' })
   // Une seule lecture de la base : un changement fait au même moment est dans le document en entier, ou pas du tout.
@@ -81,6 +83,7 @@ export function runPrint(db: AppDatabase, { dataDir, treeId, userId, seesLiving,
     const prepare = (): PrintedDocument => {
       switch (subject.kind) {
         case 'ancestors': return prepareAncestors(input, subject)
+        case 'book': return prepareBook(input, subject, (id) => readPersonDetails(db, scope, id, shields), setup)
         case 'link': return prepareLink(input, subject, setup)
         case 'missing': return prepareMissing(input, subject, whole)
         case 'statistics': return prepareStatistics(input, subject, { ...whole, placeOf: subject.themes.includes('places') ? placesOf(input.tree) : undefined })
