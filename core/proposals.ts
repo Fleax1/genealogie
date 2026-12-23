@@ -186,6 +186,27 @@ export function readyAmong(list: readonly ProposalView[]): Decided[] {
 /** Une proposition et toutes celles qui s'appuient sur elle, de proche en proche. */
 export const lineageOf = (list: readonly ProposalView[], id: number): ProposalView[] => list.filter((one) => one.id === id || one.needs.some((need) => need.id === id))
 
+// Une par une.
+
+/** Ordre où les lire : ce que chacune demande d'abord, puis tout de suite ce qui s'appuie dessus. Une source et ce qu'elle prouve se suivent. */
+export function reviewOrder(list: readonly Pick<ProposalView, 'id' | 'needs'>[]): number[] {
+  const waiting = new Set(list.map(({ id }) => id))
+  const order: number[] = []
+  const place = ({ id, needs }: Pick<ProposalView, 'id' | 'needs'>) => {
+    if (!waiting.has(id) || needs.some((need) => waiting.has(need.id))) return
+    waiting.delete(id)
+    order.push(id)
+    for (const one of list) if (one.needs.some((need) => need.id === id)) place(one)
+  }
+  for (const one of list) place(one)
+  return [...order, ...waiting]
+}
+/** Celle à lire après `from`, sans celles qui partent. À la fin, retour à la première qui reste. */
+export function nextToReview(order: readonly number[], from: number | undefined, leaving: ReadonlySet<number>): number | undefined {
+  const at = from === undefined ? -1 : order.indexOf(from)
+  return [...order.slice(at + 1), ...order.slice(0, at + 1)].find((id) => !leaving.has(id))
+}
+
 /** Fichiers joints à une proposition. */
 export const imagesOf = (content: ProposalContent): readonly string[] => (content.kind === 'act' ? (content.images ?? []) : [])
 

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
-import { prepare } from './claude-tree.ts'
+import { openProposal, prepare } from './claude-tree.ts'
 import { chooseFile, createTree, forbidOutsideRequests, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
@@ -154,6 +154,9 @@ test('Claude propose une hypothèse et un indice, validés comme le reste', asyn
   await client.close()
 
   await page.goto(`/arbres/${treeId}/propositions`)
+  // L'hypothèse se lit d'abord, puis l'indice qui la soutient.
+  await expect(page.getByRole('article', { name: /^Hypothèse : Fils de Luc/ })).toBeVisible()
+  await openProposal(page, /^Indice : Luc Exemple signe/)
   const card = page.getByRole('article').filter({ hasText: 'Luc Exemple signe' })
   await expect(card).toContainText('Énigme : Qui sont les parents de Pierre Témoin ?')
   await expect(card).toContainText(/Pour.*Fils de Luc Exemple/s)

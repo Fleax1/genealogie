@@ -9,6 +9,7 @@ import { file, witnesses } from '../tests/support/family.ts'
 import { livingArchive, REVEALING } from '../tests/support/living.ts'
 import { ONLINE_ENV, ONLINE_URL, signInGuest } from './online.ts'
 import { chooseFile, createTree } from './support.ts'
+import { expectPosition, openProposal } from './claude-tree.ts'
 
 // Une seconde instance, réglée comme en ligne. BASE_URL vise une application déjà lancée : sans objet ici.
 test.skip(Boolean(process.env.BASE_URL), 'Demande l’instance en mode connexion lancée par Playwright')
@@ -393,19 +394,24 @@ test('un proche propose, corrige et retire ; le propriétaire valide et refuse',
   await page.goto(treeUrl)
   await expect(page.getByRole('region', { name: 'Propositions', exact: true })).toContainText('4 propositions attendent ta décision')
   await page.getByRole('link', { name: 'Voir les propositions' }).click()
-  await expect(page.getByRole('heading', { name: 'Propositions de cousin@example.com' })).toBeVisible()
+  await expect(page.getByText('Propositions de cousin@example.com')).toBeVisible()
+  await expectPosition(page, '1 sur 4')
   const card = (title: string) => page.getByRole('article', { name: title, exact: true })
+  await openProposal(page, 'Marc Témoin, père de Pierre Témoin')
   await expect(card('Marc Témoin, père de Pierre Témoin')).toContainText('livret de famille')
   await checkBothSizes(page, 'proprietaire-propositions')
   await card('Marc Témoin, père de Pierre Témoin').getByRole('button', { name: 'Valider' }).click()
-  await expect(page.getByRole('article')).toHaveCount(3)
+  await expect(card('Marc Témoin, père de Pierre Témoin')).toHaveCount(0)
   // La mère rejoint la famille que la validation du père vient de créer.
+  await openProposal(page, 'Rose, mère de Pierre Témoin')
   await expect(card('Rose, mère de Pierre Témoin')).toContainText('Famille : Marc Témoin')
+  await openProposal(page, 'Profession de Pierre Témoin')
   await card('Profession de Pierre Témoin').getByRole('button', { name: 'Refuser' }).click()
   await expect(page.getByRole('dialog')).toContainText('La personne qui l’a proposée le lira.')
   await page.getByRole('dialog').getByLabel('Motif').fill('C’était son frère.')
   await page.getByRole('dialog').getByRole('button', { name: 'Refuser' }).click()
-  await expect(page.getByRole('article')).toHaveCount(2)
+  await expect(card('Profession de Pierre Témoin')).toHaveCount(0)
+  await expect(page.getByRole('article')).toBeVisible()
   await page.goto(`${treeUrl}/historique`)
   await expect(page.getByText('proposé par cousin@example.com')).toBeVisible()
   await checkBothSizes(page, 'proprietaire-historique')

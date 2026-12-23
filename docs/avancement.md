@@ -614,6 +614,22 @@ Signalé par le propriétaire le 23 décembre 2026. Deux causes reproduites :
 
 Une même proposition ne pouvait déjà pas entrer deux fois : le serveur refuse la seconde validation, et un test le vérifie. Deux enfants sans prénom restent deux propositions.
 
+### Suite : relire une par une
+
+Demandée par le propriétaire le 23 décembre 2026 : une longue liste à faire défiler le perdait.
+
+- Une seule proposition à l'écran, l'acte à côté. Sur un téléphone, « Proposition » et « Acte » se lisent chacun leur tour.
+- « Refuser », « Corriger », « Passer » et « Valider » restent en bas, toujours à la même place. Chaque décision amène la suivante. Au clavier : R, C, V, et les flèches gauche et droite.
+- « 3 sur 15 » dit où l'on en est. « Passer » garde la proposition pour la fin, avec ce qui s'appuie dessus.
+- Une source se lit d'abord, puis aussitôt ce qu'elle prouve (`reviewOrder` dans `core/proposals.ts`).
+- « Voir la liste » montre tout ce qui attend, le résumé de chaque séance, et permet de valider une séance entière.
+- Refuser une source propose de refuser aussi ce qui s'appuie dessus : coché au départ, car rien de cela ne pourrait plus être validé.
+- Un proche garde sa liste, et « Déjà tranchées » ne change pas.
+
+**À vérifier par toi**
+- Ouvre « Propositions » : valide, refuse, passe. La suivante doit arriver sans défiler.
+- Clique sur « Annuler » juste après une validation : la proposition revient, à la fin.
+
 ## Lot 21. Brouillons dans l'arbre
 
 **Contenu**

@@ -6,7 +6,7 @@ import { blankAct } from './acts.ts'
 import { blankCase, type CaseInput } from './cases.ts'
 import { EditError, readEditable } from './edit.ts'
 import {
-  correctProposal, inOrder, layerOver, lineageOf, needsOf, prepareLead, prepareProposal, proposalTitle, readProposal, readyAmong, StaleError, type Proposal, type ProposalContent, type ProposalView, type Ref,
+  correctProposal, inOrder, layerOver, lineageOf, needsOf, nextToReview, prepareLead, prepareProposal, proposalTitle, readProposal, readyAmong, reviewOrder, StaleError, type Proposal, type ProposalContent, type ProposalView, type Ref,
 } from './proposals.ts'
 import { LoopError } from './relatives.ts'
 
@@ -291,5 +291,25 @@ describe('pistes d’un dossier d’énigme', () => {
     expect(proposalTitle(hypothesis({ text: '', person: { id: 1 } }), () => ({ name: 'Marc Témoin', sex: 'M' }))).toBe('Hypothèse : Marc Témoin')
     expect(correctProposal(good, proposal(clue({ caseId: 9, text: 'Parrain, 1803' })))).toEqual({ ...good, content: { ...good.content, text: 'Parrain, 1803' } })
     expect(correctProposal(proposal(hypothesis({ person: { id: 1 } })), proposal(hypothesis({ caseId: 9, text: 'Autre' })))?.content).toEqual(hypothesis({ person: { id: 1 }, text: 'Autre' }))
+  })
+})
+
+describe('relire une par une', () => {
+  const one = (id: number, ...needs: number[]) => ({ id, needs: needs.map((need) => ({ id: need, title: '', revision: '' })) })
+
+  it('lit une source, puis aussitôt ce qu’elle prouve', () => {
+    expect(reviewOrder([one(1), one(2), one(3, 1), one(4, 2), one(5, 1, 3), one(6)])).toEqual([1, 3, 5, 2, 4, 6])
+  })
+  it('attend tout ce dont une proposition dépend, même rangé après elle', () => {
+    expect(reviewOrder([one(5, 1, 2), one(1), one(2)])).toEqual([1, 2, 5])
+    // Ce qui n'est pas dans la liste n'empêche pas de la lire.
+    expect(reviewOrder([one(5, 9)])).toEqual([5])
+  })
+  it('avance, saute ce qui part, et revient au début après la dernière', () => {
+    expect(nextToReview([1, 2, 3], 1, new Set([1]))).toBe(2)
+    expect(nextToReview([1, 2, 3], 1, new Set([1, 2]))).toBe(3)
+    expect(nextToReview([1, 2, 3], 3, new Set([3]))).toBe(1)
+    expect(nextToReview([1, 2, 3], undefined, new Set())).toBe(1)
+    expect(nextToReview([1], 1, new Set([1]))).toBeUndefined()
   })
 })

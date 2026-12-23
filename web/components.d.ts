@@ -97,6 +97,7 @@ declare module 'vue' {
     ProposalCard: typeof import('./src/components/ProposalCard.vue')['default']
     ProposalEditor: typeof import('./src/components/ProposalEditor.vue')['default']
     ProposalFields: typeof import('./src/components/ProposalFields.vue')['default']
+    ProposalQueue: typeof import('./src/components/ProposalQueue.vue')['default']
     QualitySelect: typeof import('./src/components/QualitySelect.vue')['default']
     ReadingEditor: typeof import('./src/components/ReadingEditor.vue')['default']
     ReadingItem: typeof import('./src/components/ReadingItem.vue')['default']

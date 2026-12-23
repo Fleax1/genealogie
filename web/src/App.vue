@@ -45,11 +45,14 @@ onMounted(async () => {
   if (!mustSignIn.value) await refresh()
 })
 
+// Les propositions gardent leurs boutons en bas de l'écran : un message ne doit pas les couvrir.
+const toaster = computed(() => ({ position: 'bottom-center' as const, ...(route.name === 'proposals' && { ui: { viewport: 'bottom-32 sm:bottom-20' } }) }))
+
 const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: { treeId: tree.id } })
 </script>
 
 <template>
-  <UApp :locale="fr" :toaster="{ position: 'bottom-center' }">
+  <UApp :locale="fr" :toaster="toaster">
     <EmergencyPage v-if="route.name === 'emergency'" />
     <PrivacyPage v-else-if="route.name === 'privacy'" />
     <LandingPage v-else-if="mustSignIn && route.name === 'home'" />

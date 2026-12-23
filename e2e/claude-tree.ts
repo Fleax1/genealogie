@@ -45,3 +45,12 @@ export async function prepare(page: Page) {
   const { sessionId } = await ask('start_session', { title: 'Parents de Pierre Témoin' })
   return { client, ask, idOf, sessionId, treeId, pierre: await idOf('pierre') }
 }
+
+/** Va droit à une proposition de la file, par la liste. */
+export async function openProposal(page: Page, title: string | RegExp) {
+  await page.getByRole('button', { name: 'Voir la liste' }).click()
+  await page.getByRole('dialog', { name: 'Propositions en attente' }).getByRole('button', { name: title }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+}
+/** « 3 sur 15 » : où l'on en est, et combien il y en a. */
+export const expectPosition = (page: Page, text: string) => expect(page.getByRole('status').filter({ hasText: /^\d+ sur \d+$/ })).toHaveText(text)

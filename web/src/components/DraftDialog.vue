@@ -103,7 +103,7 @@ async function validate(one: ProposalView, list: readonly { id: number; revision
       </template>
       <template v-else>
         <ProposalEditor v-model:target="correcting" :tree="tree" @done="leave" />
-        <RefusalModal v-model:target="refusing" :tree-id="tree.treeId" @done="leave" @failed="read" />
+        <RefusalModal v-model:target="refusing" :tree-id="tree.treeId" :all="all ?? []" @done="leave" @failed="read" />
       </template>
     </template>
   </UModal>
