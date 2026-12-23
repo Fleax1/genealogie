@@ -26,7 +26,7 @@ import { groupJobs, readFacts, selectPeople } from '../statistics/statistics.ts'
  * photos et leurs actes. Chaque personne n'est racontée qu'une fois, et les autres pages y renvoient.
  */
 
-/** Au-delà, le document demanderait trop de mémoire au serveur : voir docs/avancement.md, lot 34. */
+/** Au-delà, le document demanderait trop de mémoire au serveur : voir docs/choix-techniques.md, lot 34. */
 export const MAX_BOOK = 1000
 
 /** Générations essayées pour le dessin d'ouverture, qui tient toujours sur une page. */

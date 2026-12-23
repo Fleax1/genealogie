@@ -3,7 +3,7 @@ import { anomSearch } from './archive-sites.ts'
 import { placeKey } from '../places/gazetteer.ts'
 
 /**
- * Adresses qui ouvrent directement les registres d'une commune. Formes d'adresse essayées le 23 décembre 2026 : docs/avancement.md, lot 44.
+ * Adresses qui ouvrent directement les registres d'une commune. Formes d'adresse essayées le 23 décembre 2026 : docs/historique.md, lot 44.
  * Un site absent d'ici n'en a pas de connue : l'appli ouvre alors sa page de recherche.
  */
 export interface CommuneLink {

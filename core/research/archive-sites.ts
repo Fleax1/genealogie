@@ -1,6 +1,6 @@
 /**
  * Sites officiels où lire les registres paroissiaux et d'état civil. Adresses relevées et recoupées le 23 décembre 2026 :
- * docs/avancement.md, lots 31 et 44, dit comment. Un lieu absent d'ici n'a pas de site connu : l'appli le dit, elle n'en devine pas.
+ * docs/historique.md, lots 31 et 44, dit comment. Un lieu absent d'ici n'a pas de site connu : l'appli le dit, elle n'en devine pas.
  */
 export interface ArchiveSite {
   url: string

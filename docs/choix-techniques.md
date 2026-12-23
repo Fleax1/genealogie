@@ -1,0 +1,373 @@
+# Choix techniques
+
+Pourquoi le code est fait ainsi, et les précisions choisies par défaut. À chercher par sujet avant de toucher à une règle, plutôt qu'à lire en entier. L'état actuel est dans `docs/avancement.md`.
+
+- **Dossiers par thème** (revue du code, 23 décembre 2026) : `core/` et `web/src/components/` ont un sous-dossier par thème. `web/src/data/` lit et garde les données, `web/src/ui/` aide l'affichage, `web/src/pages/` a un fichier par écran. Un fichier nouveau va dans le thème qui s'en sert, jamais à la racine.
+- **Serveur par thème** (revue du code, 23 décembre 2026) : `server/api.ts` pose les barrières dans l'ordre (origine, session, accès à l'arbre), puis ajoute les routes de `server/api/`, un fichier par thème. Une route d'arbre s'ajoute toujours après la barrière. `server/api/tools.ts` réunit ce que les routes partagent.
+- **Données lues à part** (revue du code, 23 décembre 2026) : `web/src/data/tree-cache.ts` est le seul mécanisme pour garder une donnée d'arbre tant que l'arbre ne change pas (incohérences, doublons, journal, liens entre arbres, actes, témoins). Une réponse en retard n'y remplace jamais une donnée plus récente. `summaryOf` et `may`, dans `web/src/data/trees.ts`, donnent un arbre de la liste et un droit. Les messages d'erreur et d'annulation viennent de `web/src/ui/notices.ts`.
+- **Index de recherche par tranches** (lot 42) : `searchIndexSteps` rend la main à l'écran. Construit d'un bloc, il figeait environ 0,4 s la première fiche ouverte dans un arbre de 50 000 personnes.
+- **Fond et cadres** (lot 42) : `--page-ground` et `.page-card`, dans `web/src/main.css`. La taille des boutons sur téléphone est réglée une seule fois, dans `vite.config.ts`.
+- **Avancée des ancêtres** (lot 41) : `core/research/progress.ts` compte, par génération, les ancêtres connus et les places attendues. `lettersOf`, dans `core/tree/search.ts`, donne les lettres de la liste.
+- **Menus d'actions** (lot 40) : `web/src/ui/actions.ts` décrit une action, `ActionMenu.vue` la montre dans un panneau sur téléphone et un menu sur ordinateur. Une action qui ouvre le choix d'un fichier est immédiate (`isImmediate`), sinon Safari la refuse.
+- **Ligne de vie** (lot 40) : `core/tree/life-line.ts` place la naissance des enfants et réunit les actes cités, `splitDate` sépare l'année du reste.
+- **PWA sans bibliothèque** (lot 38) : un manifeste et un service worker de quinze lignes, `web/public/sw.js`. `vite-plugin-pwa` servirait surtout à garder l'appli hors ligne, ce qui n'est pas voulu. Les tests à l'écran coupent le service worker, sauf `e2e/install.spec.ts`.
+- **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
+- **TypeScript 6.0.3, pas 7** : `typescript-eslint` 8.77, qui sert au lint, exige une version inférieure à 6.1 (constaté le 21 décembre 2026, début du lot 2 compris). À réessayer quand `npm view typescript-eslint peerDependencies` accepte TypeScript 7, à vérifier au début de chaque lot.
+- **yauzl** (lot 2) : lecture des ZIP. Il lit les entrées sans tout charger en mémoire, refuse les chemins sortants et les tailles mensongères. Un lecteur maison serait un risque de sécurité inutile.
+- **Tables de la norme** (lot 2) : `core/gedcom/specification.ts` est généré depuis les tables officielles de GEDCOM 7.0.18, avec `npm run gedcom:spec`.
+- **Dates** (lot 2) : les bornes sont en jours juliens, pour comparer des calendriers différents. Une date non comprise garde son texte et n'est jamais devinée.
+- **Limites d'une archive** (lot 2) : 20 000 fichiers, 4 Go décompressés, 256 Mo pour `gedcom.ged`. Ce sont des constantes de `server/gedcom/archive.ts`.
+- **better-sqlite3 et Drizzle** (lot 3) : prévus au cahier des charges. `drizzle-kit` écrit les migrations avec `npm run db:generate`. `npm audit` signale quatre alertes modérées sur son ancien esbuild : outil de développement seulement, absent de l'image Docker.
+- **Scripts d'installation npm coupés** (lot 3) : `ignore-scripts` dans `.npmrc`. better-sqlite3 est livré déjà compilé pour Mac et Linux ; sans ce réglage, npm le recompile et échoue sans Python, dans l'image Docker par exemple.
+- **vue-router** (lot 3) : une adresse par écran, avec retour arrière et lien direct vers un arbre.
+- **Icônes Lucide** (lot 3) : incluses dans la page à la construction, sans appel à un service extérieur.
+- **Modèle** (lot 3) : `records` garde chaque enregistrement GEDCOM complet. Les autres tables en sont une lecture, faite par `core/gedcom/project.ts`. Une correction de cette lecture demande un réimport ou une migration.
+- **Écritures** (lot 3) : `server/trees/writer/` est le seul dossier qui modifie la base, un fichier par thème, un test le vérifie. Toute lecture demande un `TreeScope`, que seul `server/trees/access.ts` délivre après contrôle des droits.
+- **Rattachement au réimport** (lot 3) : `core/merge/reimport.ts` compare nom, dates, famille et sexe. Une seule différence garde l'identifiant. Seule une personne qui porte un réglage donne lieu à une question. Les autres cas douteux reçoivent un nouvel identifiant interne et comptent comme « disparue » et « nouvelle ».
+- **Fichiers gardés** (lot 3) : le fichier d'origine des 3 derniers imports, les images des 2 derniers (lot 18), et 10 copies de la base. Une copie garde les données d'un arbre supprimé jusqu'à son remplacement.
+- **Image abîmée dans un GDZ** (lot 3) : le fichier entier est refusé, comme pour un `gedcom.ged` abîmé.
+
+- **Version compacte** (lot 4) : `core/tree/compact.ts` décrit ce que le navigateur reçoit d'un coup, `web/src/data/tree-data.ts` le garde en mémoire et le recharge après chaque import. Une donnée nécessaire à un calcul de tout l'arbre s'ajoute là. Le reste passe par les détails d'une fiche, `core/tree/person-details.ts`.
+- **Recherche** (lot 4) : `core/tree/search.ts` est la seule règle, dans le navigateur pour l'arbre actif et sur le serveur pour « tous les arbres ». Les orthographes voisines viennent de `core/text/phonetic.ts`, des règles maison pour les noms français : aucune bibliothèque stable ne les couvre avec la cédille et les « s » muets anciens.
+- **Témoins** (lot 4) : la table `associations` donne les fiches qui citent une personne. La migration la remplit pour les arbres déjà importés, sans réimport.
+- **Images** (lot 4) : seuls les formats d'image courants et le PDF s'ouvrent dans le navigateur, les autres fichiers se téléchargent. Il n'y a pas de miniatures : chaque vignette charge l'image d'origine.
+- **Navigation** (lot 4, après l'essai du propriétaire) : onglets de l'arbre dans l'en-tête (`TreeNav.vue`, où s'ajouteront les écrans des lots suivants), liste « Personnes », cartes de famille en haut de la fiche et bouton « Retour à… ».
+- **Rapidité mesurée** (lot 4), en local avec 50 000 individus : premier chargement 1 s, fiche 28 ms, détails 45 ms, recherche 13 ms par frappe. Le test Playwright refuse un dépassement des objectifs, avec une marge de 4 sur les machines de GitHub.
+- **Windows** (lot 4) : GitHub Actions installe, démarre et teste aussi l'appli sous Windows.
+
+- **Filiation, Sosa et filtre** (lot 5) : `core/tree/ancestors.ts` est la seule règle. Tous les écrans passent par `web/src/data/ancestor-filter.ts`. Un ancêtre garde au plus 64 numéros par côté, car leur nombre peut doubler à chaque génération. La racine est la génération 1 et reste affichée quel que soit le côté choisi.
+- **Dessin des arbres** (lot 5) : `core/views/family-view.ts` et `core/views/ascent-view.ts` calculent les places, `TreeCanvas.vue` déplace, zoome et ne dessine que ce qui est proche de l'écran. **d3-zoom** et **d3-selection**, prévus au cahier des charges, gèrent la souris et les doigts.
+- **Ascendance** (lot 5) : un ancêtre présent sur plusieurs branches n'est développé qu'une fois, avec un renvoi vers son premier numéro.
+- **Filtre et vue famille** (lot 5) : la personne centrale reste affichée même hors du filtre. La recherche dans « tous les arbres » n'est pas filtrée, chaque arbre ayant sa racine.
+- **Retour à la racine** (lot 5, à la demande du propriétaire) : bouton « Sosa 1 » au-dessus des deux arbres. Il ne change jamais la racine. Le rendu de la vue famille lui plaît (22 décembre 2026).
+- **Réglages d'affichage** (lot 5) : filtre par arbre, couleurs et générations sont gardés dans le navigateur (`web/src/data/stored.ts`), donc propres à chaque appareil.
+- **Rapidité mesurée** (lot 5), en local avec 50 000 individus : filtre 25 ms, dix générations complètes 75 ms.
+
+- **Quatre états** (lot 6) : `core/research/missing.ts` est la seule règle, pour le tableau, les pastilles et l'export. `core/research/missing-list.ts` filtre, trie et écrit le CSV. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - une date est complète au jour près ; une année ou un mois seul est imprécis ;
+  - si la naissance est moins précise que le baptême, c'est la date du baptême qui est affichée, avec sa mention, et de même pour le décès avec l'inhumation ou la crémation ;
+  - un décès connu sans date est manquant, avec la mention « Événement connu, date inconnue » ;
+  - le métier est sans objet pour un enfant mort avant 15 ans, ou qui a moins de 15 ans aujourd'hui (demande du propriétaire, 22 décembre 2026). Il redevient utile à 15 ans. Sans date de naissance, l'âge est estimé d'après les proches ;
+  - l'acte n'est pas réclamé non plus pour un enfant vivant de moins de 15 ans (décision du propriétaire, 22 décembre 2026) ;
+  - un père ou une mère sans nom, seulement par adoption, ou parmi plusieurs filiations possibles, est imprécis ;
+  - `NO MARR` sans période vaut « sans objet ». Selon la norme, un événement vide, sans date, lieu ni `Y`, n'est pas un événement connu ;
+  - une source ou une image compte comme acte si elle est citée par l'événement, même dans une note, pas si elle est citée par la fiche entière.
+- **Époque estimée** (lot 6) : naissance d'après les proches directs, 30 ans par génération, 25 ans au mariage, 60 ans au décès. Constantes de `core/research/missing.ts`, utilisées pour ce tableau seulement, pas pour la confidentialité.
+- **Informations ignorées** (lot 6, complété à la demande du propriétaire le 22 décembre 2026) : remplacent le marquage « sans objet » fait à la main, avec un état « Ignoré » qui se filtre à part. Les anciens marquages deviennent « Ignoré ». Se font aussi pour plusieurs personnes (bouton « Choisir » des Lacunes) et depuis la fiche (« À chercher »). Table `exemptions`, inchangée. Une personne marquée est traitée comme la racine au réimport : elle est retrouvée, ou une question est posée. Un marquage s'efface devant une information devenue complète.
+- **Migration du lot 6** : la preuve de chaque événement est relue dans les fiches déjà en base, sans réimport. Environ 2 secondes pour 50 000 individus, après une copie de la base.
+- **Pastilles** (lot 6) : elles comptent les informations manquantes, pas les imprécises, et seulement pour les colonnes affichées dans le tableau.
+- **Filtres enregistrés et colonnes** (lot 6) : gardés dans le navigateur et communs à tous les arbres. Un filtre enregistré retient aussi « Ancêtres directs ».
+- **Rapidité mesurée** (lot 6), en local avec 50 000 individus : tableau ouvert en 0,6 s, trié en 90 ms, 70 ms au pire par saut de défilement. Seules les lignes proches de l'écran sont dessinées.
+
+- **Connexion** (lot 7) : **Better Auth**, prévu au cahier des charges, dans `server/auth/`. Seules quatre de ses adresses sont servies (`AUTH_ROUTES`). Le compte du propriétaire existe d'avance et la création de compte est coupée : une autre adresse ne laisse aucune trace. Les jetons de Google ne sont pas gardés. **zod**, déjà utilisé par Better Auth, vérifie le lien de secours.
+- **Compte du propriétaire** (lot 7) : c'est le même (`OWNER_ID`) avec ou sans connexion. Ses arbres le suivent donc si sa base passe de son ordinateur au serveur, sans rattachement. Voir « Comptes autorisés » pour `OWNER_EMAIL`.
+- **Écritures de la connexion** (lot 7) : Better Auth écrit lui-même ses sessions et ses vérifications. Il ne reçoit que les tables `users`, `sessions`, `accounts` et `verifications`, jamais celles des arbres.
+- **Mode sans connexion** (lot 7) : il exige à la fois l'absence de `NODE_ENV=production`, aucun réglage de connexion et une écoute sur 127.0.0.1. Il refuse aussi toute demande relayée ou faite à un autre nom que localhost. Un réglage incomplet est une erreur, jamais un repli.
+- **Sessions** (lot 7) : 30 jours, sans prolongation, vérifiées en base à chaque demande. Les vérifier n'écrit rien, donc un import en cours ne gêne pas.
+- **Sauvegardes** (lot 7) : `tar.gz` chiffré au format **age**, avec **age-encryption**, la version TypeScript de l'auteur du format. Une archive se lit donc aussi sans l'appli. Elle contient la base sans ses sessions, les fichiers et un inventaire que la restauration compare. Elle est faite dans un processus à part. En ligne, elles sont obligatoires au démarrage.
+- **Restauration corrigée** (22 décembre 2026) : elle s'arrêtait parfois sans rien restaurer ni expliquer, quand `tar` finissait avant la fin de l'envoi. Les sauvegardes elles-mêmes étaient bonnes, il suffisait de relancer.
+- **Conservation** (lot 7) : 2 archives sur le VPS. Le NAS garde les 7 quotidiennes, 4 hebdomadaires et 12 mensuelles avec ses instantanés.
+- **Une seule instance** (lot 7) : Docker Compose arrête l'ancienne avant la nouvelle, et `server/lock.ts` réserve les données. Le système lève ce verrou même après un arrêt brutal.
+- **Image** (lot 7) : GitHub Actions construit l'image, la teste et la publie sur `ghcr.io`, privée. Le VPS du propriétaire a 2 cœurs et environ 1,3 Go de mémoire disponible : une construction y prendrait 600 Mo en pointe et gênerait ses autres sites. Plafond de 1 Go fixé dans `compose.yaml`, d'après les mesures de `docs/mise-en-ligne.md`.
+- **Surveillance** (lot 7) : Uptime Kuma interroge `/api/health` et `/api/health/backup`. Le serveur n'a pas à joindre le NAS.
+
+- **Lien de parenté** (lot 8) : `core/tree/relationship.ts` est la seule règle, `core/views/link-view.ts` place le schéma, les mots sont dans `core/tree/kinship.ts`. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - « petit-cousin » est évité, car il change de sens selon les auteurs. L'enfant d'un cousin germain est un « neveu à la mode de Bretagne », et au-delà de « issu d'issu de germain » le terme est « cousin éloigné », avec les degrés à côté ;
+  - toutes les filiations du fichier sont suivies, adoptions comprises, alors que les numéros Sosa n'en suivent qu'une. Une adoption est dite dans la phrase, une filiation possible est signalée ;
+  - deux enfants de la même union ne sont jamais dits « demi », même si un parent est inconnu ;
+  - le degré canonique est celui de l'ancien droit, utilisé dans les dispenses ;
+  - un lien par alliance passe par un seul mariage, ou une seule union sans mariage connu.
+- **Rapidité mesurée** (lot 8), en local avec 50 000 individus et une racine : fiche 30 ms, lien compris dans la foulée.
+- **Limites du calcul** (lot 8) : 50 liens affichés, 32 chemins par ancêtre. Le plus proche est toujours trouvé, et l'écran dit quand d'autres peuvent exister.
+
+- **Descendance** (lot 9) : `core/tree/descendants.ts` est la seule règle pour les numéros, `core/views/descent-view.ts` place les cartes. `core/views/family-block.ts` contient la disposition commune avec la vue famille. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - la personne de départ porte le numéro 1, et la numérotation des enfants continue d'une union à la suivante ;
+  - les enfants sont rangés par naissance, partout depuis la revue du code (`core/tree/birth-order.ts`, seule règle : fiche, vue famille, descendance, PDF, réponses à Claude), car les fichiers du propriétaire ne suivent pas toujours l'ordre que demande la norme. Sans date, un enfant reste derrière celui qu'il suit dans le fichier ;
+  - les unions sont rangées par date de mariage, sinon par première naissance ;
+  - une adoption, ou une autre filiation possible, est montrée en pointillé, sans numéro ni descendance, comme pour les numéros Sosa. Cette personne compte quand même parmi les descendants ;
+  - le filtre ne change pas les numéros ;
+  - 30 générations au plus par dessin.
+- **Roue** (lot 9) : `core/views/wheel-view.ts`. Même écran et mêmes réglages que l'ascendance. Contrairement à l'arbre, un ancêtre présent sur plusieurs branches est dessiné à chacune de ses places. Au-delà de dix générations, un secteur est trop fin pour un nom.
+- **Rapidité mesurée** (lot 9), en local : roue de 10 générations complètes 230 ms, descendance de 3 279 personnes 220 ms.
+- **Base de données** (lot 9) : aucun changement, donc aucune migration.
+
+- **Personnes présumées vivantes** (partage) : `core/tree/privacy.ts` est la seule règle. Une personne sans date n'est tenue pour ancienne que si un fait le prouve : son mariage, ou la naissance d'un descendant par le sang, il y a plus de 100 ans. Aucune moyenne, contrairement aux lacunes. `AFT` ne prouve rien.
+- **Ce qui parle d'elles** (partage) : `core/sharing/shield.ts` retire des fiches des défunts les documents que citent les personnes masquées, les textes qui les nomment et leurs témoignages. Un prénom seul suffit sur la fiche d'un proche. Limite : un texte qui parle de quelqu'un sans le nommer, ou une photo sans légende, n'est pas reconnu.
+- **Lecture d'un arbre** (partage) : toute lecture passe par `server/trees/person-queries.ts`, qui applique le masquage. Les calculs du navigateur, descendance, roue et statistiques à venir comprises, partent de l'arbre déjà masqué. Une nouvelle route qui lit la base doit passer par `Shields`.
+- **Droits** (partage) : `openTree` donne le droit et la visibilité, relus à chaque demande. `GUEST_ROUTES`, dans `server/api/access.ts`, liste ce qu'un invité peut demander ; tout le reste est au propriétaire.
+- **Invité** (partage) : son compte est créé à l'invitation, sans possibilité d'inscription. Il est effacé avec son dernier accès. Seuls l'adresse et l'identifiant Google sont gardés, et l'adresse IP des sessions ne l'est plus.
+- **Comptes autorisés** (partage, demandé par le propriétaire) : `OWNER_EMAIL` accepte plusieurs adresses, et `ensureOwners` prépare un espace pour chacune à chaque démarrage. Ni liaison ni changement de compte dans l'appli. Le premier compte (`OWNER_ID`) garde les arbres d'avant tant que son adresse est dans la liste, quel que soit l'ordre. Si une adresse jamais utilisée la remplace, elle en hérite : c'est le recours. Les adresses d'`OWNER_EMAIL` en autorisent d'autres dans « Mon compte » (`added-owner-emails`), qui ont leur espace mais ni ce droit, ni le contact public. Une adresse retirée n'ouvre plus ses arbres, qui restent en base.
+- **Accueil public** (partage) : `/` décrit l'appli sans bouton Google, la connexion est sur `/connexion`. Google avait refusé la première version, « accessible que via une page de connexion ». Le texte est dans `web/src/ui/presentation.ts`, et la construction le recopie dans la page pour qui la lit sans JavaScript.
+- **Politique de confidentialité** (partage) : `web/src/pages/PrivacyPage.vue` décrit ce que fait le code. À relire quand la connexion, le partage ou les sauvegardes changent.
+- **Rapidité mesurée** (partage), en local avec 50 000 individus : 2,4 s pour préparer le masquage, une fois par import et par jour, puis 0,15 s de plus par chargement de l'arbre.
+
+- **Métiers** (lot 10) : `core/statistics/jobs.ts` est la seule règle de regroupement. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - deux métiers voisins, cultivateur et laboureur par exemple, restent distincts : les réunir serait une interprétation ;
+  - le nom affiché est toujours une écriture du fichier, au masculin s'il s'y trouve ;
+  - « laboureur, marchand de bois » donne deux métiers, « ancien cultivateur » compte comme cultivateur, « sans profession » n'est pas un métier ;
+  - époque d'un métier : sa date, sinon les 30 ans de la personne, sinon son mariage ou son décès. Lieu : celui du métier, sinon du décès, sinon de la naissance ;
+  - une commune est la première partie du lieu, sans adresse entre parenthèses. Deux communes de même nom comptent ensemble.
+- **Âges** (lot 10) : `core/statistics/statistics.ts`. Précisions choisies par défaut :
+  - un âge demande deux dates au jour près. Le baptême et l'inhumation sont acceptés à la place de la naissance et du décès ;
+  - avec « Compter les dates imprécises », le milieu de la période est pris, si elle ne dépasse pas 12 ans. `AFT` et `BEF` ne donnent jamais d'âge ;
+  - un premier mariage ou une première naissance n'est sûr que si les autres sont datés et plus récents ;
+  - des dates qui se contredisent, ou un âge de plus de 120 ans, sont comptés à part ;
+  - « Petit effectif » s'affiche en dessous de 10.
+- **Rapidité mesurée** (lot 10), en local avec 50 000 individus : écran ouvert en 0,3 s, passage aux âges en 0,4 s.
+- **ECharts** (lot 10) : 6.1.0, prévu au cahier des charges, en SVG. La page est chargée à la première ouverture de l'onglet (186 ko compressés) : le reste de l'appli ne s'alourdit pas. Si le site a été mis à jour entre-temps, la page se recharge d'elle-même (`web/src/router.ts`).
+- **Statistiques** (lot 11) : une règle par fichier de `core/` (`family-statistics`, `place-statistics`, `name-statistics`, `calendar-statistics`, `completeness`). `core/statistics/stat-views.ts` décrit chaque cadre, `StatView.vue` le dessine. Un nouveau cadre s'ajoute là, sans nouveau composant. Précisions choisies par défaut :
+  - les lieux sont comparés d'après leurs noms en quatre niveaux : même commune, même département ou région, plus loin, autre pays ;
+  - la mobilité compare la naissance d'une personne à celle de son père ou de sa mère, le plus proche des deux ;
+  - des naissances à moins de 30 jours sont des jumeaux, et un intervalle de 1 à 5 mois est signalé comme une erreur de date ;
+  - une personne mariée, parent, ou présumée vivante et âgée de plus de 15 ans compte comme ayant atteint 15 ans, même sans décès daté ;
+  - un veuvage demande des dates qui prouvent l'ordre des décès, ou un mariage postérieur ;
+  - une famille dont un enfant est masqué n'entre ni dans le nombre d'enfants ni dans les intervalles ;
+  - le prénom est le premier prénom, comparé à celui d'un parent ou grand-parent du même sexe ;
+  - « Trouvés » compte les places de l'ascendance, sans tenir compte des filtres par sexe, siècle ou commune.
+- **Rapidité mesurée** (lot 11), en local avec 50 000 individus : chaque nouveau thème ouvert en 0,5 s ou moins.
+
+- **Période probable** (lot 12) : `core/tree/periods.ts` est la seule règle, `core/tree/life-signs.ts` dit quels événements montrent une personne en vie. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
+  - seules les dates du fichier servent, jamais le texte d'une note ni une autre période probable. « Dit décédé au mariage de son fils » compte donc par la date `BEF` du décès ;
+  - une date de métier ne prouve pas que la personne vivait : elle vient souvent d'un acte postérieur, « en son vivant cultivateur » ;
+  - âge minimal au mariage et à la naissance d'un enfant : 12 ans pour une femme, 14 pour un homme. Âge maximal à la naissance d'un enfant : 50 et 70 ans. 100 ans de vie au plus ;
+  - un père a pu mourir jusqu'à 300 jours avant la naissance. Un baptême compte à 30 jours près ;
+  - le remariage du conjoint borne le décès seulement si le divorce n'existait pas en France, donc hors de 1792-1816 et avant 1884 ;
+  - les habitudes (âge maximal, enfants après le mariage, 100 ans) s'effacent devant un fait qui les contredit. Si deux faits se contredisent, aucune période n'est donnée ;
+  - rien n'est affiché si la période n'apprend rien de plus que la date du fichier, ou si seule la naissance ou le décès de la personne est connu ;
+  - avec plusieurs unions, la période du mariage porte sur celle que décrit la colonne « Mariage ».
+
+- **Modification d'une fiche** (lot 13) : `core/edit/edit.ts` change seulement les champs touchés dans la structure GEDCOM de l'enregistrement, puis le serveur relit cet enregistrement avec le même code que l'import. Tout le reste de la fiche est donc gardé tel quel. `core/dates/date-input.ts` comprend les dates en français. Dans tous les champs de date, `12031845` devient `12/03/1845` pendant la frappe (demande du propriétaire). Les barres arrivent au cinquième chiffre, car quatre chiffres peuvent être une année seule.
+- **Historique** (lot 13) : tables `changes` et `change_records`, migration `0005_historique` qui ajoute sans rien toucher. Chaque changement garde la fiche entière avant et après. La version d'un arbre (`importId.numéro du changement`) dit au navigateur quand recharger.
+- Choix par défaut du lot 13, à confirmer par le propriétaire :
+  - un invité « Modification » doit voir les personnes vivantes pour modifier. Sinon, il pourrait effacer sans le savoir ce qui lui est caché ;
+  - les changements d'une même fiche s'annulent du plus récent au plus ancien. Après un réimport, l'historique reste lisible, mais ne s'annule plus ;
+  - rien ne se modifie pendant qu'un import tourne ou attend une confirmation ;
+  - une date non comprise est gardée en toutes lettres, et une année de deux chiffres n'est jamais devinée ;
+  - changer un lieu retire ses anciennes coordonnées, changer une date retire l'heure et la date de tri ;
+  - pas encore modifiables, mais conservés : adresses, âges, témoins, sources, notes mises en forme ou partagées. Une mention « n'a pas eu lieu » (`NO`) se supprime seulement ;
+  - l'adresse d'un invité n'apparaît dans l'historique que pour le propriétaire.
+- **Rapidité mesurée** (lot 13), en local avec 50 000 individus : une modification est enregistrée et visible partout en 1,7 à 3,4 s, car le navigateur relit tout l'arbre. Sur un arbre de quelques centaines de personnes, c'est immédiat.
+- **Liens de famille** (lot 14) : `core/edit/relatives.ts` prépare toutes les fiches touchées par un changement, `server/trees/writer/` les écrit d'un coup. `core/edit/relative-choices.ts` décide de ce que le formulaire propose. Migration `0006_liens` : une colonne ajoutée à `change_records`, pour remettre une fiche supprimée à sa place avec ses informations ignorées.
+- **Filiation dans le GEDCOM** (vérifié sur gedcom.io, 7.0) : naissance `PEDI BIRTH`, adoption `PEDI ADOPTED`, enfant reconnu `PEDI OTHER` avec la phrase « Enfant reconnu », car la norme n'a pas de mot pour lui, incertaine `STAT CHALLENGED`. `STAT DISPROVEN` (« réfutée ») n'est pas distingué. Un arbre importé avant ce lot garde son ancienne lecture de ces deux derniers cas jusqu'à une modification ou un réimport.
+- **Arbre sans fichier** (lot 14) : il part d'un GEDCOM vide, importé comme les autres, au nom vide. Versions, sauvegardes et réimport n'ont rien de particulier à prévoir.
+- Choix par défaut du lot 14, à confirmer par le propriétaire :
+  - la racine ne se supprime pas tant qu'il reste quelqu'un d'autre. La première personne d'un arbre commencé sans fichier devient la racine ;
+  - des seconds parents sont proposés comme « incertains ». Une seule filiation incertaine garde ses numéros Sosa, avec un signalement ;
+  - le nom du père est proposé pour ses enfants et ses parents, celui de la personne pour ses frères et sœurs. Rien n'est supposé pour une mère ou un conjoint. « Décédé » n'est jamais coché d'avance ;
+  - s'il y a plusieurs unions, l'appli demande laquelle au lieu d'en choisir une ;
+  - un parent déjà dans l'arbre et marié : l'enfant rejoint son union au lieu d'en créer une seconde ;
+  - un enfant daté se range par naissance dans sa famille. Sans date, il va à la fin ;
+  - une famille qui ne relie plus personne et ne porte aucune information disparaît ;
+  - un changement de lien préparé sur un arbre qui a changé entre-temps est refusé, et l'écran se met à jour ;
+  - un nouveau message d'annulation remplace le précédent. Les changements plus anciens s'annulent depuis « Historique ».
+- **Rapidité mesurée** (lot 14), au serveur avec 50 000 individus : ajouter ou annuler prend 0,2 s, supprimer une fiche 1,5 s, car tout l'arbre est parcouru pour trouver où elle est citée. Le navigateur relit ensuite l'arbre, comme au lot 13.
+- **Photos et portraits** (lot 15) : une photo ajoutée est un document `OBJE` de l'arbre, relié à la personne avec sa légende (`TITL` du lien). Le portrait est une ligne `_PORTRAIT` de la fiche, qui garde l'image d'origine et le cadrage (`CROP`). Historique, annulation et masquage marchent donc comme pour le reste. Règles dans `core/edit/photos.ts`, écriture dans `server/trees/writer/`, fichiers dans `data/trees/<arbre>/photos/`. Migration `0007_photos` : deux colonnes ajoutées à `individuals`.
+- Le navigateur réduit chaque photo (2 000 pixels au plus) et la réenregistre en JPEG avant l'envoi. Le portrait est un carré de 320 pixels. Un format qu'il ne sait pas lire est refusé avec un message (HEIC, sauf sur les appareils Apple).
+- Choix par défaut du lot 15, à confirmer par le propriétaire :
+  - 8 Mo par photo et 500 Mo par arbre, photos encore récupérables comprises. Ajout refusé s'il reste moins de 2 Go sur le disque, partagé avec d'autres sites ;
+  - une photo retirée reste récupérable jusqu'au prochain import, puis son fichier est effacé ;
+  - au réimport, photos, légendes et portrait restent sur les personnes retrouvées. L'appli demande qui est qui quand elle n'est pas sûre ;
+  - une image du fichier importé peut servir de portrait, mais ne se légende pas et ne se retire pas ici. Aucun portrait n'est choisi tout seul ;
+  - après la première photo d'une personne, le cadrage du portrait s'ouvre. Il se ferme sans rien changer ;
+  - pour un invité qui ne voit pas les personnes vivantes, une photo dont la légende nomme l'une d'elles est retirée, portrait compris. Une photo de groupe sans légende n'est pas reconnue ;
+  - un invité « Modification » qui voit les personnes vivantes peut ajouter des photos.
+- **Carte** : MapLibre 6.23.1, prévu au cahier des charges, chargé à la première ouverture de l'onglet (305 ko compressés, plus un fichier de calcul). `web/src/ui/atlas.ts` dessine, `web/src/pages/MapPage.vue` choisit quoi montrer. Règles dans `core/places/map-events.ts` (événements, points, parcours d'une personne) et `core/places/map-moves.ts` (déplacements de l'ascendance).
+- **Aucun lieu ne part vers un service extérieur.** `web/public/carte/` (15 Mo) contient les communes, les régions et les contours, servis par l'appli. Le navigateur ne lit que les pays de l'arbre (0,5 Mo compressé pour la France). `npm run map:data` refait ces fichiers. Sources : GeoNames (CC BY 4.0, mention obligatoire et affichée sur la carte), Etalab (Licence Ouverte), Natural Earth (domaine public).
+- **Reconnaître un lieu** : `core/places/gazetteer.ts` est la seule règle. Commune, sinon département ou région, sinon pays, sinon région du monde (« Afrique »). Ce qui n'est pas une commune sûre est « approximatif » : point orange, trait en tirets, et aucune distance en kilomètres. Un nom non reconnu n'est jamais deviné : il est listé sous « Non placés ».
+- **Base** (carte) : migration `0008_carte`, qui ajoute la table `place_positions` et deux colonnes à `events`. Les coordonnées (`MAP`) des fichiers déjà importés sont reprises.
+- **Anciennes régions d’origine** (carte, demande du propriétaire du 22 décembre 2026) : « Cote Malaise », « côte de Malabar », « côte de Guinée », « côte du Mozambique » et d’autres sont reconnues, avec ou sans accent ni article (`ZONES`, dans `core/places/gazetteer.ts`). Le point est au milieu de la région, toujours approximatif. Un nom au sens douteux n’y est pas : « Yambane » et « côte de Malaguette », par exemple, restent non placés. « Côte malaise » est comprise comme les côtes de la péninsule malaise ; les esclaves dits « malais » pouvaient venir de plus loin, Sumatra par exemple.
+- **Position à la main approximative** (carte) : un interrupteur le dit en plaçant le lieu, allumé d’avance si le texte ne désigne qu’une région ou un pays. Le lieu ne compte alors dans aucune distance. Migration `0009_lieu_approximatif` ; pour les positions enregistrées avant, le texte du lieu décide.
+- Choix par défaut de la carte, à confirmer par le propriétaire :
+  - ordre des positions : placée à la main, sinon donnée par le fichier, sinon reconnue ;
+  - une position choisie à la main vaut pour un arbre et pour un texte exact. Elle reste après un réimport, mais n'est pas dans l'historique : « Position automatique » l'enlève. Le cahier des charges parle de lieux communs à tous les arbres : à revoir si le même placement revient souvent ;
+  - un invité « Modification » peut placer un lieu qu'il voit, même sans voir les personnes vivantes. Un lieu cité seulement par une personne masquée n'existe pas pour lui ;
+  - lieu d'un ancêtre pour les déplacements : sa naissance ou son baptême, sinon un mariage, sinon son décès. Un ancêtre sans lieu est enjambé ;
+  - les déplacements suivent l'individu racine et le filtre « Ancêtres directs ». Éteindre une branche dans la légende la retire de la carte ;
+  - avec une période réduite, « après 1820 » et les événements sans date sont comptés à part ;
+  - sans département, une commune homonyme est placée sur la plus peuplée et signalée, sauf pour les dix plus grandes villes du pays ;
+  - pas de vue satellite ni de rues : elles demanderaient un service extérieur.
+- **Distances** (statistiques, « Lieux ») : à vol d'oiseau, entre conjoints et avec les parents, d'après les mêmes positions que la carte.
+- **Rapidité mesurée** (carte) : en local avec 50 000 individus et 103 000 événements situés : carte affichée en 1,3 s, passage aux déplacements en 0,8 s, filtre en 0,2 s.
+
+- **Actes** (lot 16) : un acte est une source `SOUR` de l'arbre, avec son dépôt (`REPO`), sa cote (`CALN`), sa transcription (`TEXT`) et ses images (`OBJE`). Les faits le citent, avec un niveau de confiance (`QUAY`). Les personnes citées sont des `ASSO` de l'événement. La norme n'a pas de place pour le registre, la vue et le lien d'une source, ni pour « vivant » ou « décédé » : lignes `_REGISTER`, `_VIEW`, `_LINK` et `_LIFE`, propres à l'appli. Aucune migration.
+- Règles dans `core/edit/acts.ts` (l'acte), `core/edit/act-entry.ts` (une saisie et toutes les fiches qu'elle touche) et `core/edit/act-form.ts` (ce que l'écran propose). Écriture par `server/trees/writer/`, comme le reste.
+- Choix par défaut du lot 16, à confirmer par le propriétaire :
+  - niveaux de confiance : prouvé, déduction, douteux, hypothèse (`QUAY` 3 à 0). Une saisie part de « prouvé » ;
+  - aucun parent n'est marqué comme cité d'avance. Un déclarant est noté vivant, puisqu'il s'est présenté ;
+  - une date de l'acte plus précise complète celle de la fiche. Une date contradictoire s'ajoute à côté, sauf choix contraire ;
+  - le métier d'un défunt cité est ajouté sans date, car l'acte ne dit pas quand il l'exerçait ;
+  - images réduites à 3 000 pixels, 6 par envoi à la saisie, 8 Mo chacune, dans les mêmes 500 Mo par arbre que les photos ;
+  - supprimer un acte garde les dates et les liens qu'il a apportés ;
+  - après un réimport, les actes saisis ici restent, attachés aux personnes depuis le lot 18 ;
+  - les actes ne sont pas montrés à un invité qui ne voit pas les personnes vivantes, car une transcription peut les nommer ;
+  - les dépôts sont propres à chaque arbre. Pas de neuvième onglet : les actes s'ouvrent depuis l'accueil de l'arbre et les fiches ;
+  - l'âge donné par un acte ne se saisit pas encore.
+- **Lire un acte** (retour du propriétaire, 23 décembre 2026) : `web/src/components/acts/PanZoom.vue` est la seule zone de lecture, sans barre de défilement, avec les gestes de la vue famille (`d3-zoom`, déjà là). Elle sert à la page d'un acte, à la saisie, aux propositions, aux PDF et aux images ouvertes depuis une fiche. L'image s'ouvre sur toute la largeur, « Tout voir » la montre entière. À la molette, une image déjà entière laisse défiler la page. Un acte en PDF se lit désormais aussi sur sa page et à la saisie, au lieu de s'ouvrir dans un autre onglet.
+
+- **Export** (lot 17) : `core/gedcom/export.ts` choisit et prépare les fiches, `to551.ts` les convertit, `serialize.ts` écrit les lignes. `server/exports/` lit la base en une fois dans un fil séparé et écrit le fichier dans `staging/`. Le ZIP est écrit sans dépendance : images non compressées de nouveau, 4 Go et 20 000 fichiers au plus, comme à l'import. Aucune migration.
+- Ce que la norme ne prévoit pas garde sa ligne propre à l'appli (`_REGISTER`, `_VIEW`, `_LINK`, `_LIFE`, `_PORTRAIT`, `_ROOT`, `_IGNORED`, `_PLACE`) et reçoit un double que tout logiciel lit : note, image ou coordonnées. L'import retire le double s'il n'a pas changé (`core/gedcom/app-lines.ts`, les deux sens au même endroit).
+- Une photo ajoutée s'appelle `images/photo-…` dans le fichier. Relue dans un autre arbre, elle devient une image importée comme les autres. Le portrait est la première image de la fiche, celle que les logiciels montrent.
+- Un lien vers une fiche absente devient `@VOID@`, comme la norme le demande. Un identifiant non conforme est renommé.
+- Choix par défaut du lot 17, à confirmer par le propriétaire :
+  - GDZ proposé en premier. Les deux `.ged` ne contiennent ni images ni portraits, et l'écran le dit ;
+  - les personnes vivantes sont dans le fichier, avec un avertissement. Seul le propriétaire exporte ;
+  - dans une branche, un témoin resté en dehors garde son nom en toutes lettres ;
+  - un lieu approximatif placé à la main n'est pas écrit dans les fiches, pour qu'un autre logiciel ne le prenne pas pour un point exact ;
+  - en 5.5.1, un témoin d'événement, une heure ou un événement qui n'a pas eu lieu passent dans une note ;
+  - les lignes illisibles du fichier importé ne sont pas réécrites. Leur nombre s'affiche ;
+  - le fichier préparé reste disponible une heure, un seul par arbre et par personne depuis le lot 23.
+
+- **Copie d'un invité** (lot 23) : `core/gedcom/guest-copy.ts` part de l'arbre masqué (`hideLiving`) et du même `Shield` que les écrans, puis donne le résultat à l'export du lot 17. Les identifiants du fichier d'origine sont remplacés quand des personnes sont masquées, car l'un d'eux peut nommer quelqu'un.
+- Le fichier préparé retient si les personnes vivantes étaient visibles : un réglage changé depuis le rend introuvable. Le droit est relu à chaque demande.
+- Migration 0014 : `shares.can_download`, et la table `downloads`. Un invité effacé y reste sans son adresse, comme dans l'historique.
+- Choix par défaut du lot 23, à confirmer par le propriétaire :
+  - le téléchargement est autorisé pour une nouvelle invitation, comme le prévoit le cahier des charges, mais **reste coupé pour les invitations déjà faites** : un fichier emporté ne se reprend pas ;
+  - un invité ne reçoit pas ce que l'appli ne lui montre pas : auteur du fichier d'origine, téléphones et e-mails, lignes propres à un autre logiciel. Le propriétaire garde tout dans son export ;
+  - le propriétaire n'est pas noté dans la liste des téléchargements. L'invité est prévenu qu'il l'est ;
+  - la même limite que dans l'appli : un texte ou une photo qui parle de quelqu'un sans le nommer n'est pas reconnu.
+- Le journal de recherche (lot 29) n'est jamais écrit dans un GEDCOM : `guestCopy` n'a rien à retirer. Si un lot suivant exporte des notes privées ou des pistes, `guestCopy` devra les retirer.
+
+- **Propositions d'un proche** (lot 24) : `core/proposals/contribution.ts` traduit les formulaires de la fiche en propositions du lot 20. Montrer, valider, périmer et dessiner suivent donc les mêmes règles que pour Claude. `canPropose`, dans `core/sharing/sharing.ts`, est la seule règle du droit.
+- **Origine d'une proposition** (lot 24) : migration 0015. `proposal_sessions` porte l'origine, Claude ou un proche, et son auteur. Le serveur filtre par là ce que chacun lit et retire. Une séance d'un proche dure un jour, puis une autre s'ouvre.
+- **Auteur** (lot 24) : une fiche validée porte la personne qui a validé, et le changement garde la proposition d'où il vient.
+- Choix par défaut du lot 24, à confirmer par le propriétaire :
+  - pour contribuer, un proche doit voir les personnes vivantes, comme pour modifier (lot 13) ;
+  - il ne propose ni suppression, ni lien retiré, ni photo ;
+  - il ne choisit pas la racine, n'ignore pas une information manquante, ne place pas un lieu sur la carte et ne lit pas l'historique ;
+  - « Comment le sais-tu ? » et l'acte sont facultatifs. Sans acte, la proposition est marquée « Hypothèse » ;
+  - 100 propositions en attente au plus par proche et par arbre ;
+  - l'adresse du proche n'est montrée qu'au propriétaire, pas aux éditeurs ;
+  - annuler un changement validé remet la proposition dans la file ;
+  - l'appli n'envoie pas d'e-mail : les propositions s'annoncent sur l'accueil de l'arbre.
+
+- **Comparaison** (lot 18) : `core/merge/merge-record.ts` fusionne une fiche à trois versions, `core/merge/merge-tree.ts` l'arbre entier : personnes, liens de famille, actes. `server/trees/merge-source.ts` retrouve la version du fichier précédent. La table `import_bases` (migration 0010) ne la garde que pour les fiches qui diffèrent du fichier. Pour un arbre importé avant ce lot, l'historique la donne.
+- Une source, une image ou une note se reconnaît à son contenu, puis à son titre, et pas à son seul identifiant : un logiciel peut le donner à une autre fiche à l'export suivant.
+- Les photos ajoutées et les portraits se reconnaissent à leur contenu (`server/imports/app-images.ts`). Une image en place que le nouveau fichier ne joint pas est recopiée.
+- **Retour** (lot 18) : `tree_snapshots` garde l'état d'avant, compressé, un seul par arbre. Les images des deux derniers imports restent donc sur le disque. Les sauvegardes chiffrées ne contiennent pas cet état.
+- 50 000 individus : comparaison en 9 secondes, enregistrement en 15, avec la même mémoire qu'avant le lot.
+- Choix par défaut du lot 18, à confirmer par le propriétaire :
+  - une information changée des deux côtés garde la version de l'appli tant que rien n'est choisi ;
+  - ce que seul le fichier a changé ou ajouté est accepté d'avance ;
+  - une personne absente du fichier part, sauf si elle a été modifiée ici ou a des photos. Une personne ajoutée ici reste toujours ;
+  - une personne supprimée ici ne revient pas, sauf si le fichier l'a modifiée depuis et que tu le demandes ;
+  - un refus est retenu : la même version du fichier ne le propose plus ;
+  - une personne gardée alors que le fichier ne l'a plus est ensuite traitée comme une saisie de l'appli ;
+  - le retour efface les modifications faites depuis l'import, après un avertissement qui donne leur nombre. Un seul retour possible, jusqu'à l'import suivant ;
+  - les lieux placés à la main sur la carte ne changent ni à l'import, ni au retour.
+
+- **Porte de Claude** (lot 19) : `/api/mcp`, protocole MCP. `core/proposals/claude.ts` prépare les réponses avec les règles existantes, `server/claude/` les sert. L'arbre passe d'abord par le même masquage que pour un invité.
+- **Dépendances** (lot 19) : `@modelcontextprotocol/server`, la bibliothèque officielle du protocole, qui suit ses versions à notre place. `@modelcontextprotocol/client` sert seulement aux tests, pour poser les questions comme Claude Code.
+- **Jeton** (lot 19) : 256 bits de hasard, montré une seule fois. La base n'en garde que l'empreinte (tables `claude_tokens` et `claude_token_trees`, migration 0011). Les sauvegardes chiffrées ne contiennent pas les connexions : après une restauration, il faut les recréer.
+- Le contenu des questions et des réponses n'est pas journalisé.
+- Choix par défaut du lot 19, à confirmer par le propriétaire :
+  - seul un compte qui a ses propres arbres connecte Claude, et seulement à ceux-là : un invité ne le peut pas ;
+  - une connexion dure un an, dix au plus par compte ;
+  - elle est en lecture seule, et le restera : les propositions du lot 20 iront en brouillon ;
+  - Claude lit les sources et les transcriptions, mais ne reçoit pas les images ;
+  - il rend 50 personnes au plus à la fois, et une note longue est coupée, sauf s'il demande le texte entier ;
+  - un nouvel arbre n'est jamais ouvert d'office à une connexion existante.
+
+- **Propositions** (lot 20) : `core/proposals/proposals.ts` est la seule règle. Une proposition garde l'intention (« Marc, père de Pierre »), jamais les fiches à écrire : elles se préparent avec les règles de la saisie, une fois pour montrer l'avant et l'après, une autre pour valider. `layerOver` superpose à l'arbre celles dont elle dépend, sans rien écrire. Le lot 21 peut s'en servir pour les pointillés.
+- **Acte joint** (lot 20, suite) : le fichier est rangé avec les photos de l'arbre, mais seule la proposition le nomme. Aucune fiche ne le cite avant la validation. Aucune migration : la liste est dans le contenu de la proposition, et seul le serveur l'écrit. Le ménage garde les fichiers des propositions en attente ou refusées.
+- **Téléchargement** (lot 20, suite) : `server/claude/download.ts` ne joint que des adresses publiques, contrôlées au moment de la connexion et après chaque redirection, sur les ports habituels, avec une taille et une durée limitées. Le format se lit dans les premiers octets.
+- **Péremption** (lot 20) : chaque proposition garde une empreinte de la seule information en jeu. Ajouter un métier ne périme donc pas un décès proposé. La validation renvoie aussi l'empreinte de ce qui était à l'écran.
+- **Verrou** (lot 20) : les propositions sont dans deux tables à part, `proposal_sessions` et `proposals`. La porte de Claude garde un accès de lecteur et n'appelle que cinq écritures, toutes dans ces tables. Valider demande une session de l'application.
+- **Origine « claude »** (lot 20) : une fiche validée porte cette origine, et l'auteur est la personne qui a validé. Le réimport la traite comme une fiche saisie dans l'application.
+- **`eventId`** (lot 20) : Claude désigne un événement par un numéro qui contient l'empreinte de ce qui lui a été montré. S'il a changé, il doit relire la fiche.
+- **Brouillons dessinés** (lot 21) : `/drafts` donne les seules fiches que les propositions ajouteraient. `core/tree/drafts.ts` les pose sur une copie de l'arbre, dans le navigateur, et seuls les arbres dessinés, la fiche et le lien de parenté la lisent. Tout le reste garde l'arbre officiel.
+- **Numéros négatifs** (lot 21) : une personne proposée a un numéro négatif, tiré de sa proposition. Il ne rencontre jamais une vraie fiche.
+
+- **OAuth maison** (lot 22) : deux adresses et une page, dans `server/claude/authorization.ts` et `core/proposals/claude-authorization.ts`, sans nouvelle dépendance. Un seul client est servi, dont l'adresse de retour est écrite dans le code : rien de ce que la demande contient ne peut envoyer la réponse ailleurs, et aucune adresse reçue n'est ouverte par le serveur. Si Anthropic change l'adresse de retour, c'est `CLAUDE_CALLBACK` qu'il faut modifier.
+- **Jetons de claude.ai** (lot 22) : un jeton d'accès d'une heure et un jeton de renouvellement à usage unique, dans `claude_grants`, par empreinte. Ils pendent à une connexion du lot 19 : les droits, la coupure et la liste sont les mêmes.
+- **Fenêtre d'autorisation** (lot 22) : claude.ai peut ouvrir la page dans une fenêtre et doit la retrouver au retour. Elle seule a donc `Cross-Origin-Opener-Policy: unsafe-none`.
+
+- **Typst** (lot 25) : `@myriaddreamin/typst-ts-node-compiler` 0.7.0, gratuit (Apache 2.0), avec un binaire pour Linux, Windows et Mac. L'arbre arrive au modèle `server/pdf/document.typ` en données JSON, jamais en code.
+- **Processus à part** (lot 25) : `server/pdf/printer.ts` lance un processus par document, un à la fois, puis rend sa mémoire. Mesuré avec 2 047 ancêtres : 188 pages en 2,4 secondes, 449 Mo au plus. D'où la limite de 2 500 ancêtres par liste, `MAX_ANCESTORS`, pour rester sous le plafond de 1 Go du conteneur.
+- **Contenu d'un PDF** (lot 25) : `core/print/print.ts`, `core/print/print-sheet.ts` et `core/print/print-ancestors.ts` le préparent, à partir des mêmes lectures que l'écran, donc avec le même masquage. Rien n'est gardé sur le serveur.
+- **pdfjs-dist** (lot 25) : dessine l'aperçu et relit les PDF dans les tests. Chargé seulement par la page « Imprimer ».
+- **Police** (lot 25) : Inter, déjà celle de l'appli, dans `server/pdf/fonts` (licence libre OFL). Les polices du système ne servent pas : le PDF est le même partout.
+- Choix par défaut du lot 25, à confirmer par le propriétaire :
+  - un invité imprime s'il a le droit de télécharger, donc pas pour les invitations faites avant le lot 23. Le propriétaire voit ses PDF dans « Partager », une ligne par document et par jour ;
+  - les propositions en attente ne sont jamais imprimées ;
+  - tout le contenu est coché au départ. La liste d'ascendance ne propose ni notes ni sources, et ses numéros Sosa restent ;
+  - le mariage n'y est écrit qu'une fois, avec le premier des deux conjoints ;
+  - texte de 10 ou 12 points, A3 à l'horizontale ;
+  - la transcription d'un acte n'est pas imprimée, sa source si ;
+  - 15 Mo par image et 40 Mo par document. Les images en trop sont laissées de côté, et la page le dit.
+
+- **Arbres imprimés** (lot 26) : `core/print/print-tree.ts` et `core/print/print-wheel.ts` mesurent, découpent et placent tout, en millimètres. `server/pdf/drawing.typ` ne fait que poser chaque élément. Le découpage se teste donc sans PDF.
+- **Mesure du texte** (lot 26) : `server/pdf/metrics.ts` lit la largeur des lettres dans la police elle-même. Un test la compare à celle de Typst.
+- **Choix de la page** (lot 26) : six largeurs de case et les deux sens de la feuille sont essayés. Le moins de pages l'emporte, puis des noms entiers, puis le plus grand texte.
+- **Roue inégale** (lot 26) : `shareCircle` partage le cercle entre les seuls ancêtres connus. Cinq partages sont essayés, une seule roue l'emporte, puis le moins de pages, puis le plus grand texte. Une ascendance complète garde ses secteurs égaux.
+- **Styles** (lot 26) : `server/pdf/theme.typ`. Le décoratif emploie la police Lora (licence libre OFL), rangée à côté d'Inter.
+- **Limite** (lot 26) : 2 500 cases par arbre, `MAX_DRAWN`. Mesuré : 2 261 descendants en 268 pages A4, 1,7 seconde et 553 Mo au plus. 2 047 ancêtres en roue, 453 Mo en A4 et 606 Mo après un A0 de plus.
+- `core/views/ascent-view.ts`, `core/views/wheel-view.ts` et `core/views/tree-drawing.ts` servent maintenant au serveur : les modifier demande la série complète.
+- Choix par défaut du lot 26, à confirmer par le propriétaire :
+  - la descendance se lit de gauche à droite, comme l'ascendance, et chaque conjoint est écrit dans la case de son époux : l'arbre prend bien moins de papier que celui de l'écran ;
+  - une case ne donne que la commune, et les signes ° naissance, × mariage, † décès ;
+  - l'ascendance n'imprime pas de case pour un parent inconnu, et la roue donne sa place aux branches connues ;
+  - les frères et sœurs sont cochés au départ dans l'arbre d'ascendance, avec leurs années de vie. Le nom de famille n'est écrit que s'il diffère ;
+  - la roue donne les années de vie, sans lieux ni métiers, et la seule photo du centre ;
+  - le sens de la feuille est choisi tout seul ;
+  - une descendance s'imprime entière, sauf si le filtre « Ancêtres directs » est allumé.
+
+- **Statistiques et lacunes imprimées** (lot 27) : `core/print/print-statistics.ts` et `core/print/print-missing.ts` préparent le contenu, `server/pdf/report.typ` le met en page. Les cadres viennent de `core/statistics/stat-views.ts` et `core/statistics/age-view.ts`, partagés avec l'écran. Les distances lisent sur le serveur les mêmes fichiers de communes que la carte (`server/pdf/gazetteer.ts`).
+- **Lien imprimé** (lot 27) : `core/print/print-link.ts` part du schéma de l'écran (`core/views/link-view.ts`) et donne à chaque case la taille de son texte. Un long lien est coupé entre deux générations, avec des renvois.
+- **Limite** (lot 27) : 2 000 personnes par tableau de lacunes, `MAX_ROWS`. Mesuré : 1 990 personnes en 187 pages, 3 secondes et 543 Mo au plus ; toutes les statistiques d'un arbre de 50 000 personnes, 5 secondes et 403 Mo.
+- Choix par défaut du lot 27, à confirmer par le propriétaire :
+  - la sélection se règle sur l'écran d'origine, pas dans la page « Imprimer », qui la rappelle en mots ;
+  - depuis « Statistiques », seul le thème affiché est coché. Depuis l'accueil, tous le sont ;
+  - une comparaison n'imprime que le tableau des chiffres clés, pas deux fois chaque graphique ;
+  - les listes de personnes derrière un nombre ne sont pas imprimées, et un classement s'arrête à 20 lignes, avec le nombre de lignes en plus ;
+  - un cadre sans rien à calculer est nommé en bas de son thème, sans place perdue ;
+  - le lien le plus proche est dessiné, les autres sont nommés dessous ;
+  - les lacunes ne montrent que les personnes à compléter, sauf si on décoche la case. Une feuille A4 se couche au-delà de trois colonnes, et un lieu y est réduit à sa commune ;
+  - statistiques et lacunes en A4 et A3 seulement.
+
+- **Front de recherche** (lot 28) : `core/research/research.ts` est la seule règle. Il part des états de `core/research/missing.ts` et des périodes de `core/tree/periods.ts`. Aucune migration, et rien de plus n'est envoyé au navigateur : pour un invité, il part de l'arbre déjà masqué.
+- Choix par défaut du lot 28, à confirmer par le propriétaire :
+  - l'acte proposé d'abord est le plus facile à trouver : jour et commune connus, puis période de moins de 11 ans et commune, et ainsi de suite. À égalité : naissance, mariage, décès ;
+  - un acte est tenu pour trouvé si sa date est complète et porte une source. Une source sur une date approchée vient d'un autre acte : le vrai reste à chercher ;
+  - avant le 20 septembre 1792, « baptême » et « sépulture » ; à partir de 1793, « naissance » et « décès ». C'est la règle française, appliquée partout ;
+  - un parent sans nom compte comme inconnu, et une filiation seulement adoptive ne donne pas de parent ;
+  - écarter un ancêtre ignore son père et sa mère, comme dans « Lacunes » ;
+  - une naissance ou un mariage de moins de 75 ans est signalé comme à demander à la mairie ;
+  - cinq ancêtres sur l'accueil. La fiche de la racine y reste, en dessous.
+- **Journal de recherche** (lot 29) : table `readings`, règle unique dans `core/research/journal.ts`, actes manquants dans `core/research/missing-acts.ts`. Les personnes cherchées sont une liste d'identifiants sans clé étrangère, pour survivre à un réimport. Les routes `/readings` sont absentes de `GUEST_ROUTES`. Pour le lot 33 : une fusion de deux fiches devra remplacer l'identifiant dans `personIds`.
+- **Dossiers d'énigme** (lot 30) : table `cases`, règle unique dans `core/research/cases.ts`, témoins et proches dans `core/research/recurring.ts`.
+  - hypothèses et indices sont en JSON dans le dossier, sans clé étrangère, pour survivre à un réimport. `revision` refuse une écriture partie d'une version ancienne ;
+  - un numéro négatif désigne ce que Claude a proposé : c'est celui de la proposition, au signe près ;
+  - les pistes passent par la file des propositions, mais leur validation ne change ni la version de l'arbre ni l'historique ;
+  - les routes `/cases` et `/citations` sont absentes de `GUEST_ROUTES`, et les pistes sont retirées de la file de tout autre que le propriétaire ;
+  - pour le lot 33, une fusion de deux fiches devra remplacer l'identifiant dans `personIds` et dans `hypotheses[].personId`, et suivre `clues[].actId` si un acte change de numéro.
+
+- **Chercher en ligne** (lot 31) : `core/research/roadmap.ts` dit où chercher, `core/research/archive-sites.ts` garde les adresses, `core/research/missing-acts.ts` reste la règle de ce qui manque. Le navigateur lit chaque arbre et réunit les lignes, `actsBySite` (`core/proposals/claude.ts`) fait de même pour Claude. Aucune migration.
+  - `Located.area` (`core/places/gazetteer.ts`) n'est donné que si un seul département est possible. Une position précise choisie sur la carte le donne aussi, par la commune la plus proche à moins de 15 km ;
+  - la Seine et la Seine-et-Oise renvoient à tous les départements qui les ont remplacées. Leurs communes sont donc mieux placées sur la carte aussi ;
+  - les noms des services viennent du département, sauf ceux de `archivesOf` (`core/places/french-areas.ts`).
+
+- **Contrôles de cohérence** (lot 32) : règles, seuils et exceptions dans `core/research/checks.ts`. Les faits datés d'une vie viennent de `core/tree/life-facts.ts`, partagé avec `core/tree/periods.ts`.
+  - tables `check_exceptions` et `check_limits`. Une exception garde la règle, les personnes et une empreinte des dates comparées, sans clé étrangère, pour survivre à un réimport ;
+  - le serveur n'ajoute au navigateur que les dates en double qui se contredisent (`clashes`, `clash`). Le navigateur calcule le reste, par tranches de 12 ms ;
+  - pour le lot 33, une fusion de deux fiches devra remplacer l'identifiant dans `check_exceptions.personIds`.
+- **Doublons et fusion** (lot 33) : `core/merge/duplicates.ts` trouve les paires, `core/merge/merge-people.ts` prépare les fiches réunies, `server/trees/merges.ts` liste ce qui les cite ailleurs. Les paires écartées sont dans `duplicate_exceptions`. Précisions :
+  - `changes.merged` garde ce qu'une fusion a changé hors des fiches, avant et après, pour l'annuler. Il est privé et ne sort pas avec l'historique ;
+  - toute nouvelle table qui cite une personne sans clé étrangère doit entrer dans `findRefs` et dans `applyRefs` ;
+  - le calcul se fait dans le navigateur, par tranches (`web/src/ui/idle.ts`, partagé avec les incohérences). Sur 50 000 individus fictifs, il prend environ 3 s en arrière-plan, par pas de 5 ms au plus.
+
+- **Partage d'une branche** (lot 35) : `shares.branch_kind` et `branch_person_id`, migration 0020. `core/tree/branch.ts` donne les personnes, `core/sharing/shield.ts` traite celles du dehors comme des personnes masquées, puis `guestTree` de `core/tree/privacy.ts` les enlève. `viewOf` de `server/trees/access.ts` sépare les calculs et les fichiers préparés de chaque vue. Un accès à une branche est ramené au droit de lecture dès son ouverture, quoi que dise la base.
+- **Lien « même personne »** (lot 36) : `core/merge/same-person.ts` propose les paires avec les étapes de `core/merge/duplicates.ts`, `server/trees/person-links.ts` lit les liens selon les droits, `linkPeople` du service d'écriture les pose. Migration 0021, table `person_links`. Précisions :
+  - un lien est écrit deux fois, une ligne par arbre : aucune requête sans identifiant d'arbre, et chaque arbre supprimé emporte les deux lignes ;
+  - les lignes gardent l'identifiant d'origine. À la lecture, une fiche fusionnée est suivie jusqu'à celle qui reste : annuler une fusion rend donc le lien sans rien réécrire. La table n'a pas à entrer dans `findRefs` ni dans `applyRefs` ;
+  - les autres arbres ne sont chargés qu'à l'ouverture de la comparaison. Deux arbres fictifs de 50 000 individus sont comparés en 4 s environ, par pas de moins de 20 ms ;
+  - le lot 37 posera ses liens avec `linkPeople`.
+- **Copie entre arbres** (lot 37) : `core/merge/copy-people.ts` prépare les fiches à écrire, sur le même `Draft` que les liens de famille ; `server/trees/copies.ts` lit les deux arbres ; `copyPeople` du service d'écriture fait un seul changement. Migration 0022, colonne `changes.copied`. Précisions :
+  - une source, une note ou un dépôt est reconnu par une copie précédente (`docs`), sinon par un contenu identique ; une image, par une copie précédente seulement ;
+  - les liens posés avec des fiches déjà là sont gardés dans `changes.copied.links` et suivent l'annulation. Les autres s'éteignent seuls avec leur fiche ;
+  - les fichiers rejoignent le dossier des photos sous un nouveau nom, en JPEG, PNG, WebP ou PDF seulement. Ils sont effacés si l'écriture n'a pas lieu ;
+  - mesuré avec 2 500 personnes : aperçu 1,4 s, copie 7,6 s, annulation 2 s, pendant lesquelles le serveur ne répond pas. D'où la limite.
+- **Livre de branche** (lot 34) : `core/print/print-book.ts` choisit et range, `core/print/print-story.ts` écrit les phrases, `server/pdf/book.typ` met en page. Aucune migration. Précisions :
+  - Typst décode en entier, et garde en mémoire, chaque image qu'il pose : 25 pages de registre prenaient 750 Mo. Un JPEG est donc glissé dans un SVG (`server/pdf/pictures.ts`) : il est recopié tel quel dans le PDF, sans perte. Le sens de prise de vue (Exif) y est appliqué à la main ;
+  - les autres formats passent encore par Typst, qui les vérifie, dans la limite de 60 millions de points en tout (`MAX_DECODED`) ;
+  - mesuré : 60 images et 73 Mo font 634 Mo de mémoire, 25 images et 30 Mo en font 362, 150 pages sans image en font 454. Le conteneur est limité à 1 Go ;
+  - un livre sans les personnes vivantes lit l'arbre avec les droits d'un invité qui ne les voit pas (`withoutLiving`) : le masquage reste écrit à un seul endroit.

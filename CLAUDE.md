@@ -12,7 +12,10 @@ Appli web de généalogie multi-arbres. La référence fonctionnelle est
 ## Méthode
 
 1. Au début de chaque session, lis `docs/avancement.md`, puis les sections du
-   cahier des charges qui concernent le lot en cours.
+   cahier des charges qui concernent le lot en cours. Cherche dans
+   `docs/choix-techniques.md` le sujet que tu vas modifier. `docs/historique.md`
+   garde le détail des anciens lots : ouvre-le seulement si tu en as besoin.
+   Note un nouveau choix technique dans le premier, un nouveau lot dans le second.
 2. Travaille sur un seul lot. Ne commence pas le suivant.
 3. Propose un plan et attends la validation avant de coder.
 4. Écris les tests de la logique métier avant son code.
