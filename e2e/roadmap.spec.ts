@@ -55,8 +55,18 @@ test('la liste réunit les arbres par site en ligne, et se filtre', async ({ pag
   await expect(stop(page, 'Département à préciser')).toBeVisible()
   // Un lien vers le vrai site, sans prévenir ce site d'où l'on vient.
   const link = page.getByRole('link', { name: `Ouvrir le site : ${SEINE}` })
-  await expect(link).toHaveAttribute('href', 'https://www.archivesdepartementales76.net/')
+  await expect(link).toHaveAttribute('href', 'https://www.archivesdepartementales76.net/archive/resultats/etatcivil/n:113?type=etatcivil')
   await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
+  // Et un autre par commune, avec ce que le site dit de ses années.
+  const registers = rouen.getByRole('link', { name: 'Ouvrir les registres : Rouen' })
+  await expect(registers).toHaveAttribute('href', /RECH_commune=Rouen&/)
+  await expect(registers).toHaveAttribute('rel', 'noopener noreferrer')
+  await expect(seine).toContainText('ne connaît pas les années en ligne')
+  await expect(seine.getByRole('link', { name: 'Accueil du site' })).toHaveAttribute('href', 'https://www.archivesdepartementales76.net/')
+  const eure = stop(page, 'Archives départementales de l’Eure')
+  await eure.getByRole('button').click()
+  await expect(eure).toContainText('1925')
+  await expect(eure.getByRole('link', { name: 'Ouvrir les registres : Évreux' })).toHaveAttribute('href', /archives\.eure\.fr\/search\/results/)
   // Un site coupé et un pays sans site connu le disent.
   const closed = stop(page, 'Archives départementales du Pas-de-Calais')
   await expect(closed).toContainText('Site coupé')

@@ -9,7 +9,7 @@ import { blankReading, checkJournal, type Reading } from './journal.ts'
 import { assess } from './missing.ts'
 import { searchPeriods } from './periods.ts'
 import { siteKeys, siteOf } from './archive-sites.ts'
-import { buildRoadmap, countSites, repositoryFinder, repositoryHelp, roadmapRows, type RoadmapRow } from './roadmap.ts'
+import { buildRoadmap, countSites, repositoryFinder, repositoryHelp, roadmapRows, yearsOnline, type RoadmapRow } from './roadmap.ts'
 
 const TODAY = gregorianToJdn(2026, 12, 23)
 const read = (name: string) => JSON.parse(readFileSync(join(import.meta.dirname, '../web/public/carte/lieux', `${name}.json`), 'utf8'))
@@ -87,17 +87,26 @@ describe('site en ligne', () => {
     expect(departments.filter((key) => !siteOf(key))).toEqual([])
     expect(siteKeys().filter((key) => key.startsWith('FR-') && !departments.includes(key))).toEqual([])
     for (const key of siteKeys()) {
-      const { url, isClosed, note } = siteOf(key)!
+      const { url, registers, isClosed, note } = siteOf(key)!
       expect(new URL(url).protocol, key).toMatch(/^https?:$/)
+      if (registers) expect(new URL(registers).protocol, key).toBe('https:')
       if (isClosed) expect(note, key).toBeTruthy()
     }
   })
 
   it('donne le site du département, ou celui de l’outre-mer', () => {
     expect(at('Rouen (76)')).toMatchObject({ kind: 'online', site: { url: 'https://www.archivesdepartementales76.net/' } })
-    expect(at('Saint-Denis, La Réunion').site!.url).toContain('territoire=REUNION')
-    expect(at('Nouméa, Nouvelle-Calédonie').site!.url).toContain('NOUVELLE-CALEDONIE')
+    expect(at('Saint-Denis, La Réunion').site!.url).toContain('=REUNION')
+    expect(at('Nouméa, Nouvelle-Calédonie').site!.url).toContain('=NOUVELLE-CALEDONIE')
     expect(at('Gand, Belgique')).toMatchObject({ kind: 'online', site: { url: 'https://genealogie.arch.be/' } })
+  })
+
+  it('dit les années en ligne, ou qu’il ne les connaît pas', () => {
+    expect(yearsOnline(at('Louviers, Eure'))).toMatch(/1925/)
+    expect(yearsOnline(at('Saint-Denis, La Réunion'))).toMatch(/1704 à 1907/)
+    expect(yearsOnline(at('Rouen (76)'))).toMatch(/ne connaît pas/)
+    // Rien à lire sur un site coupé ou inconnu : pas d'années non plus.
+    for (const place of ['Alençon, Orne', 'Pologne']) expect(yearsOnline(at(place)), place).toBe('')
   })
 
   it('dit quand un site est coupé, avec le jour du contrôle', () => {
@@ -146,6 +155,15 @@ describe('où chercher', () => {
     expect(seine!.communes.map(({ title, rows }) => [title, rows.length])).toEqual([['Rouen', 4]])
     // Comme dans les registres : les naissances, puis les décès, par année. Deux personnes de même numéro restent distinctes.
     expect(seine!.communes[0]!.rows.map(({ treeId, key }) => `${treeId} ${key}`)).toEqual(['1 birth.2', '2 birth.1', '1 birth.1', '2 death.1'])
+  })
+
+  it('donne à chaque commune son lien direct, quand le site le permet', () => {
+    const [seine, eure] = buildRoadmap(first)
+    expect(seine!.communes[0]!.link?.url).toContain('RECH_commune=Rouen')
+    expect(eure!.communes[0]!.link?.url).toMatch(/^https:\/\/archives\.eure\.fr\/search\/results\?.*vreux/)
+    // Une mairie n'a pas de lien, même dans un département qui en a.
+    const recent = buildRoadmap(rowsOf(1, ['Rouen (76)'], [{ id: 1, birth: { date: '1960', place: 0 }, death: proven }]))
+    expect(recent[0]!.communes[0]).not.toHaveProperty('link')
   })
 
   it('laisse de côté ce que le journal a fermé, et seulement dans son arbre', () => {

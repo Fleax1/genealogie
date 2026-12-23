@@ -17,7 +17,7 @@ import { buildSearchIndex, listByName, searchPeople, type SearchIndex } from './
 import { SITES_CHECKED_ON } from './archive-sites.ts'
 import { emptyActFilter, filterActs } from './missing-acts.ts'
 import { frontTest, researchFront, type NextAct } from './research.ts'
-import { buildRoadmap, repositoryHelp, roadmapRows, type RepositoryFinder, type RepositoryKind } from './roadmap.ts'
+import { buildRoadmap, repositoryHelp, yearsOnline, roadmapRows, type RepositoryFinder, type RepositoryKind } from './roadmap.ts'
 import type { JournalCheck } from './journal.ts'
 import { AGE_MEASURES, ageStatistics, groupJobs, readFacts, selectPeople, summarize, summarizeValues, type AgeMeasure, type JobGroup } from './statistics.ts'
 
@@ -267,8 +267,8 @@ export function actsBySite(source: ClaudeSource, find: RepositoryFinder, { site,
   const rows = roadmapRows(0, { tree, statusesOf, periodsOf: (id) => periodsOf(id, statusesOf(id)), today, checkJournal }, ids, find)
   const stops = buildRoadmap(filterActs(rows, tree, { ...emptyActFilter(), text: search, field: field ?? 'all' }))
   const describe = ({ repository, count, communes }: (typeof stops)[number]) => ({
-    site: repository.key, name: repository.title, state: SITE_STATES[repository.kind], ...(repository.site && { url: repository.site.url }), ...(repositoryHelp(repository) && { note: repositoryHelp(repository) }), acts: count,
-    communes: communes.slice(0, SHOWN_COMMUNES).map(({ title, rows: own }) => ({ commune: title || 'inconnue', acts: own.length })), ...(communes.length > SHOWN_COMMUNES && { otherCommunes: communes.length - SHOWN_COMMUNES }),
+    site: repository.key, name: repository.title, state: SITE_STATES[repository.kind], ...(repository.site && { url: repository.site.registers ?? repository.site.url }), ...(yearsOnline(repository) && { years: yearsOnline(repository) }), ...(repositoryHelp(repository) && { note: repositoryHelp(repository) }), acts: count,
+    communes: communes.slice(0, SHOWN_COMMUNES).map(({ title, link, rows: own }) => ({ commune: title || 'inconnue', acts: own.length, ...(link?.url && { url: link.url }) })), ...(communes.length > SHOWN_COMMUNES && { otherCommunes: communes.length - SHOWN_COMMUNES }),
   })
   if (site === undefined) return { addressesCheckedOn: SITES_CHECKED_ON, sites: stops.map(describe) }
   const stop = stops.find(({ repository: { key } }) => key === site)

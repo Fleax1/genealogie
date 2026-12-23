@@ -1,4 +1,5 @@
 import { siteOf, SITES_CHECKED_ON, type ArchiveSite } from './archive-sites.ts'
+import { communeLink, type CommuneLink } from './commune-links.ts'
 import { jdnToGregorian } from './calendars.ts'
 import type { TreeIndex } from './compact.ts'
 import { archivesOf } from './french-areas.ts'
@@ -47,6 +48,10 @@ const HELP: Record<RepositoryKind, string> = {
 /** Ce qu'il faut savoir avant de chercher à cet endroit. Vide s'il n'y a rien à en dire. */
 export const repositoryHelp = ({ kind, site }: Repository): string =>
   site?.isClosed ? `${site.note} Constaté le ${SITES_CHECKED_ON}.` : site?.note ?? HELP[kind]
+
+/** Années que le site annonce en ligne. Vide si rien ne s'y lit aujourd'hui. */
+export const yearsOnline = ({ kind, site }: Repository): string =>
+  kind !== 'online' ? '' : site?.years ?? 'L’appli ne connaît pas les années en ligne sur ce site.'
 
 function repositoryAt(key: string, title: string): Repository {
   const site = siteOf(key)
@@ -106,6 +111,8 @@ export interface RoadmapCommune {
   key: string
   /** Vide si aucune commune n'est connue. */
   title: string
+  /** Ses registres sur le site d'archives, si une adresse directe existe. */
+  link?: CommuneLink
   rows: RoadmapRow[]
 }
 export interface RoadmapStop {
@@ -132,7 +139,10 @@ export function buildRoadmap(rows: readonly RoadmapRow[]): RoadmapStop[] {
     const key = placeKey(row.commune)
     const commune = stop.communes.get(key)
     if (commune) commune.rows.push(row)
-    else stop.communes.set(key, { key, title: row.commune, rows: [row] })
+    else {
+      const link = row.repository.kind === 'online' ? communeLink(row.repository.key, row.commune) : undefined
+      stop.communes.set(key, { key, title: row.commune, ...(link && { link }), rows: [row] })
+    }
   }
   return [...stops.values()].map(({ repository, communes }): RoadmapStop => {
     const list = [...communes.values()].sort((a, b) => Number(a.title === '') - Number(b.title === '') || b.rows.length - a.rows.length || a.title.localeCompare(b.title, 'fr'))

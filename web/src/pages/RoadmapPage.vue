@@ -7,7 +7,7 @@ const shown = ref<Record<string, number>>({})
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { countSites, repositoryHelp, type RepositoryKind, type RoadmapCommune, type RoadmapRow, type RoadmapStop } from '../../../core/roadmap.ts'
+import { countSites, repositoryHelp, yearsOnline, type RepositoryKind, type RoadmapCommune, type RoadmapRow, type RoadmapStop } from '../../../core/roadmap.ts'
 import { readingFor } from '../../../core/research.ts'
 import ActToFind from '../components/ActToFind.vue'
 import PersonLink from '../components/PersonLink.vue'
@@ -113,15 +113,23 @@ async function note({ act, personIds, treeId }: RoadmapRow) {
             </button>
           </h2>
           <UBadge v-if="stop.repository.kind === 'closed'" color="warning" variant="subtle">Site coupé</UBadge>
-          <UButton v-else-if="stop.repository.site" color="neutral" variant="subtle" icon="i-lucide-external-link" :href="stop.repository.site.url" target="_blank" rel="noopener noreferrer" :aria-label="`Ouvrir le site : ${stop.repository.title}`"><span class="max-sm:hidden">Ouvrir le site</span></UButton>
+          <UButton v-else-if="stop.repository.site" color="neutral" variant="subtle" icon="i-lucide-external-link" :href="stop.repository.site.registers ?? stop.repository.site.url" target="_blank" rel="noopener noreferrer" :aria-label="`Ouvrir le site : ${stop.repository.title}`"><span class="max-sm:hidden">Ouvrir le site</span></UButton>
         </div>
         <div v-if="isOpen(stop)" class="space-y-6 border-t border-default p-4 sm:p-5">
           <p v-if="repositoryHelp(stop.repository)" class="max-w-prose text-sm text-muted">
             {{ repositoryHelp(stop.repository) }}
             <a v-if="stop.repository.kind === 'closed'" class="text-primary underline underline-offset-4" :href="stop.repository.site!.url" target="_blank" rel="noopener noreferrer">Vérifier sur le site</a>
           </p>
+          <p v-if="yearsOnline(stop.repository)" class="max-w-prose text-sm text-muted">
+            <span class="font-medium text-default">Années en ligne :</span> {{ yearsOnline(stop.repository) }}
+            <a v-if="stop.repository.site!.registers && stop.repository.site!.registers !== stop.repository.site!.url" class="text-primary underline underline-offset-4" :href="stop.repository.site!.url" target="_blank" rel="noopener noreferrer">Accueil du site</a>
+          </p>
           <section v-for="commune in visible(stop)" :key="commune.key" :aria-label="commune.title || 'Commune inconnue'">
-            <h3 class="font-semibold break-words text-highlighted">{{ commune.title || 'Commune inconnue' }} <span class="text-sm font-normal text-muted tabular-nums">{{ plural(commune.total, 'acte') }}</span></h3>
+            <div class="flex items-center justify-between gap-3">
+              <h3 class="min-w-0 font-semibold break-words text-highlighted">{{ commune.title || 'Commune inconnue' }} <span class="text-sm font-normal text-muted tabular-nums">{{ plural(commune.total, 'acte') }}</span></h3>
+              <UButton v-if="commune.link?.url" class="shrink-0" color="primary" variant="soft" trailing-icon="i-lucide-external-link" :href="commune.link.url" target="_blank" rel="noopener noreferrer" :aria-label="`Ouvrir les registres : ${commune.title}`">Ouvrir les registres</UButton>
+            </div>
+            <p v-if="commune.link?.isUnlisted" class="mt-1 max-w-prose text-sm text-muted">Ce nom n’est pas dans la liste du site. La commune y est peut-être sous un autre nom, souvent l’ancien.</p>
             <ul class="mt-1 divide-y divide-default">
               <li v-for="row in commune.rows" :key="`${row.treeId}.${row.key}`" class="grid gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
                 <div class="min-w-0">

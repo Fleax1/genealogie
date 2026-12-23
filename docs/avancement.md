@@ -68,6 +68,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 41. Nouveau design : accueil d'un arbre et personnes | Fait le 23 décembre 2026, à vérifier |
 | 42. Nouveau design : autres écrans et ordinateur | Fait le 23 décembre 2026, à vérifier |
 | 43. Plus de contexte pour Claude | Fait le 23 décembre 2026, à vérifier avec le vrai Claude |
+| 44. Lien direct vers les registres d'une commune | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 45. « Ce jour-là » sur l'accueil d'un arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
 
 ## Règles Git
@@ -1275,6 +1276,36 @@ Demandé par le propriétaire le 23 décembre 2026.
 - Demande-lui « quels témoins reviennent autour de » suivi du nom d'un ancêtre bloqué.
 - S'il dit ne pas avoir ces outils, déconnecte puis reconnecte l'appli dans les réglages de claude.ai.
 
+## Lot 44. Lien direct vers les registres d'une commune
+
+Demandé par le propriétaire le 23 décembre 2026.
+
+**Contenu**
+- Dans « Chercher en ligne », « Ouvrir les registres » à côté d'une commune ouvre le site d'archives sur ses registres, sans rien saisir : Seine-Maritime, Eure, Haut-Rhin, La Réunion, Algérie et Madagascar.
+- Pour 71 autres départements, « Ouvrir le site » mène à la page des registres au lieu de l'accueil, qui reste proposé à côté.
+- Chaque site dit ses années en ligne, ou que l'appli ne les connaît pas.
+- Madagascar a maintenant un site. L'outre-mer passe sur la nouvelle base des Archives nationales d'outre-mer. L'Orne est marquée coupée jusqu'en mars 2027.
+- Claude reçoit les mêmes adresses et les mêmes années avec `list_acts_by_site`.
+
+**Critères de fin**
+- Aucune adresse devinée : une commune absente de la liste du site n'a pas de lien, et la page le dit.
+- La règle est dans `core/commune-links.ts`, une seule fois pour l'écran et pour Claude. Les noms de communes de chaque site sont dans `core/archive-communes.ts`.
+
+**Ce qui a été vérifié, et comment**
+- Eure, Haut-Rhin, outre-mer : liens ouverts, avec des résultats pour des communes à article, à trait d'union et à accent. Listes de noms et années prises sur les sites.
+- Seine-Maritime : le site refuse les robots. La forme vient de quatre adresses obtenues par le propriétaire dans son navigateur. L'article à la fin, « Havre (Le) », est vérifié pour Le Havre et supposé pour les autres communes.
+- Autres pages de registres : adresses de l'annuaire officiel FranceArchives, tenu à jour en août 2026, pas ouvertes une par une. Ses adresses en http, souvent anciennes, n'ont pas été reprises.
+- Vosges, Calvados, Manche, Deux-Sèvres, Haute-Garonne, Seine-Saint-Denis et Creuse refusent aussi les robots : pas de lien par commune.
+- Ille-et-Vilaine : le site ne permet pas d'arriver directement sur une commune.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Le lien ne filtre ni l'année ni le type d'acte : un registre à cheval sur deux périodes pourrait disparaître des résultats.
+- Une commune fusionnée, comme Mesnils-sur-Iton, n'a pas de lien : les sites gardent les anciens noms.
+
+**À vérifier par toi**
+- Accueil, « Chercher en ligne » : ouvre les registres du Havre, d'une commune en « La » ou « Les » de Seine-Maritime, et d'une commune de l'Eure.
+- Ouvre deux ou trois sites d'autres départements : est-ce bien la page des registres ?
+
 ## Lot 45. « Ce jour-là »
 
 Demandé par le propriétaire le 23 décembre 2026.
@@ -1706,7 +1737,7 @@ Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchai
 - Incohérences : signaler en option un enfant né avant le mariage (lot 32).
 - Énigmes : repérer les homonymes de la même commune, exporter ou imprimer un dossier (lot 30).
 - Imprimer ou exporter le journal de recherche (lot 29).
-- Chercher en ligne : sites des grandes villes, lien direct vers la recherche d'une commune, années couvertes par chaque site, contrôle régulier des adresses (lot 31).
+- Chercher en ligne : sites des grandes villes, contrôle régulier des adresses (lot 31). Lien par commune pour d'autres départements, à partir d'une adresse copiée par le propriétaire ; anciens noms des communes fusionnées ; filtre par période et type d'acte en Seine-Maritime (lot 44).
 - Donner à Claude le journal entier, ou lui laisser proposer une lecture à y noter (lot 29).
 - Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).
 - PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).

@@ -98,7 +98,8 @@ describe('sans connexion Google', () => {
     const { ask } = await connect((await link([{ treeId: id }])).token)
     const { sites } = (await ask('list_acts_by_site', { treeId: id })).value
     expect(sites).toMatchObject([
-      { site: 'FR-76', state: 'en ligne', url: 'https://www.archivesdepartementales76.net/', acts: 2, communes: [{ commune: 'Dieppe', acts: 1 }, { commune: 'Rouen', acts: 1 }] },
+      { site: 'FR-76', state: 'en ligne', url: 'https://www.archivesdepartementales76.net/archive/resultats/etatcivil/n:113?type=etatcivil', years: expect.stringContaining('ne connaît pas'), acts: 2,
+        communes: [{ commune: 'Dieppe', acts: 1, url: expect.stringContaining('RECH_commune=Dieppe') }, { commune: 'Rouen', acts: 1, url: expect.stringContaining('RECH_commune=Rouen') }] },
       { site: 'FR-62', state: 'site coupé', note: expect.stringContaining('sans date de retour') }, { site: 'PL', state: 'aucun site connu' },
     ])
     expect(sites[2]).not.toHaveProperty('url')
