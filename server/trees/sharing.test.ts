@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { DEFAULT_LIMITS } from '../../core/checks.ts'
 import type { AccountInfo } from '../../core/account.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import { HIDDEN_NAME } from '../../core/names.ts'
@@ -193,7 +194,7 @@ describe('droits d’un invité', () => {
   /** Ce qu'un invité peut demander. Toute autre route d'arbre lui est refusée, même ajoutée plus tard. */
   const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/people/:personId/portrait', 'GET /trees/:treeId/media/:recordId/:position']
   const ACTS = ['GET /trees/:treeId/acts', 'GET /trees/:treeId/acts/:actId']
-  const MODIFY = [...ACTS, 'POST /trees/:treeId/acts', 'POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits', 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals/accept', 'POST /trees/:treeId/proposals/refuse', 'POST /trees/:treeId/proposals/:proposalId/reopen', 'GET /trees/:treeId/proposals/:proposalId/files/:rank', 'POST /trees/:treeId/proposals/:proposalId/files']
+  const MODIFY = [...ACTS, 'POST /trees/:treeId/acts', 'POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/checks', 'POST /trees/:treeId/checks', 'PUT /trees/:treeId/checks/limits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits', 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals/accept', 'POST /trees/:treeId/proposals/refuse', 'POST /trees/:treeId/proposals/:proposalId/reopen', 'GET /trees/:treeId/proposals/:proposalId/files/:rank', 'POST /trees/:treeId/proposals/:proposalId/files']
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions', 'PUT /trees/:treeId/places']
 
   const PROPOSE = [...ACTS, 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals', 'POST /trees/:treeId/proposals/withdraw', 'GET /trees/:treeId/proposals/:proposalId/files/:rank']
@@ -227,7 +228,7 @@ describe('droits d’un invité', () => {
         continue
       }
       const url = path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(':recordId', String(recordId)).replace(':actId', String(actId)).replace(':position', '0').replace(':field', 'job')
-      const body = method === 'PATCH' ? { rootId: personId } : path.endsWith('/places') ? { place: placeOf(id), position: [49, 1] } : undefined
+      const body = method === 'PATCH' ? { rootId: personId } : path.endsWith('/places') ? { place: placeOf(id), position: [49, 1] } : path.endsWith('/limits') ? DEFAULT_LIMITS : undefined
       expect([route, await statusOf(guest, method, url, body)]).toEqual([route, expect.toBeOneOf([200, 204])])
     }
   })

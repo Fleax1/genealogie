@@ -1,9 +1,9 @@
-import { filiationsOf, parentageOf } from './ancestors.ts'
+import { parentageOf } from './ancestors.ts'
 import { gregorianToJdn, jdnToGregorian } from './calendars.ts'
-import type { CompactEvent, CompactFamily, CompactSign, TreeIndex } from './compact.ts'
-import { formatDate } from './date-format.ts'
-import { parseDate, shiftYears, type ParsedDate } from './dates.ts'
-import { eventLabel, roleLabel } from './labels.ts'
+import type { CompactFamily, TreeIndex } from './compact.ts'
+import { shiftYears } from './dates.ts'
+import { eventLabel } from './labels.ts'
+import { factsOf, type Facts, MAX_PARENT_AGE, MIN_AGE, PREGNANCY_DAYS, type Span } from './life-facts.ts'
 import { LIFE_YEARS, weakestUnion, type Statuses } from './missing.ts'
 import { displayName } from './names.ts'
 
@@ -16,13 +16,6 @@ import { displayName } from './names.ts'
 export const PERIOD_FIELDS = ['birth', 'marriage', 'death'] as const
 export type PeriodField = (typeof PERIOD_FIELDS)[number]
 
-/** Limites retenues. Les âges minimaux sont ceux du mariage dans l'ancien droit. */
-const MIN_AGE = { F: 12, M: 14 }
-const MAX_PARENT_AGE = { F: 50, M: 70 }
-/** Un enfant peut naître après la mort de son père. */
-const PREGNANCY_DAYS = 300
-/** Un baptême suit la naissance, une inhumation suit le décès. */
-const RITE_DELAY_DAYS = 30
 /** Le divorce a existé en France de 1792 à 1816, puis depuis 1884. En dehors, se remarier prouve un veuvage. */
 const DIVORCE_START = gregorianToJdn(1792, 9, 20)
 const DIVORCE_END = gregorianToJdn(1816, 5, 8)
@@ -57,11 +50,10 @@ interface Bound extends Clue {
   isWeak?: boolean
 }
 type Bounds = (Bound | undefined)[]
-
-interface Span {
-  min: number | null
-  max: number | null
-  date: string
+/** Date du fichier, et bornes données par les proches et les autres faits. */
+interface Limits {
+  own: Span | undefined
+  bounds: Bounds
 }
 
 const yearOf = (day: number) => jdnToGregorian(day).year
@@ -72,25 +64,32 @@ function periodText(from: number | undefined, to: number | undefined): string {
   return yearOf(from) === yearOf(to) ? `en ${yearOf(from)}` : `entre ${yearOf(from)} et ${yearOf(to)}`
 }
 
-/** Garde les bornes les plus serrées. undefined si elles se contredisent ou n'apprennent rien de plus que le fichier. */
-function narrow(own: Span | undefined, bounds: Bounds): Period | undefined {
-  const known = bounds.filter((bound) => bound !== undefined)
-  if (!known.some(({ isWeak }) => !isWeak)) return undefined
-  const best: Partial<Record<Side, Clue>> = {}
+type Best = Partial<Record<Side, Clue>>
+const isTighter = (best: Best, { side, day }: Bound) => (side === 'from' ? day > (best.from?.day ?? -Infinity) : day < (best.to?.day ?? Infinity))
+function keep(best: Best, { side, day, label, personIds, date, rule }: Bound) {
+  best[side] = { day, label, personIds, ...(date && { date }), ...(rule && { rule }) }
+}
+/** Bornes certaines les plus serrées. Elles se contredisent quand la première dépasse la seconde. */
+function certain(own: Span | undefined, known: readonly Bound[]): Best {
+  const best: Best = {}
   if (own) {
     const clue = { label: 'Date du fichier', personIds: [], date: own.date }
     if (own.min !== null) best.from = { ...clue, day: own.min }
     if (own.max !== null) best.to = { ...clue, day: own.max }
   }
-  const isTighter = ({ side, day }: Bound) => (side === 'from' ? day > (best.from?.day ?? -Infinity) : day < (best.to?.day ?? Infinity))
-  const keep = ({ side, day, label, personIds, date, rule }: Bound) => {
-    best[side] = { day, label, personIds, ...(date && { date }), ...(rule && { rule }) }
-  }
-  for (const bound of known) if (!bound.isUsual && isTighter(bound)) keep(bound)
+  for (const bound of known) if (!bound.isUsual && isTighter(best, bound)) keep(best, bound)
+  return best
+}
+
+/** Garde les bornes les plus serrées. undefined si elles se contredisent ou n'apprennent rien de plus que le fichier. */
+function narrow({ own, bounds }: Limits): Period | undefined {
+  const known = bounds.filter((bound) => bound !== undefined)
+  if (!known.some(({ isWeak }) => !isWeak)) return undefined
+  const best = certain(own, known)
   if (best.from && best.to && best.from.day > best.to.day) return undefined
   for (const bound of known) {
     const isPossible = bound.side === 'from' ? bound.day <= (best.to?.day ?? Infinity) : bound.day >= (best.from?.day ?? -Infinity)
-    if (bound.isUsual && isPossible && isTighter(bound)) keep(bound)
+    if (bound.isUsual && isPossible && isTighter(best, bound)) keep(best, bound)
   }
   const text = periodText(best.from?.day, best.to?.day)
   const isNew = !own || text !== periodText(own.min ?? undefined, own.max ?? undefined)
@@ -99,25 +98,47 @@ function narrow(own: Span | undefined, bounds: Bounds): Period | undefined {
 
 /** Périodes d'une personne, pour les seules informations manquantes ou imprécises. `today` est un jour julien. */
 export function searchPeriods(tree: TreeIndex, today: number): (id: number, statuses: Statuses) => Periods {
+  const { birth, death, marriage } = limitsIn(tree, today, factsOf(tree))
+  const compute = {
+    birth, death,
+    marriage: (id: number) => {
+      const family = weakestUnion(tree, id)
+      return family && marriage(id, family)
+    },
+  }
+  return (id, statuses) =>
+    Object.fromEntries(PERIOD_FIELDS.flatMap((field) => {
+      const { state } = statuses[field]
+      const limits = state === 'missing' || state === 'vague' ? compute[field](id) : undefined
+      const period = limits && narrow(limits)
+      return period ? [[field, period]] : []
+    }))
+}
+
+/** Deux faits certains entre lesquels aucune date n'est possible. */
+export interface Clash {
+  from: Clue
+  to: Clue
+}
+/** Contradictions sur les seuls événements sans date : quand il y en a une, core/checks.ts la compare directement à chaque fait. */
+export function searchClashes(tree: TreeIndex, today: number, facts: Facts) {
+  const { birth, death, marriage } = limitsIn(tree, today, facts)
+  const clashOf = ({ bounds }: Limits): Clash | undefined => {
+    const { from, to } = certain(undefined, bounds.filter((bound) => bound !== undefined))
+    return from && to && from.day > to.day ? { from, to } : undefined
+  }
+  return {
+    birth: (id: number) => (facts.bornOf(id) ? undefined : clashOf(birth(id))),
+    death: (id: number) => (facts.diedOf(id) ? undefined : clashOf(death(id))),
+    /** Vu depuis `id`, l'un des conjoints. */
+    marriage: (id: number, family: CompactFamily) => (facts.read(family.marriage) ? undefined : clashOf(marriage(id, family))),
+  }
+}
+
+/** Bornes de chaque événement d'une personne. */
+function limitsIn(tree: TreeIndex, today: number, facts: Facts) {
   const { personOf } = tree
-  const dates = new Map<string, ParsedDate | null>()
-  function read(event: Pick<CompactEvent, 'date'> | undefined): Span | undefined {
-    if (!event?.date) return undefined
-    let parsed = dates.get(event.date)
-    if (parsed === undefined) dates.set(event.date, (parsed = parseDate(event.date)))
-    return parsed ? { min: parsed.min, max: parsed.max, date: formatDate(event.date) } : undefined
-  }
-  /** Naissance ou décès lui-même, quand la date est celle du baptême ou de l'inhumation. */
-  function readLife(event: CompactEvent | undefined): Span | undefined {
-    const span = read(event)
-    return span && event?.tag && span.min !== null ? { ...span, min: span.min - RITE_DELAY_DAYS } : span
-  }
-  const bornOf = (id: number | undefined) => readLife(personOf.get(id!)?.birth)
-  const diedOf = (id: number | undefined) => readLife(personOf.get(id!)?.death)
-  const birthName = (id: number) => eventLabel(personOf.get(id)?.birth?.tag ?? 'BIRT')
-  const deathName = (id: number) => eventLabel(personOf.get(id)?.death?.tag ?? 'DEAT')
-  const sexOf = (id: number) => (personOf.get(id)?.sex === 'M' ? 'M' : personOf.get(id)?.sex === 'F' ? 'F' : undefined)
-  const childWord = (id: number) => ({ M: 'son fils', F: 'sa fille', U: 'son enfant' })[sexOf(id) ?? 'U']
+  const { read, bornOf, diedOf, birthName, deathName, sexOf, childWord, partnerOf, isKnownChild, childrenOf, hostsOf, lifeOf } = facts
   /** Limites de la personne. Sexe inconnu : les plus larges des deux. */
   const minAge = (id: number) => MIN_AGE[sexOf(id) ?? 'F']
   const maxParentAge = (id: number) => MAX_PARENT_AGE[sexOf(id) ?? 'M']
@@ -127,32 +148,7 @@ export function searchPeriods(tree: TreeIndex, today: number): (id: number, stat
   }
   const later = (day: number | null | undefined, years: number) => (day == null ? undefined : shiftYears(day, years))
 
-  /** Enfants par le sang, avec certitude. */
-  const childrenOf = (id: number) =>
-    (tree.unions.get(id) ?? []).flatMap((family) =>
-      family.children.filter((child) => child !== id && filiationsOf(tree, child).some((one) => one.family === family && one.kind === 'known')))
-  const partnerOf = (family: CompactFamily, id: number) => family.partners.filter((one) => one !== id)
-
-  /** Faits qui montrent la personne en vie, avec leur date. */
-  function lifeOf(id: number): { label: string; personIds: readonly number[]; span: Span }[] {
-    const weddings = (tree.unions.get(id) ?? []).map((family) => ({ label: 'Son mariage avec', personIds: partnerOf(family, id), span: read(family.marriage) }))
-    const signs = (personOf.get(id)?.signs ?? []).map((sign) => {
-      const { tag, role } = sign
-      const personIds = hostsOf(sign)
-      return { label: role ? `${roleLabel(role)} : ${eventLabel(tag).toLowerCase()}${personIds.length > 0 ? ' de' : ''}` : eventLabel(tag), personIds, span: read(sign) }
-    })
-    return [...weddings, ...signs].flatMap(({ label, personIds, span }) =>
-      span ? [{ label: personIds.length > 0 ? label : label.replace(/ (avec|de)$/, ''), personIds, span }] : [])
-  }
-  /** Personnes dont c'est l'événement. */
-  const hostsOf = ({ of }: CompactSign): readonly number[] => (of === undefined ? [] : tree.personOf.has(of) ? [of] : (familyOf(of)?.partners ?? []))
-  let families: Map<number, CompactFamily> | undefined
-  function familyOf(id: number): CompactFamily | undefined {
-    families ??= new Map([...tree.unions.values()].flat().map((family) => [family.id, family]))
-    return families.get(id)
-  }
-
-  function birthPeriod(id: number): Period | undefined {
+  function birth(id: number): Limits {
     const died = diedOf(id)
     const bounds: Bounds = [
       at('to', died?.max, died, 'Son décès', [], { isWeak: true }),
@@ -188,7 +184,7 @@ export function searchPeriods(tree: TreeIndex, today: number): (id: number, stat
       }
       bounds.push(at('from', wed?.min, wed, 'Mariage de ses parents', family.partners, { rule: 'les enfants naissent le plus souvent après', isUsual: true }))
     }
-    return narrow(bornOf(id), bounds)
+    return { own: bornOf(id), bounds }
   }
 
   /** Le conjoint s'est remarié à une époque sans divorce : la personne était morte. */
@@ -206,10 +202,10 @@ export function searchPeriods(tree: TreeIndex, today: number): (id: number, stat
     })
   }
 
-  function deathPeriod(id: number): Period | undefined {
+  function death(id: number): Limits {
     const born = bornOf(id)
     const limit = later(born?.max, LIFE_YEARS)
-    return narrow(diedOf(id), [
+    return { own: diedOf(id), bounds: [
       at('from', born?.min, born, 'Sa naissance', [], { isWeak: true }),
       at('to', limit !== undefined && limit <= today ? limit : undefined, born, 'Sa naissance', [], { rule: `${LIFE_YEARS} ans au plus`, isUsual: true, isWeak: true }),
       ...lifeOf(id).map(({ label, personIds, span }) => at('from', span.min, span, label, personIds)),
@@ -223,13 +219,11 @@ export function searchPeriods(tree: TreeIndex, today: number): (id: number, stat
         const [span, personIds] = [read(sign), hostsOf(sign)]
         return at('to', span?.max, span, `Déjà décédé : ${eventLabel(sign.tag).toLowerCase()}${personIds.length > 0 ? ' de' : ''}`, personIds)
       }),
-    ])
+    ] }
   }
 
-  function marriagePeriod(id: number): Period | undefined {
-    const family = weakestUnion(tree, id)
-    if (!family) return undefined
-    return narrow(read(family.marriage), [
+  function marriage(id: number, family: CompactFamily): Limits {
+    return { own: read(family.marriage), bounds: [
       ...family.partners.flatMap((partner) => {
         const [born, died] = [bornOf(partner), diedOf(partner)]
         const isSelf = partner === id
@@ -239,20 +233,14 @@ export function searchPeriods(tree: TreeIndex, today: number): (id: number, stat
           at('to', died?.max, died, isSelf ? 'Son décès' : `${deathName(partner)} de`, who),
         ]
       }),
-      ...family.children.filter((child) => filiationsOf(tree, child).some((one) => one.family === family && one.kind === 'known')).map((child) => {
+      ...family.children.filter((child) => isKnownChild(family, child)).map((child) => {
         const born = bornOf(child)
         return at('to', born?.max, born, `${birthName(child)} de leur enfant`, [child], { rule: 'le mariage précède le plus souvent les enfants', isUsual: true })
       }),
-    ])
+    ] }
   }
 
-  const compute = { birth: birthPeriod, marriage: marriagePeriod, death: deathPeriod }
-  return (id, statuses) =>
-    Object.fromEntries(PERIOD_FIELDS.flatMap((field) => {
-      const { state } = statuses[field]
-      const period = state === 'missing' || state === 'vague' ? compute[field](id) : undefined
-      return period ? [[field, period]] : []
-    }))
+  return { birth, death, marriage }
 }
 
 /** Un indice en une ligne : « Naissance de sa fille Rose Témoin, 4 mai 1804 (12 ans au moins…) ». */

@@ -1,4 +1,5 @@
 import { and, asc, eq, inArray } from 'drizzle-orm'
+import { birthClash, deathClash, marriageClash } from '../../core/checks.ts'
 import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactSign, CompactTree } from '../../core/compact.ts'
 import type { PlaceMark } from '../../core/gazetteer.ts'
 import { LIFE_TAGS, presencesIn } from '../../core/life-signs.ts'
@@ -115,13 +116,14 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     const life = lifespan(firstDate(id, 'BIRT'), firstDate(id, 'DEAT'))
     const birth = eventFrom(list, BIRTH_TAGS)
     const death = eventFrom(list, DEATH_TAGS)
+    const [birthDates, deathDates] = [birthClash(list), deathClash(list)]
     const jobs = list.flatMap(({ tag, value, date, place }): CompactJob[] =>
       tag === 'OCCU' && value?.trim() ? [{ text: value, ...(date && { date }), ...(place !== undefined && { place }) }] : [])
     const [first] = jobs
     const isPlain = jobs.length === 1 && Object.keys(first!).length === 1
     Object.assign(person, {
       ...(life && { life }), ...(birth && { birth }), ...(death && { death }), ...(first && { job: first.text }), ...(first && !isPlain && { jobs }),
-      ...(denies(id, 'MARR') && { isNeverMarried: true }),
+      ...((birthDates || deathDates) && { clashes: { ...(birthDates && { birth: birthDates }), ...(deathDates && { death: deathDates }) } }), ...(denies(id, 'MARR') && { isNeverMarried: true }),
     })
   }
 
@@ -137,8 +139,9 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     if (!family) {
       const married = yearLabel(firstDate(familyId, 'MARR') ?? '')
       const marriage = eventFrom(eventsOf.get(familyId) ?? [], ['MARR'])
+      const clash = marriageClash(eventsOf.get(familyId) ?? [])
       family = {
-        id: familyId, partners: [], children: [], ...(married && { married }), ...(marriage && { marriage }),
+        id: familyId, partners: [], children: [], ...(married && { married }), ...(marriage && { marriage }), ...(clash && { clash }),
         ...(denies(familyId, 'MARR') && { isUnmarried: true as const }),
       }
       families.set(familyId, family)

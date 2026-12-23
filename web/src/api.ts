@@ -8,6 +8,7 @@ import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import type { Position } from '../../core/gazetteer.ts'
 import type { ClaudeLink, ClaudeLinkInput, ClaudeTreeAccess, NewClaudeLink } from '../../core/claude-link.ts'
+import type { CheckException, Checks, Limits } from '../../core/checks.ts'
 import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { Journal, ReadingInput } from '../../core/journal.ts'
 import type { MissingField } from '../../core/missing.ts'
@@ -109,6 +110,10 @@ export const api = {
   /** Ignore une information pour ces personnes, ou la signale de nouveau. */
   markField: (treeId: number, personIds: readonly number[], field: MissingField, isMarked: boolean) =>
     call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
+  /** Seuils et exceptions des contrôles de cohérence. Chaque écriture les rend tous. */
+  readChecks: (treeId: number) => call<Checks>('GET', `/trees/${treeId}/checks`),
+  markCheck: (treeId: number, { rule, personIds, print }: CheckException, isNormal: boolean) => call<Checks>('POST', `/trees/${treeId}/checks`, { rule, personIds, print, isNormal }),
+  saveCheckLimits: (treeId: number, limits: Limits) => call<Checks>('PUT', `/trees/${treeId}/checks/limits`, limits),
   /** Journal de recherche, réservé au propriétaire. Chaque écriture le rend entier. */
   readJournal: (treeId: number) => call<Journal>('GET', `/trees/${treeId}/readings`),
   saveReading: (treeId: number, reading: ReadingInput, id?: number) => call<Journal>(id === undefined ? 'POST' : 'PUT', `/trees/${treeId}/readings${id === undefined ? '' : `/${id}`}`, reading),

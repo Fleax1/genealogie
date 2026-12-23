@@ -1,3 +1,4 @@
+import type { DateClash } from './checks.ts'
 import type { PlaceMark } from './gazetteer.ts'
 import type { MissingField } from './missing.ts'
 import type { ImportSummary } from './trees.ts'
@@ -71,6 +72,8 @@ export interface CompactPerson {
   signs?: CompactSign[]
   /** Actes qui la disent déjà décédée. */
   deathSigns?: CompactSign[]
+  /** Dates du fichier qui ne s'accordent pas, sur sa naissance ou son décès. Voir core/checks.ts. */
+  clashes?: { birth?: DateClash; death?: DateClash }
   /** Adresse de son portrait. Elle change avec lui. */
   portrait?: string
   /** Le fichier dit que cette personne ne s'est jamais mariée. */
@@ -89,6 +92,8 @@ export interface CompactFamily {
   /** Année du mariage, prête à afficher. */
   married?: string
   marriage?: CompactEvent
+  /** Deux dates du fichier qui ne s'accordent pas, sur le mariage. */
+  clash?: DateClash
   /** Le fichier dit que ce couple ne s'est pas marié. */
   isUnmarried?: true
 }

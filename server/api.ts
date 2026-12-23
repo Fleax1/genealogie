@@ -11,6 +11,7 @@ import { readAuthorization } from '../core/claude-authorization.ts'
 import { MAX_CLAUDE_LINKS, readClaudeTrees, readLinkName, type NewClaudeLink } from '../core/claude-link.ts'
 import { readActEdit } from '../core/act-entry.ts'
 import { readCase } from '../core/cases.ts'
+import { readException, readLimits } from '../core/checks.ts'
 import { EditError, isFields, isRank, readEdit, readLine, readText } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
 import { readReading } from '../core/journal.ts'
@@ -50,7 +51,7 @@ import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
 import { countPending, readDrafts, readProposalFile, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
-import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readCases, readCitations, readClaudeLinks, readContact, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readCases, readChecks, readCitations, readClaudeLinks, readContact, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
@@ -74,6 +75,7 @@ import {
   editRecord,
   editRelatives,
   inviteGuest,
+  markCheck,
   markField,
   openCase,
   placeOnMap,
@@ -84,6 +86,7 @@ import {
   revokeClaudeLink,
   revokeSessions,
   saveCase,
+  saveCheckLimits,
   saveContact,
   saveReading,
   undoChange,
@@ -140,6 +143,9 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['GET', /^\/acts(\/\d+)?$/, ({ seesLiving }) => seesLiving],
   ['POST', /^\/acts$/, canModify],
   ['POST', /^\/people\/\d+\/(photos|photo-edits|portrait)$/, canModify],
+  ['GET', /^\/checks$/, canModify],
+  ['POST', /^\/checks$/, canModify],
+  ['PUT', /^\/checks\/limits$/, canModify],
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
   ['GET', /^\/proposals$/, seesProposals],
@@ -614,6 +620,22 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
     for (const file of files) images.push(new Uint8Array(await file.arrayBuffer()))
     const outcome = await savePhotos(c.get('scope'), images, (names) => editActs(db, c.get('scope'), version, edit, names))
     return answerEdit(c, outcome, 'L’arbre a changé entre-temps. Vérifie ta saisie, puis enregistre de nouveau.')
+  })
+
+  // Contrôles de cohérence : le navigateur les calcule, le serveur garde les seuils et ce qui est jugé normal.
+  api.get('/trees/:treeId/checks', (c) => c.json(readChecks(db, c.get('scope'))))
+  api.post('/trees/:treeId/checks', async (c) => {
+    const body = await readJson(c)
+    const exception = readException(body)
+    if (!exception || typeof body.isNormal !== 'boolean') return c.json({ error: 'Cette demande n’est pas valide.' }, 400)
+    const isDone = await whenFree(() => markCheck(db, c.get('scope'), exception, body.isNormal as boolean))
+    return isDone ? c.json(readChecks(db, c.get('scope'))) : c.json({ error: 'Cette personne n’est plus dans l’arbre.' }, 404)
+  })
+  api.put('/trees/:treeId/checks/limits', async (c) => {
+    const limits = readLimits(await readJson(c))
+    if (!limits) return c.json({ error: 'Un de ces seuils n’est pas valide.' }, 400)
+    await whenFree(() => saveCheckLimits(db, c.get('scope'), limits))
+    return c.json(readChecks(db, c.get('scope')))
   })
 
   // Journal de recherche : privé, donc absent de GUEST_ROUTES. Chaque écriture rend le journal entier.

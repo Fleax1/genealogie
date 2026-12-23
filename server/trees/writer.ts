@@ -5,6 +5,7 @@ import { CLAUDE_ACCESS_MS, CLAUDE_LINK_DAYS, CLAUDE_REPLACED_DAYS, CLAUDE_REPLAY
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
 import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import { caseProblem, type CaseInput } from '../../core/cases.ts'
+import type { CheckException, Limits as CheckLimits } from '../../core/checks.ts'
 import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, projectTree, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
@@ -23,6 +24,8 @@ import {
   accounts,
   associations,
   cases,
+  checkExceptions,
+  checkLimits,
   changeRecords,
   changes,
   claudeGrants,
@@ -507,6 +510,28 @@ export function saveReading(db: AppDatabase, scope: TreeScope, reading: ReadingI
 }
 export const deleteReading = (db: AppDatabase, { treeId }: TreeScope, id: number): boolean =>
   db.delete(readings).where(and(eq(readings.treeId, treeId), eq(readings.id, id))).run().changes > 0
+
+/** Juge normal un contrôle de cohérence, ou le signale de nouveau. Faux si une de ses personnes n'est plus dans cet arbre. */
+export function markCheck(db: AppDatabase, scope: TreeScope, { rule, personIds, print }: CheckException, isNormal: boolean): boolean {
+  const { treeId, userId } = scope
+  return db.transaction(
+    (tx) => {
+      if (!personIds.every((id) => hasIndividual(tx, scope, id))) return false
+      if (isNormal) {
+        tx.insert(checkExceptions).values({ treeId, rule, personIds: [...personIds], print, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() }).onConflictDoNothing().run()
+      } else {
+        tx.delete(checkExceptions)
+          .where(and(eq(checkExceptions.treeId, treeId), eq(checkExceptions.rule, rule), eq(checkExceptions.personIds, [...personIds]), eq(checkExceptions.print, print))).run()
+      }
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+export function saveCheckLimits(db: AppDatabase, { treeId, userId }: TreeScope, limits: CheckLimits): void {
+  const row = { limits, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() } as const
+  db.insert(checkLimits).values({ treeId, ...row }).onConflictDoUpdate({ target: checkLimits.treeId, set: row }).run()
+}
 
 /** Ouvre un dossier d'énigme. Renvoie son numéro. */
 export function openCase(db: AppDatabase, scope: TreeScope, input: CaseInput): number {

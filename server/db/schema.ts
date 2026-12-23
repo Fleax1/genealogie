@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { CASE_STATES, type Clue, type Hypothesis } from '../../core/cases.ts'
+import type { CheckRule, Limits } from '../../core/checks.ts'
 import type { DateKind } from '../../core/dates.ts'
 import { EXPORT_FORMATS } from '../../core/gedcom/export.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
@@ -466,6 +467,46 @@ export const cases = sqliteTable(
     check('cases_state', sql`${table.state} in ('open', 'paused', 'solved')`),
     check('cases_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
     check('cases_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
+/**
+ * Contrôles de cohérence jugés normaux. `print` est l'empreinte des dates comparées : si l'une change, le point revient.
+ * `individuals` n'est pas visé : ils survivent ainsi à un réimport.
+ */
+export const checkExceptions = sqliteTable(
+  'check_exceptions',
+  {
+    treeId: treeId(),
+    rule: text().$type<CheckRule>().notNull(),
+    personIds: text('person_ids', { mode: 'json' }).$type<number[]>().notNull(),
+    print: text().notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.rule, table.personIds, table.print] }),
+    check('check_exceptions_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('check_exceptions_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
+/** Seuils de ces contrôles, pour un arbre où ils ont été changés. */
+export const checkLimits = sqliteTable(
+  'check_limits',
+  {
+    treeId: integer('tree_id').primaryKey().references(() => trees.id, { onDelete: 'cascade' }),
+    limits: text({ mode: 'json' }).$type<Limits>().notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    check('check_limits_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('check_limits_status', sql`${table.status} in ('official', 'draft')`),
   ],
 )
 

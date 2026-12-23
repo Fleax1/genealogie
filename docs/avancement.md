@@ -14,7 +14,7 @@ Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le proprié
 
 Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Tous les lots sont faits. Lots 23 à 27 à tester.**
 
-Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 31 à tester.**
+Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 32 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -54,7 +54,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 29. Actes manquants et journal de recherche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 30. Dossiers d'énigme | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 31. Chercher en ligne, site d'archives par site | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 32. Contrôles de cohérence | À faire |
+| 32. Contrôles de cohérence | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 33. Doublons et fusion | À faire |
 
 ## Règles Git
@@ -932,8 +932,38 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 
 ## Lot 32. Contrôles de cohérence
 
-- Dates impossibles ou contradictoires, dont celles que `core/periods.ts` écarte aujourd'hui sans rien dire. Seuils réglables et exceptions mémorisées.
-- Une date de décès absente est une lacune, pas une erreur.
+**Contenu**
+- « Incohérences », sur l'accueil d'un arbre : le nombre de points impossibles et de cas rares, puis « Vérifier un par un ». Un seul point à la fois, sans défiler, avec les dates qui se contredisent.
+- Impossible : décès avant la naissance, fait avant la naissance ou après le décès, enfant né trop longtemps après le décès d'un parent, baptême ou inhumation dans le mauvais ordre, date future, personne qui est son propre ancêtre, dates qui ne laissent plus aucune place à un événement.
+- Rare, selon des seuils : marié ou parent très jeune, parent très âgé, naissances trop proches, vie très longue, grand écart d'âge dans un couple. Et deux dates différentes pour un même événement.
+- « Corriger » ouvre la date sur place. « C'est normal » écarte le point pour de bon, avec « Annuler ». Les points écartés restent dans « Jugés normaux ».
+- « Seuils » règle les sept limites, arbre par arbre.
+- « À vérifier », sur la fiche d'une personne, donne les points qui la concernent. Rien ne s'affiche s'il n'y en a pas.
+- Une contradiction que la période probable écartait en silence est maintenant signalée.
+
+**Critères de fin**
+- Chaque règle a ses tests, avec ses cas limites. Une date de décès absente n'est jamais une erreur.
+- « Après » est une borne basse : il n'est jamais comparé.
+- Un cas jugé normal survit à un réimport et à une sauvegarde.
+- Une copie de la base est faite avant la migration `0018_coherence`.
+- Un invité qui ne voit pas les personnes vivantes, ou qui ne peut pas modifier, n'a rien de tout cela.
+- Sur 50 000 individus, l'écran reste libre pendant le calcul.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Seuils de départ : mariage et parent dès 14 ans, mère jusqu'à 50 ans, père jusqu'à 70 ans, 8 mois entre deux naissances, vie de 105 ans, 40 ans d'écart dans un couple.
+- Les points impossibles d'abord, puis les ancêtres les plus proches de la racine. Le filtre « Ancêtres directs » s'applique.
+- Une date approchée a le bénéfice du doute : elle n'est signalée que si aucune lecture ne la rend possible.
+- Les filiations adoptives ou incertaines ne sont pas contrôlées.
+- Un point jugé normal revient si l'une de ses dates change.
+- Un enfant né avant le mariage de ses parents n'est pas signalé.
+- Un proche avec le droit de modification, qui voit les personnes vivantes, peut aussi juger un point normal et régler les seuils.
+- Les cas jugés normaux et les seuils ne sont pas dans l'export GEDCOM. Ils sont dans les sauvegardes.
+
+**À vérifier par toi**
+- Accueil d'un arbre, « Vérifier un par un » : les points signalés sont-ils de vrais problèmes ?
+- Corrige une date avec « Corriger » : le point disparaît.
+- Touche « C'est normal », puis « Annuler ».
+- Si un cas rare revient trop souvent, change sa limite dans « Seuils ».
 
 ## Lot 33. Doublons et fusion
 
@@ -1276,6 +1306,11 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
   - la Seine et la Seine-et-Oise renvoient à tous les départements qui les ont remplacées. Leurs communes sont donc mieux placées sur la carte aussi ;
   - les noms des services viennent du département, sauf ceux de `archivesOf` (`core/french-areas.ts`).
 
+- **Contrôles de cohérence** (lot 32) : règles, seuils et exceptions dans `core/checks.ts`. Les faits datés d'une vie viennent de `core/life-facts.ts`, partagé avec `core/periods.ts`.
+  - tables `check_exceptions` et `check_limits`. Une exception garde la règle, les personnes et une empreinte des dates comparées, sans clé étrangère, pour survivre à un réimport ;
+  - le serveur n'ajoute au navigateur que les dates en double qui se contredisent (`clashes`, `clash`). Le navigateur calcule le reste, par tranches de 12 ms ;
+  - pour le lot 33, une fusion de deux fiches devra remplacer l'identifiant dans `check_exceptions.personIds`.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -1285,7 +1320,6 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 ## À prévoir dans un lot suivant
 
 - **Photos** : relier une même photo de groupe à plusieurs personnes, et préparer des vignettes sur le serveur. Aujourd'hui, la fiche charge les photos entières.
-- **Contrôles de cohérence** : signaler les dates qui se contredisent, que `core/periods.ts` écarte aujourd'hui sans rien dire.
 
 ## À décider
 
@@ -1293,6 +1327,7 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 
 ## Idées hors lot
 
+- Donner à Claude les incohérences d'un arbre, et signaler en option un enfant né avant le mariage (lot 32).
 - Donner à Claude les témoins et parrains qui reviennent (lot 30).
 - Énigmes : repérer les homonymes de la même commune, exporter ou imprimer un dossier (lot 30).
 - Imprimer ou exporter le journal de recherche (lot 29).

@@ -5,6 +5,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { canEdit, canModify, canPropose, isOwner } from '../../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport as Report, type TreeStatus } from '../../../core/trees.ts'
 import { api } from '../api.ts'
+import CheckSummary from '../components/CheckSummary.vue'
 import ImportReport from '../components/ImportReport.vue'
 import JobProgress from '../components/JobProgress.vue'
 import MissingTree from '../components/MissingTree.vue'
@@ -159,6 +160,8 @@ async function removeTree() {
       </section>
 
       <NextActs v-if="tree.root" :tree-id="treeId" />
+
+      <CheckSummary :tree-id="treeId" />
 
       <section v-if="tree.access.seesLiving" aria-labelledby="acts-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default">
         <div class="min-w-0 flex-1 basis-64">

@@ -1,6 +1,7 @@
 import { and, asc, count, desc, eq, gt, inArray, like, ne } from 'drizzle-orm'
 import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact } from '../../core/account.ts'
 import { peopleOfCase, type Case } from '../../core/cases.ts'
+import { DEFAULT_LIMITS, type Checks } from '../../core/checks.ts'
 import type { ClaudeLink, ClaudeTreeAccess } from '../../core/claude-link.ts'
 import type { Journal } from '../../core/journal.ts'
 import { lifespan } from '../../core/lifespan.ts'
@@ -9,7 +10,7 @@ import { citationsIn, type CitedPerson } from '../../core/recurring.ts'
 import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, cases, changes, claudeTokens, claudeTokenTrees, downloads, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
+import { accounts, cases, checkExceptions, checkLimits, changes, claudeTokens, claudeTokenTrees, downloads, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
@@ -139,10 +140,19 @@ export const readCases = (db: Reader, { treeId }: TreeScope): Case[] =>
 export const findCase = (db: Reader, { treeId }: TreeScope, id: number): Case | undefined =>
   db.select(CASE_FIELDS).from(cases).where(and(eq(cases.treeId, treeId), eq(cases.id, id))).get()
 
-/** Personnes citées par le journal de recherche ou par un dossier d'énigme. */
+/** Seuils et exceptions des contrôles de cohérence. Un seuil ajouté depuis à l'appli prend sa valeur de départ. */
+export function readChecks(db: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): Checks {
+  const own = db.select({ limits: checkLimits.limits }).from(checkLimits).where(eq(checkLimits.treeId, treeId)).get()
+  const exceptions = db.select({ rule: checkExceptions.rule, personIds: checkExceptions.personIds, print: checkExceptions.print })
+    .from(checkExceptions).where(eq(checkExceptions.treeId, treeId)).orderBy(asc(checkExceptions.createdAt)).all()
+  return { limits: { ...DEFAULT_LIMITS, ...own?.limits }, exceptions }
+}
+
+/** Personnes citées par le journal de recherche, par un dossier d'énigme ou par une incohérence jugée normale. */
 export const readSoughtIds = (db: AppDatabase, scope: TreeScope): number[] => [
   ...db.select({ ids: readings.personIds }).from(readings).where(eq(readings.treeId, scope.treeId)).all().flatMap(({ ids }) => ids),
   ...readCases(db, scope).flatMap(peopleOfCase),
+  ...readChecks(db, scope).exceptions.flatMap(({ personIds }) => personIds),
 ]
 
 /** Témoins, parrains et voisins de tous les actes d'un arbre. Rien n'y est masqué : réservé au propriétaire. */

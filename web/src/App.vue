@@ -46,7 +46,7 @@ onMounted(async () => {
 })
 
 // Les propositions gardent leurs boutons en bas de l'écran : un message ne doit pas les couvrir.
-const toaster = computed(() => ({ position: 'bottom-center' as const, ...(route.name === 'proposals' && { ui: { viewport: 'bottom-32 sm:bottom-20' } }) }))
+const toaster = computed(() => ({ position: 'bottom-center' as const, ...((route.name === 'proposals' || route.name === 'checks') && { ui: { viewport: 'bottom-32 sm:bottom-20' } }) }))
 
 const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: { treeId: tree.id } })
 </script>
