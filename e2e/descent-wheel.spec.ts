@@ -248,7 +248,7 @@ test('grand arbre : roue de dix générations et longue descendance dans les tem
   await expect(counter(page, 'Individus')).toHaveText(/^4.303$/, { timeout: 90_000 })
   await page.getByLabel('Chercher une personne').fill('rose1')
   await page.getByRole('button', { name: /^Rose1 / }).click()
-  await expect(page.getByRole('region', { name: /Individu racine/ }).getByRole('link')).toBeVisible()
+  await expect(page.getByRole('region', { name: /Individu racine/ }).getByRole('link', { name: /Rose1/ })).toBeVisible()
   await page.evaluate(`localStorage.setItem('genealogie.roue.generations', '10'); localStorage.setItem('genealogie.descendance.generations', '8')`)
   const { people: everyone } = (await (await page.request.get(page.url().replace(/\/arbres\/(\d+).*/, '/api/trees/$1/compact'))).json()) as { people: { id: number; given: string }[] }
 

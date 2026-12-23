@@ -57,7 +57,7 @@ test('imprimer une fiche, une famille et une liste d’ascendance', async ({ pag
   await expect(counter(page, 'Individus')).toHaveText('8')
   await page.getByLabel('Chercher une personne').fill('jean')
   await page.getByRole('button', { name: /Jean Baptiste Témoin/ }).click()
-  await page.getByRole('region', { name: /Individu racine/ }).getByRole('link').click()
+  await page.getByRole('region', { name: /Individu racine/ }).getByRole('link', { name: /Jean Baptiste/ }).click()
   await onSheet(page, 'Imprimer')
 
   // L'aperçu arrive seul, et c'est le PDF lui-même.
