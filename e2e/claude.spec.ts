@@ -76,6 +76,8 @@ test('connecter Claude à un arbre, changer ce qu’il lit, puis couper la conne
 
   await link.getByRole('button', { name: `Couper ${label}` }).click()
   await page.getByRole('button', { name: 'Couper la connexion' }).click()
+  // Tant que la fenêtre est ouverte, elle cache la liste aux recherches par rôle : on attend la réponse du serveur.
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(link).toHaveCount(0)
   await expect(ask(client, 'list_trees')).rejects.toThrow()
   await client.close()
