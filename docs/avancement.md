@@ -791,6 +791,13 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 - Écarte un ancêtre avec la cloche barrée : il passe en bas de la page. Remets-le.
 - Touche « Saisir l'acte » sur un mariage : les deux époux sont déjà choisis.
 
+### Suite : la même liste pour Claude
+
+Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` donne à Claude la liste de la page, avec la même règle (`core/research.ts`), les droits de sa connexion et les personnes vivantes masquées. Il ne fait que lire. Les consignes du connecteur lui disent d'en partir pour choisir quoi chercher.
+
+**À vérifier par toi**
+- Dans une nouvelle conversation, demande à Claude « quels sont les prochains actes à trouver dans mon arbre ? » : il doit donner les mêmes ancêtres que la page.
+
 ## Lot 29. Actes manquants et journal de recherche
 
 - Tous les actes manquants, pour tout l'arbre : par personne, branche, commune et période.
@@ -1160,7 +1167,6 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 
 ## Idées hors lot
 
-- Donner à Claude la liste des prochains actes à trouver, par un outil de lecture (lot 28).
 - Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).
 - PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).
 - Laisser un proche proposer une photo ou l'image d'un acte : la file ne contient que du texte (lot 24).
