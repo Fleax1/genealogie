@@ -119,7 +119,7 @@ test('les images s’ouvrent en grand, une image absente est signalée', async (
   await expect(page.getByText('Portrait : absent du fichier importé')).toBeVisible()
   await expect(page.getByRole('link', { name: 'Image abîmée (image illisible)' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Dossier' })).toHaveAttribute('target', '_blank')
-  await page.getByText('Registre fictif').click()
+  await page.getByText('Registre fictif', { exact: true }).click()
   await expect(page.getByText('Mairie fictive')).toBeVisible()
 
   await page.getByRole('button', { name: 'Acte de naissance' }).first().click()

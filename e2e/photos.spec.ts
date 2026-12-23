@@ -47,7 +47,7 @@ async function choosePhotos(page: Page, button: string, files: Awaited<ReturnTyp
   await page.getByRole('button', { name: button, exact: true }).click()
   await (await chooser).setFiles(files)
 }
-const portraitUrl = (page: Page) => page.locator('header svg.shrink-0 image').getAttribute('href')
+const portraitUrl = (page: Page) => page.locator('main header svg image').getAttribute('href')
 /** Largeur réelle d'une image affichée. */
 const widthOf = async (page: Page, selector: string) => {
   const address = await page.locator(selector).first().evaluate((one) => one.getAttribute('src') ?? one.getAttribute('href'))
@@ -89,7 +89,7 @@ test('ajouter une photo, en faire le portrait, le retrouver dans l’arbre, puis
   await expect(photos(page).getByText('Jean devant le moulin')).toBeVisible()
   await expect(photos(page).getByText('Portrait', { exact: true })).toBeVisible()
   await expect.poll(() => portraitUrl(page)).toMatch(/\/portrait\?v=\d+$/)
-  expect(await widthOf(page, 'header svg.shrink-0 image')).toBe(320)
+  expect(await widthOf(page, 'main header svg image')).toBe(320)
   // La photo gardée est réduite.
   expect(await widthOf(page, 'section[aria-labelledby="photos-title"] img')).toBe(2000)
   await expectNoOverflow(page)
@@ -120,7 +120,7 @@ test('ajouter une photo, en faire le portrait, le retrouver dans l’arbre, puis
   await expect(page.getByRole('button', { name: 'Rétablir' })).toBeVisible()
   await page.getByRole('link', { name: 'Retour à la fiche' }).click()
   await expect(photos(page).getByText('Jean devant le moulin')).toBeVisible()
-  await expect(page.locator('header svg.shrink-0 image')).toHaveCount(0)
+  await expect(page.locator('main header svg image')).toHaveCount(0)
 })
 
 test('plusieurs photos : légender, agrandir, retirer', async ({ page }) => {
