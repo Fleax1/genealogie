@@ -36,9 +36,6 @@ export interface PrintResult {
   leftOut: number
 }
 
-/** Le jour en France, pas celui du serveur. */
-export const printDay = (now: Date): string => now.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' })
-
 /** Images d'un document. Au-delà, elles sont laissées de côté et le nombre est annoncé : la mémoire du serveur est comptée. */
 const MAX_IMAGE = 15 * 1024 ** 2
 const MAX_IMAGES = 40 * 1024 ** 2
@@ -70,7 +67,8 @@ export function runPrint(db: AppDatabase, { dataDir, treeId, userId, seesLiving,
   const scope = openTree(db, userId, treeId)
   if (!scope?.canDownload || scope.seesLiving !== seesLiving) throw new PrintError('Ton accès à cet arbre a changé. Recommence.')
   const { subject, paper, theme, textSize, contents } = request
-  const day = printDay(now)
+  // Le jour en France, pas celui du serveur.
+  const day = now.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' })
   // Une seule lecture de la base : un changement fait au même moment est dans le document en entier, ou pas du tout.
   const { name, title, document, images } = db.$client.transaction(() => {
     const shields = new Shields()

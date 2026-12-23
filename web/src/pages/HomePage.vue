@@ -46,7 +46,7 @@ const target = ({ id, job, access, import: current }: TreeSummary) => ({
     <div class="flex flex-wrap items-center justify-between gap-4">
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Tes arbres, réunis au même endroit</h1>
       <div v-if="isOwner" class="flex flex-wrap gap-2">
-        <UButton v-if="trees.some((tree) => ownsTree(tree.access) && tree.import)" color="neutral" variant="subtle" icon="i-lucide-route" :to="{ name: 'roadmap' }">Feuille de route</UButton>
+        <UButton v-if="trees.some((tree) => ownsTree(tree.access) && tree.import)" color="neutral" variant="subtle" icon="i-lucide-globe" :to="{ name: 'roadmap' }">Chercher en ligne</UButton>
         <UButton icon="i-lucide-plus" @click="emit('create')">Nouvel arbre</UButton>
       </div>
     </div>

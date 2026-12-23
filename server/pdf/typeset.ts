@@ -15,7 +15,7 @@ export interface Typesetting {
 }
 
 /** Les arbres dessinés arrivent déjà mis en page : leur modèle ne fait que poser chaque élément. */
-const templateOf = ({ kind }: PrintedDocument) => join(import.meta.dirname, kind === 'drawing' ? 'drawing.typ' : kind === 'statistics' || kind === 'missing' || kind === 'roadmap' ? 'report.typ' : 'document.typ')
+const templateOf = ({ kind }: PrintedDocument) => join(import.meta.dirname, kind === 'drawing' ? 'drawing.typ' : kind === 'statistics' || kind === 'missing' ? 'report.typ' : 'document.typ')
 const THEME = 'theme.typ'
 const FONTS = join(import.meta.dirname, 'fonts')
 /** Dossier vide aux yeux de Typst : il ne lit que ce qui lui est donné, aucun fichier du serveur. */

@@ -203,14 +203,12 @@ const FILE_LABELS: Record<PrintSubject['kind'], string> = {
   ascent: 'Arbre d’ascendance', descent: 'Arbre de descendance', wheel: 'Roue d’ascendance',
   link: 'Lien de parenté', statistics: 'Statistiques', missing: 'Informations manquantes',
 }
-/** Nom de fichier accepté par tous les systèmes. */
-export function printFileTitle(title: string): string {
-  // eslint-disable-next-line no-control-regex
-  const name = title.replace(/[\u0000-\u001F<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)
-  return `${name.replace(/\.+$/, '')}.pdf`
-}
 /** « Fiche Jean Témoin.pdf ». */
-export const printFileName = (kind: PrintSubject['kind'], title: string): string => printFileTitle(`${FILE_LABELS[kind]} ${title}`)
+export function printFileName(kind: PrintSubject['kind'], title: string): string {
+  // eslint-disable-next-line no-control-regex
+  const name = title.replace(/[\u0000-\u001F<>:"/\\|?*]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 100)
+  return `${`${FILE_LABELS[kind]} ${name}`.trim().replace(/\.+$/, '')}.pdf`
+}
 
 /** Image à placer dans le document. Le serveur la cherche, avec les droits de la personne qui imprime. */
 export type PrintImage = { key: string } & ({ kind: 'portrait'; personId: number } | { kind: 'media'; recordId: number; position: number })
@@ -326,7 +324,6 @@ export type PrintedDocument =
   | (PrintedBase & { kind: 'drawing'; drawing: PrintedDrawing })
   /** `details` : ce que le document compte, une ligne chacun. */
   | (PrintedBase & { kind: 'statistics'; details: string[]; themes: PrintedTheme[] })
-  | (PrintedBase & { kind: 'roadmap'; details: string[]; hasTrees: boolean; stops: PrintedStop[] })
   | (PrintedBase & { kind: 'missing'; details: string[]; columns: { label: string; count: number }[]; rows: PrintedGapRow[] })
 
 /** Chiffre clé, toujours avec son effectif. */
@@ -381,22 +378,6 @@ export interface PrintedGap {
 }
 export interface PrintedGapRow extends PrintedPerson {
   cells: PrintedGap[]
-}
-
-/** Un acte de la feuille de route, avec une case à cocher et de la place pour écrire. */
-export interface PrintedErrand {
-  act: string
-  when?: string
-  people: PrintedPerson[]
-  /** « Enfant de… », lieu à essayer, ce qui reste à lire : une ligne chacun. */
-  lines: string[]
-  tree: string
-}
-export interface PrintedStop {
-  title: string
-  help?: string
-  count: string
-  communes: { title: string; count: string; rows: PrintedErrand[] }[]
 }
 
 /** Au-delà, un mot sans espace déborderait de sa colonne. */

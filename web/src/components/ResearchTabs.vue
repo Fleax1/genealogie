@@ -10,7 +10,7 @@ const { isMine } = useJournal(() => props.treeId)
 const tabs = computed((): { name: string; label: string; icon: string; /** Commun à tous les arbres. */ isShared?: true }[] => [
   { name: 'research', label: 'Prochains actes', icon: 'i-lucide-compass' },
   { name: 'missing-acts', label: 'Actes manquants', icon: 'i-lucide-file-search' },
-  ...(isMine.value ? [{ name: 'journal', label: 'Journal', icon: 'i-lucide-notebook-pen' }, { name: 'cases', label: 'Énigmes', icon: 'i-lucide-puzzle' }, { name: 'roadmap', label: 'Feuille de route', icon: 'i-lucide-route', isShared: true as const }] : []),
+  ...(isMine.value ? [{ name: 'journal', label: 'Journal', icon: 'i-lucide-notebook-pen' }, { name: 'cases', label: 'Énigmes', icon: 'i-lucide-puzzle' }, { name: 'roadmap', label: 'Sites en ligne', icon: 'i-lucide-globe', isShared: true as const }] : []),
 ])
 // Sur un petit téléphone, l'onglet ouvert peut être hors de l'écran.
 const strip = useTemplateRef('strip')

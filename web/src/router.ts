@@ -67,8 +67,7 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage },
     { path: '/arbres/:treeId(\\d+)/actes/:actId(\\d+)', name: 'act', component: ActPage },
     // Tous les arbres à la fois : elle n'est sous aucun d'eux.
-    { path: '/feuille-de-route', name: 'roadmap', component: RoadmapPage },
-    { path: '/feuille-de-route/imprimer', name: 'roadmap-print', component: () => import('./pages/RoadmapPrintPage.vue') },
+    { path: '/archives-en-ligne', name: 'roadmap', component: RoadmapPage },
     { path: '/compte', name: 'account', component: AccountPage },
     { path: '/claude', name: 'claude', component: ClaudePage },
     // claude.ai y envoie le navigateur. Sans connexion, la page se retrouve après Google.

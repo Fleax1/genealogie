@@ -1,4 +1,4 @@
-// Statistiques, informations manquantes et feuille de route. Tout le texte vient de `data.json`, préparé par core/ : il est posé tel quel,
+// Statistiques et informations manquantes. Tout le texte vient de `data.json`, préparé par core/ : il est posé tel quel,
 // jamais lu comme du code Typst.
 #import "theme.typ": theme, backdrop, name, shades
 #let data = json("data.json")
@@ -6,9 +6,9 @@
 #let body-size = data.sizes.body * 1pt
 #let small-size = data.sizes.small * 1pt
 #let is-a3 = data.paper == "a3"
-#let is-table = doc.kind in ("missing", "roadmap")
+#let is-table = doc.kind == "missing"
 // Un tableau large se lit mieux à l'horizontale.
-#let is-wide = is-a3 or (doc.kind == "missing" and doc.columns.len() > 3)
+#let is-wide = is-a3 or (is-table and doc.columns.len() > 3)
 
 #set document(title: doc.title, date: none)
 #set page(
@@ -235,38 +235,10 @@
   }
 }
 
-// Une case à cocher au crayon, devant ce qui reste à trouver.
-#let tick = box(width: 2.6mm, height: 2.6mm, radius: 0.5mm, stroke: 0.8pt + theme.accent, baseline: 0.3mm)
-
-#if doc.kind == "roadmap" {
-  for stop in doc.stops {
-    // Seul sur la feuille, le dépôt est déjà dans le titre.
-    if doc.stops.len() > 1 or stop.title != doc.title { heading(level: 2, { stop.title; h(2mm); small(stop.count) }) }
-    if has(stop, "help") { block(spacing: 1em, small(stop.help)) }
-    for commune in stop.communes {
-      block(above: 1.4em, below: 0.6em, sticky: true, { strong-text(text(size: 1.15 * body-size, commune.title)); h(2mm); small(commune.count) })
-      set text(size: small-size)
-      table(
-        columns: (auto, 1fr, 1.4fr) + if doc.hasTrees { (0.7fr,) } + (1.2fr,), inset: (x: 1.4mm, y: 2.4mm), stroke: (x, y) => (bottom: hair), align: left + top,
-        fill: (x, y) => if y == 0 { theme.tint },
-        table.header([], strong-text[Acte], strong-text[Pour qui], ..if doc.hasTrees { (strong-text[Arbre],) }, strong-text[Cote, vue, note]),
-        ..commune.rows.map(one => (
-          tick,
-          table.cell(breakable: false, { strong-text(one.act); if has(one, "when") { linebreak(); text(fill: theme.accent, one.when) } }),
-          table.cell(breakable: false, {
-            one.people.map(who => { strong-text(who.name); if has(who, "life") { soft(" (" + who.life + ")") } }).join(linebreak())
-            for line in one.lines { linebreak(); soft(line) }
-          }),
-          ..if doc.hasTrees { (one.tree,) },
-          [],
-        )).flatten(),
-      )
-    }
-  }
-}
-
 #if doc.kind == "missing" {
   set text(size: small-size)
+  // Une case à cocher au crayon, devant ce qui reste à trouver.
+  let tick = box(width: 2.6mm, height: 2.6mm, radius: 0.5mm, stroke: 0.8pt + theme.accent, baseline: 0.3mm)
   let words = (missing: "À trouver", vague: "À préciser", ignored: "Ignoré", "none": "–")
   let gap(one) = {
     let is-sought = one.state in ("missing", "vague")

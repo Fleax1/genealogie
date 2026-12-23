@@ -14,7 +14,10 @@ import type { Associate, Attachments, Citation, EventDetails, PersonDetails } fr
 import { birthplaces } from './place-statistics.ts'
 import { formatCanonical, formatCivil, relationshipBetween, relationshipSentence } from './relationship.ts'
 import { buildSearchIndex, listByName, searchPeople, type SearchIndex } from './search.ts'
+import { SITES_CHECKED_ON } from './archive-sites.ts'
+import { emptyActFilter, filterActs } from './missing-acts.ts'
 import { frontTest, researchFront, type NextAct } from './research.ts'
+import { buildRoadmap, repositoryHelp, roadmapRows, type RepositoryFinder, type RepositoryKind } from './roadmap.ts'
 import type { JournalCheck } from './journal.ts'
 import { AGE_MEASURES, ageStatistics, groupJobs, readFacts, selectPeople, summarize, summarizeValues, type AgeMeasure, type JobGroup } from './statistics.ts'
 
@@ -212,6 +215,16 @@ const STUCK_NOTES = {
   ignored: 'Le propriétaire a choisi d’ignorer les actes qui restent : ne les cherche pas.',
 }
 
+/** Un acte à chercher. Du journal, seulement les lieux déjà vus et les années qui restent. */
+const describeAct = (source: ClaudeSource, { label, partnerId, when, where, hint, period, isRecent, triedPlaces, remaining }: NextAct) => ({
+  act: label,
+  ...(partnerId !== undefined && { with: refsIn(source, [partnerId]) }), ...(when && { when }), ...(where && { place: where }),
+  ...(hint && { startWith: { place: hint.place, because: [hint.label, refsIn(source, hint.personIds).map(({ name }) => name).join(' et ')].filter(Boolean).join(' ') } }),
+  ...(period?.from && { notBefore: clueText(source.tree, period.from) }), ...(period?.to && { notAfter: clueText(source.tree, period.to) }),
+  ...(triedPlaces && { alreadySearched: triedPlaces }), ...(remaining && { yearsLeftToRead: remaining }),
+  ...(isRecent && { note: 'Moins de 75 ans : en France, cet acte se demande à la mairie. Il n’est pas en ligne.' }),
+})
+
 export interface NextActsQuery extends PageQuery {
   /** Nom de l'ancêtre, ou lieu du premier acte. */
   search?: string | undefined
@@ -223,19 +236,48 @@ export function nextActs(source: ClaudeSource, { search = '', side, ...page }: N
   const { tree, ancestors, statusesOf, periodsOf, today, checkJournal } = source
   if (!ancestors) return undefined
   const { rows, dropped } = researchFront({ tree, ancestors, statusesOf, periodsOf: (id) => periodsOf(id, statusesOf(id)), today, checkJournal }, { side })
-  const describe = ({ label, partnerId, when, where, hint, period, isRecent, triedPlaces, remaining }: NextAct) => ({
-    act: label,
-    ...(partnerId !== undefined && { with: refsIn(source, [partnerId]) }), ...(when && { when }), ...(where && { place: where }),
-    ...(hint && { startWith: { place: hint.place, because: [hint.label, refsIn(source, hint.personIds).map(({ name }) => name).join(' et ')].filter(Boolean).join(' ') } }),
-    ...(period?.from && { notBefore: clueText(tree, period.from) }), ...(period?.to && { notAfter: clueText(tree, period.to) }),
-    ...(triedPlaces && { alreadySearched: triedPlaces }), ...(remaining && { yearsLeftToRead: remaining }),
-    ...(isRecent && { note: 'Moins de 75 ans : en France, cet acte se demande à la mairie. Il n’est pas en ligne.' }),
-  })
   return {
     ignoredAncestors: dropped.length,
     ...pageOf(rows.filter(frontTest(tree, search)), page, ({ id, wanted, acts, stuck }) => ({
-      ...rowOf(source, id), missingParents: wanted.map((field) => PARENT_WORDS[field]), acts: acts.map(describe), ...(stuck && { note: STUCK_NOTES[stuck] }),
+      ...rowOf(source, id), missingParents: wanted.map((field) => PARENT_WORDS[field]), acts: acts.map((act) => describeAct(source, act)), ...(stuck && { note: STUCK_NOTES[stuck] }),
     })),
+  }
+}
+
+// Actes à chercher, site par site
+
+const SITE_STATES: Record<RepositoryKind, string> = {
+  online: 'en ligne', closed: 'site coupé', townhall: 'trop récent pour être en ligne', offline: 'aucun site connu', unplaced: 'département à préciser', nowhere: 'lieu inconnu',
+}
+/** Communes citées pour chaque site. La liste entière vient en demandant ce site. */
+const SHOWN_COMMUNES = 10
+
+export interface SiteActsQuery extends PageQuery {
+  /** Clé d'un site, pour lire ses actes. */
+  site?: string | undefined
+  search?: string | undefined
+  field?: PeriodField | undefined
+  directAncestors?: boolean | undefined
+}
+
+/** La liste « Chercher en ligne » de l'application, pour un arbre. undefined si le site demandé n'a rien à y chercher. */
+export function actsBySite(source: ClaudeSource, find: RepositoryFinder, { site, search = '', field, directAncestors: isDirect, offset = 0, limit = DEFAULT_ROWS }: SiteActsQuery = {}) {
+  const { tree, statusesOf, periodsOf, today, checkJournal, direct } = source
+  const ids = [...tree.personOf.values()].flatMap(({ id, isHidden }) => (isHidden || (isDirect && !direct.has(id)) ? [] : [id]))
+  const rows = roadmapRows(0, { tree, statusesOf, periodsOf: (id) => periodsOf(id, statusesOf(id)), today, checkJournal }, ids, find)
+  const stops = buildRoadmap(filterActs(rows, tree, { ...emptyActFilter(), text: search, field: field ?? 'all' }))
+  const describe = ({ repository, count, communes }: (typeof stops)[number]) => ({
+    site: repository.key, name: repository.title, state: SITE_STATES[repository.kind], ...(repository.site && { url: repository.site.url }), ...(repositoryHelp(repository) && { note: repositoryHelp(repository) }), acts: count,
+    communes: communes.slice(0, SHOWN_COMMUNES).map(({ title, rows: own }) => ({ commune: title || 'inconnue', acts: own.length })), ...(communes.length > SHOWN_COMMUNES && { otherCommunes: communes.length - SHOWN_COMMUNES }),
+  })
+  if (site === undefined) return { addressesCheckedOn: SITES_CHECKED_ON, sites: stops.map(describe) }
+  const stop = stops.find(({ repository: { key } }) => key === site)
+  if (!stop) return undefined
+  const all = stop.communes.flatMap(({ title, rows: own }) => own.map((row) => ({ commune: title, row })))
+  const end = offset + Math.min(limit, MAX_ROWS)
+  return {
+    ...describe(stop), addressesCheckedOn: SITES_CHECKED_ON, total: all.length, offset, ...(end < all.length && { nextOffset: end }),
+    list: all.slice(offset, end).map(({ commune, row }) => ({ ...(commune && { commune }), people: row.personIds.map((id) => rowOf(source, id)), ...describeAct(source, row.act) })),
   }
 }
 

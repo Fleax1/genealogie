@@ -1,15 +1,18 @@
 import { computed, shallowReactive } from 'vue'
 import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router'
 import type { Ancestors } from '../../core/ancestors.ts'
-import { emptyActFilter, filterActs } from '../../core/missing-acts.ts'
+import { emptyActFilter, filterActs, type ActFilter } from '../../core/missing-acts.ts'
 import { PERIOD_FIELDS } from '../../core/periods.ts'
-import type { RoadmapFilter } from '../../core/print-roadmap.ts'
 import { buildRoadmap, type RoadmapRow } from '../../core/roadmap.ts'
 import { isOwner } from '../../core/sharing.ts'
 import type { LoadedTree } from './tree-data.ts'
 import { useTrees } from './trees.ts'
 
-/** Ce qu'un arbre apporte à la feuille de route. RoadmapTree.vue le prépare. */
+export interface RoadmapFilter extends Pick<ActFilter, 'text' | 'field'> {
+  /** Seulement les ancêtres directs de la racine de chaque arbre. */
+  isDirect?: true
+}
+/** Ce qu'un arbre apporte à la liste. RoadmapTree.vue le prépare. */
 export interface TreeErrands {
   tree: LoadedTree
   ancestors: Ancestors | undefined
@@ -18,7 +21,7 @@ export interface TreeErrands {
 
 export const FIELD_CHOICES = [{ value: 'all', label: 'Tous les actes' }, { value: 'birth', label: 'Naissances, baptêmes' }, { value: 'marriage', label: 'Mariages' }, { value: 'death', label: 'Décès, sépultures' }]
 
-/** Feuille de route de ses arbres. Les choix sont dans l'adresse : ils survivent à un aller-retour, et passent à la page d'impression. */
+/** Actes à chercher en ligne, dans tous ses arbres. Les choix sont dans l'adresse : ils survivent à un aller-retour. */
 export function useRoadmap() {
   const route = useRoute()
   const router = useRouter()

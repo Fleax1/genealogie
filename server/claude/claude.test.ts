@@ -44,7 +44,7 @@ describe('sans connexion Google', () => {
     const { client, ask } = await connect(token)
 
     const { tools } = await client.listTools()
-    const reading = ['get_ancestors', 'get_person', 'get_relationship', 'get_statistics', 'list_cases', 'list_gaps', 'list_next_acts', 'list_proposals', 'list_trees', 'search_people']
+    const reading = ['get_ancestors', 'get_person', 'get_relationship', 'get_statistics', 'list_acts_by_site', 'list_cases', 'list_gaps', 'list_next_acts', 'list_proposals', 'list_trees', 'search_people']
     const proposing = ['attach_image', 'create_upload_link', 'propose_clue', 'propose_event', 'propose_hypothesis', 'propose_link', 'propose_name', 'propose_note', 'propose_person', 'propose_source', 'start_session', 'summarize_session', 'withdraw_proposal']
     expect(tools.map(({ name }) => name).toSorted()).toEqual([...reading, ...proposing].toSorted())
     expect(tools.filter(({ annotations }) => annotations?.readOnlyHint === true).map(({ name }) => name).toSorted()).toEqual(reading)
@@ -89,6 +89,27 @@ describe('sans connexion Google', () => {
     expect((await ask('search_people', { treeId: id, name: 'jean' })).value.people[0]).not.toHaveProperty('birth')
   })
 
+  it('range les actes à chercher par site d’archives, avec son adresse', async () => {
+    const id = await server.createTree()
+    await server.importFile(id, file(
+      ...person('I1', 'Jean /Témoin/', '1832'), '2 PLAC Rouen, Seine-Maritime, France', '1 DEAT', '2 DATE 1890', '2 PLAC Arras, Pas-de-Calais, France',
+      ...person('I2', 'Anne /Fictif/', '1805'), '2 PLAC Dieppe (76)', '1 DEAT', '2 DATE 1870', '2 PLAC Pologne',
+    ))
+    const { ask } = await connect((await link([{ treeId: id }])).token)
+    const { sites } = (await ask('list_acts_by_site', { treeId: id })).value
+    expect(sites).toMatchObject([
+      { site: 'FR-76', state: 'en ligne', url: 'https://www.archivesdepartementales76.net/', acts: 2, communes: [{ commune: 'Dieppe', acts: 1 }, { commune: 'Rouen', acts: 1 }] },
+      { site: 'FR-62', state: 'site coupé', note: expect.stringContaining('sans date de retour') }, { site: 'PL', state: 'aucun site connu' },
+    ])
+    expect(sites[2]).not.toHaveProperty('url')
+    const seine = (await ask('list_acts_by_site', { treeId: id, site: 'FR-76', search: 'jean' })).value
+    expect(seine).toMatchObject({ total: 1, list: [{ commune: 'Rouen', people: [{ name: 'Jean Témoin' }], place: 'Rouen, Seine-Maritime, France' }] })
+    const first = (await ask('list_acts_by_site', { treeId: id, site: 'FR-76', limit: 1 })).value
+    expect([first.list.length, first.nextOffset]).toEqual([1, 1])
+    expect(await ask('list_acts_by_site', { treeId: id, site: 'FR-99' })).toMatchObject({ isError: true })
+    expect(await ask('list_acts_by_site', { treeId: id + 1 })).toMatchObject({ isError: true })
+  })
+
   it('masque aussitôt une personne que plus rien ne date', async () => {
     const id = await server.createTree()
     await server.importFile(id, file(...person('I1', 'Jean /Témoin/', '1802')))
@@ -110,8 +131,9 @@ describe('sans connexion Google', () => {
     const everything = async () => {
       const answers = [
         await ask('list_trees'), await ask('search_people', { treeId: id }), await ask('search_people', { treeId: id, name: 'léa' }), await ask('list_gaps', { treeId: id }),
-        await ask('get_ancestors', { treeId: id }), await ask('list_next_acts', { treeId: id }), await ask('get_statistics', { treeId: id }),
+        await ask('get_ancestors', { treeId: id }), await ask('list_next_acts', { treeId: id }), await ask('get_statistics', { treeId: id }), await ask('list_acts_by_site', { treeId: id }),
       ]
+      for (const { site } of answers.at(-1)!.value.sites) answers.push(await ask('list_acts_by_site', { treeId: id, site }))
       for (const { id: personId } of everyone) {
         answers.push(await ask('get_person', { treeId: id, personId, fullTexts: true }), await ask('get_relationship', { treeId: id, firstPersonId: paul, secondPersonId: personId }))
       }

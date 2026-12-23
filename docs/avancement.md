@@ -53,7 +53,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 28. Front de recherche : prochains actes à trouver | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 29. Actes manquants et journal de recherche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 30. Dossiers d'énigme | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 31. Feuille de route par dépôt d'archives | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 31. Chercher en ligne, site d'archives par site | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 32. Contrôles de cohérence | À faire |
 | 33. Doublons et fusion | À faire |
 
@@ -892,34 +892,43 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
 - Demande à Claude une piste pour cette énigme, puis valide-la dans « Propositions ».
 - Avec le compte d'un invité : aucune énigme nulle part.
 
-## Lot 31. Feuille de route
+## Lot 31. Chercher en ligne, site par site
+
+Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. Le propriétaire ne va jamais aux archives (23 décembre 2026) : la liste donne donc les sites où chercher sans se déplacer. Le PDF à cocher, déjà écrit, a été retiré avant la mise en ligne (commit 6fd3abe).
 
 **Contenu**
-- « Feuille de route », depuis l'accueil de l'appli ou la recherche en archives d'un arbre : les actes à chercher dans chaque dépôt d'archives, puis dans chaque commune, tous arbres réunis. Chaque ligne dit de quel arbre elle vient.
-- Le dépôt vient du département de la commune : « Rouen (76) » et « Rouen, Seine-Inférieure » sont au même endroit. À l'étranger, un dépôt par pays.
-- À part : les mairies, pour les actes de moins de 75 ans ; les communes dont le département reste à préciser ; les actes sans aucun lieu.
+- « Chercher en ligne », depuis l'accueil de l'appli, ou « Sites en ligne » dans la recherche en archives d'un arbre : les actes à trouver sur chaque site d'archives, puis dans chaque commune, tous arbres réunis. Chaque ligne dit de quel arbre elle vient.
+- Un lien vers le site officiel de chaque département, de l'outre-mer (ANOM), de l'Algérie, de la Belgique, de l'Italie et du Luxembourg.
+- Le site vient du département de la commune : « Rouen (76) » et « Rouen, Seine-Inférieure » sont au même endroit.
+- L'appli dit quand un site est coupé, quand elle n'en connaît pas pour un pays, et quand un acte de moins de 75 ans se demande à la mairie. À part aussi : les communes dont le département reste à préciser, et les actes sans aucun lieu.
 - Choix des arbres, filtre par nom ou commune, sorte d'acte, ancêtres directs seulement.
-- « Saisir l'acte » et « Noter un registre lu » depuis chaque ligne. Un registre lu sans rien trouver sort de la feuille.
-- PDF d'un dépôt ou de tous : une case à cocher, l'acte, la personne et ses parents, le registre à reprendre, et une colonne vide pour la cote et la vue.
+- « Saisir l'acte » et « Noter un registre lu » depuis chaque ligne. Un registre lu sans rien trouver sort de la liste.
+- Claude lit la même liste avec `list_acts_by_site`, arbre par arbre et en lecture seule. Il ne reçoit ni notes ni cotes du journal, et les personnes masquées n'y sont pas.
 
 **Critères de fin**
-- Entre deux départements possibles, l'appli ne choisit pas : la commune est « à préciser ».
-- Le journal d'un arbre n'agit que sur cet arbre, et seul son propriétaire a la feuille. Un invité n'a ni bouton ni page, et le serveur refuse son PDF.
-- Le PDF et l'écran partent du même calcul. Aucun texte sous 8 points, rien hors de la page.
+- Entre deux départements possibles, l'appli ne choisit pas. Sans site connu, elle n'invente pas d'adresse.
+- Le journal d'un arbre n'agit que sur cet arbre, et seul son propriétaire a la page.
+- L'écran et Claude partent du même calcul.
 - Sur 50 000 individus, en local : filtre sous 1 s.
 
 **Choix par défaut, à confirmer par le propriétaire**
 - Tous ses arbres, sauf ceux archivés. Les arbres partagés par quelqu'un d'autre n'y sont pas.
-- Tout l'arbre, frères et sœurs compris, comme « Actes manquants ». Une case réduit aux ancêtres directs, sans suivre le filtre de chaque arbre.
-- Toujours les archives départementales, jamais celles d'une ville.
+- Tout l'arbre, frères et sœurs compris. Une case réduit aux ancêtres directs, sans suivre le filtre de chaque arbre.
+- Toujours le site du département, jamais celui d'une ville : la page rappelle que quelques grandes villes ont le leur.
+- Un décès de moins de 75 ans est rangé avec les mairies, comme une naissance.
+- Le lien ouvre l'accueil du site, pas la recherche d'une commune : ces adresses profondes changent trop souvent.
 - Un acte sans lieu connu est rangé dans la commune à essayer d'abord, et la ligne le dit.
-- Dans une commune : naissances, mariages, puis décès, par année, comme dans les registres.
+
+**Adresses, vérifiées le 23 décembre 2026**
+- Recoupées entre deux annuaires (aupresdenosracines.com, archiveenligne.fr) et FranceArchives. En cas de désaccord : page officielle, article récent ou Geneawiki.
+- Beaucoup de ces sites refusent les lecteurs automatiques. L'ouverture de leurs registres n'a donc pas été essayée une par une.
+- Coupés ce jour-là : Dordogne (24), Pas-de-Calais (62), Pyrénées-Orientales (66, retour annoncé en janvier 2027). À revoir dans `core/archive-sites.ts`.
 
 **À vérifier par toi**
-- Accueil, « Feuille de route » : les dépôts sont-ils les bons ?
-- Regarde « Dépôt à préciser » : place une de ces communes sur la carte de son arbre, elle rejoint son département.
-- « Imprimer » sur un dépôt : emporterais-tu cette feuille ?
-- Note un registre lu sans résultat : l'acte sort de la feuille.
+- Accueil, « Chercher en ligne » : ouvre deux ou trois sites, est-ce le bon endroit ?
+- Regarde « Département à préciser » : place une de ces communes sur la carte de son arbre, elle rejoint son site.
+- Note un registre lu sans résultat : l'acte sort de la liste.
+- Demande à Claude « sur quels sites chercher pour cet arbre ? ».
 
 ## Lot 32. Contrôles de cohérence
 
@@ -1262,7 +1271,7 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
   - les routes `/cases` et `/citations` sont absentes de `GUEST_ROUTES`, et les pistes sont retirées de la file de tout autre que le propriétaire ;
   - pour le lot 33, une fusion de deux fiches devra remplacer l'identifiant dans `personIds` et dans `hypotheses[].personId`, et suivre `clues[].actId` si un acte change de numéro.
 
-- **Feuille de route** (lot 31) : `core/roadmap.ts` dit où aller, `core/missing-acts.ts` reste la règle de ce qui manque. Le navigateur lit chaque arbre et réunit les lignes, `server/pdf/run-roadmap.ts` fait de même pour le PDF. Aucune migration.
+- **Chercher en ligne** (lot 31) : `core/roadmap.ts` dit où chercher, `core/archive-sites.ts` garde les adresses, `core/missing-acts.ts` reste la règle de ce qui manque. Le navigateur lit chaque arbre et réunit les lignes, `actsBySite` (`core/claude.ts`) fait de même pour Claude. Aucune migration.
   - `Located.area` (`core/gazetteer.ts`) n'est donné que si un seul département est possible. Une position précise choisie sur la carte le donne aussi, par la commune la plus proche à moins de 15 km ;
   - la Seine et la Seine-et-Oise renvoient à tous les départements qui les ont remplacées. Leurs communes sont donc mieux placées sur la carte aussi ;
   - les noms des services viennent du département, sauf ceux de `archivesOf` (`core/french-areas.ts`).
@@ -1286,8 +1295,8 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
 
 - Donner à Claude les témoins et parrains qui reviennent (lot 30).
 - Énigmes : repérer les homonymes de la même commune, exporter ou imprimer un dossier (lot 30).
-- Imprimer ou exporter le journal de recherche (lot 29). Les actes manquants s'impriment avec la feuille de route (lot 31).
-- Feuille de route : archives d'une ville ou de l'outre-mer (ANOM), adresse et horaires d'un dépôt, lien vers ses registres en ligne (lot 31).
+- Imprimer ou exporter le journal de recherche (lot 29).
+- Chercher en ligne : sites des grandes villes, lien direct vers la recherche d'une commune, années couvertes par chaque site, contrôle régulier des adresses (lot 31).
 - Donner à Claude le journal entier, ou lui laisser proposer une lecture à y noter (lot 29).
 - Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).
 - PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).

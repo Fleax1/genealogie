@@ -1,22 +1,22 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ancestorsOf, generationOf, type Side } from '../../../core/ancestors.ts'
 import { descendantsOf } from '../../../core/descendants.ts'
 import { displayName } from '../../../core/names.ts'
-import { contentsOf, HOME_PAPERS, isDrawnKind, PRINT_CONTENTS, type Paper, type PrintContent, type PrintRequest, type PrintSubject, type TextSize, type Theme } from '../../../core/print.ts'
+import { contentsOf, HOME_PAPERS, isDrawnKind, PAPERS, PRINT_CONTENTS, TEXT_SIZES, THEMES, type Paper, type PrintContent, type PrintRequest, type PrintSubject, type TextSize, type Theme } from '../../../core/print.ts'
 import { fullLinkLabel, relationshipBetween } from '../../../core/relationship.ts'
 import { THEME_LABELS, THEMES as STAT_THEMES, type Theme as StatTheme } from '../../../core/stat-source.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
-import { printDocument } from '../api.ts'
+import { ApiError, printDocument, type PrintedFile } from '../api.ts'
 import MissingTree from '../components/MissingTree.vue'
+import PdfPreview from '../components/PdfPreview.vue'
 import PersonPicker from '../components/PersonPicker.vue'
-import PrintPreview from '../components/PrintPreview.vue'
 import TreeDot from '../components/TreeDot.vue'
-import { layout, textSizes, themes } from '../print-layout.ts'
 import { usePrintedWhole } from '../print-whole.ts'
+import { isRecord, stored } from '../stored.ts'
 import { useTreeData } from '../tree-data.ts'
-import { useTrees } from '../trees.ts'
+import { formatSize, messageOf, plural, useTrees } from '../trees.ts'
 
 type Kind = PrintSubject['kind']
 /** Nom de chaque document dans l'adresse de la page. */
@@ -121,11 +121,17 @@ const chooseTo = (value: number) => {
   if (value < from.value) from.value = value
 }
 
+interface Layout { paper: Paper; theme: Theme; textSize: TextSize; contents: PrintContent[] }
+/** Gardé dans ce navigateur, d'un document à l'autre. */
+const layout = stored<Layout>('impression', { paper: 'a4', theme: 'sober', textSize: 'normal', contents: [...PRINT_CONTENTS] }, (value): value is Layout =>
+  isRecord(value) && PAPERS.includes(value.paper as Paper) && THEMES.includes(value.theme as Theme) && typeof value.textSize === 'string' && value.textSize in TEXT_SIZES && Array.isArray(value.contents) && value.contents.every((one) => PRINT_CONTENTS.includes(one)))
 /** Une affiche n'a de sens que pour un arbre dessiné : les autres documents gardent le papier de la maison. */
 const paper = computed((): Paper => (isDrawing.value || HOME_PAPERS.some((one) => one === layout.value.paper) ? layout.value.paper : 'a4'))
 const papers = computed(() => (isDrawing.value
   ? [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3' }, { value: 'a2', label: 'Affiche A2, 42 × 59 cm' }, { value: 'a1', label: 'Affiche A1, 59 × 84 cm' }, { value: 'a0', label: 'Affiche A0, 84 × 119 cm' }]
   : [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3, à l’horizontale' }]))
+const themes = [{ value: 'sober', label: 'Sobre' }, { value: 'decorative', label: 'Décoratif' }, { value: 'ink', label: 'Noir et blanc, économe en encre' }]
+const textSizes = [{ value: 'normal', label: `Normal, ${TEXT_SIZES.normal.body} points` }, { value: 'large', label: `Grand, ${TEXT_SIZES.large.body} points` }]
 const CONTENT_LABELS: Record<PrintContent, string> = { dates: 'Dates', places: 'Lieux', jobs: 'Métiers', photos: 'Photos', sosa: 'Numéros Sosa', notes: 'Notes', sources: 'Sources', siblings: 'Frères et sœurs', colors: 'Couleurs des branches' }
 const contentItems = computed(() => contentsOf(kind.value)
   // Le noir et blanc n'a pas de couleur à montrer.
@@ -154,6 +160,59 @@ const request = computed((): PrintRequest | undefined => subject.value && { ...l
 /** Change aussi quand une fiche est modifiée ailleurs. */
 const wanted = computed(() => (request.value && summary.value?.access.canDownload ? JSON.stringify([request.value, tree.value?.version]) : undefined))
 
+const printed = shallowRef<PrintedFile>()
+const url = ref('')
+const pages = ref(0)
+const error = ref('')
+const isWorking = ref(false)
+const isRealSize = ref(false)
+let controller: AbortController | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+function abandon() {
+  clearTimeout(timer)
+  controller?.abort()
+}
+function forget() {
+  if (url.value) URL.revokeObjectURL(url.value)
+  url.value = ''
+}
+async function prepare() {
+  abandon()
+  if (!request.value) return
+  const mine = (controller = new AbortController())
+  isWorking.value = true
+  error.value = ''
+  try {
+    const next = await printDocument(treeId, request.value, mine.signal)
+    if (mine.signal.aborted) return
+    forget()
+    printed.value = next
+    url.value = URL.createObjectURL(new Blob([next.content], { type: 'application/pdf' }))
+  } catch (cause) {
+    if (mine.signal.aborted) return
+    forget()
+    printed.value = undefined
+    error.value = cause instanceof ApiError ? messageOf(cause) : 'L’aperçu n’a pas pu s’afficher.'
+  } finally {
+    if (mine === controller) isWorking.value = false
+  }
+}
+// Plusieurs cases cochées à la suite ne demandent qu'un document.
+watch(wanted, (next, before) => {
+  abandon()
+  if (next === undefined) {
+    forget()
+    printed.value = undefined
+    isWorking.value = false
+    return
+  }
+  isWorking.value = true
+  timer = setTimeout(() => void prepare(), before === undefined ? 0 : 500)
+}, { immediate: true })
+onUnmounted(() => {
+  abandon()
+  forget()
+})
 watch([kind, personId, otherId, chosenLink, statThemes], () => {
   if (route.name !== 'print') return
   void router.replace({ query: {
@@ -162,7 +221,6 @@ watch([kind, personId, otherId, chosenLink, statThemes], () => {
     ...(kind.value === 'statistics' && statThemes.value.length < STAT_THEMES.length && { themes: statThemes.value.join(',') }),
   } })
 })
-const print = (signal: AbortSignal) => printDocument(treeId, request.value!, signal)
 /** Ce qu'il reste à choisir. */
 const todo = computed(() => {
   if (subject.value || !tree.value) return ''
@@ -170,6 +228,12 @@ const todo = computed(() => {
   return person.value ? 'Choisis la seconde personne.' : 'Choisis d’abord une personne.'
 })
 
+const facts = computed(() => {
+  if (!printed.value || pages.value === 0) return ''
+  const { body, small } = printed.value.points
+  const size = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+  return `${plural(pages.value, 'page')} ${paper.value.toUpperCase()}, ${formatSize(printed.value.content.byteLength)}. Texte de ${size(body)} points sur le papier, jamais moins de ${size(small)}.`
+})
 const legend = 'mb-2 text-lg font-semibold text-highlighted'
 </script>
 
@@ -249,7 +313,22 @@ const legend = 'mb-2 text-lg font-semibold text-highlighted'
         </div>
       </form>
 
-      <PrintPreview :wanted="wanted" :print="print" :todo="todo" :paper="paper" />
+      <section aria-labelledby="preview-title" :aria-busy="isWorking" class="min-w-0 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <h2 id="preview-title" class="text-lg font-semibold text-highlighted">Aperçu</h2>
+          <div v-if="url" class="flex flex-wrap gap-2">
+            <UButton color="neutral" variant="ghost" :icon="isRealSize ? 'i-lucide-minimize-2' : 'i-lucide-maximize-2'" @click="isRealSize = !isRealSize">{{ isRealSize ? 'Voir la page entière' : 'Taille réelle' }}</UButton>
+            <UButton color="neutral" variant="subtle" icon="i-lucide-external-link" :href="url" target="_blank" external :disabled="isWorking">Ouvrir</UButton>
+            <UButton icon="i-lucide-download" :href="url" external :download="printed?.fileName" :disabled="isWorking">Télécharger le PDF</UButton>
+          </div>
+        </div>
+        <p v-if="todo" class="text-muted">{{ todo }}</p>
+        <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: prepare }]" />
+        <p v-if="isWorking" class="flex items-center gap-2 text-muted" role="status"><UIcon name="i-lucide-loader-circle" class="size-4 animate-spin" /> Préparation du document…</p>
+        <p v-else-if="facts" class="text-muted" data-testid="facts">{{ facts }}</p>
+        <UAlert v-if="printed && printed.leftOut > 0 && !isWorking" color="warning" variant="subtle" icon="i-lucide-image-off" :description="`${plural(printed.leftOut, 'image n’a', 'images n’ont')} pas pu entrer dans le document : trop lourde, abîmée ou dans un format qui ne s’imprime pas.`" />
+        <PdfPreview v-if="printed" class="transition-opacity" :class="isWorking && 'opacity-50'" :content="printed.content" :is-real-size="isRealSize" @pages="pages = $event" @failed="error = 'L’aperçu n’a pas pu s’afficher. Tu peux quand même télécharger le PDF.'" />
+      </section>
     </div>
   </UContainer>
 </template>

@@ -1,13 +1,13 @@
 <script lang="ts">
 const PAGE = 40
-/** Dépôts ouverts, et lignes affichées dans chacun : revenir d'une fiche retrouve la feuille comme elle était. */
+/** Sites ouverts, et lignes affichées dans chacun : revenir d'une fiche retrouve la liste comme elle était. */
 const opened = ref<string[]>()
 const shown = ref<Record<string, number>>({})
 </script>
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { countRepositories, REPOSITORY_HELP, type RepositoryKind, type RoadmapCommune, type RoadmapRow, type RoadmapStop } from '../../../core/roadmap.ts'
+import { countSites, repositoryHelp, type RepositoryKind, type RoadmapCommune, type RoadmapRow, type RoadmapStop } from '../../../core/roadmap.ts'
 import { readingFor } from '../../../core/research.ts'
 import ActToFind from '../components/ActToFind.vue'
 import PersonLink from '../components/PersonLink.vue'
@@ -20,22 +20,22 @@ import { entryOf } from '../research.ts'
 import { FIELD_CHOICES, useRoadmap } from '../roadmap.ts'
 import { formatNumber, plural, useTrees } from '../trees.ts'
 
-/** Tout ce qui est à chercher, dépôt par dépôt, dans tous ses arbres. */
+/** Tout ce qui est à chercher, site par site, dans tous ses arbres. */
 const { isLoaded } = useTrees()
 const { mine, chosen, filter, change, errands, rows, stops, isReady, from } = useRoadmap()
 
-const ICONS: Record<RepositoryKind, string> = { archives: 'i-lucide-landmark', townhall: 'i-lucide-building-2', unplaced: 'i-lucide-map-pin-off', nowhere: 'i-lucide-circle-help' }
+const ICONS: Record<RepositoryKind, string> = { online: 'i-lucide-globe', closed: 'i-lucide-globe-lock', offline: 'i-lucide-unplug', townhall: 'i-lucide-building-2', unplaced: 'i-lucide-map-pin-off', nowhere: 'i-lucide-circle-help' }
 const summaryOf = (treeId: number) => mine.value.find(({ id }) => id === treeId)!
 const treeOf = (treeId: number) => errands.get(treeId)!.tree
 
 function toggleTree(treeId: number) {
   const ids = chosen.value.map(({ id }) => id)
   const next = ids.includes(treeId) ? ids.filter((id) => id !== treeId) : [...ids, treeId]
-  // Une feuille sans arbre n'a pas de sens : le dernier reste choisi.
+  // Une liste sans arbre n'a pas de sens : le dernier reste choisi.
   if (next.length > 0) void change({ arbres: next.join(',') })
 }
 
-// Le premier dépôt s'ouvre seul. Une recherche ouvre tout : ce qu'elle trouve doit se voir.
+// Le premier site s'ouvre seul. Une recherche ouvre tout : ce qu'elle trouve doit se voir.
 watch(isReady, (is) => {
   if (is) opened.value ??= stops.value.slice(0, 1).map(({ repository }) => repository.key)
 }, { immediate: true })
@@ -46,7 +46,7 @@ function toggle({ repository: { key } }: RoadmapStop) {
 }
 const limitOf = ({ repository: { key } }: RoadmapStop) => shown.value[key] ?? PAGE
 const more = (stop: RoadmapStop) => (shown.value = { ...shown.value, [stop.repository.key]: limitOf(stop) + PAGE })
-/** Les premières lignes d'un dépôt, sous le titre de leur commune. */
+/** Les premières lignes d'un site, sous le titre de leur commune. */
 function visible(stop: RoadmapStop): (RoadmapCommune & { total: number })[] {
   let left = limitOf(stop)
   return stop.communes.flatMap((commune) => {
@@ -56,11 +56,6 @@ function visible(stop: RoadmapStop): (RoadmapCommune & { total: number })[] {
     return [{ ...commune, rows: own, total: commune.rows.length }]
   })
 }
-
-const printTo = (repository?: string) => ({ name: 'roadmap-print', query: {
-  ...(filter.value.text.trim() && { q: filter.value.text }), ...(filter.value.field !== 'all' && { sorte: filter.value.field }), ...(filter.value.isDirect && { directs: '1' }),
-  arbres: chosen.value.map(({ id }) => id).join(','), ...(from.value && { depuis: from.value }), ...(repository && { depot: repository }),
-} })
 
 const target = ref<ReadingTarget>()
 /** Arbre dont le journal reçoit la lecture. */
@@ -76,19 +71,16 @@ async function note({ act, personIds, treeId }: RoadmapRow) {
 <template>
   <UContainer v-if="mine.length === 0" as="main" class="flex-1 py-16 text-center">
     <template v-if="isLoaded">
-      <h1 class="text-2xl font-semibold text-highlighted">Pas encore de feuille de route</h1>
-      <p class="mt-2 text-muted">Elle réunit les actes à chercher dans les arbres dont tu es propriétaire.</p>
+      <h1 class="text-2xl font-semibold text-highlighted">Rien à chercher en ligne pour l’instant</h1>
+      <p class="mt-2 text-muted">Cette page réunit les actes à chercher dans les arbres dont tu es propriétaire.</p>
       <UButton class="mt-6" color="neutral" variant="subtle" :to="{ name: 'home' }">Voir les arbres</UButton>
     </template>
   </UContainer>
   <UContainer v-else as="main" class="flex-1 space-y-6 py-8 sm:py-10">
     <ResearchTabs v-if="from" :tree-id="from" />
-    <div class="flex flex-wrap items-start justify-between gap-4">
-      <div class="min-w-0 flex-1 basis-72">
-        <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Feuille de route</h1>
-        <p class="mt-1 max-w-prose text-muted">Ce qui est à chercher dans chaque dépôt d’archives{{ mine.length > 1 ? ', tous tes arbres réunis' : '' }}.</p>
-      </div>
-      <UButton v-if="isReady && rows.length > 0" color="neutral" variant="subtle" icon="i-lucide-printer" :to="printTo()">Tout imprimer</UButton>
+    <div>
+      <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Chercher en ligne</h1>
+      <p class="mt-1 max-w-prose text-muted">Les actes à trouver sur chaque site d’archives{{ mine.length > 1 ? ', tous tes arbres réunis' : '' }}. Chaque site s’arrête à une année différente, et quelques grandes villes ont le leur.</p>
     </div>
 
     <div v-if="mine.length > 1" class="flex flex-wrap gap-2" role="group" aria-label="Arbres">
@@ -106,7 +98,7 @@ async function note({ act, personIds, treeId }: RoadmapRow) {
     <RoadmapTree v-for="one in chosen" :key="one.id" :summary="one" @ready="$event ? errands.set(one.id, $event) : errands.delete(one.id)" />
 
     <template v-if="isReady">
-      <p class="text-sm text-muted tabular-nums" role="status">{{ plural(rows.length, 'acte') }}, {{ plural(countRepositories(stops), 'dépôt') }}</p>
+      <p class="text-sm text-muted tabular-nums" role="status">{{ plural(rows.length, 'acte') }}, {{ countSites(stops) === 0 ? 'aucun site en ligne' : `${plural(countSites(stops), 'site')} en ligne` }}</p>
       <p v-if="rows.length === 0" class="text-muted">Aucun acte à chercher avec ces choix.</p>
       <section v-for="stop in stops" :key="stop.repository.key" class="rounded-xl ring ring-default" :aria-label="stop.repository.title">
         <div class="flex items-center gap-1 p-4 sm:gap-4 sm:px-5">
@@ -120,10 +112,14 @@ async function note({ act, personIds, treeId }: RoadmapRow) {
               <UIcon name="i-lucide-chevron-down" class="size-5 shrink-0 text-muted transition-transform" :class="isOpen(stop) && 'rotate-180'" />
             </button>
           </h2>
-          <UButton color="neutral" variant="ghost" icon="i-lucide-printer" :to="printTo(stop.repository.key)" :aria-label="`Imprimer : ${stop.repository.title}`"><span class="max-sm:hidden">Imprimer</span></UButton>
+          <UBadge v-if="stop.repository.kind === 'closed'" color="warning" variant="subtle">Site coupé</UBadge>
+          <UButton v-else-if="stop.repository.site" color="neutral" variant="subtle" icon="i-lucide-external-link" :href="stop.repository.site.url" target="_blank" rel="noopener noreferrer" :aria-label="`Ouvrir le site : ${stop.repository.title}`"><span class="max-sm:hidden">Ouvrir le site</span></UButton>
         </div>
         <div v-if="isOpen(stop)" class="space-y-6 border-t border-default p-4 sm:p-5">
-          <p v-if="REPOSITORY_HELP[stop.repository.kind]" class="max-w-prose text-sm text-muted">{{ REPOSITORY_HELP[stop.repository.kind] }}</p>
+          <p v-if="repositoryHelp(stop.repository)" class="max-w-prose text-sm text-muted">
+            {{ repositoryHelp(stop.repository) }}
+            <a v-if="stop.repository.kind === 'closed'" class="text-primary underline underline-offset-4" :href="stop.repository.site!.url" target="_blank" rel="noopener noreferrer">Vérifier sur le site</a>
+          </p>
           <section v-for="commune in visible(stop)" :key="commune.key" :aria-label="commune.title || 'Commune inconnue'">
             <h3 class="font-semibold break-words text-highlighted">{{ commune.title || 'Commune inconnue' }} <span class="text-sm font-normal text-muted tabular-nums">{{ plural(commune.total, 'acte') }}</span></h3>
             <ul class="mt-1 divide-y divide-default">

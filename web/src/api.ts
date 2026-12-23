@@ -13,7 +13,6 @@ import type { Journal, ReadingInput } from '../../core/journal.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
-import type { RoadmapRequest } from '../../core/print-roadmap.ts'
 import type { PrintRequest } from '../../core/print.ts'
 import type { DraftTree } from '../../core/drafts.ts'
 import type { Proposal, ProposalFile, ProposalList, SentProposal } from '../../core/proposals.ts'
@@ -188,12 +187,8 @@ export interface PrintedFile {
   leftOut: number
 }
 /** Prépare un document à imprimer. `signal` abandonne la demande : un réglage plus récent la remplace. */
-export const printDocument = (treeId: number, request: PrintRequest, signal: AbortSignal) => readPrinted(`/trees/${treeId}/print`, request, signal)
-/** Feuille de route de plusieurs arbres. */
-export const printRoadmap = (request: RoadmapRequest, signal: AbortSignal) => readPrinted('/roadmap/print', request, signal)
-
-async function readPrinted(path: string, request: unknown, signal: AbortSignal): Promise<PrintedFile> {
-  const response = await fetch(`/api${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal }).catch((error: unknown) => {
+export async function printDocument(treeId: number, request: PrintRequest, signal: AbortSignal): Promise<PrintedFile> {
+  const response = await fetch(`/api/trees/${treeId}/print`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal }).catch((error: unknown) => {
     if (signal.aborted) throw error
     throw new ApiError(UNREACHABLE)
   })

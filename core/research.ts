@@ -97,7 +97,7 @@ export const FRONT_PREVIEW = 5
 /** Les registres d'état civil remplacent ceux des paroisses en France : loi du 20 septembre 1792, appliquée en quelques mois. */
 const CIVIL_START = gregorianToJdn(1792, 9, 20)
 const CIVIL_SURE = gregorianToJdn(1793, 1, 1)
-const PUBLIC_AFTER_YEARS = 75
+export const PUBLIC_AFTER_YEARS = 75
 /** Au-delà, il faudrait lire trop de registres pour partir de cette date. */
 const SHORT_SPAN = 11 * YEAR
 

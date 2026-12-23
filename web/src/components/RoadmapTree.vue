@@ -9,7 +9,7 @@ import { usePlaces } from '../places.ts'
 import type { TreeErrands } from '../roadmap.ts'
 import { pinTree, useTreeData } from '../tree-data.ts'
 
-/** Lit un arbre et donne ses actes à chercher. N'affiche qu'une panne : la feuille ne doit jamais paraître complète sans lui. */
+/** Lit un arbre et donne ses actes à chercher. N'affiche qu'une panne : la liste ne doit jamais paraître complète sans lui. */
 const props = defineProps<{ summary: TreeSummary }>()
 const emit = defineEmits<{ ready: [errands: TreeErrands | undefined] }>()
 const treeId = props.summary.id

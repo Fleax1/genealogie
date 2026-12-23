@@ -119,7 +119,11 @@ describe('un journal privé', () => {
     await add({ kinds: ['marriage'], from: 1700, to: 1900, register: SECRET, note: SECRET, callNumber: SECRET, link: `https://example.org/${SECRET}` })
     const next = await ask('list_next_acts', { treeId: id })
     expect(next.value.people[0].acts).not.toContainEqual(wedding)
-    const answers = [next, await ask('list_trees', {}), await ask('get_person', { treeId: id, personId: jean }), await ask('list_gaps', { treeId: id }), await ask('get_statistics', { treeId: id })]
+    const sites = async (site?: string) => ask('list_acts_by_site', { treeId: id, ...(site && { site }) })
+    const listed = [await sites()]
+    for (const { site } of listed[0]!.value.sites) listed.push(await sites(site))
+    expect(JSON.stringify(listed)).not.toContain('Acte de mariage')
+    const answers = [next, ...listed, await ask('list_trees', {}), await ask('get_person', { treeId: id, personId: jean }), await ask('list_gaps', { treeId: id }), await ask('get_statistics', { treeId: id })]
     expect(JSON.stringify(answers)).toContain('Jean Témoin')
     expect(JSON.stringify(answers)).not.toContain(SECRET)
   })

@@ -18,7 +18,6 @@ import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit, typeOfFile } from '../core/photos.ts'
 import { MAX_PENDING, readProposal, REFUSAL_MAX, type SentProposal } from '../core/proposals.ts'
 import { readBranch } from '../core/branch.ts'
-import { readRoadmapRequest } from '../core/print-roadmap.ts'
 import { isWholeTree, PrintError, readPrintRequest, type PrintSubject } from '../core/print.ts'
 import { isExportFormat } from '../core/gedcom/export.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
@@ -45,7 +44,6 @@ import type { ExportJobs } from './exports/jobs.ts'
 import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { PrinterBusy, type Printer } from './pdf/printer.ts'
-import type { PrintResult } from './pdf/run-print.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
 import { checkActFile, keepPhotos, MAX_ACT_SIZE, MAX_PHOTO_SIZE, PhotoError } from './photo-files.ts'
 import { readAct, readActs } from './trees/acts.ts'
@@ -790,19 +788,10 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
   // Document à imprimer. Il part des mêmes lectures que l'écran, donc avec le même masquage : server/pdf/run-print.ts.
   const subjectId = (subject: PrintSubject) =>
     subject.kind === 'family' ? subject.familyId : isWholeTree(subject) ? 'arbre' : subject.kind === 'link' ? `${subject.personId}-${subject.otherId}` : subject.personId
-  const sendPdf = (c: Context, { pdf, pages, points, fileName, leftOut }: PrintResult) => {
-    c.header('Content-Type', 'application/pdf')
-    c.header('X-Content-Type-Options', 'nosniff')
-    c.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeFileName(fileName)}`)
-    c.header('X-Pages', String(pages))
-    c.header('X-Text-Points', `${points.body} ${points.small}`)
-    c.header('X-Images-Left-Out', String(leftOut))
-    return c.body(pdf as Uint8Array<ArrayBuffer>)
-  }
   api.post('/trees/:treeId/print', async (c) => {
     const [scope, request] = [c.get('scope'), readPrintRequest(await readJson(c))]
     if (!request) return c.json({ error: 'Cette demande n’est pas valide.' }, 400)
-    const printed = await printer.print(scope, request, c.req.raw.signal)
+    const { pdf, pages, points, fileName, leftOut } = await printer.print(scope, request, c.req.raw.signal)
     if (!isOwner(scope)) {
       // Chaque réglage refait le document : une même fiche ne compte qu'une fois par jour.
       const { subject } = request
@@ -810,13 +799,13 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
       const exportId = ['pdf', scope.treeId, scope.userId, subject.kind, subjectId(subject), day].join('.')
       await whenFree(() => recordDownload(db, scope, { exportId, format: 'pdf', isBranch: true }))
     }
-    return sendPdf(c, printed)
-  })
-  // Feuille de route de tous ses arbres. Elle lit le journal : chaque arbre demandé doit être le sien, voir run-roadmap.ts.
-  api.post('/roadmap/print', ownerOnly, async (c) => {
-    const request = readRoadmapRequest(await readJson(c))
-    if (!request) return c.json({ error: 'Cette demande n’est pas valide.' }, 400)
-    return sendPdf(c, await printer.printRoadmap(c.get('userId'), request, c.req.raw.signal))
+    c.header('Content-Type', 'application/pdf')
+    c.header('X-Content-Type-Options', 'nosniff')
+    c.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeFileName(fileName)}`)
+    c.header('X-Pages', String(pages))
+    c.header('X-Text-Points', `${points.body} ${points.small}`)
+    c.header('X-Images-Left-Out', String(leftOut))
+    return c.body(pdf as Uint8Array<ArrayBuffer>)
   })
 
   // Recherche dans tous les arbres de l'utilisateur. Celle de l'arbre actif se fait dans le navigateur.
