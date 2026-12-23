@@ -62,6 +62,11 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 35. Partage d'une seule branche | Fait le 23 décembre 2026, à vérifier en ligne |
 | 36. Lien « même personne » entre arbres | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 37. Copie entre arbres | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 38. Appli sur l'écran d'accueil (PWA) | Fait le 23 décembre 2026, à vérifier sur iPhone |
+| 39. Nouveau design : vue famille et ascendance | À faire |
+| 40. Nouveau design : fiche d'une personne | À faire |
+| 41. Nouveau design : accueil d'un arbre et personnes | À faire |
+| 42. Nouveau design : autres écrans et ordinateur | À faire |
 
 ## Règles Git
 
@@ -1127,8 +1132,32 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 - Refais la même copie : l'appli doit dire qu'il n'y a rien à copier.
 - Dans l'historique de l'arbre d'arrivée, annule la copie.
 
+## Phase 8. Nouveau design et PWA
+
+Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul design, sobre, partout. Les fiches de la vue famille servent de modèle, et l'ascendance reprend les mêmes, de gauche à droite. Il a validé les maquettes et le découpage (lots 38 à 42), avec une mise en ligne lot par lot. Aucune fonction ne disparaît, et le mode sombre reste.
+
+## Lot 38. Appli sur l'écran d'accueil (PWA)
+
+**Contenu**
+- L'appli s'installe sur l'écran d'accueil, avec son icône, et s'ouvre sans les barres du navigateur.
+- Le menu du bas, les panneaux et les messages laissent sa place à la barre de l'iPhone. À l'horizontale, rien ne passe sous l'encoche.
+- Sans réseau, une page le dit et propose de réessayer.
+
+**Critères de fin**
+- Le manifeste et les quatre icônes sont servis avec le bon type et la bonne taille.
+- Seule la page « Pas de connexion » est gardée sur l'appareil, jamais une donnée d'arbre. Un test le vérifie.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Pas de consultation hors ligne, pour ne pas garder les données de la famille sur le téléphone. Annoncé au propriétaire le 23 décembre 2026.
+
+**À vérifier par toi, sur iPhone**
+- Dans Safari, Partager, puis « Sur l'écran d'accueil ». Ouvre l'icône et connecte-toi.
+- Le menu du bas n'est pas couvert par la barre de l'iPhone.
+- Télécharge un PDF, et ouvre une image d'acte « dans un nouvel onglet » : reviens-tu facilement à l'appli ?
+
 ## Choix techniques
 
+- **PWA sans bibliothèque** (lot 38) : un manifeste et un service worker de quinze lignes, `web/public/sw.js`. `vite-plugin-pwa` servirait surtout à garder l'appli hors ligne, ce qui n'est pas voulu. Les tests à l'écran coupent le service worker, sauf `e2e/install.spec.ts`.
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
 - **TypeScript 6.0.3, pas 7** : `typescript-eslint` 8.77, qui sert au lint, exige une version inférieure à 6.1 (constaté le 21 décembre 2026, début du lot 2 compris). À réessayer quand `npm view typescript-eslint peerDependencies` accepte TypeScript 7, à vérifier au début de chaque lot.
 - **yauzl** (lot 2) : lecture des ZIP. Il lit les entrées sans tout charger en mémoire, refuse les chemins sortants et les tailles mensongères. Un lecteur maison serait un risque de sécurité inutile.

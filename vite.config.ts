@@ -46,7 +46,11 @@ export default defineConfig({
     pdfDecoders(),
     ui({
       autoImport: false,
-      ui: { colors: { primary: 'teal', neutral: 'zinc' } },
+      ui: {
+        colors: { primary: 'teal', neutral: 'zinc' },
+        // Le bas d'un panneau reste au-dessus de la barre de l'iPhone.
+        slideover: { slots: { content: 'pb-[env(safe-area-inset-bottom)]' } },
+      },
       // Les icônes sont dans la page générée : aucun appel à un service extérieur.
       // Certaines sont nommées dans un fichier .ts, que la recherche ignore par défaut.
       icon: { clientBundle: { scan: { globInclude: ['**/*.{vue,ts}'] } } },

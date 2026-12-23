@@ -55,7 +55,7 @@ const menuTreeId = computed(() => {
 // Un écran fait pour une seule tâche, trancher ou saisir, garde le bas du téléphone pour elle.
 const hasBar = computed(() => menuTreeId.value > 0 && !route.meta.isTask)
 // Un message ne doit couvrir ni ces boutons, ni le menu du téléphone.
-const toaster = computed(() => ({ position: 'bottom-center' as const, ...(route.meta.isTask ? { ui: { viewport: 'bottom-32 sm:bottom-20' } } : hasBar.value && { ui: { viewport: 'max-md:bottom-18' } }) }))
+const toaster = computed(() => ({ position: 'bottom-center' as const, ...(route.meta.isTask ? { ui: { viewport: 'bottom-[calc(8rem+env(safe-area-inset-bottom))] sm:bottom-[calc(5rem+env(safe-area-inset-bottom))]' } } : hasBar.value && { ui: { viewport: 'max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom))]' } }) }))
 
 const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: { treeId: tree.id } })
 </script>
@@ -66,7 +66,7 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
     <PrivacyPage v-else-if="route.name === 'privacy'" />
     <LandingPage v-else-if="mustSignIn && route.name === 'home'" />
     <SignInPage v-else-if="mustSignIn" />
-    <div v-else-if="isLoaded" class="flex flex-col" :class="route.meta.isCanvas ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh'">
+    <div v-else-if="isLoaded" class="flex flex-col" :class="[route.meta.isCanvas ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh', hasBar ? 'md:pb-[env(safe-area-inset-bottom)]' : 'pb-[env(safe-area-inset-bottom)]']">
       <header class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
         <UContainer class="flex h-16 items-center gap-4 max-md:h-14 max-md:gap-2">
           <RouterLink :to="{ name: 'home' }" class="flex shrink-0 items-center gap-3 rounded-md">

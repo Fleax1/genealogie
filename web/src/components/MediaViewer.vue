@@ -24,7 +24,7 @@ function move(step: number) {
 </script>
 
 <template>
-  <UModal v-model:open="isOpen" fullscreen :title="current?.title ?? ''" :ui="{ header: 'sr-only', body: 'p-0 sm:p-0 flex flex-col min-h-0 overflow-hidden' }" :close="false">
+  <UModal v-model:open="isOpen" fullscreen :title="current?.title ?? ''" :ui="{ content: 'pb-[env(safe-area-inset-bottom)]', header: 'sr-only', body: 'p-0 sm:p-0 flex flex-col min-h-0 overflow-hidden' }" :close="false">
     <template #description>Image de la fiche</template>
     <template #body>
       <div v-if="current" class="flex min-h-0 flex-1 flex-col" @keydown.left="move(-1)" @keydown.right="move(1)">

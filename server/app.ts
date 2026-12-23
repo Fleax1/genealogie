@@ -74,7 +74,7 @@ export function createApp({ dataDir, webDir, api, publicUrl, version }: AppOptio
   })
   app.use('*', serveStatic({ root: webDir }))
   // Un fichier généré absent reste une erreur 404, pas la page d'accueil.
-  for (const files of ['/assets/*', '/carte/*']) app.get(files, (c) => c.text('Fichier introuvable', 404))
+  for (const files of ['/assets/*', '/carte/*', '/icones/*']) app.get(files, (c) => c.text('Fichier introuvable', 404))
   // Application monopage : toute autre adresse reçoit la page.
   app.get('*', serveStatic({ path: join(webDir, 'index.html') }))
 

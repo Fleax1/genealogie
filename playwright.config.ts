@@ -22,6 +22,8 @@ export default defineConfig({
   use: {
     baseURL: externalUrl ?? `http://127.0.0.1:${port}`,
     ...(process.env.LOGIN_LINK ? { storageState: STATE_FILE } : {}),
+    // Il cacherait des requêtes aux réponses simulées. e2e/install.spec.ts le remet.
+    serviceWorkers: 'block',
     // CHROMIUM_PATH : navigateur déjà installé, quand celui de Playwright est absent.
     launchOptions: process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {},
   },

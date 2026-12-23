@@ -68,6 +68,14 @@ describe('routes', () => {
     expect([absent.status, absent.headers.get('Cache-Control')]).toEqual([404, null])
   })
 
+  it('sert le manifeste de l’appli avec son type, et répond 404 pour une icône absente', async () => {
+    await writeFile(join(webDir, 'manifest.webmanifest'), '{}')
+    const app = createApp({ dataDir, webDir })
+    const manifest = await app.request('/manifest.webmanifest')
+    expect(manifest.headers.get('Content-Type')).toContain('application/manifest+json')
+    expect((await app.request('/icones/absente.png')).status).toBe(404)
+  })
+
   it('répond 404 en JSON sur une route d’API inconnue', async () => {
     const response = await createApp({ dataDir, webDir }).request('/api/inconnue')
     expect(response.status).toBe(404)
