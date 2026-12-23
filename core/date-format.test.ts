@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatAge, formatDate } from './date-format.ts'
+import { formatAge, formatDate, splitDate } from './date-format.ts'
 
 describe('formatDate', () => {
   it.each([
@@ -46,5 +46,23 @@ describe('formatAge', () => {
     ['majeur', 'majeur'],
   ])('« %s » se lit « %s »', (raw, expected) => {
     expect(formatAge(raw)).toBe(expected)
+  })
+})
+
+describe('splitDate', () => {
+  it.each([
+    ['23 OCT 1926', { year: '1926', text: '23 octobre', isSplit: true }],
+    ['OCT 1926', { year: '1926', text: 'octobre', isSplit: true }],
+    ['1926', { year: '1926', text: '', isSplit: true }],
+    ['ABT 1810', { year: 'v. 1810', text: 'vers 1810' }],
+    ['BEF 3 APR 1780', { year: 'av. 1780', text: 'avant le 3 avril 1780' }],
+    ['AFT 1820', { year: 'ap. 1820', text: 'après 1820' }],
+    ['BET 1780 AND 1785', { text: 'entre 1780 et 1785' }],
+    ['FROM 1780', { text: 'à partir de 1780' }],
+    ['FRENCH_R 1 VEND 1', { year: '1792', text: '1er vendémiaire an I (22 septembre 1792)' }],
+    ['FRENCH_R 11', { text: 'an XI (1802)' }],
+    ['un jour', { text: 'un jour' }],
+  ])('%s', (raw, expected) => {
+    expect(splitDate(raw)).toEqual(expected)
   })
 })

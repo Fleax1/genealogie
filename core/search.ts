@@ -2,7 +2,7 @@ import type { CompactPerson } from './compact.ts'
 import { keepCedilla, phoneticKey } from './phonetic.ts'
 import { searchKey } from './text.ts'
 
-export type SearchablePerson = Pick<CompactPerson, 'id' | 'given' | 'surname' | 'life' | 'otherNames' | 'isHidden' | 'portrait'>
+export type SearchablePerson = Pick<CompactPerson, 'id' | 'given' | 'surname' | 'sex' | 'life' | 'otherNames' | 'isHidden' | 'portrait'>
 
 /** Chaque mot différent n'est rangé qu'une fois : un arbre a bien moins de mots que de personnes. */
 interface Word {

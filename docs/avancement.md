@@ -64,7 +64,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 37. Copie entre arbres | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 38. Appli sur l'écran d'accueil (PWA) | Fait le 23 décembre 2026, à vérifier sur iPhone |
 | 39. Nouveau design : vue famille et ascendance | Fait le 23 décembre 2026, à vérifier |
-| 40. Nouveau design : fiche d'une personne | À faire |
+| 40. Nouveau design : fiche d'une personne | Fait le 23 décembre 2026, à vérifier |
 | 41. Nouveau design : accueil d'un arbre et personnes | À faire |
 | 42. Nouveau design : autres écrans et ordinateur | À faire |
 
@@ -1180,8 +1180,33 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 - Dans « Affichage », allume ce qui manque et une couleur de branche. Le choix reste après avoir fermé l'appli.
 - Regarde les mêmes écrans sur ordinateur, et en mode sombre.
 
+## Lot 40. Fiche d'une personne
+
+**Contenu**
+- La fiche s'ouvre sur la vie de la personne : une ligne du temps, l'année à gauche, avec la naissance de ses enfants à sa place.
+- Trois boutons : « Sa famille », « Ajouter » (un proche, un événement, une photo, un acte, une note) et « … », qui range tout le reste en Voir, Compléter et Gérer. L'appareil photo est sur le portrait.
+- Sur téléphone, des raccourcis restent en haut : Vie, Famille, Photos, Actes, À chercher. Sur ordinateur, la vie est à gauche et les proches à droite.
+- « Actes et notes » réunit les actes cités par la fiche, chacun une seule fois, avec ce qu'il prouve.
+
+**Critères de fin**
+- Toutes les actions d'avant restent accessibles, avec les mêmes droits pour un invité.
+- La naissance d'un enfant suit la date écrite. Un enfant sans date reste dans la famille, et n'est jamais placé au hasard.
+- Une date approchée reste dite approchée : « v. 1810 », « av. 1780 ».
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Les raccourcis mènent à la partie voulue sur une même page, au lieu de cacher les autres.
+- Le lien avec la racine ne dit plus « l'individu racine » : « Père de Jean Témoin, Sosa 2 ».
+
+**À vérifier par toi**
+- Ouvre une fiche : sa vie se lit sans défiler longtemps.
+- Touche « Ajouter », puis « Photo » : le choix de l'image s'ouvre sur iPhone.
+- Touche « … » et retrouve ce que tu utilises : imprimer, historique, carte, énigme.
+- Les raccourcis suivent quand tu fais défiler.
+
 ## Choix techniques
 
+- **Menus d'actions** (lot 40) : `web/src/actions.ts` décrit une action, `ActionMenu.vue` la montre dans un panneau sur téléphone et un menu sur ordinateur. Une action qui ouvre le choix d'un fichier est immédiate (`isImmediate`), sinon Safari la refuse.
+- **Ligne de vie** (lot 40) : `core/life-line.ts` place la naissance des enfants et réunit les actes cités, `splitDate` sépare l'année du reste.
 - **PWA sans bibliothèque** (lot 38) : un manifeste et un service worker de quinze lignes, `web/public/sw.js`. `vite-plugin-pwa` servirait surtout à garder l'appli hors ligne, ce qui n'est pas voulu. Les tests à l'écran coupent le service worker, sauf `e2e/install.spec.ts`.
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
 - **TypeScript 6.0.3, pas 7** : `typescript-eslint` 8.77, qui sert au lint, exige une version inférieure à 6.1 (constaté le 21 décembre 2026, début du lot 2 compris). À réessayer quand `npm view typescript-eslint peerDependencies` accepte TypeScript 7, à vérifier au début de chaque lot.

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, witnesses } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -36,7 +36,7 @@ const addRelative = async (page: Page, kind: string) => {
 test('toucher « Père inconnu » ajoute ce père, et le message permet d’annuler', async ({ page }) => {
   await importFamily(page, 'Père inconnu')
   await openSheet(page, /Pierre Témoin/)
-  await page.getByRole('link', { name: 'Voir sa famille en arbre' }).click()
+  await page.getByRole('link', { name: 'Sa famille' }).click()
   const unknown = card(page, 'Ajouter le père de Pierre Témoin')
   await expect(unknown).toBeVisible()
   await shot(page, 'pere-inconnu')
@@ -141,7 +141,7 @@ test('un lien impossible est refusé dans la fenêtre', async ({ page }) => {
 test('supprimer une fiche, la retrouver dans l’historique et l’annuler', async ({ page }) => {
   await importFamily(page, 'Supprimer')
   await openSheet(page, /Jean Témoin/)
-  await page.getByRole('button', { name: 'Supprimer la fiche' }).click()
+  await onSheet(page, 'Supprimer la fiche')
   await shot(page, 'supprimer')
   await dialog(page).getByRole('button', { name: 'Supprimer la fiche' }).click()
   await expect(title(page)).toHaveText('Personnes')
@@ -179,6 +179,6 @@ test('commencer un arbre sans fichier', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Commencé dans l’appli' })).toBeVisible()
   // La racine ne se supprime pas tant qu'il reste quelqu'un.
   await openSheet(page, /Emma Témoin/)
-  await page.getByRole('button', { name: 'Supprimer la fiche' }).click()
+  await onSheet(page, 'Supprimer la fiche')
   await expect(dialog(page).getByText(/Choisis d’abord une autre racine/)).toBeVisible()
 })

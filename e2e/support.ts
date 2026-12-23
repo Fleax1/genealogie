@@ -76,3 +76,20 @@ export const chooseGenerations = (page: Page, name: string) =>
     await page.getByRole('option', { name }).click()
     await expect(page.locator('[role=listbox]')).toHaveCount(0)
   })
+
+/** Une action de la fiche ouverte, rangée derrière « … » ou « Ajouter » : panneau sur téléphone, menu sur ordinateur. */
+async function openActions(page: Page, button: string) {
+  await page.getByRole('button', { name: button, exact: true }).click()
+  const list = page.getByRole(isPhone(page) ? 'dialog' : 'menu')
+  await expect(list).toBeVisible()
+  return list
+}
+export const onSheet = async (page: Page, name: string) => (await openActions(page, 'Toutes les actions')).getByText(name, { exact: true }).click()
+export const addToSheet = async (page: Page, name: string) => (await openActions(page, 'Ajouter')).getByText(name, { exact: true }).click()
+export async function expectNotOnSheet(page: Page, name: RegExp) {
+  const list = await openActions(page, 'Toutes les actions')
+  await expect(list.getByText('Lien avec une autre personne')).toBeVisible()
+  await expect(list.getByText(name)).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(list).toHaveCount(0)
+}

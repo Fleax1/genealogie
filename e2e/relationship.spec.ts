@@ -2,7 +2,7 @@ import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, showAll, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, showAll, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -53,7 +53,7 @@ test('la fiche donne le lien avec la racine et mène au schéma', async ({ page 
   await openTree(page, 'Lien racine')
   await openPerson(page, 'Marc Prétexte')
   const root = page.getByTestId('root-link')
-  await expect(root).toHaveText('Neveu à la mode de Bretagne de Jean Témoin, l’individu racine')
+  await expect(root).toHaveText('Neveu à la mode de Bretagne de Jean Témoin')
   await shoot(page, 'fiche')
   await root.getByRole('link').click()
   await expect(sentence(page)).toHaveText('Marc Prétexte est le neveu à la mode de Bretagne de Jean Témoin, par Pierre Témoin et Anne Fictif.')
@@ -70,7 +70,7 @@ test('la fiche donne le lien avec la racine et mène au schéma', async ({ page 
   await expect(panel).toContainText('Père de Jean Témoin')
   await panel.getByRole('link', { name: 'Ouvrir la fiche' }).click()
   await expect(title(page)).toHaveText('Louis Témoin')
-  await expect(root).toHaveText('Père de Jean Témoin, l’individu racine')
+  await expect(root).toHaveText('Père de Jean Témoin, Sosa 2')
   await page.getByRole('button', { name: 'Retour au lien de parenté' }).click()
   await expect(sentence(page)).toHaveText(/^Jean Témoin/)
 
@@ -84,7 +84,7 @@ test('la fiche donne le lien avec la racine et mène au schéma', async ({ page 
 test('« Lien avec… » : choisir l’autre personne, un lien par mariage, aucun lien', async ({ page }) => {
   await openTree(page, 'Lien avec')
   await openPerson(page, 'Lise Spécimen')
-  await page.getByRole('link', { name: 'Lien avec…' }).click()
+  await onSheet(page, 'Lien avec une autre personne')
   await expect(page.getByRole('heading', { name: 'Lien avec qui ?' })).toBeVisible()
   await shoot(page, 'choix')
   await page.getByLabel('Chercher une personne').fill('zoe')
@@ -144,7 +144,7 @@ test('plusieurs liens se choisissent dans une liste, avec leurs réserves', asyn
   ))
   await expect(counter(page, 'Individus')).toHaveText('7')
   await openPerson(page, 'Jean Témoin')
-  await page.getByRole('link', { name: 'Lien avec…' }).click()
+  await onSheet(page, 'Lien avec une autre personne')
   await page.getByLabel('Chercher une personne').fill('zoe')
   await page.getByRole('button', { name: /Zoé Témoin.*Choisir/ }).click()
   await expect(sentence(page)).toHaveText('Jean Témoin est le demi-frère de Zoé Témoin par adoption, par Rose Modèle.')

@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { gedcom } from '../tests/support/gedcom.ts'
-import { chooseFile, chooseGenerations, counter, createTree, forbidOutsideRequests, inSettings, openScreen, screenLink, showAll, treeName } from './support.ts'
+import { chooseFile, chooseGenerations, counter, createTree, forbidOutsideRequests, inSettings, onSheet, openScreen, screenLink, showAll, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -118,7 +118,7 @@ test('descendance : d’une personne à l’autre, fiche et retour', async ({ pa
   // Depuis la fiche de quelqu'un qui a des enfants.
   await tab(page, 'Personnes').click()
   await page.getByRole('main').getByRole('link', { name: /Rose Témoin/ }).click()
-  await page.getByRole('link', { name: 'Voir sa descendance' }).click()
+  await onSheet(page, 'Sa descendance')
   await expect(title(page)).toHaveText('Descendance de Rose Témoin')
   await expect(page.getByTestId('descendant-count')).toHaveText('2 descendants')
   await settled(page)

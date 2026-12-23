@@ -92,10 +92,10 @@ const actionsOf = (photo: Media) => [
       <h3 id="photos-title" class="text-lg font-semibold text-highlighted">Photos</h3>
       <div v-if="record" class="flex flex-wrap gap-2">
         <UButton v-if="hasPortrait" color="neutral" variant="ghost" icon="i-lucide-user-round-x" @click="removePortrait">Retirer le portrait</UButton>
-        <UButton color="neutral" variant="subtle" icon="i-lucide-image-plus" @click="adder?.pick()">Ajouter des photos</UButton>
+        <UButton color="neutral" variant="ghost" icon="i-lucide-image-plus" @click="adder?.pick()">Ajouter des photos</UButton>
       </div>
     </div>
-    <ul v-if="photos.length > 0" class="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3 lg:grid-cols-4">
+    <ul v-if="photos.length > 0" class="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-3">
       <li v-for="photo in photos" :key="mediaKey(photo)" class="min-w-0">
         <div class="relative">
           <button

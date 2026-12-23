@@ -81,6 +81,23 @@ export function formatParsedDate({ kind, start, end = start }: ParsedDate): stri
   }
 }
 
+/**
+ * Date en deux morceaux, pour une chronologie : l'année à part, puis le reste.
+ * Une date approchée garde son texte entier, et son année est marquée « v. », « av. » ou « ap. ».
+ */
+export function splitDate(raw: string): { year?: string; text: string; /** L'année n'est pas dans `text`. */ isSplit?: true } {
+  const date = parseDate(raw)
+  if (!date) return { text: raw }
+  const { kind, start } = date
+  const isPlain = start.calendar === 'GREGORIAN'
+  if (kind === 'exact' && isPlain) return { year: yearText(start), text: simpleText(start).slice(0, -yearText(start).length).trim(), isSplit: true }
+  const span = calendarSpan(start.calendar, start.year, start.month, start.day)
+  // Un an républicain est à cheval sur deux années : seule une date au jour près en désigne une.
+  if (!span || (!isPlain && start.day === undefined) || start.year < 1) return { text: formatParsedDate(date) }
+  const mark = { exact: '', about: 'v. ', estimated: 'v. ', calculated: 'v. ', before: 'av. ', after: 'ap. ', between: undefined, period: undefined, from: undefined, to: undefined }[kind]
+  return { ...(mark !== undefined && { year: `${mark}${jdnToGregorian(span[0]).year}` }), text: formatParsedDate(date) }
+}
+
 /** Date dans une phrase : « le 12 mars 1802 », « en mars 1802 », « vers 1802 ». Un texte non compris reste entre parenthèses. */
 export function whenText(raw: string): string {
   const date = parseDate(raw)

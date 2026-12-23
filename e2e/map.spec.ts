@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { travellers } from '../tests/support/travellers.ts'
-import { chooseFile, createTree, forbidOutsideRequests, openScreen, treeName } from './support.ts'
+import { chooseFile, createTree, forbidOutsideRequests, onSheet, openScreen, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -121,7 +121,7 @@ test('suivre le parcours d’une personne, et mesurer les distances dans les sta
   await openMap(page, 'Parcours')
   await tab(page, 'Personnes').click()
   await page.getByRole('link', { name: /Jean Témoin/ }).click()
-  await page.getByRole('link', { name: 'Voir sur la carte' }).click()
+  await onSheet(page, 'Voir sur la carte')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Parcours de Jean Témoin')
   await expectDrawn(page)
   await expect(panel(page, 'Parcours').getByRole('listitem')).toHaveText([/^1.*Naissance.*Rouen/, /^2.*marin.*Le Havre/, /^3.*Recensement.*Paris/, /^4.*Décès.*Nantes/])

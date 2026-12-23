@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
 import { file } from '../tests/support/family.ts'
 import { readPdf } from '../tests/support/pdf.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => {
   forbidOutsideRequests(page, baseURL)
@@ -58,7 +58,7 @@ test('imprimer une fiche, une famille et une liste d’ascendance', async ({ pag
   await page.getByLabel('Chercher une personne').fill('jean')
   await page.getByRole('button', { name: /Jean Baptiste Témoin/ }).click()
   await page.getByRole('link', { name: 'Ouvrir la fiche' }).click()
-  await page.getByRole('link', { name: 'Imprimer' }).click()
+  await onSheet(page, 'Imprimer')
 
   // L'aperçu arrive seul, et c'est le PDF lui-même.
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Imprimer')

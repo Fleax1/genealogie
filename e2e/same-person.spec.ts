@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { TreeSummary } from '../core/trees.ts'
 import { file, person } from '../tests/support/family.ts'
-import { chooseFile, counter as total, createTree, forbidOutsideRequests, openScreen, treeName } from './support.ts'
+import { chooseFile, counter as total, createTree, forbidOutsideRequests, onSheet, openScreen, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -106,7 +106,7 @@ test('une fiche choisie à la main, que rien ne proposait', async ({ page }) => 
   await openTrees(page, 'À la main')
   await page.getByRole('region', { name: /Individu racine/ }).getByRole('link', { name: 'Marc Témoin' }).click()
   const pick = async (name: string) => {
-    await page.getByRole('button', { name: 'Relier à un autre arbre…' }).click()
+    await onSheet(page, 'Relier à un autre arbre')
     const dialog = page.getByRole('dialog', { name: 'Relier à un autre arbre' })
     await expect(dialog.getByLabel('Chercher une personne')).toHaveValue('Marc Témoin')
     await dialog.getByLabel('Chercher une personne').fill(name)

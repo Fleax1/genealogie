@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, witnesses } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -49,7 +49,7 @@ test('corriger une naissance, puis l’annuler depuis l’historique', async ({ 
   await expect(page.getByText('° 1800').first()).toBeVisible()
   await shot(page, 'fiche')
 
-  await page.getByRole('link', { name: 'Historique' }).click()
+  await onSheet(page, 'Historique')
   await expect(title(page)).toHaveText('Historique de Jean Témoin')
   await expect(page.getByText('14 brumaire an IX (5 novembre 1800), Testigny')).toBeVisible()
   await expectNoOverflow(page)
@@ -72,7 +72,7 @@ test('« Modifier le nom » touché avant l’arrivée des détails ouvre quand 
     await route.continue()
   })
   await page.reload()
-  await page.getByRole('button', { name: 'Modifier le nom' }).click()
+  await onSheet(page, 'Modifier le nom')
   await expect(dialog(page)).toHaveCount(0)
   release()
   await expect(dialog(page).getByLabel('Prénoms')).toHaveValue('Jean')
@@ -91,7 +91,7 @@ test('ajouter un métier et un mariage, changer le nom, supprimer', async ({ pag
   await page.getByRole('button', { name: 'Annuler', exact: true }).first().click()
   await expect(eventItem(page, /Profession/)).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Modifier le nom' }).click()
+  await onSheet(page, 'Modifier le nom')
   await dialog(page).getByLabel('Prénoms').fill('Gaspard')
   await dialog(page).getByLabel('Surnom ou prénom d’usage').fill('Petit-Jean')
   await shot(page, 'nom')
@@ -126,7 +126,7 @@ test('une fiche changée ailleurs n’est pas écrasée', async ({ page, context
   await openJean(page, 'Conflit')
   const other = await context.newPage()
   await other.goto(page.url())
-  for (const one of [page, other]) await one.getByRole('button', { name: 'Modifier le nom' }).click()
+  for (const one of [page, other]) await onSheet(one, 'Modifier le nom')
   await dialog(other).getByLabel('Prénoms').fill('Gaspard')
   await save(other)
   await expect(title(other)).toHaveText('Gaspard Témoin')
@@ -143,7 +143,7 @@ test('une fiche changée ailleurs n’est pas écrasée', async ({ page, context
 
 test('un réimport garde les modifications, sans pouvoir annuler celles d’avant', async ({ page }) => {
   await openJean(page, 'Réimport')
-  await page.getByRole('button', { name: 'Modifier le nom' }).click()
+  await onSheet(page, 'Modifier le nom')
   await dialog(page).getByLabel('Prénoms').fill('Gaspard')
   await save(page)
   await expect(title(page)).toHaveText('Gaspard Témoin')

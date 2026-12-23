@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
-import { chooseFile, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -96,7 +96,7 @@ test('depuis une fiche, puis dans l’historique', async ({ page }) => {
 
   // Une fiche choisie à la main : un père et son fils ne se réunissent pas.
   const pick = async (name: string) => {
-    await page.getByRole('button', { name: 'Fusionner avec…' }).click()
+    await onSheet(page, 'Fusionner avec une autre fiche')
     const dialog = page.getByRole('dialog', { name: 'Fusionner avec une autre fiche' })
     await dialog.getByLabel('Chercher une personne').fill(name)
     await dialog.getByRole('button', { name: new RegExp(name) }).first().click()
@@ -112,7 +112,7 @@ test('depuis une fiche, puis dans l’historique', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Jean Témoin' })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Famille' })).toContainText(/Pierre Témoin.*Lise Modèle/s)
 
-  await page.getByRole('link', { name: 'Historique' }).click()
+  await onSheet(page, 'Historique')
   await expect(page.getByRole('main').getByRole('listitem').first()).toContainText('Jean Témoin, fiche fusionnée avec Jean Témoin')
   await shot(page, 'historique')
   await page.getByRole('main').getByRole('button', { name: 'Annuler' }).click()

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, witnesses } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { addToSheet, chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -123,7 +123,7 @@ test('déposer des images, en saisir une avec les personnes citées, puis la rel
 test('garder deux dates contradictoires côte à côte, et préférer l’une', async ({ page }) => {
   await openTree(page, 'Versions')
   await openPerson(page, 'Jean Témoin')
-  await main(page).getByRole('link', { name: 'Saisir un acte' }).click()
+  await addToSheet(page, 'Acte')
   await expect(page.getByRole('button', { name: 'Changer : Personne concernée' })).toBeVisible()
   await expect(page.getByRole('radio', { name: /^Garder « 12 mars 1802/ })).toBeChecked()
   await page.getByLabel('Date de l’événement').fill('14 mars 1803')
@@ -166,7 +166,7 @@ test('garder deux dates contradictoires côte à côte, et préférer l’une', 
   await expect(main(page)).toContainText('Aucun acte pour l’instant')
   await openPerson(page, 'Jean Témoin')
   await expect(main(page)).toContainText('14 mars 1803')
-  await main(page).getByRole('link', { name: 'Historique' }).click()
+  await onSheet(page, 'Historique')
   await expect(main(page)).toContainText('Acte : Naissance de Jean Témoin, 14 mars 1803')
 })
 

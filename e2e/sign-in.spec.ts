@@ -9,7 +9,7 @@ import { branchArchive, OUTSIDE } from '../tests/support/branch.ts'
 import { file, witnesses } from '../tests/support/family.ts'
 import { livingArchive, REVEALING } from '../tests/support/living.ts'
 import { ONLINE_ENV, ONLINE_URL, signInGuest } from './online.ts'
-import { chooseFile, createTree, openScreen } from './support.ts'
+import { chooseFile, createTree, expectNotOnSheet, openScreen } from './support.ts'
 import { expectPosition, openProposal } from './claude-tree.ts'
 
 // Une seconde instance, réglée comme en ligne. BASE_URL vise une application déjà lancée : sans objet ici.
@@ -320,7 +320,7 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await guest.goto(treeUrl)
   await guest.getByRole('link', { name: /Personne vivante/ }).click()
   await expect(guest.getByText('Cette personne est présumée vivante.')).toBeVisible()
-  await expect(guest.getByRole('button', { name: 'Définir comme racine' })).toHaveCount(0)
+  await expectNotOnSheet(guest, /Définir comme racine/)
   await checkBothSizes(guest, 'invite-fiche-masquee')
   await openScreen(guest, 'Lacunes')
   await expect(guest.getByRole('table')).toBeVisible()
@@ -400,8 +400,9 @@ test('un proche propose, corrige et retire ; le propriétaire valide et refuse',
   await guest.getByRole('link', { name: 'Personnes', exact: true }).click()
   await guest.getByRole('link', { name: /Pierre Témoin/ }).first().click()
   const personUrl = guest.url()
-  for (const name of ['Ajouter une photo', 'Ajouter des photos', 'Supprimer la fiche', 'Modifier les liens', 'Citer un acte']) await expect(guest.getByRole('button', { name })).toHaveCount(0)
-  await expect(guest.getByRole('link', { name: /Historique|Saisir un acte/ })).toHaveCount(0)
+  for (const name of ['Ajouter une photo', 'Ajouter des photos', 'Modifier les liens', 'Citer un acte']) await expect(guest.getByRole('button', { name })).toHaveCount(0)
+  await expectNotOnSheet(guest, /Historique|Supprimer la fiche|Fusionner|Modifier le nom/)
+  await expect(guest.getByRole('button', { name: 'Ajouter', exact: true })).toHaveCount(0)
   const dialog = guest.getByRole('dialog')
   const sent = guest.getByText('Proposition envoyée', { exact: true })
   await guest.getByRole('button', { name: 'Proposer un proche' }).click()
@@ -418,7 +419,7 @@ test('un proche propose, corrige et retire ; le propriétaire valide et refuse',
   await expect(guest.getByRole('button', { name: /Marc Témoin/ })).toContainText('Père, proposition')
   await checkBothSizes(guest, 'contributeur-fiche')
 
-  await guest.getByRole('link', { name: 'Voir sa famille en arbre' }).click()
+  await guest.getByRole('link', { name: 'Sa famille' }).click()
   await guest.getByRole('button', { name: /^Marc Témoin/ }).click()
   await guest.getByRole('button', { name: 'Proposer un proche' }).click()
   await guest.getByRole('menuitem', { name: 'Père' }).click()

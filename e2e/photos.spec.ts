@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, witnesses } from '../tests/support/family.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -103,7 +103,7 @@ test('ajouter une photo, en faire le portrait, le retrouver dans l’arbre, puis
   await dialog(page).getByRole('button', { name: 'Annuler' }).click()
   await expect(dialog(page)).toBeHidden()
 
-  await page.getByRole('link', { name: 'Voir sa famille en arbre' }).click()
+  await page.getByRole('link', { name: 'Sa famille' }).click()
   await expect(page.locator('svg image[href*="/portrait?v="]').first()).toBeVisible()
   expect(await widthOf(page, 'svg image[href*="/portrait?v="]')).toBe(320)
   await shot(page, 'arbre')
@@ -113,7 +113,7 @@ test('ajouter une photo, en faire le portrait, le retrouver dans l’arbre, puis
   // Après un rechargement, la photo est toujours là. L'historique l'annule.
   await page.reload()
   await expect(photos(page).getByText('Jean devant le moulin')).toBeVisible()
-  await page.getByRole('link', { name: 'Historique' }).click()
+  await onSheet(page, 'Historique')
   await expect(title(page)).toHaveText('Historique de Jean Témoin')
   await shot(page, 'historique')
   await page.getByRole('button', { name: 'Annuler', exact: true }).first().click()

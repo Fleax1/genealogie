@@ -85,7 +85,7 @@ test('vue famille : choisir, recentrer, ouvrir la fiche et revenir au même endr
   await page.goto(page.url())
   await tab(page, 'Personnes').click()
   await page.getByRole('main').getByRole('link', { name: /Zoé Gabarit/ }).click()
-  await page.getByRole('link', { name: 'Voir sa famille en arbre' }).click()
+  await page.getByRole('link', { name: 'Sa famille' }).click()
   await expect(title(page)).toHaveText('Vue famille de Zoé Gabarit')
 })
 

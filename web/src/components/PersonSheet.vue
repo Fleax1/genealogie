@@ -1,20 +1,29 @@
 <script setup lang="ts">
 import { useToast } from '@nuxt/ui/composables'
 import { computed, provide, reactive, ref, useTemplateRef, watch } from 'vue'
+import { RouterLink } from 'vue-router'
+import { concerns } from '../../../core/checks.ts'
 import { formatDate } from '../../../core/date-format.ts'
+import { concernsPair } from '../../../core/duplicates.ts'
+import { citedActs, lifeLine } from '../../../core/life-line.ts'
 import type { Attachments, Media, PersonDetails } from '../../../core/person-details.ts'
-import { FIELD_LABELS } from '../../../core/missing.ts'
+import { FIELD_LABELS, isSought, MISSING_FIELDS } from '../../../core/missing.ts'
 import { PERIOD_FIELDS } from '../../../core/periods.ts'
 import { GALLERY, mediaKey } from '../media-viewer.ts'
-import { useMissing } from '../missing.ts'
+import { useChecks } from '../checks.ts'
+import { useDuplicates } from '../duplicates.ts'
+import { shownFields, useMissing } from '../missing.ts'
 import { contributedEvent } from '../../../core/contribution.ts'
-import { canModify, canPropose } from '../../../core/sharing.ts'
+import type { RelativeTarget } from '../../../core/relative-choices.ts'
+import { canModify, canPropose, seesActs } from '../../../core/sharing.ts'
 import { proposalsAbout } from '../../../core/drafts.ts'
 import { useDrawnTree } from '../drafts.ts'
 import { useEditing, type ContributionTarget, type EditTarget } from '../editing.ts'
+import { relativesOf } from '../../../core/compact.ts'
 import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
 import { messageOf, useTrees } from '../trees.ts'
 import AttachmentList from './AttachmentList.vue'
+import ChildBirth from './ChildBirth.vue'
 import CitationsEditor, { type CitationsTarget } from './CitationsEditor.vue'
 import ContributionEditor from './ContributionEditor.vue'
 import EventItem from './EventItem.vue'
@@ -30,9 +39,10 @@ import PersonPhotos from './PersonPhotos.vue'
 import PersonLinks from './PersonLinks.vue'
 import PersonLink from './PersonLink.vue'
 import RecordEditor from './RecordEditor.vue'
+import SectionTabs from './SectionTabs.vue'
 
 /** Contenu d'une fiche. La famille vient de l'arbre déjà chargé ; le reste arrive juste après. */
-const props = defineProps<{ tree: LoadedTree; personId: number }>()
+const props = defineProps<{ tree: LoadedTree; personId: number; /** Raccourcis vers les parties, sur une page qui ne montre qu'elle. */ hasTabs?: boolean }>()
 /** Ce qui est proposé sur elle. */
 const { tree: drawnTree, draft, count } = useDrawnTree(() => props.tree.treeId)
 const drawn = computed(() => drawnTree.value ?? props.tree)
@@ -45,10 +55,20 @@ const mayModify = computed(() => trees.value.some(({ id, access }) => id === pro
 /** Un proche propose, avec les mêmes boutons : rien n'est écrit dans la fiche. */
 const mayPropose = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && canPropose(access)))
 
-const { periodsOf } = useMissing(() => props.tree.treeId)
+const { periodsOf, statusesOf } = useMissing(() => props.tree.treeId)
 const periods = computed(() => {
   const found = periodsOf.value?.(props.personId) ?? {}
   return PERIOD_FIELDS.flatMap((field) => (found[field] ? [{ field, period: found[field] }] : []))
+})
+
+// Ce qui reste à faire sur elle. Chaque liste a son composant ; ici, seulement leur nombre.
+const { split: checks } = useChecks(() => props.tree.treeId)
+const { all: duplicates } = useDuplicates(() => props.tree.treeId)
+const isThisOne = (id: number) => id === props.personId
+const toDo = computed(() => {
+  const statuses = statusesOf.value?.(props.personId)
+  const gaps = statuses ? MISSING_FIELDS.filter((field) => shownFields.value.includes(field) && isSought(statuses[field].state)).length : 0
+  return gaps + (checks.value?.open.filter((one) => concerns(one, isThisOne)).length ?? 0) + (duplicates.value?.open.filter((one) => concernsPair(one, isThisOne)).length ?? 0)
 })
 
 const isBranch = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && access.branch !== undefined))
@@ -60,6 +80,25 @@ const partnersOf = (familyId: number | undefined) =>
 const names = computed(
   () => details.value?.names.filter((name, position) => position > 0 || name.nickname || name.label || size(name) > 0) ?? [],
 )
+const steps = computed(() => (details.value ? lifeLine(props.tree, props.personId, details.value.events) : []))
+/** Sans les personnes vivantes, ou dans une seule branche, la page d'un acte est fermée. */
+const maySeeActs = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && seesActs(access)))
+const acts = computed(() => (details.value ? citedActs(details.value) : []))
+/** Ceux de la fiche entière sont déjà montrés avec ses notes. */
+const eventActs = computed(() => acts.value.filter(({ uses }) => uses.some((use) => use !== 'Fiche entière')))
+const relativeCount = computed(() => {
+  const { parents, unions, siblings, halfSiblings } = relativesOf(props.tree, props.personId)
+  return new Set([...parents.flatMap(({ people }) => people), ...unions.flatMap(({ partners, children }) => [...partners, ...children]), ...siblings, ...halfSiblings].map(({ id }) => id)).size
+})
+const hasPhotos = computed(() => photos.value.length > 0 || (person.value !== undefined && mayModify.value))
+const hasActs = computed(() => acts.value.length > 0 || hasAbout.value || (details.value?.unions.length ?? 0) > 0 || person.value !== undefined)
+const tabs = computed(() => [
+  { id: 'vie', label: 'Vie' },
+  { id: 'famille', label: 'Famille', count: relativeCount.value },
+  ...(hasPhotos.value ? [{ id: 'photos', label: 'Photos', count: photos.value.length }] : []),
+  ...(hasActs.value ? [{ id: 'actes', label: 'Actes', count: acts.value.length }] : []),
+  ...(toDo.value > 0 || periods.value.length > 0 ? [{ id: 'recherche', label: 'À chercher', count: toDo.value }] : []),
+])
 const isHidden = computed(() => props.tree.personOf.get(props.personId)?.isHidden)
 const size = ({ notes, citations, media }: Attachments) => notes.length + citations.length + media.length
 const isPhoto = ({ kind, state }: Media) => kind === 'image' && state === 'stored'
@@ -86,25 +125,28 @@ function editEvent({ familyId, at }: PersonDetails['events'][number]) {
   } else if (record && at !== undefined) target.value = { kind: 'event', record, at, input }
 }
 /** Demandé avant l'arrivée des détails : le formulaire s'ouvre dès qu'ils sont là. */
-const isAwaited = ref(false)
+let awaited: (() => void) | undefined
 const editIdentity = () => {
-  isAwaited.value = !person.value
-  if (!person.value) return
+  if (!person.value) return void (awaited = editIdentity)
   if (mayPropose.value) {
     const { names: [main], sex } = person.value
     contribution.value = { kind: 'new', title: 'Proposer un nom', content: { kind: 'identity', person: { id: props.personId }, given: main?.given ?? '', surname: main?.surname ?? '', nickname: main?.nickname ?? '', sex } }
   } else target.value = { kind: 'identity', record: person.value }
 }
 watch(person, () => {
-  if (isAwaited.value) editIdentity()
+  if (!person.value) return
+  const open = awaited
+  awaited = undefined
+  open?.()
 })
 const editNotes = () => {
+  if (!person.value) return void (awaited = editNotes)
   if (mayPropose.value) contribution.value = { kind: 'new', title: 'Proposer une note', content: { kind: 'note', person: { id: props.personId }, text: '' } }
-  else if (person.value) target.value = { kind: 'notes', record: person.value }
+  else target.value = { kind: 'notes', record: person.value }
 }
 const addEvent = () => {
   const records = details.value?.editable
-  if (!records) return
+  if (!records) return void (awaited = addEvent)
   if (mayPropose.value) contribution.value = { kind: 'new-event', personId: props.personId, records }
   else target.value = { kind: 'new-event', records }
 }
@@ -129,7 +171,8 @@ async function prefer({ familyId, at }: PersonDetails['events'][number]) {
   }
 }
 const gallery = useTemplateRef('gallery')
-defineExpose({ editIdentity, addPhoto: () => gallery.value?.add() })
+const family = useTemplateRef('family')
+defineExpose({ editIdentity, addEvent, editNotes, addPhoto: () => gallery.value?.add(), addRelative: (one: RelativeTarget) => family.value?.add(one) })
 
 const broken = reactive(new Set<string>())
 function imagesOf(one: PersonDetails): Media[] {
@@ -157,105 +200,132 @@ watch([() => props.tree, () => props.personId], () => {
   shown.value = undefined
 })
 watch(() => props.personId, () => {
-  isAwaited.value = false
+  awaited = undefined
   target.value = contribution.value = sources.value = reviewing.value = undefined
 })
 </script>
 
 <template>
-  <div class="space-y-10">
+  <div class="space-y-6">
+    <SectionTabs v-if="hasTabs" label="Parties de la fiche" :tabs="tabs" class="lg:hidden" />
     <DraftNotice v-if="count > 0" :proposals="waiting" @review="reviewing = personId" />
-    <PersonFamily :tree="tree" :drawn="drawn" :person-id="personId" :can-modify="mayModify" :can-propose="mayPropose" @review="reviewing = $event" />
     <DraftDialog v-if="count > 0" v-model:person-id="reviewing" :tree="tree" :drawn="drawn" :draft="draft" />
 
-    <PersonLinks :tree-id="tree.treeId" :person-id="personId" />
-    <PersonDuplicates :tree="tree" :person-id="personId" />
-    <PersonChecks :tree="tree" :person-id="personId" />
-    <PersonGaps :tree="tree" :person-id="personId" />
-
-    <section v-if="periods.length > 0" aria-label="Périodes probables">
-      <h3 class="text-lg font-semibold text-highlighted">Périodes probables</h3>
-      <p class="mb-4 text-sm text-muted">Quand chercher, d’après les dates de ses proches et de ses propres actes.</p>
-      <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <li v-for="{ field, period } in periods" :key="field" class="rounded-lg border border-default p-4">
-          <h4 class="mb-1 text-sm text-muted">{{ FIELD_LABELS[field] }}</h4>
-          <PeriodClues :tree="tree" :period="period" />
-        </li>
-      </ul>
-    </section>
-
-    <div class="min-w-0 space-y-8">
-      <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]" />
-      <div v-else-if="!details" class="appear-late space-y-4" aria-label="Chargement des détails" role="status">
-        <USkeleton v-for="width in ['w-1/2', 'w-2/3', 'w-1/3']" :key="width" class="h-5" :class="width" />
-      </div>
-      <template v-else>
-        <p v-if="isHidden" class="flex max-w-prose gap-3 rounded-lg bg-elevated px-4 py-3 text-sm text-toned">
-          <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Cette personne est présumée vivante. Le propriétaire de l’arbre a choisi de ne pas montrer ses informations.
-        </p>
-        <p v-else-if="details.isPartial" class="flex max-w-prose gap-3 rounded-lg bg-elevated px-4 py-3 text-sm text-toned">
-          <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Certaines informations ne sont pas montrées, parce qu’elles concernent aussi une personne {{ isBranch ? 'en dehors de la branche partagée, ou une personne vivante masquée' : 'vivante' }}.
-        </p>
-        <p v-else-if="isEmpty" class="text-muted">Cette fiche ne contient aucune autre information.</p>
-
-        <PersonPhotos v-if="photos.length > 0 || (person && mayModify)" ref="gallery" :tree="tree" :person-id="personId" :details="details" :photos="photos" :record="mayModify ? person : undefined" />
-
-        <section v-if="names.length > 0" aria-label="Noms" class="space-y-3">
-          <div v-for="(name, position) in names" :key="position" class="space-y-2">
-            <p class="text-default">
-              <span class="text-muted">{{ name.label ?? 'Nom' }} : </span>{{ name.text }}<span v-if="name.nickname">, dit « {{ name.nickname }} »</span>
+    <!-- Une colonne sur téléphone, dans l'ordre des raccourcis. Deux sur ordinateur : sa vie, puis ses proches. -->
+    <div class="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-x-12">
+      <div class="contents lg:block lg:space-y-10">
+        <section id="vie" aria-labelledby="life-title" class="order-1 min-w-0 space-y-6">
+          <div class="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h3 id="life-title" class="text-lg font-semibold text-highlighted">Sa vie</h3>
+            <UButton v-if="person" color="neutral" variant="ghost" icon="i-lucide-plus" class="-mr-2.5" @click="addEvent">{{ mayPropose ? 'Proposer un événement' : 'Ajouter un événement' }}</UButton>
+          </div>
+          <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]" />
+          <div v-else-if="!details" class="appear-late space-y-4" aria-label="Chargement des détails" role="status">
+            <USkeleton v-for="width in ['w-1/2', 'w-2/3', 'w-1/3']" :key="width" class="h-5" :class="width" />
+          </div>
+          <template v-else>
+            <p v-if="isHidden" class="flex max-w-prose gap-3 rounded-lg bg-elevated px-4 py-3 text-sm text-toned">
+              <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Cette personne est présumée vivante. Le propriétaire de l’arbre a choisi de ne pas montrer ses informations.
             </p>
-            <AttachmentList :tree-id="tree.treeId" :content="name" />
-          </div>
+            <p v-else-if="details.isPartial" class="flex max-w-prose gap-3 rounded-lg bg-elevated px-4 py-3 text-sm text-toned">
+              <UIcon name="i-lucide-eye-off" class="mt-0.5 size-4 shrink-0" /> Certaines informations ne sont pas montrées, parce qu’elles concernent aussi une personne {{ isBranch ? 'en dehors de la branche partagée, ou une personne vivante masquée' : 'vivante' }}.
+            </p>
+            <p v-else-if="isEmpty" class="text-muted">Cette fiche ne contient aucune autre information.</p>
+            <p v-else-if="steps.length === 0" class="text-muted">Aucun événement connu.</p>
+
+            <ol v-if="steps.length > 0">
+              <template v-for="(step, position) in steps" :key="position">
+                <EventItem v-if="step.kind === 'event'" :tree="tree" :event="step.event" :partner-ids="partnersOf(step.event.familyId)" :can-edit="mayPropose ? inputOf(step.event) !== undefined : step.event.at !== undefined" :can-cite="mayModify && inputOf(step.event) !== undefined" :is-proposal="mayPropose" @edit="editEvent(step.event)" @cite="citeEvent(step.event)" @prefer="prefer(step.event)" />
+                <ChildBirth v-else :tree="tree" :step="step" />
+              </template>
+            </ol>
+
+            <section v-if="names.length > 0" aria-label="Noms" class="space-y-3">
+              <div v-for="(name, position) in names" :key="position" class="space-y-2">
+                <p class="text-default">
+                  <span class="text-muted">{{ name.label ?? 'Nom' }} : </span>{{ name.text }}<span v-if="name.nickname">, dit « {{ name.nickname }} »</span>
+                </p>
+                <AttachmentList :tree-id="tree.treeId" :content="name" />
+              </div>
+            </section>
+          </template>
         </section>
 
-        <section v-if="details.events.length > 0 || person">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h3 class="text-lg font-semibold text-highlighted">Événements</h3>
-            <UButton v-if="person" color="neutral" variant="subtle" icon="i-lucide-plus" @click="addEvent">{{ mayPropose ? 'Proposer un événement' : 'Ajouter un événement' }}</UButton>
-          </div>
-          <ol>
-            <EventItem v-for="(event, position) in details.events" :key="position" :tree="tree" :event="event" :partner-ids="partnersOf(event.familyId)" :can-edit="mayPropose ? inputOf(event) !== undefined : event.at !== undefined" :can-cite="mayModify && inputOf(event) !== undefined" :is-proposal="mayPropose" @edit="editEvent(event)" @cite="citeEvent(event)" @prefer="prefer(event)" />
-          </ol>
-        </section>
-
-        <section v-for="union in details.unions" :key="union.familyId">
-          <h3 class="mb-3 text-lg font-semibold text-highlighted">
-            Union<template v-for="id in partnersOf(union.familyId)" :key="id"> avec <PersonLink :tree="tree" :person-id="id" /></template>
-          </h3>
-          <AttachmentList :tree-id="tree.treeId" :content="union" />
-        </section>
-
-        <section v-if="details.associates.length + details.appearances.length > 0">
-          <h3 class="mb-3 text-lg font-semibold text-highlighted">Autres personnes liées</h3>
-          <ul class="space-y-1.5 text-default">
-            <li v-for="(associate, position) in details.associates" :key="position">
-              <span class="text-muted">{{ associate.role }} : </span>
-              <PersonLink v-if="associate.personId !== undefined" :tree="tree" :person-id="associate.personId" />
-              <span v-if="associate.name"> {{ associate.name }}</span>
-            </li>
-            <li v-for="(appearance, position) in details.appearances" :key="`c${position}`">
-              Citation dans la fiche de
-              <template v-for="(id, rank) in appearance.personIds" :key="id"><template v-if="rank > 0"> et </template><PersonLink :tree="tree" :person-id="id" /></template>
-              <span class="text-muted">
-                ({{ appearance.role.toLowerCase() }}<template v-if="appearance.event">, {{ appearance.event.toLowerCase() }}</template><template v-if="appearance.date">, {{ formatDate(appearance.date) }}</template>)
-              </span>
-            </li>
-          </ul>
-        </section>
-
-        <section v-if="hasAbout || person">
-          <div class="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h3 class="text-lg font-semibold text-highlighted">Notes et sources</h3>
-            <UButton v-if="person && mayPropose" color="neutral" variant="subtle" icon="i-lucide-plus" @click="editNotes">Proposer une note</UButton>
-            <div v-else-if="person" class="flex flex-wrap gap-2">
-              <UButton color="neutral" variant="subtle" :icon="person.notes.length > 0 ? 'i-lucide-pencil' : 'i-lucide-plus'" @click="editNotes">{{ person.notes.length > 0 ? 'Modifier les notes' : 'Ajouter une note' }}</UButton>
-              <UButton color="neutral" variant="subtle" icon="i-lucide-book-open-text" @click="citePerson">{{ person.citations.length > 0 ? 'Modifier les sources' : 'Citer un acte' }}</UButton>
+        <section v-if="details && hasActs" id="actes" aria-labelledby="acts-title" class="order-4 min-w-0 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <h3 id="acts-title" class="text-lg font-semibold text-highlighted">Actes et notes</h3>
+            <UButton v-if="person && mayPropose" color="neutral" variant="ghost" icon="i-lucide-plus" class="-mr-2.5" @click="editNotes">Proposer une note</UButton>
+            <div v-else-if="person" class="-mx-2.5 flex flex-wrap">
+              <UButton color="neutral" variant="ghost" :icon="person.notes.length > 0 ? 'i-lucide-pencil' : 'i-lucide-plus'" @click="editNotes">{{ person.notes.length > 0 ? 'Modifier les notes' : 'Ajouter une note' }}</UButton>
+              <UButton color="neutral" variant="ghost" icon="i-lucide-book-open-text" @click="citePerson">{{ person.citations.length > 0 ? 'Modifier les sources' : 'Citer un acte' }}</UButton>
             </div>
           </div>
+          <ul v-if="eventActs.length > 0" aria-label="Actes cités" class="space-y-2">
+            <li v-for="act in eventActs" :key="act.actId ?? act.title">
+              <component
+                :is="act.actId !== undefined && maySeeActs ? RouterLink : 'div'" v-bind="act.actId !== undefined && maySeeActs ? { to: { name: 'act', params: { treeId: tree.treeId, actId: act.actId } } } : {}"
+                class="group flex items-center gap-3 rounded-lg px-3 py-2.5 ring ring-default focus-visible:outline-2 focus-visible:outline-primary" :class="act.actId !== undefined && maySeeActs && 'hover:ring-primary'"
+              >
+                <UIcon name="i-lucide-file-text" class="size-5 shrink-0 text-muted" />
+                <span class="min-w-0 flex-1">
+                  <span class="block font-medium break-words text-highlighted">{{ act.uses.join(', ') }}</span>
+                  <span class="block text-sm break-words text-muted">{{ [act.title, ...act.pages].join(', ') }}</span>
+                </span>
+                <UIcon v-if="act.actId !== undefined && maySeeActs" name="i-lucide-chevron-right" class="size-4 shrink-0 text-dimmed" />
+              </component>
+            </li>
+          </ul>
           <AttachmentList v-if="about" :tree-id="tree.treeId" :content="about" />
+          <section v-for="union in details.unions" :key="union.familyId">
+            <h4 class="mb-2 font-semibold text-highlighted">
+              Union<template v-for="id in partnersOf(union.familyId)" :key="id"> avec <PersonLink :tree="tree" :person-id="id" /></template>
+            </h4>
+            <AttachmentList :tree-id="tree.treeId" :content="union" />
+          </section>
         </section>
-      </template>
+      </div>
+
+      <div class="contents lg:block lg:space-y-10">
+        <div id="famille" class="order-2 min-w-0 space-y-8">
+          <PersonFamily ref="family" :tree="tree" :drawn="drawn" :person-id="personId" :can-modify="mayModify" :can-propose="mayPropose" @review="reviewing = $event" />
+          <section v-if="details && details.associates.length + details.appearances.length > 0">
+            <h3 class="mb-3 text-lg font-semibold text-highlighted">Autres personnes liées</h3>
+            <ul class="space-y-1.5 text-default">
+              <li v-for="(associate, position) in details.associates" :key="position">
+                <span class="text-muted">{{ associate.role }} : </span>
+                <PersonLink v-if="associate.personId !== undefined" :tree="tree" :person-id="associate.personId" />
+                <span v-if="associate.name"> {{ associate.name }}</span>
+              </li>
+              <li v-for="(appearance, position) in details.appearances" :key="`c${position}`">
+                Citation dans la fiche de
+                <template v-for="(id, rank) in appearance.personIds" :key="id"><template v-if="rank > 0"> et </template><PersonLink :tree="tree" :person-id="id" /></template>
+                <span class="text-muted">
+                  ({{ appearance.role.toLowerCase() }}<template v-if="appearance.event">, {{ appearance.event.toLowerCase() }}</template><template v-if="appearance.date">, {{ formatDate(appearance.date) }}</template>)
+                </span>
+              </li>
+            </ul>
+          </section>
+          <PersonLinks :tree-id="tree.treeId" :person-id="personId" />
+        </div>
+
+        <PersonPhotos v-if="details && hasPhotos" id="photos" ref="gallery" class="order-3 min-w-0" :tree="tree" :person-id="personId" :details="details" :photos="photos" :record="mayModify ? person : undefined" />
+
+        <div id="recherche" class="order-5 min-w-0 space-y-8 empty:hidden">
+          <PersonDuplicates :tree="tree" :person-id="personId" />
+          <PersonChecks :tree="tree" :person-id="personId" />
+          <PersonGaps :tree="tree" :person-id="personId" />
+          <section v-if="periods.length > 0" aria-label="Périodes probables">
+            <h3 class="text-lg font-semibold text-highlighted">Périodes probables</h3>
+            <p class="mb-4 text-sm text-muted">Quand chercher, d’après les dates de ses proches et de ses propres actes.</p>
+            <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-1">
+              <li v-for="{ field, period } in periods" :key="field" class="rounded-lg border border-default p-4">
+                <h4 class="mb-1 text-sm text-muted">{{ FIELD_LABELS[field] }}</h4>
+                <PeriodClues :tree="tree" :period="period" />
+              </li>
+            </ul>
+          </section>
+        </div>
+      </div>
     </div>
     <ContributionEditor v-if="mayPropose" v-model:target="contribution" :tree="tree" />
     <template v-if="mayModify">

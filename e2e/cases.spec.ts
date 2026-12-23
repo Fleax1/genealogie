@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
 import { openProposal, prepare } from './claude-tree.ts'
-import { chooseFile, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -184,7 +184,7 @@ test('50 000 individus : une énigme s’ouvre dans les temps', async ({ page })
   await screens.getByRole('link', { name: 'Personnes' }).click()
   await expect(page.getByText(/^50.000 personnes$/)).toBeVisible()
   await page.getByRole('main').locator('a[href*="/personnes/"]').first().click()
-  await page.getByRole('link', { name: 'Énigme', exact: true }).click()
+  await onSheet(page, 'Énigme')
   await editor(page).getByLabel('Question').fill('D’où vient cette personne ?')
   const start = Date.now()
   await saveEditor(page)

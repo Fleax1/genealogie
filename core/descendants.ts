@@ -30,7 +30,7 @@ export interface Descent {
 }
 
 /** Repère de classement, pas une date exacte : premier jour de la date écrite, sans la marge des dates approchées. */
-function momentOf(event: CompactEvent | undefined): number | undefined {
+export function momentOf(event: Pick<CompactEvent, 'date'> | undefined): number | undefined {
   const date = event?.date === undefined ? null : parseDate(event.date)
   return date ? calendarSpan(date.start.calendar, date.start.year, date.start.month, date.start.day)?.[0] : undefined
 }

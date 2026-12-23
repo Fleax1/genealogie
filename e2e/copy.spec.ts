@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import type { TreeSummary } from '../core/trees.ts'
 import { file, person } from '../tests/support/family.ts'
-import { chooseFile, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -41,7 +41,7 @@ async function openTrees(page: Page, label: string, content?: string): Promise<s
   await chooseFile(page, first)
   await page.getByRole('button', { name: /Luc Témoin/ }).click()
   await page.getByRole('region', { name: /Individu racine/ }).getByRole('link', { name: 'Luc Témoin' }).click()
-  await page.getByRole('link', { name: 'Copier vers un autre arbre…' }).click()
+  await onSheet(page, 'Copier vers un autre arbre')
   await expect(page.getByRole('heading', { level: 1, name: 'Copier Luc Témoin vers un autre arbre' })).toBeVisible()
   return other
 }

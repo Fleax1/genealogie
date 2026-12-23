@@ -8,6 +8,8 @@ import { lifePath } from '../../../core/map-events.ts'
 import { orderPair, pairOf } from '../../../core/duplicates.ts'
 import { displayName } from '../../../core/names.ts'
 import { canEdit, canModify, canPropose, isOwner } from '../../../core/sharing.ts'
+import { relativeActions, type ActionGroup, type MenuAction } from '../actions.ts'
+import ActionMenu from '../components/ActionMenu.vue'
 import DeletePerson from '../components/DeletePerson.vue'
 import MissingTree from '../components/MissingTree.vue'
 import OtherTreePicker from '../components/OtherTreePicker.vue'
@@ -53,6 +55,47 @@ const hasPlaces = computed(() => tree.value && lifePath(tree.value, personId.val
 /** Un autre arbre à soi, même vide, peut recevoir une copie. */
 const mayCopy = computed(() => summary.value && isOwner(summary.value.access) && trees.value.some((one) => one.id !== treeId && isOwner(one.access)))
 const isRoot = computed(() => summary.value?.root?.id === personId.value)
+
+const treeParams = { treeId }
+const here = computed(() => ({ treeId, personId: personId.value }))
+const about = computed(() => ({ personne: personId.value }))
+const only = (isShown: unknown, action: MenuAction) => (isShown ? [action] : [])
+/** Tout ce qu'une fiche permet, sauf ce qui a déjà son bouton. */
+const actions = computed<ActionGroup[]>(() => {
+  const [one, access] = [person.value, summary.value?.access]
+  if (!tree.value || !one || !access) return []
+  const isShown = !one.isHidden
+  return [
+    { title: 'Voir', actions: [
+      ...only(hasChildren(tree.value, one.id), { label: 'Sa descendance', icon: 'i-lucide-list-tree', to: { name: 'descent', params: here.value } }),
+      { label: 'Lien avec une autre personne', icon: 'i-lucide-waypoints', to: { name: 'link', params: here.value } },
+      ...only(hasPlaces.value, { label: 'Voir sur la carte', icon: 'i-lucide-map', to: { name: 'map', params: treeParams, query: about.value } }),
+      ...only(access.canDownload && isShown, { label: 'Imprimer', icon: 'i-lucide-printer', to: { name: 'print', params: treeParams, query: { document: 'fiche', ...about.value } } }),
+    ] },
+    { title: 'Compléter', actions: [
+      ...only(mayPropose.value, { label: 'Proposer un nom', icon: 'i-lucide-pencil', onSelect: () => sheet.value?.editIdentity() }),
+      ...only(mayModify.value, { label: 'Modifier le nom', icon: 'i-lucide-pencil', onSelect: () => sheet.value?.editIdentity() }),
+      ...only(isOwner(access), { label: 'Énigme', icon: 'i-lucide-puzzle', to: { name: 'cases', params: treeParams, query: about.value } }),
+      ...only(others.value.length > 0 && isShown, { label: 'Relier à un autre arbre', icon: 'i-lucide-link-2', onSelect: () => (isLinking.value = true) }),
+      ...only(mayCopy.value, { label: 'Copier vers un autre arbre', icon: 'i-lucide-copy-plus', to: { name: 'copy', params: here.value } }),
+    ] },
+    { title: 'Gérer', actions: [
+      ...only(mayModify.value, { label: 'Historique', icon: 'i-lucide-history', to: { name: 'history', params: treeParams, query: about.value } }),
+      ...only(!isRoot.value && isShown && canEdit(access), { label: 'Définir comme racine', icon: 'i-lucide-flag', onSelect: () => void chooseRoot({ id: one.id }) }),
+      ...only(mayModify.value && tree.value.people.length > 1 && isShown, { label: 'Fusionner avec une autre fiche', icon: 'i-lucide-merge', onSelect: () => (isMerging.value = true) }),
+      ...only(mayModify.value, { label: 'Supprimer la fiche', icon: 'i-lucide-trash-2', isDanger: true, onSelect: () => (isDeleting.value = true) }),
+    ] },
+  ]
+})
+const additions = computed<ActionGroup[]>(() => [
+  { title: 'Un proche', actions: relativeActions(personId.value, (target) => sheet.value?.addRelative(target)) },
+  { title: 'Sur sa fiche', actions: [
+    { label: 'Événement', icon: 'i-lucide-calendar-plus', onSelect: () => sheet.value?.addEvent() },
+    ...only(mayModify.value, { label: 'Photo', icon: 'i-lucide-image-plus', isImmediate: true, onSelect: () => sheet.value?.addPhoto() }),
+    ...only(mayModify.value, { label: 'Acte', icon: 'i-lucide-file-plus-2', to: { name: 'act-entry', params: treeParams, query: about.value } }),
+    { label: 'Note', icon: 'i-lucide-notebook-pen', onSelect: () => sheet.value?.editNotes() },
+  ] },
+])
 
 /** Écran d'où l'on vient, quand c'est une autre fiche ou la liste de cet arbre. */
 const previous = computed(() => {
@@ -100,45 +143,45 @@ watchEffect(() => {
 
 <template>
   <MissingTree v-if="!summary" />
-  <UContainer v-else as="main" class="flex-1 space-y-8 py-8 sm:py-10">
-    <UButton v-if="previous" color="neutral" variant="subtle" icon="i-lucide-arrow-left" @click="router.back()">{{ previous }}</UButton>
+  <UContainer v-else as="main" class="flex-1 space-y-5 pt-3 pb-10 sm:py-6">
+    <UButton v-if="previous" class="-ml-2.5" color="neutral" variant="ghost" icon="i-lucide-arrow-left" @click="router.back()">{{ previous }}</UButton>
     <UAlert v-if="error && !tree" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     <template v-else-if="tree && person">
       <header>
-        <div class="flex items-center gap-4 sm:gap-5">
-          <svg class="size-20 shrink-0 sm:size-24" viewBox="0 0 56 56" aria-hidden="true"><PersonDisc :person="person" :sex="person.sex" :cx="28" :cy="28" :r="28" /></svg>
+        <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between lg:gap-8">
           <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <h1 class="min-w-0 text-3xl font-semibold tracking-tight text-balance break-words text-highlighted sm:text-4xl">{{ displayName(person) }}</h1>
-              <UBadge v-if="isRoot" variant="subtle">Individu racine</UBadge>
+            <div class="flex items-center gap-4.5">
+              <component
+                :is="mayModify ? 'button' : 'div'" v-bind="mayModify ? { type: 'button', 'aria-label': 'Ajouter une photo', title: 'Ajouter une photo' } : {}"
+                class="relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary" :class="mayModify && 'cursor-pointer'" @click="mayModify && sheet?.addPhoto()"
+              >
+                <svg class="size-22 sm:size-24" viewBox="0 0 56 56" aria-hidden="true"><PersonDisc :person="person" :sex="person.sex" :cx="28" :cy="28" :r="28" /></svg>
+                <span v-if="mayModify" class="absolute -right-1 -bottom-1 grid size-8 place-items-center rounded-full bg-default text-highlighted shadow-md ring ring-default"><UIcon name="i-lucide-camera" class="size-4" /></span>
+              </component>
+              <div class="min-w-0">
+                <h1 class="text-[1.625rem] leading-tight font-bold tracking-tight text-balance break-words text-highlighted sm:text-3xl">{{ displayName(person) }}</h1>
+                <p v-if="person.life" class="mt-1 text-muted tabular-nums">{{ person.life }}</p>
+              </div>
             </div>
-            <p v-if="person.life" class="mt-1 text-lg text-muted tabular-nums">{{ person.life }}</p>
-            <p v-if="sosa" class="mt-1 font-medium text-primary tabular-nums">{{ sosa }}</p>
-            <p v-if="ancestors?.uncertain.has(personId)" class="mt-1 text-sm text-muted">{{ UNCERTAIN_FILIATION }}</p>
-            <RootLink v-if="summary.root && !isRoot" :tree="tree" :person-id="personId" :root-id="summary.root.id" />
+            <div class="mt-4 space-y-1">
+              <p v-if="isRoot" class="font-medium text-primary"><span>Individu racine</span><template v-if="sosa">, {{ sosa }}</template></p>
+              <RootLink v-else-if="summary.root" :tree="tree" :person-id="personId" :root-id="summary.root.id" :sosa="sosa" />
+              <p v-if="ancestors?.uncertain.has(personId)" class="text-sm text-muted">{{ UNCERTAIN_FILIATION }}</p>
+            </div>
           </div>
-        </div>
-        <div class="mt-4 flex flex-wrap gap-2">
-          <UButton icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Voir sa famille en arbre</UButton>
-          <UButton v-if="hasChildren(tree, personId)" color="neutral" variant="subtle" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId } }">Voir sa descendance</UButton>
-          <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
-          <UButton v-if="hasPlaces" color="neutral" variant="subtle" icon="i-lucide-map" :to="{ name: 'map', params: { treeId }, query: { personne: personId } }">Voir sur la carte</UButton>
-          <UButton v-if="summary.access.canDownload && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId }, query: { document: 'fiche', personne: personId } }">Imprimer</UButton>
-          <UButton v-if="mayPropose" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Proposer un nom</UButton>
-          <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
-          <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-image-plus" @click="sheet?.addPhoto()">Ajouter une photo</UButton>
-          <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId }, query: { personne: personId } }">Saisir un acte</UButton>
-          <UButton v-if="isOwner(summary.access)" color="neutral" variant="subtle" icon="i-lucide-puzzle" :to="{ name: 'cases', params: { treeId }, query: { personne: personId } }">Énigme</UButton>
-          <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
-          <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
-          <UButton v-if="mayModify && tree.people.length > 1 && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-merge" @click="isMerging = true">Fusionner avec…</UButton>
-          <UButton v-if="others.length > 0 && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-link-2" @click="isLinking = true">Relier à un autre arbre…</UButton>
-          <UButton v-if="mayCopy" color="neutral" variant="subtle" icon="i-lucide-copy-plus" :to="{ name: 'copy', params: { treeId, personId } }">Copier vers un autre arbre…</UButton>
-          <UButton v-if="mayModify" color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer la fiche</UButton>
+          <div class="flex shrink-0 gap-2 sm:w-md">
+            <UButton class="h-11.5 flex-1 justify-center rounded-xl text-[0.9375rem] font-semibold" icon="i-lucide-users-round" :to="{ name: 'family', params: { treeId, personId } }">Sa famille</UButton>
+            <ActionMenu v-if="mayModify || mayPropose" :title="mayPropose ? 'Proposer' : 'Ajouter'" :groups="additions">
+              <UButton class="h-11.5 flex-1 justify-center rounded-xl text-[0.9375rem] font-semibold" color="neutral" variant="outline" icon="i-lucide-plus">{{ mayPropose ? 'Proposer' : 'Ajouter' }}</UButton>
+            </ActionMenu>
+            <ActionMenu :title="displayName(person)" :groups="actions">
+              <UButton class="size-11.5 shrink-0 justify-center rounded-xl" color="neutral" variant="outline" icon="i-lucide-ellipsis" aria-label="Toutes les actions" />
+            </ActionMenu>
+          </div>
         </div>
         <UAlert v-if="kept && !kept.has(personId)" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-list-filter" description="Cette personne est hors du filtre « Ancêtres directs ». Sa fiche reste consultable." />
       </header>
-      <PersonSheet ref="sheet" :tree="tree" :person-id="personId" />
+      <PersonSheet ref="sheet" :tree="tree" :person-id="personId" has-tabs />
       <UModal v-if="mayModify" v-model:open="isMerging" title="Fusionner avec une autre fiche" description="Choisis la fiche qui parle de la même personne. Tu les compares avant de confirmer.">
         <template #body><PersonPicker :tree-id="treeId" :except="personId" @choose="compare" /></template>
       </UModal>
