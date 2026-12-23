@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CompactPerson } from './compact.ts'
-import { buildSearchIndex, lettersOf, listByName, searchPeople } from './search.ts'
+import { buildSearchIndex, lettersOf, listByName, searchIndexSteps, searchPeople } from './search.ts'
 
 const names: [string, string, Partial<CompactPerson>?][] = [
   ['Jean', 'Témoin'], ['Jeanne', 'Témoin'], ['Étienne', 'Lefèvre'], ['Anne', 'Lefebvre'], ['Zoé', 'Modèle', { otherNames: ['Zoé Lefèvre'] }],
@@ -70,5 +70,19 @@ describe('lettersOf', () => {
     const list = [['Zoé', 'Émond'], ['Anne', ''], ['Rose', 'Fictif'], ['Élise', 'Fictif'], ['Jean', 'Emile'], ['Luc', 'de Témoin']] as const
     const people = listByName(buildSearchIndex(list.map(([given, surname], id) => ({ id, given, surname }))))
     expect(lettersOf(people)).toEqual([{ letter: 'D', at: 0 }, { letter: 'E', at: 1 }, { letter: 'F', at: 3 }, { letter: '#', at: 5 }])
+  })
+})
+
+describe('index construit par étapes', () => {
+  it('rend la main après chaque personne et donne le même index', () => {
+    const steps = searchIndexSteps(people)
+    let count = 0
+    let step = steps.next()
+    while (!step.done) {
+      count++
+      step = steps.next()
+    }
+    expect(count).toBe(people.filter(({ isHidden }) => !isHidden).length)
+    expect(step.value).toEqual(index)
   })
 })

@@ -2,8 +2,9 @@ import { computed, onScopeDispose, shallowReactive, shallowRef, watch, type Shal
 import { indexTree, type Marks, type TreeIndex } from '../../core/compact.ts'
 import type { PlaceMark } from '../../core/gazetteer.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
-import { buildSearchIndex, type SearchIndex } from '../../core/search.ts'
+import { buildSearchIndex, searchIndexSteps, type SearchIndex } from '../../core/search.ts'
 import { api } from './api.ts'
+import { runInSlices } from './idle.ts'
 import { messageOf, useTrees } from './trees.ts'
 
 /** Arbre chargé dans le navigateur. Les écrans calculent dessus, sans aller-retour avec le serveur. */
@@ -58,7 +59,8 @@ async function read(treeId: number, version: string) {
     loaded.set(treeId, tree)
     errors.delete(treeId)
     for (const old of [...loaded.keys()].slice(0, -KEPT_TREES)) if (!pinned.has(old)) loaded.delete(old)
-    setTimeout(tree.searchIndex, 200)
+    // Par petites tranches : construit d'un bloc, l'index d'un grand arbre figeait la première fiche ouverte.
+    setTimeout(() => runInSlices(searchIndexSteps(compact.people), () => !searchIndex && loaded.get(treeId)?.version === version, (index) => (searchIndex ??= index)), 200)
   } catch (error) {
     errors.set(treeId, messageOf(error))
   }

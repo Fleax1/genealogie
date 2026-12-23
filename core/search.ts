@@ -38,9 +38,18 @@ const MIN_LOOSE_LENGTH = 3
 
 /** Une personne masquée n'est ni trouvée ni listée : elle n'apparaît qu'à sa place dans les arbres. */
 export function buildSearchIndex(everyone: readonly SearchablePerson[]): SearchIndex {
+  const steps = searchIndexSteps(everyone)
+  for (;;) {
+    const { done, value } = steps.next()
+    if (done) return value
+  }
+}
+
+/** Le même index, une personne à la fois : l'appelant peut rendre la main à l'écran entre deux. */
+export function* searchIndexSteps(everyone: readonly SearchablePerson[]): Generator<undefined, SearchIndex> {
   const people = everyone.filter(({ isHidden }) => !isHidden)
   const words = new Map<string, Word>()
-  const keys = people.map(({ given, surname, otherNames = [] }, rank) => {
+  const keyOf = ({ given, surname, otherNames = [] }: SearchablePerson, rank: number) => {
     const add = (text: string, sound: string) => {
       const known = words.get(text)
       if (!known) words.set(text, { text, sound: phoneticKey(sound), people: [rank] })
@@ -58,7 +67,12 @@ export function buildSearchIndex(everyone: readonly SearchablePerson[]): SearchI
     const [texts, sounds] = addAll(surname)
     if (texts.length > 1) add(texts.join(''), sounds.join(''))
     return `${texts.join(' ') || '\uffff'} ${searchKey(given)}`
-  })
+  }
+  const keys: string[] = []
+  for (const person of people) {
+    keys.push(keyOf(person, keys.length))
+    yield
+  }
   const sorted = Uint32Array.from(keys.keys()).sort((a, b) => (keys[a]! < keys[b]! ? -1 : keys[a]! > keys[b]! ? 1 : a - b))
   const order = new Uint32Array(people.length)
   sorted.forEach((rank, place) => {

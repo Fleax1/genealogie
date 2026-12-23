@@ -1249,6 +1249,7 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 
 ## Choix techniques
 
+- **Index de recherche par tranches** (lot 42) : `searchIndexSteps` rend la main à l'écran. Construit d'un bloc, il figeait environ 0,4 s la première fiche ouverte dans un arbre de 50 000 personnes.
 - **Fond et cadres** (lot 42) : `--page-ground` et `.page-card`, dans `web/src/main.css`. La taille des boutons sur téléphone est réglée une seule fois, dans `vite.config.ts`.
 - **Avancée des ancêtres** (lot 41) : `core/progress.ts` compte, par génération, les ancêtres connus et les places attendues. `lettersOf`, dans `core/search.ts`, donne les lettres de la liste.
 - **Menus d'actions** (lot 40) : `web/src/actions.ts` décrit une action, `ActionMenu.vue` la montre dans un panneau sur téléphone et un menu sur ordinateur. Une action qui ouvre le choix d'un fichier est immédiate (`isImmediate`), sinon Safari la refuse.
