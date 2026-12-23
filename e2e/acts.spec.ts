@@ -195,3 +195,72 @@ test('saisir un mariage avec les parents des deux époux', async ({ page }) => {
   await expect(main(page)).toContainText('Marc Inventée')
   await expect(main(page)).toContainText('Père de l’épouse : Marc Inventée')
 })
+
+/** Place de l'image dans sa zone : x et y en pixels, k pour le zoom. */
+const placeOf = async (page: Page) => {
+  const style = await page.getByRole('group', { name: 'Image de l’acte, à glisser et à zoomer' }).locator('> div').getAttribute('style')
+  const [x, y, k] = [...(style ?? '').matchAll(/-?[\d.]+(?=px|\))/g)].map(([value]) => Number(value))
+  return { x: x!, y: y!, k: k! }
+}
+
+test('lire un acte en le glissant, sans faire défiler', async ({ page, isMobile }) => {
+  await openTree(page, 'Lecture')
+  await page.getByRole('link', { name: 'Voir les actes' }).click()
+  await pick(page, 'Déposer des images', [await register(page, 'registre.png', 'Décès, 1850')])
+  await main(page).getByRole('link', { name: /registre/ }).click()
+  const zone = page.getByRole('group', { name: 'Image de l’acte, à glisser et à zoomer' })
+  await expect(zone.locator('img')).toHaveJSProperty('complete', true)
+  await zone.scrollIntoViewIfNeeded()
+  await expect.poll(async () => (await placeOf(page)).k).toBe(1)
+  const scrolled = () => page.evaluate('scrollY')
+  const before = await scrolled()
+  const box = (await zone.boundingBox())!
+  const [x, y] = [box.x + box.width / 2, Math.min(box.y + box.height / 2, page.viewportSize()!.height - 120)]
+
+  if (isMobile) {
+    const client = await page.context().newCDPSession(page)
+    const touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: [number, number][]) =>
+      client.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([left, top], id) => ({ x: left, y: top, id })) })
+    // Pincer agrandit, un doigt déplace ensuite dans tous les sens.
+    await touch('touchStart', [x - 25, y], [x + 25, y])
+    await touch('touchMove', [x - 50, y], [x + 50, y])
+    await touch('touchMove', [x - 75, y], [x + 75, y])
+    await touch('touchEnd')
+    await expect.poll(async () => (await placeOf(page)).k).toBeGreaterThan(1.8)
+    const start = await placeOf(page)
+    await touch('touchStart', [x, y])
+    await touch('touchMove', [x - 20, y - 30])
+    await touch('touchMove', [x - 60, y - 90])
+    await touch('touchEnd')
+    const moved = await placeOf(page)
+    expect(moved.x).toBeLessThan(start.x - 30)
+    expect(moved.y).toBeLessThan(start.y - 50)
+  } else {
+    await page.mouse.move(x, y)
+    await page.mouse.wheel(0, -400)
+    await expect.poll(async () => (await placeOf(page)).k).toBeGreaterThan(1.5)
+    const start = await placeOf(page)
+    await page.mouse.down()
+    await page.mouse.move(x - 40, y - 50)
+    await page.mouse.move(x - 100, y - 120)
+    await page.mouse.up()
+    const moved = await placeOf(page)
+    expect(moved.x).toBeCloseTo(start.x - 100, 0)
+    expect(moved.y).toBeCloseTo(start.y - 120, 0)
+    await zone.focus()
+    await page.keyboard.press('ArrowRight')
+    expect((await placeOf(page)).x).toBeLessThan(moved.x)
+  }
+  expect(await scrolled()).toBe(before)
+  await shot(page, 'lecture')
+
+  // L'image ne sort jamais de sa zone, et « Tout voir » la montre entière.
+  await page.getByRole('button', { name: 'Tout voir' }).click()
+  const picture = (await zone.locator('img').boundingBox())!
+  const frame = (await zone.boundingBox())!
+  expect(picture.y).toBeGreaterThanOrEqual(frame.y - 1)
+  expect(picture.y + picture.height).toBeLessThanOrEqual(frame.y + frame.height + 1)
+  await expect(page.getByRole('button', { name: 'Réduire' })).toBeDisabled()
+  await expectNoOverflow(page)
+  await shot(page, 'lecture-entiere')
+})

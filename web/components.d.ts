@@ -66,6 +66,7 @@ declare module 'vue' {
     NextActs: typeof import('./src/components/NextActs.vue')['default']
     NotesFields: typeof import('./src/components/NotesFields.vue')['default']
     NoteText: typeof import('./src/components/NoteText.vue')['default']
+    PanZoom: typeof import('./src/components/PanZoom.vue')['default']
     PdfPreview: typeof import('./src/components/PdfPreview.vue')['default']
     PedigreeSelect: typeof import('./src/components/PedigreeSelect.vue')['default']
     PeopleSlideover: typeof import('./src/components/PeopleSlideover.vue')['default']
@@ -148,5 +149,6 @@ declare module 'vue' {
     WheelMap: typeof import('./src/components/WheelMap.vue')['default']
     WhoField: typeof import('./src/components/WhoField.vue')['default']
     WithdrawModal: typeof import('./src/components/WithdrawModal.vue')['default']
+    ZoomButtons: typeof import('./src/components/ZoomButtons.vue')['default']
   }
 }

@@ -4,7 +4,7 @@ import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import { nextTick, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 /** Aperçu du PDF lui-même, page par page : ce qui est à l'écran est ce qui sera imprimé. */
-const props = defineProps<{ content: ArrayBuffer; /** Aussi grand que sur le papier, sur un écran ordinaire. */ isRealSize: boolean }>()
+const props = defineProps<{ content: ArrayBuffer; /** Aussi grand que sur le papier, sur un écran ordinaire. */ isRealSize: boolean; /** Agrandissement fait autour de l'aperçu : les pages se dessinent plus finement. */ sharpness?: number }>()
 const emit = defineEmits<{ pages: [count: number]; failed: [] }>()
 
 GlobalWorkerOptions.workerSrc = workerUrl
@@ -30,16 +30,25 @@ async function draw(canvas: HTMLCanvasElement, number: number, mine: number) {
   const page = await current.value?.getPage(number)
   if (!page || mine !== turn) return
   const base = page.getViewport({ scale: 1 })
-  const wanted = (canvas.clientWidth / base.width) * devicePixelRatio
+  const wanted = (canvas.clientWidth / base.width) * devicePixelRatio * (props.sharpness ?? 1)
   const viewport = page.getViewport({ scale: Math.min(wanted, Math.sqrt(MAX_PIXELS / (base.width * base.height))) })
-  delete canvas.dataset.drawn
-  canvas.width = Math.round(viewport.width)
-  canvas.height = Math.round(viewport.height)
+  const [width, height] = [Math.round(viewport.width), Math.round(viewport.height)]
+  // Une page déjà lisible le reste pendant qu'elle se redessine à part.
+  const target = canvas.dataset.drawn ? document.createElement('canvas') : canvas
+  target.width = width
+  target.height = height
   tasks.get(number)?.cancel()
-  const task = page.render({ canvas, viewport })
+  const task = page.render({ canvas: target, viewport })
   tasks.set(number, task)
   // Une page remplacée avant d'être finie n'est pas une panne.
-  await task.promise.then(() => (canvas.dataset.drawn = 'true'), () => {})
+  const isDone = await task.promise.then(() => true, () => false)
+  if (!isDone || mine !== turn) return
+  if (target !== canvas) {
+    canvas.width = width
+    canvas.height = height
+    canvas.getContext('2d')!.drawImage(target, 0, 0)
+  }
+  canvas.dataset.drawn = 'true'
 }
 /** Seules les pages proches de l'écran sont dessinées : un document peut en avoir deux cents. */
 async function show() {
@@ -81,7 +90,7 @@ watch(() => props.content, async (content) => {
     if (mine === opening) emit('failed')
   }
 }, { immediate: true })
-watch(() => props.isRealSize, show)
+watch(() => [props.isRealSize, props.sharpness], show)
 onUnmounted(() => {
   opening++
   turn++

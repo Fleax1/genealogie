@@ -114,6 +114,17 @@ test('lire l’acte que Claude joint avant de le valider', async ({ page }) => {
   await page.goto(`/arbres/${treeId}/actes`)
   await page.getByRole('link', { name: 'Baptême fictif de Pierre' }).first().click()
   await expect(page.getByRole('region', { name: 'Images de l’acte' }).getByRole('img')).toBeVisible()
+  // Le PDF se lit aussi sur la page de l'acte, et se redessine quand on l'agrandit.
+  const pdf = page.getByRole('region', { name: 'PDF de l’acte' })
+  await pdf.scrollIntoViewIfNeeded()
+  const sheet = pdf.locator('canvas[data-drawn]').first()
+  await expect(sheet).toBeVisible()
+  const width = await sheet.evaluate((canvas) => (canvas as unknown as { width: number }).width)
+  await pdf.getByRole('button', { name: 'Agrandir' }).click()
+  await expect(pdf).toContainText('150 %')
+  await expect.poll(() => sheet.evaluate((canvas) => (canvas as unknown as { width: number }).width)).toBeGreaterThan(width * 1.3)
+  await shot(page, 'acte-pdf')
+  await expectNoOverflow(page)
   await client.close()
 })
 

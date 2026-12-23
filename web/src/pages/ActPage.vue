@@ -10,6 +10,7 @@ import { useAct, useActs, type DraftImage } from '../acts.ts'
 import { mediaUrl } from '../api.ts'
 import ActFieldset from '../components/ActFieldset.vue'
 import ActImages from '../components/ActImages.vue'
+import ActPdf from '../components/ActPdf.vue'
 import ContributionEditor from '../components/ContributionEditor.vue'
 import ImageAdder from '../components/ImageAdder.vue'
 import MediaList from '../components/MediaList.vue'
@@ -36,7 +37,12 @@ const { saveAct } = useEditing(() => treeId)
 
 const isImage = ({ kind, state }: { kind: string; state: string }) => kind === 'image' && state === 'stored'
 const images = computed(() => act.value?.media.filter(isImage).map((one) => ({ url: mediaUrl(treeId, one), title: one.title, recordId: one.recordId })) ?? [])
-const documents = computed(() => act.value?.media.filter((one) => !isImage(one)) ?? [])
+const isPdf = ({ kind, state }: { kind: string; state: string }) => kind === 'pdf' && state === 'stored'
+const pdfs = computed(() => act.value?.media.filter(isPdf).map((one) => mediaUrl(treeId, one)) ?? [])
+const documents = computed(() => act.value?.media.filter((one) => !isImage(one) && !isPdf(one)) ?? [])
+/** Plusieurs lecteurs l'un sous l'autre ne suivent pas la page. */
+const readers = computed(() => pdfs.value.length + (images.value.length > 0 ? 1 : 0))
+const readerSize = computed(() => (readers.value === 1 ? 'h-[60vh] lg:sticky lg:top-32 lg:h-[calc(100dvh-10rem)]' : 'h-[60vh]'))
 const title = computed(() => act.value?.fields.title || 'Acte sans titre')
 const facts = computed(() => {
   if (!act.value) return []
@@ -106,8 +112,11 @@ const remove = () => run(async () => {
         </div>
       </header>
 
-      <div class="grid items-start gap-8" :class="images.length > 0 && 'lg:grid-cols-2'">
-        <ActImages v-if="images.length > 0" :images="images" class="h-[60vh] lg:sticky lg:top-32 lg:h-[calc(100dvh-10rem)]" />
+      <div class="grid items-start gap-8" :class="readers > 0 && 'lg:grid-cols-2'">
+        <div v-if="readers > 0" class="min-w-0 space-y-4" :class="readers === 1 && 'lg:self-stretch'">
+          <ActImages v-if="images.length > 0" :images="images" :class="readerSize" />
+          <ActPdf v-for="url in pdfs" :key="url" :url="url" :class="readerSize" />
+        </div>
         <div class="min-w-0 space-y-8">
           <section v-if="facts.length > 0 || act.fields.link" aria-labelledby="where-title">
             <h2 id="where-title" class="mb-2 text-lg font-semibold text-highlighted">Où se trouve l’acte</h2>
