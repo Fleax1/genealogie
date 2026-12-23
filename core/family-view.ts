@@ -1,4 +1,5 @@
 import { branchOf, parentageOf } from './ancestors.ts'
+import { childrenOf } from './birth-order.ts'
 import type { CompactFamily, TreeIndex } from './compact.ts'
 import { isDraftId, isDraftLink } from './drafts.ts'
 import { addUnions, BAR, Block, COUPLE_HALF, FAMILY_CARD, FAMILY_GAP, finish, HALF, topOf, UNION_Y, type DrawnUnion, type FoldedLayout } from './family-block.ts'
@@ -40,7 +41,7 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
       const others = family.partners.filter((one) => one !== id)
       const partner = others.find(isKept)
       const { child } = draw
-      const children = child ? family.children.filter((one) => isKept(one) && !draw.exclude?.has(one)).map((one) => ({ block: child(one), isDraft: isDraftLink(tree, family.id, one) })) : []
+      const children = child ? childrenOf(tree, family).filter((one) => isKept(one) && !draw.exclude?.has(one)).map((one) => ({ block: child(one), isDraft: isDraftLink(tree, family.id, one) })) : []
       // Un conjoint masqué par le filtre ne compte pas comme inconnu, et une union sans rien à montrer disparaît.
       if (partner === undefined && children.length === 0) return []
       return [{
@@ -124,9 +125,9 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
   /** Fratrie, vers l'extérieur, reliée au trait qui descend des parents. */
   function addSiblings(block: Block, id: number, x: number, level: number, side: 1 | -1, family: CompactFamily) {
     if (!options.hasCollaterals) return
-    const siblings = [...new Set(family.children)].filter((one) => one !== id && isKept(one))
+    const siblings = childrenOf(tree, family).filter((one) => one !== id && isKept(one))
     if (level > 0 && siblings.length > 0 && options.isFolded?.(id)) return block.fold(id, siblings.length, level, side)
-    // Posés du plus proche au plus éloigné : à gauche aussi, la fratrie se lit dans l'ordre du fichier.
+    // Posés du plus proche au plus éloigné : à gauche aussi, la fratrie se lit par ordre de naissance.
     for (const sibling of side === 1 ? siblings : siblings.toReversed()) {
       const place = block.edge(level, side) + side * (FAMILY_GAP + HALF)
       block.add(card(sibling, level, siblingLabel(level, sexOf(sibling)), place))

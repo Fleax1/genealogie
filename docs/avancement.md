@@ -1408,7 +1408,7 @@ Demandé par le propriétaire le 23 décembre 2026.
 
 - **Descendance** (lot 9) : `core/descendants.ts` est la seule règle pour les numéros, `core/descent-view.ts` place les cartes. `core/family-block.ts` contient la disposition commune avec la vue famille. Précisions choisies par défaut, là où le cahier des charges ne dit rien :
   - la personne de départ porte le numéro 1, et la numérotation des enfants continue d'une union à la suivante ;
-  - les enfants sont rangés par naissance, car les fichiers du propriétaire ne suivent pas toujours l'ordre que demande la norme. Sans date, un enfant reste derrière celui qu'il suit dans le fichier ;
+  - les enfants sont rangés par naissance, partout depuis la revue du code (`core/birth-order.ts`, seule règle : fiche, vue famille, descendance, PDF, réponses à Claude), car les fichiers du propriétaire ne suivent pas toujours l'ordre que demande la norme. Sans date, un enfant reste derrière celui qu'il suit dans le fichier ;
   - les unions sont rangées par date de mariage, sinon par première naissance ;
   - une adoption, ou une autre filiation possible, est montrée en pointillé, sans numéro ni descendance, comme pour les numéros Sosa. Cette personne compte quand même parmi les descendants ;
   - le filtre ne change pas les numéros ;
@@ -1733,7 +1733,6 @@ Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchai
 - Copie : comparer deux fiches reliées et reprendre une information de l'une dans l'autre ; copier les GIF (lot 37).
 - Autres arbres : relier d'un coup toutes les paires probables, montrer les liens dans l'historique, les donner à Claude (lot 36).
 - Livre : les pages des actes en PDF, un titre et un mot gardés sur le serveur, une couverture avec une photo choisie, et les fonds perdus d'un imprimeur (lot 34).
-- Construire l'index de recherche par tranches, avec `web/src/idle.ts` : sur 50 000 individus, il fige l'écran environ 0,3 s peu après le chargement, et fait parfois échouer la mesure de vitesse des fiches (constaté au lot 33).
 - Incohérences : signaler en option un enfant né avant le mariage (lot 32).
 - Énigmes : repérer les homonymes de la même commune, exporter ou imprimer un dossier (lot 30).
 - Imprimer ou exporter le journal de recherche (lot 29).
@@ -1747,8 +1746,6 @@ Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchai
 - Carte : événements que le navigateur ne reçoit pas encore, comme une résidence sans date, un divorce ou une inhumation à côté d'un décès connu.
 - Carte : communes disparues avant les listes actuelles, et contours historiques des pays.
 - Prévenir l'invité par e-mail : l'appli n'en envoie pas aujourd'hui, le propriétaire copie un message.
-- La vue famille range les enfants dans l'ordre du fichier, la descendance par naissance. Appliquer `childrenOf` de `core/descendants.ts` à la vue famille et à la fiche donnerait le même ordre partout.
-- Sur 50 000 individus, le premier clic après le chargement attend parfois la préparation de la recherche : détails d'une fiche en 240 à 310 ms au lieu de 50 (constaté au lot 8, déjà vrai avant lui). La préparer dans un web worker réglerait le cas.
 - Garder les filtres enregistrés sur le serveur, pour les retrouver sur un autre appareil.
 - Miniatures des images, si l'ouverture d'une fiche très illustrée paraît lente une fois en ligne.
 - Liens web cliquables dans les notes.

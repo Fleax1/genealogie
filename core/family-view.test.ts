@@ -69,6 +69,18 @@ describe('vue famille', () => {
     expect(at(30).x).toBeLessThan(at(23).x)
   })
 
+  it('range les enfants et les fratries par naissance, de gauche à droite', () => {
+    const born: Record<number, string> = { 14: '1830', 15: '1825', 13: '1801', 16: '1799', 20: '1775', 21: '1770' }
+    const tree = treeOf([couple(100, 2, 3, 13, 10, 16), couple(101, 4, 5, 20, 2, 21), couple(103, 10, 11, 14, 15)])
+    for (const [id, date] of Object.entries(born)) tree.personOf.get(Number(id))!.birth = { date }
+    const drawn = layout(tree).nodes
+    const order = (...list: number[]) => drawn.filter(({ id }) => list.includes(id!)).toSorted((a, b) => a.x - b.x).map(({ id }) => id)
+    expect(order(14, 15)).toEqual([15, 14])
+    expect(order(13, 16)).toEqual([16, 13])
+    // À gauche aussi, la fratrie du père se lit de l'aîné au plus jeune.
+    expect(order(20, 21)).toEqual([21, 20])
+  })
+
   it('ne superpose aucune carte et relie tout le monde', () => {
     expectNoOverlap(nodes)
     for (const { id, x, y, level } of nodes) {

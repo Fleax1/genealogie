@@ -1,3 +1,4 @@
+import { childrenOf } from './birth-order.ts'
 import type { CompactFamily, TreeIndex } from './compact.ts'
 import { displayName, ofPerson, UNNAMED } from './names.ts'
 import type { DatedPlace, NewPerson, PedigreeChoice, RelativeEdit, Who } from './relatives.ts'
@@ -51,7 +52,7 @@ export function familyChoices(tree: TreeIndex, { kind, of, familyId, sex }: Rela
   // Un parent ou un conjoint : une famille où il reste une place, ou une nouvelle.
   const open = own.filter(({ partners }) => partners.length < 2)
   const labelOf = (family: CompactFamily) => {
-    if (kind === 'partner') return family.children.length > 0 ? `Autre parent de ${list(family.children)}` : 'Union sans conjoint connu'
+    if (kind === 'partner') return family.children.length > 0 ? `Autre parent de ${list(childrenOf(tree, family))}` : 'Union sans conjoint connu'
     return family.partners.length > 0 ? `En couple avec ${list(family.partners)}` : 'Parents encore inconnus'
   }
   const fits = ({ partners }: CompactFamily) => sex === undefined || partners.every((id) => tree.personOf.get(id)?.sex !== sex)

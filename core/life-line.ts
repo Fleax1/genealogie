@@ -1,5 +1,5 @@
+import { momentOf } from './birth-order.ts'
 import { relativesOf, type TreeIndex } from './compact.ts'
-import { momentOf } from './descendants.ts'
 import { eventLabel } from './labels.ts'
 import { ofPerson, shortGiven } from './names.ts'
 import type { Attachments, EventDetails, PersonDetails } from './person-details.ts'

@@ -1,3 +1,4 @@
+import { childrenOf } from './birth-order.ts'
 import type { DateClash } from './checks.ts'
 import type { PlaceMark } from './gazetteer.ts'
 import type { MissingField } from './missing.ts'
@@ -141,14 +142,15 @@ export interface Relatives {
   halfSiblings: CompactPerson[]
 }
 
-/** Proches d'une personne. Une filiation en boucle ne pose pas de problème : un seul niveau est lu. */
-export function relativesOf({ personOf, parentFamilies, unions }: TreeIndex, id: number): Relatives {
+/** Proches d'une personne, enfants et fratrie par ordre de naissance. Une filiation en boucle ne pose pas de problème : un seul niveau est lu. */
+export function relativesOf(tree: TreeIndex, id: number): Relatives {
+  const { personOf, parentFamilies, unions } = tree
   const peopleOf = (ids: Iterable<number>) => [...ids].flatMap((one) => personOf.get(one) ?? [])
   const families = parentFamilies.get(id) ?? []
-  const siblings = new Set(families.flatMap(({ children }) => children))
+  const siblings = new Set(families.flatMap((family) => childrenOf(tree, family)))
   siblings.delete(id)
   const halfSiblings = new Set(
-    families.flatMap(({ partners }) => partners.flatMap((parent) => (unions.get(parent) ?? []).flatMap(({ children }) => children))),
+    families.flatMap(({ partners }) => partners.flatMap((parent) => (unions.get(parent) ?? []).flatMap((family) => childrenOf(tree, family)))),
   )
   for (const one of [id, ...siblings]) halfSiblings.delete(one)
   return {
@@ -159,7 +161,7 @@ export function relativesOf({ personOf, parentFamilies, unions }: TreeIndex, id:
     unions: (unions.get(id) ?? []).map((family) => ({
       familyId: family.id,
       partners: peopleOf(family.partners.filter((one) => one !== id)),
-      children: peopleOf(family.children),
+      children: peopleOf(childrenOf(tree, family)),
       ...(family.married && { married: family.married }),
     })),
     siblings: peopleOf(siblings),

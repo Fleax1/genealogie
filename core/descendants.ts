@@ -1,7 +1,6 @@
 import { filiationsOf, parentageOf, type FiliationKind } from './ancestors.ts'
-import { calendarSpan } from './calendars.ts'
-import type { CompactEvent, CompactFamily, TreeIndex } from './compact.ts'
-import { parseDate } from './dates.ts'
+import { childrenOf, chronological, momentOf } from './birth-order.ts'
+import type { CompactFamily, TreeIndex } from './compact.ts'
 import { isDraftLink } from './drafts.ts'
 
 /** Place d'une personne dans une descendance. */
@@ -28,25 +27,6 @@ export interface Descent {
   people: ReadonlySet<number>
   numbers: ReadonlyMap<number, readonly string[]>
 }
-
-/** Repère de classement, pas une date exacte : premier jour de la date écrite, sans la marge des dates approchées. */
-export function momentOf(event: Pick<CompactEvent, 'date'> | undefined): number | undefined {
-  const date = event?.date === undefined ? null : parseDate(event.date)
-  return date ? calendarSpan(date.start.calendar, date.start.year, date.start.month, date.start.day)?.[0] : undefined
-}
-
-/** Du plus ancien au plus récent. Sans date, un élément reste derrière celui qu'il suit dans le fichier. */
-function chronological<T>(list: readonly T[], moment: (one: T) => number | undefined): T[] {
-  let last = -Infinity
-  return list
-    .map((one) => ({ one, at: (last = moment(one) ?? last) }))
-    .toSorted((a, b) => (a.at === b.at ? 0 : a.at - b.at))
-    .map(({ one }) => one)
-}
-
-/** Enfants d'une famille, par ordre de naissance. */
-const childrenOf = ({ personOf }: TreeIndex, family: CompactFamily) =>
-  chronological([...new Set(family.children)].filter((id) => personOf.has(id)), (id) => momentOf(personOf.get(id)!.birth))
 
 /** A, B… Z, AA. */
 const letterOf = (rank: number): string => (rank < 26 ? '' : letterOf(Math.floor(rank / 26) - 1)) + String.fromCharCode(65 + (rank % 26))

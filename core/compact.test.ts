@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { indexTree, relativesOf, type CompactFamily } from './compact.ts'
 
 const person = (id: number) => ({ id, given: `P${id}`, surname: 'Fictif' })
-const relatives = (id: number, families: CompactFamily[]) => {
+const relatives = (id: number, families: CompactFamily[], births: Record<number, string> = {}) => {
   const { parents, unions, siblings, halfSiblings } = relativesOf(
-    indexTree({ importedAt: 1, people: Array.from({ length: 12 }, (_, index) => person(index + 1)), families }),
+    indexTree({ importedAt: 1, people: Array.from({ length: 12 }, (_, index) => ({ ...person(index + 1), ...(births[index + 1] && { birth: { date: births[index + 1]! } }) })), families }),
     id,
   )
   const ids = (list: { id: number }[]) => list.map((one) => one.id)
@@ -45,6 +45,16 @@ describe('relativesOf', () => {
       halfSiblings: [6],
     })
     expect(relatives(11, adopted).parents).toEqual([{ familyId: 104, people: [10] }])
+  })
+
+  it('range les enfants, la fratrie et la demi-fratrie par naissance', () => {
+    const disordered: CompactFamily[] = [
+      { id: 100, partners: [1, 2], children: [3, 4, 5, 6] },
+      { id: 101, partners: [1, 7], children: [8, 9] },
+    ]
+    const births = { 3: '1810', 4: '12 MAR 1802', 5: 'ABT 1806', 8: '1822', 9: '1820' }
+    expect(relatives(1, disordered, births).unions.map(({ children }) => children)).toEqual([[4, 5, 6, 3], [9, 8]])
+    expect(relatives(5, disordered, births)).toMatchObject({ siblings: [4, 6, 3], halfSiblings: [9, 8] })
   })
 
   it('supporte une personne isolée ou qui est son propre parent', () => {

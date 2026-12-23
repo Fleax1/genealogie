@@ -1,5 +1,6 @@
 import { ancestorsOf, formatSosa, type Ancestors } from './ancestors.ts'
 import { isWebAddress } from './acts.ts'
+import { childrenOf } from './birth-order.ts'
 import { relativesOf, type CompactEvent, type CompactPerson, type TreeIndex } from './compact.ts'
 import { formatAge, formatDate } from './date-format.ts'
 import { bloodLabel, halfSiblingLabel, lowerFirst, partnerLabel } from './kinship.ts'
@@ -223,7 +224,7 @@ export function prepareSheet(input: PrintInput, subject: Extract<PrintSubject, {
   })
   return {
     kind: 'family', subtitle: 'Fiche familiale', facts, partners,
-    children: family.children.flatMap((id) => (tree.personOf.has(id) ? [writer.child(tree.personOf.get(id)!)] : [])),
+    children: childrenOf(tree, family).map((id) => writer.child(tree.personOf.get(id)!)),
     notes: about ? writer.about(about) : [],
     photos: about ? writer.photos(about.media) : [],
     ...finish(),

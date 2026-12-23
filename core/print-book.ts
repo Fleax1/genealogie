@@ -1,4 +1,5 @@
 import { ancestorsOf, generationOf, keepsNumber, parentageOf, type AncestorFilter } from './ancestors.ts'
+import { childrenOf } from './birth-order.ts'
 import { relativesOf, type CompactFamily, type CompactPerson, type TreeIndex } from './compact.ts'
 import { descendantsOf, type Descendant } from './descendants.ts'
 import { bloodLabel, descendantLabel, partnerLabel } from './kinship.ts'
@@ -207,7 +208,7 @@ function ancestorChapters(input: PrintInput, subject: BookSubject, read: ReadDet
   const writer = new BookWriter(input, read, 'ancestors', first, max)
   const start = tree.personOf.get(subject.personId)!
   const chapters = chapterOf(breakable(displayName(start)), '', [
-    personEntry(writer, start.id, (tree.unions.get(start.id) ?? []).map((family) => ({ family, children: family.children }))),
+    personEntry(writer, start.id, (tree.unions.get(start.id) ?? []).map((family) => ({ family, children: childrenOf(tree, family) }))),
   ])
   for (const [generation, list] of Map.groupBy(places, ({ sosa }) => generationOf(sosa))) {
     if (generation === 1) continue
@@ -224,7 +225,7 @@ function ancestorChapters(input: PrintInput, subject: BookSubject, read: ReadDet
         const isRepeated = parents.every((id) => writer.told.has(id))
         const elsewhere = new Set([family.id])
         const heads = parents.map((id) => writer.tale(id, elsewhere, tellers, media))
-        const couples = isRepeated ? [] : [writer.couple(family, family.children, tellers, media)]
+        const couples = isRepeated ? [] : [writer.couple(family, childrenOf(tree, family), tellers, media)]
         return { heads, couples, warnings: uncertain.has(child) ? [breakable(`Filiation incertaine : rien ne prouve encore que ce sont les parents ${ofPerson(displayName(tree.personOf.get(child)))}.`)] : [] }
       })]
     })
