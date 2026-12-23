@@ -2,12 +2,12 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
-import { INVITATION_DAYS, isOwner, SHARE_ROLES, type Share, type ShareInput, type ShareRole } from '../../../core/sharing.ts'
+import { INVITATION_DAYS, isOwner, SHARE_ROLES, type Download, type Share, type ShareInput, type ShareRole } from '../../../core/sharing.ts'
 import { api } from '../api.ts'
 import MissingTree from '../components/MissingTree.vue'
 import TreeDot from '../components/TreeDot.vue'
 import { useSession } from '../session.ts'
-import { ACCESS_LABELS, formatDate, messageOf, useTrees } from '../trees.ts'
+import { ACCESS_LABELS, FORMAT_LABELS, formatDate, messageOf, useTrees } from '../trees.ts'
 
 const { trees } = useTrees()
 const { hasAccount } = useSession()
@@ -26,6 +26,8 @@ const shares = shallowRef<Share[]>()
 const email = ref('')
 const role = ref<ShareRole>('reader')
 const seesLiving = ref(true)
+const canDownload = ref(true)
+const downloads = shallowRef<Download[]>([])
 const busy = ref('')
 const error = ref('')
 /** Adresse qui vient d'être invitée : son message est à envoyer. */
@@ -44,17 +46,24 @@ async function run(name: string, action: () => Promise<Share[]>): Promise<boolea
     busy.value = ''
   }
 }
-onMounted(() => (hasAccount.value ? run('load', () => api.listShares(treeId)) : undefined))
+onMounted(async () => {
+  if (!hasAccount.value || !(await run('load', () => api.listShares(treeId)))) return
+  try {
+    downloads.value = await api.listDownloads(treeId)
+  } catch (cause) {
+    error.value = messageOf(cause)
+  }
+})
 
 async function invite() {
   const address = email.value.trim().toLowerCase()
-  if (!(await run('invite', () => api.invite(treeId, { email: address, role: role.value, seesLiving: seesLiving.value })))) return
+  if (!(await run('invite', () => api.invite(treeId, { email: address, role: role.value, seesLiving: seesLiving.value, canDownload: canDownload.value })))) return
   invited.value = address
   email.value = ''
 }
 const change = (share: Share, input: Partial<ShareInput>) => run(share.userId, () => api.changeShare(treeId, share.userId, input))
-const renew = ({ email: address, role: right, seesLiving: living, userId }: Share) =>
-  run(userId, () => api.invite(treeId, { email: address, role: right, seesLiving: living }))
+const renew = ({ email: address, role: right, seesLiving: living, canDownload: takes, userId }: Share) =>
+  run(userId, () => api.invite(treeId, { email: address, role: right, seesLiving: living, canDownload: takes }))
 
 const leaving = ref<Share>()
 async function remove({ userId, email: address }: Share) {
@@ -102,6 +111,7 @@ const stateOf = ({ state, expiresAt }: Share) => {
         </UFormField>
         <URadioGroup v-model="role" legend="Ce que cette personne peut faire" :items="roleItems" variant="card" />
         <USwitch v-model="seesLiving" label="Afficher les personnes vivantes" :description="seesLiving ? 'Leurs noms, dates, lieux, notes et photos sont visibles.' : 'Elles apparaissent comme « Personne vivante », sans aucune information.'" />
+        <USwitch v-model="canDownload" label="Autoriser le téléchargement de l’arbre" :description="canDownload ? `Cette personne peut garder une copie dans un fichier, avec seulement ce qu’elle voit ici${seesLiving ? '' : ', donc sans information sur les personnes vivantes'}. Un fichier téléchargé ne peut plus être repris.` : 'L’arbre se consulte seulement dans l’appli.'" />
         <p v-if="role === 'editor' && !seesLiving" class="text-sm text-muted">Sans les personnes vivantes, cette personne ne peut pas modifier les fiches : une partie lui est cachée.</p>
         <UButton type="submit" size="lg" icon="i-lucide-user-round-plus" :loading="busy === 'invite'" :disabled="!email.trim()">Inviter</UButton>
       </form>
@@ -125,6 +135,7 @@ const stateOf = ({ state, expiresAt }: Share) => {
             <div class="flex flex-wrap items-center gap-x-5 gap-y-3">
               <USelect :model-value="share.role" :items="roleChoices" class="w-36" :aria-label="`Droit de ${share.email}`" :disabled="busy === share.userId" @update:model-value="change(share, { role: $event as ShareRole })" />
               <USwitch :model-value="share.seesLiving" label="Personnes vivantes visibles" :disabled="busy === share.userId" @update:model-value="change(share, { seesLiving: $event })" />
+              <USwitch :model-value="share.canDownload" label="Téléchargement autorisé" :disabled="busy === share.userId" @update:model-value="change(share, { canDownload: $event })" />
               <div class="flex gap-2 sm:ml-auto">
                 <UButton v-if="share.state === 'expired'" color="neutral" variant="subtle" size="sm" :loading="busy === share.userId" @click="renew(share)">Inviter à nouveau</UButton>
                 <UButton v-else-if="share.state === 'pending'" color="neutral" variant="subtle" size="sm" icon="i-lucide-copy" @click="copy(share.email)">Copier le message</UButton>
@@ -137,6 +148,16 @@ const stateOf = ({ state, expiresAt }: Share) => {
           Une invitation sans réponse s’efface après {{ INVITATION_DAYS }} jours. Est présumée vivante une personne sans décès connu, née il y a moins de 100 ans ou impossible à dater.
           Les noms cités dans les notes et les sources sont aussi masqués, mais un texte ou une photo qui montre quelqu’un sans le nommer ne peut pas être reconnu.
         </p>
+      </section>
+
+      <section v-if="downloads.length > 0" class="space-y-3" aria-labelledby="downloads-title">
+        <h2 id="downloads-title" class="text-lg font-semibold text-highlighted">Fichiers téléchargés</h2>
+        <ul class="divide-y divide-default rounded-xl bg-default ring ring-default">
+          <li v-for="one in downloads" :key="one.id" class="px-5 py-4">
+            <p class="font-medium break-words text-highlighted">{{ one.email ?? 'Ancien invité' }}</p>
+            <p class="text-sm text-muted">Le {{ formatDate(one.at) }}, {{ one.isBranch ? 'une branche' : 'tout l’arbre' }} en {{ FORMAT_LABELS[one.format] }}, {{ one.seesLiving ? 'personnes vivantes visibles' : 'personnes vivantes masquées' }}</p>
+          </li>
+        </ul>
       </section>
     </template>
 

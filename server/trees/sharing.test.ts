@@ -42,8 +42,8 @@ async function newTree(name = 'Arbre fictif', content: Uint8Array | string = liv
   await vi.waitFor(async () => expect((await get<TreeSummary>(owner, `/trees/${id}`)).job).toBeNull(), { timeout: 5000 })
   return id
 }
-const invite = (treeId: number, role: ShareRole = 'reader', seesLiving = true, email = guestProfile.email) =>
-  owner.request('POST', `/api/trees/${treeId}/shares`, { email, role, seesLiving })
+const invite = (treeId: number, role: ShareRole = 'reader', seesLiving = true, email = guestProfile.email, canDownload = false) =>
+  owner.request('POST', `/api/trees/${treeId}/shares`, { email, role, seesLiving, canDownload })
 const sharesOf = (treeId: number) => get<Share[]>(owner, `/trees/${treeId}/shares`)
 
 async function newGuest(profile = guestProfile): Promise<Browser> {
@@ -66,7 +66,7 @@ describe('invitation', () => {
     const guest = await newGuest()
     expect(await get(guest, '/session')).toEqual({ mode: 'google', isSignedIn: true, isOwner: false })
     const trees = await get<TreeSummary[]>(guest, '/trees')
-    expect(trees.map(({ name, access }) => ({ name, access }))).toEqual([{ name: 'Partagé', access: { role: 'reader', seesLiving: true } }])
+    expect(trees.map(({ name, access }) => ({ name, access }))).toEqual([{ name: 'Partagé', access: { role: 'reader', seesLiving: true, canDownload: false } }])
     expect((await sharesOf(shared))[0]!.state).toBe('active')
     for (const path of ['', '/compact', `/people/${idsOf(other, 'INDI')[0]}`, `/media/${idsOf(other, 'OBJE')[0]}/0`]) {
       expect(await statusOf(guest, 'GET', `/trees/${other}${path}`)).toBe(404)
@@ -101,7 +101,7 @@ describe('invitation', () => {
     const id = await newTree()
     const bodies = [
       { email: 'cousine', role: 'reader', seesLiving: true }, { email: 'a@example.com', role: 'owner', seesLiving: true },
-      { email: 'a@example.com', role: 'reader' }, { email: 'a@example.com', role: 'reader', seesLiving: 'oui' },
+      { email: 'a@example.com', role: 'reader' }, { email: 'a@example.com', role: 'reader', seesLiving: 'oui' }, { email: 'a@example.com', role: 'reader', seesLiving: true, canDownload: 'oui' },
       { email: ownerProfile.email.toUpperCase(), role: 'reader', seesLiving: true },
     ]
     for (const body of bodies) expect(await statusOf(owner, 'POST', `/trees/${id}/shares`, body)).toBe(400)
@@ -196,11 +196,14 @@ describe('droits d’un invité', () => {
   const MODIFY = [...ACTS, 'POST /trees/:treeId/acts', 'POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits', 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals/accept', 'POST /trees/:treeId/proposals/refuse', 'POST /trees/:treeId/proposals/:proposalId/reopen']
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions', 'PUT /trees/:treeId/places']
 
+  const DOWNLOAD = ['GET /trees/:treeId/export', 'POST /trees/:treeId/export', 'GET /trees/:treeId/export/:exportId']
+
   it.each([
-    ['reader', true, [...READ, ...ACTS]], ['reader', false, READ], ['editor', true, [...EDIT, ...MODIFY]], ['editor', false, EDIT],
-  ] as const)('%s, personnes vivantes visibles : %s. Chaque route de l’arbre est ouverte ou fermée comme prévu', async (role, seesLiving, open) => {
+    ['reader', true, false, [...READ, ...ACTS]], ['reader', false, false, READ], ['editor', true, false, [...EDIT, ...MODIFY]], ['editor', false, false, EDIT],
+    ['reader', true, true, [...READ, ...ACTS, ...DOWNLOAD]], ['reader', false, true, [...READ, ...DOWNLOAD]], ['editor', true, true, [...EDIT, ...MODIFY, ...DOWNLOAD]], ['editor', false, true, [...EDIT, ...DOWNLOAD]],
+  ] as const)('%s, personnes vivantes visibles : %s, téléchargement : %s. Chaque route de l’arbre est ouverte ou fermée comme prévu', async (role, seesLiving, canDownload, open) => {
     const id = await newTree()
-    await invite(id, role, seesLiving)
+    await invite(id, role, seesLiving, undefined, canDownload)
     const guest = await newGuest()
     const before = dumpTree(server.db, id)
     const [personId, recordId, actId] = [idsOf(id, 'INDI')[0], idsOf(id, 'OBJE')[0], idsOf(id, 'SOUR')[0]]
@@ -215,9 +218,9 @@ describe('droits d’un invité', () => {
     expect(dumpTree(server.db, id)).toEqual(before)
     for (const route of open) {
       const [method = '', path = ''] = route.split(' ')
-      // Celles-là demandent une vraie saisie, ou un portrait : elles ont leur test dans history.test.ts, relatives.test.ts, photos.test.ts et proposals.test.ts.
+      // Celles-là demandent une vraie saisie, ou un portrait : elles ont leur test dans history.test.ts, relatives.test.ts, photos.test.ts, proposals.test.ts et guest-export.test.ts.
       // Ici, elles ne sont pas interdites.
-      if (method === 'POST' || path.endsWith('/portrait')) {
+      if (method === 'POST' || path.endsWith('/portrait') || path.endsWith('/:exportId')) {
         expect([route, await statusOf(guest, method, path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(/:\w+/g, '1'), method === 'POST' ? {} : undefined)]).toEqual([route, expect.toBeOneOf([400, 404, 409])])
         continue
       }

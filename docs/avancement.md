@@ -12,6 +12,8 @@ Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, ab
 
 Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 19 à 22 à tester.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
 
+Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Lot 23 à tester.**
+
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
 | Lot | État |
@@ -40,6 +42,11 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 20. Propositions de Claude et file de validation | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 21. Brouillons dans l'arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 22. Connexion depuis claude.ai | Fait le 23 décembre 2026, à essayer avec un vrai compte Claude |
+| 23. Téléchargement de l'arbre par les invités | Fait le 23 décembre 2026, à vérifier en ligne |
+| 24. Proches qui contribuent | À faire |
+| 25. PDF : socle, fiche et liste d'ascendance | À faire |
+| 26. PDF : arbres dessinés, de l'A4 à l'affiche | À faire |
+| 27. PDF : lien de parenté, statistiques et lacunes | À faire |
 
 ## Règles Git
 
@@ -624,6 +631,35 @@ D'après l'aide d'Anthropic, lue le 23 décembre 2026, les connecteurs personnal
 
 Les pistes et les dossiers d'énigme restent en phase 6, les contributeurs en phase 5.
 
+## Lot 23. Téléchargement de l'arbre par les invités
+
+Premier de la phase 5, car il complète le partage et l'export déjà en ligne.
+
+**Contenu**
+- Un invité télécharge l'arbre en GDZ, GEDCOM 7 ou 5.5.1, en entier ou par branche, si le propriétaire l'autorise.
+- Page « Partager » : un interrupteur par invité, et la liste des fichiers téléchargés, avec qui, quand et quoi.
+- Le fichier contient ce que l'invité voit dans l'appli. Sans le droit de voir les personnes vivantes, elles deviennent des fiches anonymes qui gardent les filiations.
+
+**Critères de fin**
+- Dans les trois formats, aucun mot du fichier ne parle d'une personne masquée. Le même contrôle trouve bien ces mots dans celui du propriétaire.
+- Le fichier relu redonne l'arbre que l'invité avait à l'écran.
+- Couper le téléchargement, masquer les personnes vivantes ou retirer l'accès ferme aussitôt un fichier déjà prêt.
+
+**À vérifier par toi**
+- Dans « Partager », le téléchargement est coupé pour les invitations déjà faites. Autorise-le pour un invité que tu contrôles.
+- Avec ce compte, ouvre l'arbre, « Télécharger l'arbre », et prends un GDZ.
+- Masque les personnes vivantes pour lui, recommence, et cherche dans le fichier le nom d'une personne vivante : il n'y est pas.
+- Reviens sur « Partager » : les téléchargements sont listés.
+
+## Lots 24 à 27. Suite de la phase 5
+
+- **24. Proches qui contribuent** : le droit « Contributeur », entre lecture et modification. Ses changements attendent dans la même file que les propositions de Claude (lot 20), et le propriétaire ou un éditeur les valide.
+- **25. PDF, socle** : essai de Typst sur un vrai arbre, qui décide de l'outil. Puis fiche individuelle ou familiale et liste d'ascendance en A4 et A3, avec l'aperçu, la taille réelle du texte, le contenu au choix et un premier thème.
+- **26. PDF, arbres dessinés** : ascendance, descendance et roue, découpées en pages avec renvois et sommaire, et formats A2 à A0. Thèmes décoratif et noir et blanc.
+- **27. PDF, le reste** : lien de parenté (annoncé au lot 8), statistiques et informations manquantes (annoncées au lot 6).
+
+Le livre de branche et le partage d'une seule branche restent en phase 7.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -829,7 +865,17 @@ Les pistes et les dossiers d'énigme restent en phase 6, les contributeurs en ph
   - un lieu approximatif placé à la main n'est pas écrit dans les fiches, pour qu'un autre logiciel ne le prenne pas pour un point exact ;
   - en 5.5.1, un témoin d'événement, une heure ou un événement qui n'a pas eu lieu passent dans une note ;
   - les lignes illisibles du fichier importé ne sont pas réécrites. Leur nombre s'affiche ;
-  - le fichier préparé reste disponible une heure, un seul par arbre.
+  - le fichier préparé reste disponible une heure, un seul par arbre et par personne depuis le lot 23.
+
+- **Copie d'un invité** (lot 23) : `core/gedcom/guest-copy.ts` part de l'arbre masqué (`hideLiving`) et du même `Shield` que les écrans, puis donne le résultat à l'export du lot 17. Les identifiants du fichier d'origine sont remplacés quand des personnes sont masquées, car l'un d'eux peut nommer quelqu'un.
+- Le fichier préparé retient si les personnes vivantes étaient visibles : un réglage changé depuis le rend introuvable. Le droit est relu à chaque demande.
+- Migration 0014 : `shares.can_download`, et la table `downloads`. Un invité effacé y reste sans son adresse, comme dans l'historique.
+- Choix par défaut du lot 23, à confirmer par le propriétaire :
+  - le téléchargement est autorisé pour une nouvelle invitation, comme le prévoit le cahier des charges, mais **reste coupé pour les invitations déjà faites** : un fichier emporté ne se reprend pas ;
+  - un invité ne reçoit pas ce que l'appli ne lui montre pas : auteur du fichier d'origine, téléphones et e-mails, lignes propres à un autre logiciel. Le propriétaire garde tout dans son export ;
+  - le propriétaire n'est pas noté dans la liste des téléchargements. L'invité est prévenu qu'il l'est ;
+  - la même limite que dans l'appli : un texte ou une photo qui parle de quelqu'un sans le nommer n'est pas reconnu.
+- L'appli n'a pas encore de notes privées ni de pistes. Quand elles existeront (phase 6), `guestCopy` devra les retirer.
 
 - **Comparaison** (lot 18) : `core/merge-record.ts` fusionne une fiche à trois versions, `core/merge-tree.ts` l'arbre entier : personnes, liens de famille, actes. `server/trees/merge-source.ts` retrouve la version du fichier précédent. La table `import_bases` (migration 0010) ne la garde que pour les fiches qui diffèrent du fichier. Pour un arbre importé avant ce lot, l'historique la donne.
 - Une source, une image ou une note se reconnaît à son contenu, puis à son titre, et pas à son seul identifiant : un logiciel peut le donner à une autre fiche à l'export suivant.

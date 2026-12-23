@@ -18,7 +18,7 @@ export interface TreeScope extends Readonly<TreeAccess> {
 }
 
 const grant = (treeId: number, userId: string, access: TreeAccess) => ({ treeId, userId, ...access }) as TreeScope
-const OWNER: TreeAccess = { role: 'owner', seesLiving: true }
+const OWNER: TreeAccess = { role: 'owner', seesLiving: true, canDownload: true }
 
 /** undefined si l'arbre n'existe pas ou n'est pas ouvert à cet utilisateur : la différence n'est jamais révélée. Relu à chaque demande. */
 export function openTree(db: AppDatabase, userId: string, treeId: number): TreeScope | undefined {
@@ -26,7 +26,7 @@ export function openTree(db: AppDatabase, userId: string, treeId: number): TreeS
   // Un compte qui n'est plus autorisé garde ses arbres en base, sans pouvoir les ouvrir.
   if (own && hasOwnSpace(db, userId)) return grant(treeId, userId, OWNER)
   const share = db
-    .select({ role: shares.role, seesLiving: shares.seesLiving })
+    .select({ role: shares.role, seesLiving: shares.seesLiving, canDownload: shares.canDownload })
     .from(shares)
     .where(and(eq(shares.treeId, treeId), eq(shares.userId, userId)))
     .get()
@@ -37,7 +37,7 @@ export function openTree(db: AppDatabase, userId: string, treeId: number): TreeS
 export function openAllTrees(db: AppDatabase, userId: string): TreeScope[] {
   const own = hasOwnSpace(db, userId) ? db.select({ id: trees.id }).from(trees).where(eq(trees.ownerId, userId)).orderBy(trees.id).all() : []
   const shared = db.select().from(shares).where(eq(shares.userId, userId)).orderBy(shares.treeId).all()
-  return [...own.map(({ id }) => grant(id, userId, OWNER)), ...shared.map(({ treeId, role, seesLiving }) => grant(treeId, userId, { role, seesLiving }))]
+  return [...own.map(({ id }) => grant(id, userId, OWNER)), ...shared.map(({ treeId, role, seesLiving, canDownload }) => grant(treeId, userId, { role, seesLiving, canDownload }))]
 }
 
 /** Connexion de Claude qui porte cette empreinte de jeton, personnel ou donné à claude.ai, si elle est encore valable et son compte encore autorisé. */
@@ -58,6 +58,6 @@ export function openClaudeTrees(db: AppDatabase, linkId: string, now = Date.now(
   if (!link) return []
   return readClaudeTrees(db, linkId).flatMap(({ treeId, seesLiving }) => {
     const scope = openTree(db, link.userId, treeId)
-    return scope?.role === 'owner' ? [grant(treeId, link.userId, { role: 'reader', seesLiving: seesLiving && scope.seesLiving })] : []
+    return scope?.role === 'owner' ? [grant(treeId, link.userId, { role: 'reader', seesLiving: seesLiving && scope.seesLiving, canDownload: false })] : []
   })
 }

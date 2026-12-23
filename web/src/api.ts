@@ -14,7 +14,7 @@ import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import type { DraftTree } from '../../core/drafts.ts'
 import type { Proposal, ProposalList } from '../../core/proposals.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
-import type { Share, ShareInput } from '../../core/sharing.ts'
+import type { Download, Share, ShareInput } from '../../core/sharing.ts'
 import type { EditAnswer, ExportJob, GlobalSearchResults, ImportAnswers, ImportChoices, ImportReport, MergeKind, MergePage, TreeInput, TreeSummary } from '../../core/trees.ts'
 
 /** Refus du serveur ou panne. Le message est prêt à afficher. */
@@ -150,6 +150,8 @@ export const api = {
     call<TreeSummary>('POST', `/trees/${id}/import/confirm`, { answers, choices }),
   restoreImport: (id: number) => call<TreeSummary>('POST', `/trees/${id}/import/restore`),
   cancelImport: (id: number) => call<TreeSummary>('DELETE', `/trees/${id}/import`),
+  /** Fichiers emportés par les invités. */
+  listDownloads: (id: number) => call<Download[]>('GET', `/trees/${id}/downloads`),
   startExport: (id: number, format: ExportFormat, branch: BranchChoice) => call<ExportJob>('POST', `/trees/${id}/export`, { format, branch }),
   /** null si rien n'est préparé. */
   readExport: (id: number) => call<ExportJob | null>('GET', `/trees/${id}/export`),

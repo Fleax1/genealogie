@@ -1,3 +1,5 @@
+import type { ExportFormat } from './gedcom/export.ts'
+
 /** Partage d'un arbre avec un invité. */
 
 /** Droits proposés aujourd'hui. Le contributeur du cahier des charges attend la validation des changements. */
@@ -9,6 +11,8 @@ export interface TreeAccess {
   role: 'owner' | ShareRole
   /** Faux : les personnes vivantes arrivent masquées. */
   seesLiving: boolean
+  /** Télécharger l'arbre dans un fichier : exactement ce que cette personne voit. */
+  canDownload: boolean
 }
 /** Choisir la racine et ignorer une information introuvable. */
 export const canEdit = ({ role }: TreeAccess): boolean => role !== 'reader'
@@ -25,6 +29,7 @@ export const INVITATION_DAYS = 30
 export interface ShareInput {
   role: ShareRole
   seesLiving: boolean
+  canDownload: boolean
 }
 export interface Share extends ShareInput {
   userId: string
@@ -32,6 +37,18 @@ export interface Share extends ShareInput {
   /** « pending » : l'invité ne s'est encore jamais connecté. */
   state: 'pending' | 'active' | 'expired'
   expiresAt: number
+}
+
+/** Un fichier emporté par un invité. */
+export interface Download {
+  id: number
+  /** null pour un ancien invité, dont l'adresse n'est plus gardée. */
+  email: string | null
+  format: ExportFormat
+  /** Une partie de l'arbre seulement. */
+  isBranch: boolean
+  seesLiving: boolean
+  at: number
 }
 
 const EMAIL_MAX = 254

@@ -12,9 +12,9 @@ import { snapshot, startTestServer, TREE_TABLES, type TestServer } from '../../t
 import { runImport } from '../imports/run-import.ts'
 import { openTree } from './access.ts'
 import { readCompactTree } from './person-queries.ts'
-import { readShares } from './queries.ts'
+import { readDownloads, readShares } from './queries.ts'
 import { Shields } from './shields.ts'
-import { changeShare, inviteGuest, removeShare } from './writer.ts'
+import { changeShare, inviteGuest, recordDownload, removeShare } from './writer.ts'
 
 let server: TestServer
 beforeEach(async () => {
@@ -104,12 +104,14 @@ describe('étanchéité', () => {
     await server.history(id, anne)
     await server.call('GET', '/trees')
     const scope = openTree(server.db, 'local', id)!
-    inviteGuest(server.db, scope, 'cousine@example.com', { role: 'reader', seesLiving: false })
+    inviteGuest(server.db, scope, 'cousine@example.com', { role: 'reader', seesLiving: false, canDownload: false })
     const [guest] = readShares(server.db, scope)
     changeShare(server.db, scope, guest!.userId, { role: 'editor' })
     const shields = new Shields()
     const shared = openTree(server.db, guest!.userId, id)!
     expect(readCompactTree(server.db, shared, shields)!.people.some(({ isHidden }) => isHidden)).toBe(true)
+    recordDownload(server.db, shared, { exportId: 'essai', format: 'gdz', isBranch: false })
+    expect(readDownloads(server.db, scope)).toMatchObject([{ email: 'cousine@example.com' }])
     removeShare(server.db, scope, guest!.userId)
     await server.report(id)
     const { token } = (await server.call('POST', '/claude', { name: 'Essai', trees: [{ treeId: id }] })).body

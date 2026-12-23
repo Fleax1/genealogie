@@ -16,6 +16,7 @@ import { formatNumber, formatSize, messageOf, plural, useTrees } from '../trees.
 const { trees } = useTrees()
 const treeId = Number(useRoute().params.treeId)
 const tree = computed(() => trees.value.find(({ id }) => id === treeId))
+const owns = computed(() => tree.value !== undefined && isOwner(tree.value.access))
 const { tree: treeData } = useTreeData(() => treeId)
 
 const format = ref<ExportFormat>('gdz')
@@ -108,8 +109,9 @@ const warnings = computed(() => {
 
 <template>
   <MissingTree v-if="!tree" />
-  <UContainer v-else-if="!isOwner(tree.access)" as="main" class="flex-1 py-16 text-center">
-    <h1 class="text-2xl font-semibold text-highlighted">Seul le propriétaire exporte l’arbre</h1>
+  <UContainer v-else-if="!tree.access.canDownload" as="main" class="flex-1 py-16 text-center">
+    <h1 class="text-2xl font-semibold text-highlighted">Le téléchargement n’est pas ouvert pour toi</h1>
+    <p class="mt-2 text-muted">Le propriétaire de l’arbre peut l’autoriser.</p>
     <UButton class="mt-6" color="neutral" variant="subtle" :to="{ name: 'tree', params: { treeId } }">Voir l’arbre</UButton>
   </UContainer>
   <UContainer v-else-if="!tree.import" as="main" class="flex-1 py-16 text-center">
@@ -120,8 +122,9 @@ const warnings = computed(() => {
     <div class="mx-auto max-w-2xl space-y-8">
       <div>
         <RouterLink :to="{ name: 'tree', params: { treeId } }" class="inline-flex items-center gap-2 rounded-sm text-sm text-muted hover:text-default"><TreeDot :color="tree.color" /> {{ tree.name }}</RouterLink>
-        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Exporter l’arbre</h1>
-        <p class="mt-2 text-muted">Télécharge ton arbre dans un fichier, pour en garder une copie ou l’ouvrir dans un autre logiciel. Rien ne change dans l’appli.</p>
+        <h1 class="mt-1 text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">{{ owns ? 'Exporter l’arbre' : 'Télécharger l’arbre' }}</h1>
+        <p v-if="owns" class="mt-2 text-muted">Télécharge ton arbre dans un fichier, pour en garder une copie ou l’ouvrir dans un autre logiciel. Rien ne change dans l’appli.</p>
+        <p v-else class="mt-2 text-muted">Garde ta propre copie de cet arbre, ou ouvre-la dans un autre logiciel. Ce que tu y changes ne revient pas dans l’arbre d’origine. Le propriétaire voit que tu l’as téléchargé.</p>
       </div>
 
       <URadioGroup v-model="format" legend="Quel fichier ?" :items="formats" variant="card" size="lg" :ui="{ legend: 'text-lg font-semibold text-highlighted mb-2' }" />
@@ -142,7 +145,8 @@ const warnings = computed(() => {
         </div>
       </div>
 
-      <UAlert color="warning" variant="subtle" icon="i-lucide-eye" description="Le fichier contient aussi les personnes vivantes. Vérifie à qui tu l’envoies." />
+      <UAlert v-if="tree.access.seesLiving" color="warning" variant="subtle" icon="i-lucide-eye" description="Le fichier contient aussi les personnes vivantes. Vérifie à qui tu l’envoies." />
+      <UAlert v-else color="neutral" variant="subtle" icon="i-lucide-eye-off" description="Comme dans l’appli, les personnes vivantes apparaissent dans le fichier sous le nom «&nbsp;Personne vivante&nbsp;», sans aucune information." />
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
       <UAlert v-if="job?.state === 'failed'" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="job.message" />
 
@@ -170,7 +174,7 @@ const warnings = computed(() => {
           </ul>
         </div>
         <p v-if="lost.length === 0 && moved.length === 0 && warnings.length === 0" class="flex items-center gap-2 text-default"><UIcon name="i-lucide-check" class="size-5 shrink-0 text-success" /> Rien n’est laissé de côté.</p>
-        <p class="text-sm text-muted">Le fichier reste prêt pendant une heure. Tu peux le modifier dans un autre logiciel, puis le réimporter dans cet arbre : l’appli te montrera ce qui a changé.</p>
+        <p class="text-sm text-muted">Le fichier reste prêt pendant une heure.<template v-if="owns"> Tu peux le modifier dans un autre logiciel, puis le réimporter dans cet arbre : l’appli te montrera ce qui a changé.</template></p>
       </section>
       <UButton v-else size="xl" block icon="i-lucide-file-output" :loading="job?.state === 'running'" :disabled="!branch" @click="prepare">
         {{ job?.state === 'running' ? 'Préparation du fichier…' : 'Préparer le fichier' }}

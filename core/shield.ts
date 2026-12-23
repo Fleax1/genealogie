@@ -16,6 +16,8 @@ export interface Shield {
   hiddenFamilies: ReadonlySet<number>
   /** Images qu'une fiche visible montre encore. Aucune autre n'est servie. */
   media: ReadonlySet<number>
+  /** Sources, images et notes partagées qu'une fiche visible cite encore. */
+  documents: ReadonlySet<number>
   /** Vrai si le texte nomme une personne masquée. */
   isRevealing(text: string): boolean
   /** La même structure si rien n'est à retirer. `hostId` est la personne ou la famille dont c'est la fiche. */
@@ -166,6 +168,7 @@ export function buildShield({ tree, living, hosts, shared }: ShieldSource): Shie
     living,
     hiddenFamilies,
     media: new Set([...shown].map((xref) => documents.get(xref)!).filter(({ structure }) => structure.tag === 'OBJE').map(({ id }) => id)),
+    documents: new Set([...shown].map((xref) => documents.get(xref)!.id)),
     isRevealing: (text) => reveals(text),
     clean: (structure, hostId) => clean(structure, hostId === undefined ? undefined : near.get(hostId)),
   }

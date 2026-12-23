@@ -44,7 +44,7 @@ import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
 import { countPending, readDrafts, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
-import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readDownloads, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
@@ -66,6 +66,7 @@ import {
   inviteGuest,
   markField,
   placeOnMap,
+  recordDownload,
   refuseProposals,
   removeShare,
   reopenProposal,
@@ -108,6 +109,8 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['GET', /^\/people\/\d+$/, () => true],
   ['GET', /^\/media\/\d+\/\d+$/, () => true],
   ['GET', /^\/people\/\d+\/portrait$/, () => true],
+  ['GET', /^\/export(\/[\w-]+)?$/, ({ canDownload }) => canDownload],
+  ['POST', /^\/export$/, ({ canDownload }) => canDownload],
   ['PATCH', /^$/, canEdit],
   ['PUT', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['DELETE', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
@@ -175,9 +178,9 @@ function readChange(body: Record<string, unknown>): TreeChange | undefined {
 }
 
 /** Lit les champs présents. undefined si l'un d'eux est invalide. */
-function readShareInput({ role, seesLiving }: Record<string, unknown>): Partial<ShareInput> | undefined {
-  if ((role !== undefined && !isShareRole(role)) || (seesLiving !== undefined && typeof seesLiving !== 'boolean')) return undefined
-  return { ...(role !== undefined && { role }), ...(seesLiving !== undefined && { seesLiving }) }
+function readShareInput({ role, seesLiving, canDownload }: Record<string, unknown>): Partial<ShareInput> | undefined {
+  if ((role !== undefined && !isShareRole(role)) || [seesLiving, canDownload].some((one) => one !== undefined && typeof one !== 'boolean')) return undefined
+  return { ...(role !== undefined && { role }), ...(seesLiving !== undefined && { seesLiving: seesLiving as boolean }), ...(canDownload !== undefined && { canDownload: canDownload as boolean }) }
 }
 
 function readAnswers(value: unknown): ImportAnswers | undefined {
@@ -435,8 +438,9 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     const [email, input] = [readEmail(body.email), readShareInput(body)]
     if (email === undefined) return c.json({ error: 'Cette adresse n’est pas valide.' }, 400)
     if (input?.role === undefined || input.seesLiving === undefined) return c.json({ error: 'Ce droit n’est pas valide.' }, 400)
-    const { role, seesLiving } = input
-    const isDone = await whenFree(() => inviteGuest(db, c.get('scope'), email, { role, seesLiving }))
+    // Sans réponse, le téléchargement reste fermé : un fichier emporté ne se reprend pas.
+    const { role, seesLiving, canDownload = false } = input
+    const isDone = await whenFree(() => inviteGuest(db, c.get('scope'), email, { role, seesLiving, canDownload }))
     return isDone ? c.json(readShares(db, c.get('scope')), 201) : c.json({ error: 'C’est ton adresse : tu as déjà accès à cet arbre.' }, 400)
   })
   api.patch('/trees/:treeId/shares/:userId', async (c) => {
@@ -449,6 +453,8 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     const isDone = await whenFree(() => removeShare(db, c.get('scope'), c.req.param('userId')))
     return isDone ? c.json(readShares(db, c.get('scope'))) : c.json({ error: 'Cette personne n’a plus accès à cet arbre.' }, 404)
   })
+
+  api.get('/trees/:treeId/downloads', (c) => c.json(readDownloads(db, c.get('scope'))))
 
   // Tout l'arbre d'un coup : la réponse est compressée, elle pèse plusieurs mégaoctets sur un grand arbre.
   api.get('/trees/:treeId/compact', compress(), (c) => c.json(readCompactTree(db, c.get('scope'), shields) ?? null))
@@ -667,8 +673,8 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     return sendFile(c, join(folder, file.storedName), `"${file.folder ?? 'photo'}-${file.storedName}"`, file.path)
   })
 
-  // Export. Le fichier contient tout le monde, personnes vivantes comprises : il est réservé au propriétaire.
-  api.get('/trees/:treeId/export', (c) => c.json(exports.get(c.get('scope').treeId)))
+  // Export. Le propriétaire reçoit tout, un invité seulement ce que l'application lui montre : core/gedcom/guest-copy.ts.
+  api.get('/trees/:treeId/export', (c) => c.json(exports.get(c.get('scope'))))
   api.post('/trees/:treeId/export', refuseDuringImport, async (c) => {
     const { format, branch } = await readJson(c)
     const [scope, people] = [c.get('scope'), readBranch(branch)]
@@ -677,9 +683,12 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     return c.json(await exports.start(scope, format, people), 202)
   })
   api.get('/trees/:treeId/export/:exportId', async (c) => {
-    const file = exports.file(c.get('scope').treeId, c.req.param('exportId'))
+    const [scope, exportId] = [c.get('scope'), c.req.param('exportId')]
+    const file = exports.file(scope, exportId)
     if (!file) return c.json({ error: 'Ce fichier n’est plus disponible. Prépare-le de nouveau.' }, 404)
-    return sendFile(c, file.path, `"${c.req.param('exportId')}"`, file.fileName, true)
+    const { format, isBranch } = file
+    if (!isOwner(scope)) await whenFree(() => recordDownload(db, scope, { exportId, format, isBranch }))
+    return sendFile(c, file.path, `"${exportId}"`, file.fileName, true)
   })
 
   // Recherche dans tous les arbres de l'utilisateur. Celle de l'arbre actif se fait dans le navigateur.

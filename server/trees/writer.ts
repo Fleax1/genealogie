@@ -5,6 +5,7 @@ import { CLAUDE_ACCESS_MS, CLAUDE_LINK_DAYS, CLAUDE_REPLACED_DAYS, CLAUDE_REPLAY
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
 import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
+import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, projectTree, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { Position } from '../../core/gazetteer.ts'
@@ -25,6 +26,7 @@ import {
   claudeGrants,
   claudeTokens,
   claudeTokenTrees,
+  downloads,
   events,
   exemptions,
   familyMembers,
@@ -162,7 +164,7 @@ export function ensureOwners(db: AppDatabase, emails?: readonly string[]): strin
   return OWNER_ID
 }
 
-/** Efface un invité, ses accès et ses appareils. S'il a modifié un arbre, sa ligne reste, sans son adresse. */
+/** Efface un invité, ses accès et ses appareils. S'il a modifié ou téléchargé un arbre, sa ligne reste, sans son adresse. */
 function forgetGuest(tx: Writer, userId: string): void {
   tx.delete(shares).where(eq(shares.userId, userId)).run()
   tx.delete(sessions).where(eq(sessions.userId, userId)).run()
@@ -191,7 +193,7 @@ function forgetGuestsWithoutTree(tx: Writer): void {
 }
 
 /** Ouvre un arbre à une adresse, ou change son accès s'il existe. Faux si c'est celle de qui invite. */
-export function inviteGuest(db: AppDatabase, { treeId, userId: hostId }: TreeScope, email: string, { role, seesLiving }: ShareInput): boolean {
+export function inviteGuest(db: AppDatabase, { treeId, userId: hostId }: TreeScope, email: string, { role, seesLiving, canDownload }: ShareInput): boolean {
   return db.transaction(
     (tx) => {
       const now = Date.now()
@@ -200,7 +202,7 @@ export function inviteGuest(db: AppDatabase, { treeId, userId: hostId }: TreeSco
       const userId = known?.id ?? randomUUID()
       // Le compte existe d'avance : personne ne peut en créer un en se connectant.
       if (!known) tx.insert(users).values({ id: userId, name: 'Invité', email, emailVerified: true, createdAt: new Date(now) }).run()
-      const access = { role, seesLiving, expiresAt: now + INVITATION_DAYS * DAY }
+      const access = { role, seesLiving, canDownload, expiresAt: now + INVITATION_DAYS * DAY }
       tx.insert(shares).values({ treeId, userId, ...access, createdAt: now }).onConflictDoUpdate({ target: [shares.treeId, shares.userId], set: access }).run()
       return true
     },
@@ -211,6 +213,11 @@ export function inviteGuest(db: AppDatabase, { treeId, userId: hostId }: TreeSco
 /** Faux si cette personne n'a pas accès à l'arbre. */
 export function changeShare(db: AppDatabase, { treeId }: TreeScope, userId: string, change: Partial<ShareInput>): boolean {
   return db.update(shares).set(change).where(and(eq(shares.treeId, treeId), eq(shares.userId, userId))).run().changes > 0
+}
+
+/** Note qu'un invité a emporté l'arbre. Le propriétaire n'est pas noté : c'est le sien. */
+export function recordDownload(db: AppDatabase, { treeId, userId, seesLiving }: TreeScope, { exportId, format, isBranch }: { exportId: string; format: ExportFormat; isBranch: boolean }): void {
+  db.insert(downloads).values({ treeId, userId, exportId, format, isBranch, seesLiving, createdAt: Date.now() }).onConflictDoNothing().run()
 }
 
 /** Retire un accès, avec effet immédiat. Sert aussi à l'invité qui quitte l'arbre. */

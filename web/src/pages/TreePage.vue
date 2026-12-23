@@ -96,7 +96,10 @@ async function removeTree() {
     <div class="flex flex-wrap items-center gap-x-4 gap-y-3">
       <TreeDot :color="tree.color" class="size-4!" />
       <h1 class="min-w-0 text-2xl font-semibold tracking-tight break-words text-highlighted sm:text-3xl">{{ tree.name }}</h1>
-      <UBadge v-if="!owns" variant="subtle" size="lg">{{ ACCESS_LABELS[tree.access.role] }}</UBadge>
+      <template v-if="!owns">
+        <UBadge variant="subtle" size="lg">{{ ACCESS_LABELS[tree.access.role] }}</UBadge>
+        <UButton v-if="tree.access.canDownload && tree.import && !isEmpty" class="sm:ml-auto" color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">Télécharger l’arbre</UButton>
+      </template>
       <div v-else class="flex flex-wrap items-center gap-2 sm:ml-auto">
         <USelect :model-value="tree.status" :items="statusItems" class="w-32" aria-label="État de l’arbre" @update:model-value="changeStatus($event as TreeStatus)" />
         <UButton color="neutral" variant="subtle" icon="i-lucide-user-round-plus" :to="{ name: 'share', params: { treeId } }">Partager</UButton>
@@ -113,7 +116,7 @@ async function removeTree() {
       <template v-if="canModify(tree.access)">Tu peux tout consulter, modifier les fiches, ajouter des proches, choisir l’individu racine et ignorer une information introuvable. Tes changements sont gardés dans l’<RouterLink :to="{ name: 'history', params: { treeId } }" class="text-primary underline underline-offset-4">historique</RouterLink>.</template>
       <template v-else-if="mayEdit">Tu peux tout consulter, choisir l’individu racine et ignorer une information introuvable.</template>
       <template v-else>Tu peux tout consulter, sans rien modifier.</template>
-      <template v-if="!tree.access.seesLiving">Les informations des personnes vivantes sont masquées.</template>
+      <template v-if="!tree.access.seesLiving">{{ ' ' }}Les informations des personnes vivantes sont masquées.</template>
     </p>
 
     <section v-if="tree.job" class="flex flex-wrap items-center gap-4 rounded-xl p-5 ring ring-default">

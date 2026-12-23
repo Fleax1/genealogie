@@ -3,10 +3,10 @@ import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact 
 import type { ClaudeLink, ClaudeTreeAccess } from '../../core/claude-link.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
-import { isOwner, type Share } from '../../core/sharing.ts'
+import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, changes, claudeTokens, claudeTokenTrees, events, exemptions, imports, individuals, names, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
+import { accounts, changes, claudeTokens, claudeTokenTrees, downloads, events, exemptions, imports, individuals, names, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
@@ -26,6 +26,8 @@ export const SETTINGS = {
   contactName: 'contact-name',
   contactEmail: 'contact-email',
 }
+
+const DOWNLOADS_SHOWN = 100
 
 export function readCounts(db: AppDatabase, { treeId }: TreeScope): ImportPreview['before'] {
   const rows = db
@@ -92,14 +94,14 @@ export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): O
   const tree = db.select().from(trees).where(eq(trees.id, scope.treeId)).get()
   if (!tree) throw new Error('Arbre supprimé pendant la lecture')
   const current = readCurrentImport(db, scope)
-  const { role, seesLiving } = scope
+  const { role, seesLiving, canDownload } = scope
   const isRootHidden = tree.rootId !== null && shields.of(db, scope)?.living.has(tree.rootId)
   return {
     id: tree.id,
     name: tree.name,
     color: tree.color,
     status: tree.status,
-    access: { role, seesLiving },
+    access: { role, seesLiving, canDownload },
     root: isRootHidden ? { id: tree.rootId!, name: HIDDEN_NAME, life: '' } : (tree.rootId !== null && readPerson(db, scope, tree.rootId)) || null,
     import: current
       ? { fileName: isOwner(scope) ? current.fileName : '', importedAt: current.createdAt, ...readCounts(db, scope) }
@@ -133,7 +135,7 @@ export const readClaudeTrees = (db: AppDatabase, tokenId: string): ClaudeTreeAcc
 /** Invités d'un arbre, dans l'ordre des invitations. */
 export function readShares(db: AppDatabase, { treeId }: TreeScope, now = Date.now()): Share[] {
   const rows = db
-    .select({ userId: shares.userId, email: users.email, role: shares.role, seesLiving: shares.seesLiving, expiresAt: shares.expiresAt, account: accounts.id })
+    .select({ userId: shares.userId, email: users.email, role: shares.role, seesLiving: shares.seesLiving, canDownload: shares.canDownload, expiresAt: shares.expiresAt, account: accounts.id })
     .from(shares)
     .innerJoin(users, eq(users.id, shares.userId))
     .leftJoin(accounts, eq(accounts.userId, shares.userId))
@@ -142,6 +144,17 @@ export function readShares(db: AppDatabase, { treeId }: TreeScope, now = Date.no
     .all()
   return rows.map(({ account, email, ...share }) => ({ ...share, email: email ?? '', state: account ? 'active' : share.expiresAt > now ? 'pending' : 'expired' }))
 }
+
+/** Fichiers que les invités ont emportés, le plus récent d'abord. */
+export const readDownloads = (db: AppDatabase, { treeId }: TreeScope): Download[] =>
+  db
+    .select({ id: downloads.id, email: users.email, format: downloads.format, isBranch: downloads.isBranch, seesLiving: downloads.seesLiving, at: downloads.createdAt })
+    .from(downloads)
+    .innerJoin(users, eq(users.id, downloads.userId))
+    .where(eq(downloads.treeId, treeId))
+    .orderBy(desc(downloads.id))
+    .limit(DOWNLOADS_SHOWN)
+    .all()
 
 /** Vrai si une invitation est encore ouverte pour cet utilisateur. */
 export const hasOpenInvitation = (db: AppDatabase, userId: string, now = Date.now()): boolean =>

@@ -44,7 +44,7 @@ onMounted(async () => {
       <ul>
         <li>ton adresse et l’identifiant de ton compte Google, pour reconnaître ton invitation et t’ouvrir les bons arbres ;</li>
         <li>la date de tes connexions et le type de navigateur, pour que tu puisses déconnecter un appareil ;</li>
-        <li>l’arbre qu’on partage avec toi, ton droit, et les changements que tu y fais.</li>
+        <li>l’arbre qu’on partage avec toi, ton droit, les changements que tu y fais, et la date de chaque fichier que tu en télécharges. Le propriétaire de l’arbre voit cette liste.</li>
       </ul>
       <p>Ton nom, ta photo, ton mot de passe et ton adresse IP ne sont pas enregistrés dans l’application. Elle n’accède ni à tes messages, ni à tes contacts, ni à tes fichiers Google.</p>
       <p>Les données reçues de Google ne servent qu’à la connexion. Elles ne sont ni vendues, ni transmises à d’autres, ni utilisées pour de la publicité.</p>
@@ -55,6 +55,7 @@ onMounted(async () => {
         Seules les personnes qu’il invite peuvent les voir, après connexion, et Claude s’il le connecte, comme expliqué plus bas.
       </p>
       <p>Pour chaque invité, le propriétaire choisit si les informations des personnes vivantes sont visibles ou masquées. Tu peux lui demander de masquer, corriger ou retirer ce qui te concerne, même si tu n’as pas de compte.</p>
+      <p>Il choisit aussi si un invité peut télécharger l’arbre. Le fichier ne contient que ce que cet invité voit dans l’application. Une fois téléchargé, il n’est plus sous le contrôle de l’application.</p>
 
       <h2>Si Claude est connecté à un arbre</h2>
       <p>
@@ -69,6 +70,7 @@ onMounted(async () => {
         <li>Une invitation sans réponse est effacée après {{ INVITATION_DAYS }} jours. Une connexion se termine au bout de 30 jours, celle de Claude au bout d’un an.</li>
         <li>Ton compte est effacé dès que plus aucun arbre n’est partagé avec toi, ou quand tu choisis « Supprimer mon accès » dans « Mon compte ».</li>
         <li>Si le propriétaire t’a autorisé à créer tes propres arbres, ton compte et ces arbres restent enregistrés jusqu’à ce que tu les supprimes ou que tu lui demandes de les effacer.</li>
+        <li>La liste des téléchargements reste jusqu’à la suppression de l’arbre. Quand ton compte est effacé, ton adresse en disparaît.</li>
         <li>Quand une fiche est modifiée, sa version précédente et l’auteur du changement restent dans l’historique de l’arbre. Seuls le propriétaire et les personnes qui peuvent modifier l’arbre le lisent. Il est effacé avec l’arbre.</li>
         <li>Des copies de secours sont faites pour réparer une panne. Elles sont remplacées par les suivantes : une donnée effacée peut donc y rester quelque temps. Les sauvegardes de chaque nuit sont chiffrées.</li>
       </ul>

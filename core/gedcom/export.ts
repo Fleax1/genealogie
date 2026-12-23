@@ -23,6 +23,8 @@ export interface ExportSource {
   rootId: number | null
   ignored: ReadonlyMap<number, readonly MissingField[]>
   places: readonly ManualPlace[]
+  /** Aucun identifiant du fichier d'origine n'est gardé. */
+  renamesAll?: boolean
 }
 export interface ExportOptions {
   format: ExportFormat
@@ -60,8 +62,8 @@ function* pointersOf(one: GedcomStructure): Generator<string> {
 }
 
 /** Identifiants conformes et uniques. Une fiche garde le sien s'il l'est déjà. */
-function nameRecords(records: readonly GedcomStructure[]): (string | undefined)[] {
-  const isValid = (xref: string) => /^@[A-Z0-9_]{1,20}@$/.test(xref) && xref !== VOID_POINTER
+function nameRecords(records: readonly GedcomStructure[], renamesAll = false): (string | undefined)[] {
+  const isValid = (xref: string) => !renamesAll && /^@[A-Z0-9_]{1,20}@$/.test(xref) && xref !== VOID_POINTER
   const used = new Set(records.flatMap(({ xref }) => (xref !== undefined && isValid(xref) ? [xref] : [])))
   const seen = new Set<string>()
   let number = 0
@@ -115,7 +117,7 @@ export function prepareExport(source: ExportSource, { format, branch, date }: Ex
     }
   }
 
-  const names = nameRecords(source.records.map(({ structure: record }) => record))
+  const names = nameRecords(source.records.map(({ structure: record }) => record), source.renamesAll)
   /** Remplace un lien, ou l'enlève. */
   const relink = (link: GedcomStructure, isRecordLink: boolean): GedcomStructure[] => {
     const { pointer, tag } = link

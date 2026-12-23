@@ -3,7 +3,7 @@ import { canEdit, isOwner, isShareRole, readEmail } from './sharing.ts'
 
 describe('droits', () => {
   it('dit ce que chaque droit permet', () => {
-    const rows = (['owner', 'editor', 'reader'] as const).map((role) => [canEdit({ role, seesLiving: true }), isOwner({ role, seesLiving: true })])
+    const rows = (['owner', 'editor', 'reader'] as const).map((role) => [canEdit({ role, seesLiving: true, canDownload: true }), isOwner({ role, seesLiving: true, canDownload: true })])
     expect(rows).toEqual([[true, true], [true, false], [false, false]])
   })
 

@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm'
 import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { DateKind } from '../../core/dates.ts'
+import { EXPORT_FORMATS } from '../../core/gedcom/export.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
 import { PROPOSAL_STATES, type Proposal } from '../../core/proposals.ts'
@@ -122,6 +123,8 @@ export const shares = sqliteTable(
     userId: userId(),
     role: text({ enum: SHARE_ROLES }).notNull(),
     seesLiving: integer('sees_living', { mode: 'boolean' }).notNull(),
+    /** Fermé aux invités d'avant ce choix : un fichier téléchargé ne se reprend pas. */
+    canDownload: integer('can_download', { mode: 'boolean' }).notNull().default(false),
     /** Fin de l'invitation, tant que l'invité ne s'est jamais connecté. Sans effet ensuite. */
     expiresAt: integer('expires_at').notNull(),
     createdAt: integer('created_at').notNull(),
@@ -133,7 +136,23 @@ export const shares = sqliteTable(
   ],
 )
 
-/** Réglages de l'application entière. */
+/** Fichiers téléchargés par des invités. Un invité effacé y reste sans son adresse : service d'écriture, `forgetGuest`. */
+export const downloads = sqliteTable(
+  'downloads',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    treeId: treeId(),
+    userId: text('user_id').notNull().references(() => users.id),
+    /** Le même fichier pris deux fois ne compte qu'une fois. */
+    exportId: text('export_id').notNull().unique(),
+    format: text({ enum: EXPORT_FORMATS }).notNull(),
+    isBranch: integer('is_branch', { mode: 'boolean' }).notNull(),
+    seesLiving: integer('sees_living', { mode: 'boolean' }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [index('downloads_tree').on(table.treeId, table.createdAt)],
+)
+
 /** Connexions de Claude. Le jeton n'est jamais gardé, seulement son empreinte : lire la base ne permet pas de s'en servir. */
 export const claudeTokens = sqliteTable(
   'claude_tokens',
@@ -177,6 +196,7 @@ export const claudeGrants = sqliteTable(
   (table) => [index('claude_grants_token').on(table.tokenId), check('claude_grants_kind', sql`${table.kind} in ('access', 'refresh')`)],
 )
 
+/** Réglages de l'application entière. */
 export const settings = sqliteTable('settings', { key: text().primaryKey(), value: text().notNull() })
 
 /** Un import réussi. Le plus récent est celui en place. */

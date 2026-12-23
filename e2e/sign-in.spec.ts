@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test, type Page } from '@playwright/test'
@@ -168,6 +169,7 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await expect(page.getByText('Personne d’autre que toi ne voit cet arbre.')).toBeVisible()
   await expect(page.getByRole('radio', { name: /^Lecture/ })).toBeChecked()
   await expect(page.getByRole('switch', { name: 'Afficher les personnes vivantes' })).toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Autoriser le téléchargement de l’arbre' })).toBeChecked()
   await page.getByLabel('Adresse de son compte Google').fill('Cousine@Example.com')
   await page.getByRole('button', { name: 'Inviter', exact: true }).click()
   await expect(page.getByText('L’application n’envoie pas d’e-mail.')).toBeVisible()
@@ -195,8 +197,9 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   // Le propriétaire masque les personnes vivantes.
   await page.reload()
   await expect(row.getByText('S’est déjà connecté')).toBeVisible()
-  await row.getByRole('switch').click()
-  await expect(row.getByRole('switch')).not.toBeChecked()
+  const living = row.getByRole('switch', { name: 'Personnes vivantes visibles' })
+  await living.click()
+  await expect(living).not.toBeChecked()
   const received: string[] = []
   guest.on('response', async (response) => {
     if (response.url().includes('/api/')) received.push(await response.text().catch(() => ''))
@@ -205,6 +208,29 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await expect(guest.getByText('Les informations des personnes vivantes sont masquées.')).toBeVisible()
   await expect(guest.getByText('Certaines informations ne sont pas montrées')).toBeVisible()
   await checkBothSizes(guest, 'invite-arbre-masque')
+  await guest.getByRole('link', { name: 'Télécharger l’arbre' }).click()
+  await expect(guest.getByText('les personnes vivantes apparaissent dans le fichier sous le nom')).toBeVisible()
+  await guest.getByRole('radio', { name: /^GEDCOM 7/ }).click()
+  await guest.getByRole('button', { name: 'Préparer le fichier' }).click()
+  await expect(guest.getByTestId('result')).toContainText('5 personnes, 2 familles')
+  await checkBothSizes(guest, 'invite-telecharger')
+  const waiting = guest.waitForEvent('download')
+  await guest.getByRole('link', { name: 'Télécharger', exact: true }).click()
+  const copy = readFileSync(await (await waiting).path(), 'utf8')
+  expect(copy).toContain('Paul /Témoin/')
+  expect(copy).not.toMatch(REVEALING)
+  await page.reload()
+  await expect(page.getByRole('region', { name: 'Fichiers téléchargés' })).toContainText(/cousine@example\.com.*tout l’arbre en GEDCOM 7, personnes vivantes masquées/)
+  await checkBothSizes(page, 'partager-journal')
+  const takes = row.getByRole('switch', { name: 'Téléchargement autorisé' })
+  await takes.click()
+  await expect(takes).not.toBeChecked()
+  await guest.goto(treeUrl)
+  await expect(guest.getByText('Les informations des personnes vivantes sont masquées.')).toBeVisible()
+  await expect(guest.getByRole('link', { name: 'Télécharger l’arbre' })).toHaveCount(0)
+  await guest.goto(`${treeUrl}/export`)
+  await expect(guest.getByRole('heading', { name: 'Le téléchargement n’est pas ouvert pour toi' })).toBeVisible()
+  await guest.goto(treeUrl)
   await guest.getByRole('link', { name: 'Famille', exact: true }).click()
   await expect(guest.getByRole('button', { name: /^Personne vivante/ })).toBeVisible()
   await checkBothSizes(guest, 'invite-famille-masque')

@@ -14,6 +14,10 @@ import type { ExportMessage } from './worker.ts'
 const LIFETIME = 3600 * 1000
 
 interface Entry {
+  treeId: number
+  /** Un fichier préparé avec un autre réglage n'est plus servi. */
+  seesLiving: boolean
+  isBranch: boolean
   job: ExportJob
   isCancelled: boolean
   worker?: Worker
@@ -21,43 +25,56 @@ interface Entry {
   finished: Promise<void>
 }
 
-/** Fichiers préparés, un par arbre : le dernier remplace le précédent. Ils passent l'un après l'autre pour ménager la mémoire. */
+/** Un propriétaire et un invité ne partagent jamais un fichier : ils ne voient pas la même chose. */
+const keyOf = ({ treeId, userId }: TreeScope) => `${treeId}.${userId}`
+
+/** Fichiers préparés, un par arbre et par personne : le dernier remplace le précédent. Ils passent l'un après l'autre pour ménager la mémoire. */
 export class ExportJobs {
   readonly #dataDir: string
-  readonly #entries = new Map<number, Entry>()
+  readonly #entries = new Map<string, Entry>()
   #queue: Promise<void> = Promise.resolve()
 
   constructor(dataDir: string) {
     this.#dataDir = dataDir
   }
 
-  get(treeId: number): ExportJob | null {
-    return this.#entries.get(treeId)?.job ?? null
+  get(scope: TreeScope): ExportJob | null {
+    return this.#find(scope)?.job ?? null
+  }
+
+  #find(scope: TreeScope): Entry | undefined {
+    const entry = this.#entries.get(keyOf(scope))
+    return entry?.seesLiving === scope.seesLiving ? entry : undefined
   }
 
   /** Lance la préparation en arrière-plan. */
-  async start({ treeId, userId }: TreeScope, format: ExportFormat, branch: BranchChoice): Promise<ExportJob> {
-    const previous = this.#entries.get(treeId)
+  async start(scope: TreeScope, format: ExportFormat, branch: BranchChoice): Promise<ExportJob> {
+    const { treeId, userId, seesLiving } = scope
+    const key = keyOf(scope)
+    const previous = this.#entries.get(key)
     const id = randomUUID()
-    const entry: Entry = { job: { id, format, state: 'running' }, isCancelled: false, finished: Promise.resolve() }
-    this.#entries.set(treeId, entry)
+    const entry: Entry = { treeId, seesLiving, isBranch: branch.kind !== 'all', job: { id, format, state: 'running' }, isCancelled: false, finished: Promise.resolve() }
+    this.#entries.set(key, entry)
     if (previous) await this.#stop(previous)
-    entry.finished = this.#queue.then(() => this.#run(treeId, entry, { dataDir: this.#dataDir, treeId, userId, format, branch, folder: id }))
+    entry.finished = this.#queue.then(() => this.#run(key, entry, { dataDir: this.#dataDir, treeId, userId, seesLiving, format, branch, folder: id }))
     this.#queue = entry.finished
     return entry.job
   }
 
   /** Fichier prêt à être envoyé. */
-  file(treeId: number, id: string): { path: string; fileName: string } | undefined {
-    const job = this.#entries.get(treeId)?.job
-    return job?.state === 'ready' && job.id === id ? { path: join(this.#folder(id), EXPORT_FILE), fileName: job.result.fileName } : undefined
+  file(scope: TreeScope, id: string): { path: string; fileName: string; format: ExportFormat; isBranch: boolean } | undefined {
+    const entry = this.#find(scope)
+    if (entry?.job.state !== 'ready' || entry.job.id !== id) return undefined
+    return { path: join(this.#folder(id), EXPORT_FILE), fileName: entry.job.result.fileName, format: entry.job.format, isBranch: entry.isBranch }
   }
 
-  /** Oublie le fichier d'un arbre, prêt ou en cours. */
+  /** Oublie les fichiers d'un arbre, prêts ou en cours. */
   async discard(treeId: number): Promise<void> {
-    const entry = this.#entries.get(treeId)
-    if (!entry) return
-    this.#entries.delete(treeId)
+    for (const [key, entry] of this.#entries) if (entry.treeId === treeId) await this.#forget(key, entry)
+  }
+
+  async #forget(key: string, entry: Entry): Promise<void> {
+    this.#entries.delete(key)
     await this.#stop(entry)
   }
 
@@ -75,7 +92,7 @@ export class ExportJobs {
     await rm(this.#folder(entry.job.id), { recursive: true, force: true })
   }
 
-  async #run(treeId: number, entry: Entry, request: ExportRequest): Promise<void> {
+  async #run(key: string, entry: Entry, request: ExportRequest): Promise<void> {
     if (entry.isCancelled) return
     const { id, format } = entry.job
     const message = await new Promise<ExportMessage>((resolve) => {
@@ -99,7 +116,7 @@ export class ExportJobs {
     }
     entry.job = { id, format, state: 'ready', result: message.result }
     entry.timer = setTimeout(() => {
-      if (this.#entries.get(treeId) === entry) void this.discard(treeId).catch(() => {})
+      if (this.#entries.get(key) === entry) void this.#forget(key, entry).catch(() => {})
     }, LIFETIME)
     entry.timer.unref()
   }
