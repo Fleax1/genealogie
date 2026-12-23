@@ -170,7 +170,7 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await expect(page.getByText('Personne d’autre que toi ne voit cet arbre.')).toBeVisible()
   await expect(page.getByRole('radio', { name: /^Lecture/ })).toBeChecked()
   await expect(page.getByRole('switch', { name: 'Afficher les personnes vivantes' })).toBeChecked()
-  await expect(page.getByRole('switch', { name: 'Autoriser le téléchargement de l’arbre' })).toBeChecked()
+  await expect(page.getByRole('switch', { name: 'Autoriser le téléchargement et l’impression' })).toBeChecked()
   await page.getByLabel('Adresse de son compte Google').fill('Cousine@Example.com')
   await page.getByRole('button', { name: 'Inviter', exact: true }).click()
   await expect(page.getByText('L’application n’envoie pas d’e-mail.')).toBeVisible()

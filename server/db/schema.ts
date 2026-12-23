@@ -145,7 +145,7 @@ export const downloads = sqliteTable(
     userId: text('user_id').notNull().references(() => users.id),
     /** Le même fichier pris deux fois ne compte qu'une fois. */
     exportId: text('export_id').notNull().unique(),
-    format: text({ enum: EXPORT_FORMATS }).notNull(),
+    format: text({ enum: [...EXPORT_FORMATS, 'pdf'] }).notNull(),
     isBranch: integer('is_branch', { mode: 'boolean' }).notNull(),
     seesLiving: integer('sees_living', { mode: 'boolean' }).notNull(),
     createdAt: integer('created_at').notNull(),

@@ -6,6 +6,7 @@ import { createApi } from './api.ts'
 import { ExportJobs } from './exports/jobs.ts'
 import { tidyAllFiles } from './files.ts'
 import { ImportJobs } from './imports/jobs.ts'
+import { Printer } from './pdf/printer.ts'
 import { readTreeFiles } from './trees/photos.ts'
 import { ensureOwners, forgetExpired } from './trees/writer.ts'
 
@@ -25,5 +26,5 @@ export async function startServices(dataDir: string, { access = { mode: 'local' 
   const exports = new ExportJobs(dataDir)
   const backups = backup && new BackupService(backup)
   const login = isOnline ? { mode: 'google' as const, auth: createAuth(db, access), publicUrl: access.publicUrl } : { mode: 'local' as const, owner }
-  return { db, jobs, backups, api: createApi({ db, dataDir, jobs, exports, login, backups }) }
+  return { db, jobs, backups, api: createApi({ db, dataDir, jobs, exports, printer: new Printer(dataDir), login, backups }) }
 }

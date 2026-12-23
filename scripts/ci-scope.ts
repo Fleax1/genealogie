@@ -46,8 +46,8 @@ const SAFE = [
 /** Écrans de l'import et des accès, et ce qui relie la page au serveur. */
 const SENSITIVE = [
   'web/src/{App.vue,api.ts,main.ts,router.ts,session.ts,tree-data.ts,trees.ts}',
-  'web/src/pages/{Account,Claude,ClaudeAuthorize,Emergency,Export,Import,Privacy,Proposals,Share,SignIn}Page.vue',
-  'web/src/components/{ClaudeTreePicker,ImportReport,JobProgress}.vue',
+  'web/src/pages/{Account,Claude,ClaudeAuthorize,Emergency,Export,Import,Print,Privacy,Proposals,Share,SignIn}Page.vue',
+  'web/src/components/{ClaudeTreePicker,ImportReport,JobProgress,PdfPreview}.vue',
 ]
 
 const matches = (path: string, patterns: string[]) => patterns.some((pattern) => matchesGlob(path, pattern))

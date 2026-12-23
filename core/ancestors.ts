@@ -1,6 +1,7 @@
 import type { CompactFamily, TreeIndex } from './compact.ts'
 import { isDraftLink } from './drafts.ts'
 import { NOT_BY_BLOOD } from './gedcom/family-links.ts'
+import { formatNumber, plural } from './numbers.ts'
 
 export interface Parentage {
   family: CompactFamily
@@ -121,6 +122,16 @@ export function ancestorsOf(tree: TreeIndex, rootId: number): Ancestors {
     if (parentage.mother !== undefined) steps.push({ id: parentage.mother, sosa: sosa * 2n + 1n, child: step })
   }
   return { rootId, numbers, uncertain }
+}
+
+const SHOWN_NUMBERS = 3
+/** « Sosa 12 et 20 ». Vide pour qui n'est pas un ancêtre de la racine. */
+export function formatSosa(numbers: readonly bigint[] | undefined): string {
+  if (!numbers || numbers.length === 0) return ''
+  const shown = numbers.slice(0, SHOWN_NUMBERS).map(formatNumber)
+  const others = numbers.length - shown.length
+  if (others > 0) return `Sosa ${shown.join(', ')} et ${plural(others, 'autre')}`
+  return `Sosa ${[shown.slice(0, -1).join(', '), shown.at(-1)].filter(Boolean).join(' et ')}`
 }
 
 export interface AncestorFilter {

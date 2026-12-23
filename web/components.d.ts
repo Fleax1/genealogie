@@ -63,6 +63,7 @@ declare module 'vue' {
     NewPersonFields: typeof import('./src/components/NewPersonFields.vue')['default']
     NotesFields: typeof import('./src/components/NotesFields.vue')['default']
     NoteText: typeof import('./src/components/NoteText.vue')['default']
+    PdfPreview: typeof import('./src/components/PdfPreview.vue')['default']
     PedigreeSelect: typeof import('./src/components/PedigreeSelect.vue')['default']
     PeopleSlideover: typeof import('./src/components/PeopleSlideover.vue')['default']
     PeriodClues: typeof import('./src/components/PeriodClues.vue')['default']

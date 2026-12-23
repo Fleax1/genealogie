@@ -98,13 +98,17 @@ async function removeTree() {
       <h1 class="min-w-0 text-2xl font-semibold tracking-tight break-words text-highlighted sm:text-3xl">{{ tree.name }}</h1>
       <template v-if="!owns">
         <UBadge variant="subtle" size="lg">{{ ACCESS_LABELS[tree.access.role] }}</UBadge>
-        <UButton v-if="tree.access.canDownload && tree.import && !isEmpty" class="sm:ml-auto" color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">Télécharger l’arbre</UButton>
+        <div v-if="tree.access.canDownload && tree.import && !isEmpty" class="flex flex-wrap gap-2 sm:ml-auto">
+          <UButton color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId } }">Imprimer</UButton>
+          <UButton color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">Télécharger l’arbre</UButton>
+        </div>
       </template>
       <div v-else class="flex flex-wrap items-center gap-2 sm:ml-auto">
         <USelect :model-value="tree.status" :items="statusItems" class="w-32" aria-label="État de l’arbre" @update:model-value="changeStatus($event as TreeStatus)" />
         <UButton color="neutral" variant="subtle" icon="i-lucide-user-round-plus" :to="{ name: 'share', params: { treeId } }">Partager</UButton>
         <UButton v-if="tree.import" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId } }">Historique</UButton>
         <UButton v-if="tree.import && !isEmpty" color="neutral" variant="subtle" icon="i-lucide-download" :to="{ name: 'export', params: { treeId } }">Exporter</UButton>
+        <UButton v-if="tree.import && !isEmpty" color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId } }">Imprimer</UButton>
         <UButton v-if="tree.import && !isEmpty" color="neutral" variant="subtle" icon="i-lucide-plug" :to="{ name: 'claude', query: { arbre: treeId } }">Connecter Claude</UButton>
         <UButton color="neutral" variant="subtle" icon="i-lucide-pencil" @click="isEditing = true">Modifier</UButton>
         <UButton color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer</UButton>

@@ -17,6 +17,7 @@ import type { EditAnswer, ExportJob, ExportResult, ImportJob, ImportReport, Merg
 import { createApp } from '../../server/app.ts'
 import type { AppDatabase } from '../../server/db/database.ts'
 import { startServices, type ServiceOptions } from '../../server/start.ts'
+import { PRINT_CONTENTS } from '../../core/print.ts'
 import { tinyJpeg } from './family.ts'
 
 export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
@@ -26,6 +27,9 @@ export const TREE_TABLES = [
   'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'place_positions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records', 'import_bases', 'tree_snapshots', 'claude_token_trees',
   'proposal_sessions', 'proposals', 'downloads',
 ] as const
+
+/** Demande d'impression, avec tout le contenu possible. */
+export const printing = (subject: unknown) => ({ subject, paper: 'a4', textSize: 'normal', contents: PRINT_CONTENTS })
 
 /** Formulaire d'envoi d'une photo, comme celui du navigateur. */
 export function photoForm(fields: Record<string, string | Uint8Array>): FormData {
@@ -141,8 +145,14 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
       await wait(10)
     }
   }
+  /** Prépare un document à imprimer, comme le fait son écran. */
+  const print = (id: number, subject: unknown, more: object = {}) => app.request(`/api/trees/${id}/print`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ ...printing(subject), ...more }),
+  })
   return {
-    dataDir, db, jobs, exportTree, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, saveAct, acts, act, history, undo, report, upload, settle, importFile, confirm, points, goBack,
+    dataDir, db, jobs, exportTree, print, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, saveAct, acts, act, history, undo, report, upload, settle, importFile, confirm, points, goBack,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

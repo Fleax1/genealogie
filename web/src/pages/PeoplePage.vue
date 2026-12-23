@@ -7,10 +7,11 @@ const shownCounts = new Map<number, number>()
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { formatSosa } from '../../../core/ancestors.ts'
 import { listByName, searchPeople, type SearchablePerson } from '../../../core/search.ts'
 import MissingTree from '../components/MissingTree.vue'
 import PersonCard from '../components/PersonCard.vue'
-import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
+import { useAncestorFilter } from '../ancestor-filter.ts'
 import { useTreeData } from '../tree-data.ts'
 import { formatNumber, plural, useTrees } from '../trees.ts'
 

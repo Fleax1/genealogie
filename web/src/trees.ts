@@ -1,6 +1,6 @@
 import { computed, ref, shallowRef } from 'vue'
-import type { ExportFormat } from '../../core/gedcom/export.ts'
-import type { TreeAccess } from '../../core/sharing.ts'
+import { formatNumber, plural } from '../../core/numbers.ts'
+import type { DownloadFormat, TreeAccess } from '../../core/sharing.ts'
 import { TREE_STATUSES, type TreeStatus, type TreeSummary } from '../../core/trees.ts'
 import { api, ApiError } from './api.ts'
 
@@ -68,18 +68,16 @@ function remember(treeId: number) {
 
 export const useTrees = () => ({ trees: sorted, isLoaded, loadError, lastTreeId, refresh, put, remove, remember })
 
+export { formatNumber, plural }
 export const messageOf = (error: unknown) =>
   error instanceof ApiError ? error.message : 'Une erreur inattendue est survenue.'
 
 export const ACCESS_LABELS: Record<TreeAccess['role'], string> = { owner: 'Propriétaire', editor: 'Modification', contributor: 'Contribution', reader: 'Lecture' }
-export const FORMAT_LABELS: Record<ExportFormat, string> = { gdz: 'GDZ', ged7: 'GEDCOM 7', ged551: 'GEDCOM 5.5.1' }
+export const FORMAT_LABELS: Record<DownloadFormat, string> = { gdz: 'GDZ', ged7: 'GEDCOM 7', ged551: 'GEDCOM 5.5.1', pdf: 'PDF' }
 export const STATUS_LABELS: Record<TreeStatus, string> = { active: 'En cours', paused: 'En pause', archived: 'Archivé' }
 
-const number = new Intl.NumberFormat('fr-FR')
-export const formatNumber = (value: number | bigint) => number.format(value)
 /** « 12,5 Mo », ou « 53 ko » pour un petit fichier. */
 export const formatSize = (bytes: number) => (bytes < 1e5 ? `${formatNumber(Math.max(1, Math.round(bytes / 1000)))} ko` : `${(bytes / 1e6).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`)
-export const plural = (value: number, one: string, many = `${one}s`) => `${formatNumber(value)} ${value < 2 ? one : many}`
 
 const date = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 export const formatDate = (time: number) => date.format(time)

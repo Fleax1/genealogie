@@ -12,7 +12,7 @@ Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, ab
 
 Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 19 à 22 à tester.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
 
-Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Lots 23 et 24 à tester.**
+Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Lots 23 à 25 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -44,7 +44,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 22. Connexion depuis claude.ai | Fait le 23 décembre 2026, à essayer avec un vrai compte Claude |
 | 23. Téléchargement de l'arbre par les invités | Fait le 23 décembre 2026, à vérifier en ligne |
 | 24. Proches qui contribuent | Fait le 23 décembre 2026, à vérifier en ligne |
-| 25. PDF : socle, fiche et liste d'ascendance | À faire |
+| 25. PDF : socle, fiche et liste d'ascendance | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 26. PDF : arbres dessinés, de l'A4 à l'affiche | À faire |
 | 27. PDF : lien de parenté, statistiques et lacunes | À faire |
 
@@ -675,9 +675,29 @@ Le droit « Contribution », entre lecture et modification. Les changements d'un
 - Avec le tien, ouvre « Voir les propositions » sur l'accueil de l'arbre, puis valide-le ou refuse-le avec un motif.
 - Reviens sur l'autre compte, « Tes propositions », « Déjà tranchées » : la réponse y est. Si tu as validé, annule ensuite dans « Historique ».
 
-## Lots 25 à 27. Suite de la phase 5
+## Lot 25. PDF : socle, fiche et liste d'ascendance
 
-- **25. PDF, socle** : essai de Typst sur un vrai arbre, qui décide de l'outil. Puis fiche individuelle ou familiale et liste d'ascendance en A4 et A3, avec l'aperçu, la taille réelle du texte, le contenu au choix et un premier thème.
+**Contenu**
+- Essai de Typst sur un vrai arbre de 79 personnes, sans rien en garder : toutes les fiches passent, chacune en 0,3 seconde environ. Typst est retenu.
+- Page « Imprimer », ouverte depuis une fiche, l'ascendance ou l'accueil de l'arbre : fiche individuelle, fiche familiale ou liste d'ascendance.
+- A4 ou A3, texte normal ou grand, et des cases pour choisir le contenu : dates, lieux, métiers, photos, numéros Sosa, notes, sources.
+- L'aperçu dessine le PDF lui-même. Il donne le nombre de pages et la taille du texte sur le papier. « Taille réelle » le montre à l'échelle du papier.
+- Premier thème, sobre.
+
+**Critères de fin**
+- Le texte du PDF est du vrai texte, que l'on peut chercher et copier. Aucun ne descend sous 8 points, et rien ne sort de la page.
+- Le PDF d'un invité ne dit rien d'une personne qui lui est masquée. Sans droit de téléchargement, il n'obtient aucun PDF.
+- Un texte de l'arbre n'est jamais lu comme une commande par Typst.
+- Une seule impression à la fois sur le serveur, dans un processus à part, arrêté au bout de deux minutes.
+
+**À vérifier par toi**
+- Ouvre une fiche, « Imprimer » : l'aperçu apparaît. Télécharge le PDF.
+- Décoche « Notes » ou « Sources » : l'aperçu se refait.
+- Essaie la fiche familiale, puis la liste d'ascendance en A3.
+- Imprime une page sans mise à l'échelle et compare-la à « Taille réelle ».
+
+## Lots 26 et 27. Suite de la phase 5
+
 - **26. PDF, arbres dessinés** : ascendance, descendance et roue, découpées en pages avec renvois et sommaire, et formats A2 à A0. Thèmes décoratif et noir et blanc.
 - **27. PDF, le reste** : lien de parenté (annoncé au lot 8), statistiques et informations manquantes (annoncées au lot 6).
 
@@ -952,6 +972,20 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 - **Jetons de claude.ai** (lot 22) : un jeton d'accès d'une heure et un jeton de renouvellement à usage unique, dans `claude_grants`, par empreinte. Ils pendent à une connexion du lot 19 : les droits, la coupure et la liste sont les mêmes.
 - **Fenêtre d'autorisation** (lot 22) : claude.ai peut ouvrir la page dans une fenêtre et doit la retrouver au retour. Elle seule a donc `Cross-Origin-Opener-Policy: unsafe-none`.
 
+- **Typst** (lot 25) : `@myriaddreamin/typst-ts-node-compiler` 0.7.0, gratuit (Apache 2.0), avec un binaire pour Linux, Windows et Mac. L'arbre arrive au modèle `server/pdf/document.typ` en données JSON, jamais en code.
+- **Processus à part** (lot 25) : `server/pdf/printer.ts` lance un processus par document, un à la fois, puis rend sa mémoire. Mesuré avec 2 047 ancêtres : 188 pages en 2,4 secondes, 449 Mo au plus. D'où la limite de 2 500 ancêtres par liste, `MAX_ANCESTORS`, pour rester sous le plafond de 1 Go du conteneur.
+- **Contenu d'un PDF** (lot 25) : `core/print.ts`, `core/print-sheet.ts` et `core/print-ancestors.ts` le préparent, à partir des mêmes lectures que l'écran, donc avec le même masquage. Rien n'est gardé sur le serveur.
+- **pdfjs-dist** (lot 25) : dessine l'aperçu et relit les PDF dans les tests. Chargé seulement par la page « Imprimer ».
+- **Police** (lot 25) : Inter, déjà celle de l'appli, dans `server/pdf/fonts` (licence libre OFL). Les polices du système ne servent pas : le PDF est le même partout.
+- Choix par défaut du lot 25, à confirmer par le propriétaire :
+  - un invité imprime s'il a le droit de télécharger, donc pas pour les invitations faites avant le lot 23. Le propriétaire voit ses PDF dans « Partager », une ligne par document et par jour ;
+  - les propositions en attente ne sont jamais imprimées ;
+  - tout le contenu est coché au départ. La liste d'ascendance ne propose ni notes ni sources, et ses numéros Sosa restent ;
+  - le mariage n'y est écrit qu'une fois, avec le premier des deux conjoints ;
+  - texte de 10 ou 12 points, A3 à l'horizontale ;
+  - la transcription d'un acte n'est pas imprimée, sa source si ;
+  - 15 Mo par image et 40 Mo par document. Les images en trop sont laissées de côté, et la page le dit.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -969,6 +1003,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 
 ## Idées hors lot
 
+- PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).
 - Laisser un proche proposer une photo ou l'image d'un acte : la file ne contient que du texte (lot 24).
 - Ajouter un parent depuis « Père inconnu » dans l'ascendance et la roue, comme dans la vue famille.
 - À l'ajout d'une personne, signaler une fiche du même nom déjà dans l'arbre.

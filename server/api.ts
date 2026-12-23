@@ -16,6 +16,7 @@ import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit } from '../core/photos.ts'
 import { MAX_PENDING, readProposal, REFUSAL_MAX, type SentProposal } from '../core/proposals.ts'
 import { readBranch } from '../core/branch.ts'
+import { PrintError, readPrintRequest, type PrintSubject } from '../core/print.ts'
 import { isExportFormat } from '../core/gedcom/export.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
 import { canEdit, canModify, canPropose, isOwner, isShareRole, readEmail, seesProposals, type ShareInput, type TreeAccess } from '../core/sharing.ts'
@@ -38,6 +39,7 @@ import { whenFree, type AppDatabase } from './db/database.ts'
 import type { ExportJobs } from './exports/jobs.ts'
 import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
+import { PrinterBusy, type Printer } from './pdf/printer.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
 import { discardPhoto, MAX_PHOTO_SIZE, PhotoError, storePhoto } from './photo-files.ts'
 import { readAct, readActs } from './trees/acts.ts'
@@ -87,6 +89,7 @@ export interface ApiOptions {
   dataDir: string
   jobs: ImportJobs
   exports: ExportJobs
+  printer: Printer
   login: Login
   backups?: BackupService | undefined
 }
@@ -113,6 +116,7 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['GET', /^\/people\/\d+\/portrait$/, () => true],
   ['GET', /^\/export(\/[\w-]+)?$/, ({ canDownload }) => canDownload],
   ['POST', /^\/export$/, ({ canDownload }) => canDownload],
+  ['POST', /^\/print$/, ({ canDownload }) => canDownload],
   ['PATCH', /^$/, canEdit],
   ['PUT', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
   ['DELETE', /^\/people\/\d+\/exemptions\/\w+$/, canEdit],
@@ -208,7 +212,7 @@ interface Variables {
   scope: TreeScope
 }
 
-export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOptions) {
+export function createApi({ db, dataDir, jobs, exports, printer, login, backups }: ApiOptions) {
   const api = new Hono<{ Variables: Variables }>()
   const shields = new Shields()
   const search = new TreeSearch(db, shields)
@@ -710,6 +714,27 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     return sendFile(c, file.path, `"${exportId}"`, file.fileName, true)
   })
 
+  // Document à imprimer. Il part des mêmes lectures que l'écran, donc avec le même masquage : server/pdf/run-print.ts.
+  const subjectId = (subject: PrintSubject) => (subject.kind === 'family' ? subject.familyId : subject.personId)
+  api.post('/trees/:treeId/print', async (c) => {
+    const [scope, request] = [c.get('scope'), readPrintRequest(await readJson(c))]
+    if (!request) return c.json({ error: 'Cette demande n’est pas valide.' }, 400)
+    const { pdf, pages, fileName, leftOut } = await printer.print(scope, request, c.req.raw.signal)
+    if (!isOwner(scope)) {
+      // Chaque réglage refait le document : une même fiche ne compte qu'une fois par jour.
+      const { subject } = request
+      const day = new Date().toISOString().slice(0, 10)
+      const exportId = ['pdf', scope.treeId, scope.userId, subject.kind, subjectId(subject), day].join('.')
+      await whenFree(() => recordDownload(db, scope, { exportId, format: 'pdf', isBranch: true }))
+    }
+    c.header('Content-Type', 'application/pdf')
+    c.header('X-Content-Type-Options', 'nosniff')
+    c.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeFileName(fileName)}`)
+    c.header('X-Pages', String(pages))
+    c.header('X-Images-Left-Out', String(leftOut))
+    return c.body(pdf as Uint8Array<ArrayBuffer>)
+  })
+
   // Recherche dans tous les arbres de l'utilisateur. Celle de l'arbre actif se fait dans le navigateur.
   api.get('/search', (c) => c.json(search.find(openAllTrees(db, c.get('userId')), (c.req.query('q') ?? '').slice(0, QUERY_MAX))))
 
@@ -762,6 +787,8 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
 
   api.onError((error, c) => {
     if (error instanceof PhotoError) return c.json({ error: error.message }, 400)
+    if (error instanceof PrintError) return c.json({ error: error.message }, 400)
+    if (error instanceof PrinterBusy) return c.json({ error: error.message }, 503)
     if (error instanceof EditError) return c.json({ error: error.message }, 400)
     if (error instanceof ImportConflict) return c.json({ error: error.message }, 409)
     // Le message d'origine peut citer des données : seul le type d'erreur est journalisé.

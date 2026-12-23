@@ -33,6 +33,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)', name: 'tree', component: TreePage },
     { path: '/arbres/:treeId(\\d+)/import', name: 'import', component: ImportPage },
     { path: '/arbres/:treeId(\\d+)/export', name: 'export', component: ExportPage },
+    // Chargée à part : l'aperçu lit de vrais PDF.
+    { path: '/arbres/:treeId(\\d+)/imprimer', name: 'print', component: () => import('./pages/PrintPage.vue') },
     { path: '/arbres/:treeId(\\d+)/partage', name: 'share', component: SharePage },
     { path: '/arbres/:treeId(\\d+)/historique', name: 'history', component: HistoryPage },
     { path: '/arbres/:treeId(\\d+)/propositions', name: 'proposals', component: ProposalsPage },

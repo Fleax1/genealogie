@@ -197,7 +197,7 @@ describe('droits d’un invité', () => {
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions', 'PUT /trees/:treeId/places']
 
   const PROPOSE = [...ACTS, 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals', 'POST /trees/:treeId/proposals/withdraw']
-  const DOWNLOAD = ['GET /trees/:treeId/export', 'POST /trees/:treeId/export', 'GET /trees/:treeId/export/:exportId']
+  const DOWNLOAD = ['GET /trees/:treeId/export', 'POST /trees/:treeId/export', 'GET /trees/:treeId/export/:exportId', 'POST /trees/:treeId/print']
 
   it.each([
     ['reader', true, false, [...READ, ...ACTS]], ['reader', false, false, READ], ['editor', true, false, [...EDIT, ...MODIFY]], ['editor', false, false, EDIT],

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { formatSosa } from '../ancestor-filter.ts'
+import { formatSosa } from '../../../core/ancestors.ts'
 import type { PeopleList } from '../statistics.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { formatNumber, plural } from '../trees.ts'

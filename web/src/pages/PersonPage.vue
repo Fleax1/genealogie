@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useTemplateRef, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { formatSosa } from '../../../core/ancestors.ts'
 import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
 import { lifePath } from '../../../core/map-events.ts'
@@ -11,7 +12,7 @@ import MissingTree from '../components/MissingTree.vue'
 import PersonDisc from '../components/PersonDisc.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import RootLink from '../components/RootLink.vue'
-import { formatSosa, UNCERTAIN_FILIATION, useAncestorFilter } from '../ancestor-filter.ts'
+import { UNCERTAIN_FILIATION, useAncestorFilter } from '../ancestor-filter.ts'
 import { useRoot } from '../root.ts'
 import { useTreeData } from '../tree-data.ts'
 import { useTrees } from '../trees.ts'
@@ -53,6 +54,7 @@ const previous = computed(() => {
   if (name === 'map') return 'Retour à la carte'
   if (name === 'history') return 'Retour à l’historique'
   if (name === 'acts') return 'Retour aux actes'
+  if (name === 'print') return 'Retour à l’impression'
   if (name === 'act') return 'Retour à l’acte'
   const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined
   return from && `Retour à ${displayName(from)}`
@@ -88,6 +90,7 @@ watchEffect(() => {
           <UButton v-if="hasChildren(tree, personId)" color="neutral" variant="subtle" icon="i-lucide-list-tree" :to="{ name: 'descent', params: { treeId, personId } }">Voir sa descendance</UButton>
           <UButton color="neutral" variant="subtle" icon="i-lucide-waypoints" :to="{ name: 'link', params: { treeId, personId } }">Lien avec…</UButton>
           <UButton v-if="hasPlaces" color="neutral" variant="subtle" icon="i-lucide-map" :to="{ name: 'map', params: { treeId }, query: { personne: personId } }">Voir sur la carte</UButton>
+          <UButton v-if="summary.access.canDownload && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId }, query: { document: 'fiche', personne: personId } }">Imprimer</UButton>
           <UButton v-if="mayPropose" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Proposer un nom</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-image-plus" @click="sheet?.addPhoto()">Ajouter une photo</UButton>

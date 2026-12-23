@@ -299,7 +299,7 @@ Un seul projet, un seul conteneur, aucun service payant obligatoire.
 | Tests | Vitest et Playwright, lancés aussi par GitHub Actions | 1 |
 | Graphiques | ECharts | 2 |
 | Connexion de Claude | SDK MCP officiel en TypeScript | 4 |
-| PDF | Typst, à confirmer par un essai sur un vrai arbre | 5 |
+| PDF | Typst, confirmé par un essai sur un vrai arbre | 5 |
 | Carte | MapLibre | Avancée, pendant la 3 |
 
 ### Calculs dans le navigateur

@@ -1,0 +1,177 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MIN_POINTS } from '../../core/print.ts'
+import type { Download, Share, ShareInput } from '../../core/sharing.ts'
+import type { TreeSummary } from '../../core/trees.ts'
+import { file, person, tinyJpeg, tinyPng, witnesses } from '../../tests/support/family.ts'
+import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
+import { livingArchive, REVEALING } from '../../tests/support/living.ts'
+import { readPdf } from '../../tests/support/pdf.ts'
+import { printing, startTestServer, type TestServer } from '../../tests/support/server.ts'
+import { buildZip } from '../../tests/support/zip.ts'
+
+let server: TestServer
+afterEach(() => {
+  vi.unstubAllGlobals()
+  server.close()
+})
+
+const open = async (response: Response) => {
+  if (response.status !== 200) throw new Error(`${response.status} ${await response.text()}`)
+  return readPdf(new Uint8Array(await response.arrayBuffer()))
+}
+
+describe('impression', () => {
+  beforeEach(async () => {
+    server = await startTestServer()
+  })
+  const load = async (...lines: string[]) => {
+    const id = await server.createTree('Famille : Témoin')
+    await server.importFile(id, file(...lines))
+    return id
+  }
+  const idOf = async (id: number, name: string) => (await server.people(id, name))[0]!.id
+
+  it('met une fiche sur une page A4, avec un texte lisible et recherchable', async () => {
+    const id = await load(...witnesses, '0 @S1@ SOUR', '1 TITL Registre #fictif *gras* $x$')
+    const jean = await idOf(id, 'jean')
+    await server.call('PATCH', `/trees/${id}`, { rootId: jean })
+    const response = await server.print(id, { kind: 'person', personId: jean })
+    expect(response.headers.get('content-type')).toBe('application/pdf')
+    expect(decodeURIComponent(response.headers.get('content-disposition')!)).toContain('Fiche Jean Témoin.pdf')
+    expect([response.headers.get('x-pages'), response.headers.get('x-images-left-out')]).toEqual(['1', '0'])
+    const { pages, text, smallest, isInside, info } = await open(response)
+    expect(pages.map(({ width, height }) => [width, height])).toEqual([[210, 297]])
+    for (const word of ['Jean Témoin', 'Sosa 1', '12 mars 1802', 'Pierre Témoin', 'Marraine : Rose Modèle', 'Famille : Témoin', 'Page 1 sur 1']) expect(text).toContain(word)
+    expect(info).toContain('Jean Témoin')
+    expect(smallest).toBeGreaterThanOrEqual(MIN_POINTS)
+    expect(isInside).toBe(true)
+  })
+
+  it('imprime une famille et une liste en A3 couché, avec un texte plus grand', async () => {
+    const id = await load(...witnesses)
+    const familyId = (await server.compact(id)).families[0]!.id
+    const large = { paper: 'a3', textSize: 'large' }
+    const family = await open(await server.print(id, { kind: 'family', familyId }, large))
+    expect(family.pages[0]).toMatchObject({ width: 420, height: 297 })
+    expect(family.text).toMatch(/Pierre Témoin et Anne Fictif/)
+    expect(family.text).toContain('Enfants')
+    expect(family.smallest).toBeGreaterThanOrEqual(9.9)
+    const list = await open(await server.print(id, { kind: 'ancestors', personId: await idOf(id, 'jean') }, large))
+    for (const word of ['Ascendance de Jean Témoin', '3 personnes, 2 générations', 'Génération 2 : parents', 'Mariage : 1800']) expect(list.text).toContain(word)
+    expect(list.pages[0]!.width).toBe(420)
+  })
+
+  it('garde dans la page les noms longs, les mots démesurés et le code Typst écrit dans une note', async () => {
+    const long = 'Marie Antoinette Joséphine Philomène Bernadette Catherine Marguerite'
+    const id = await load(...person('I1', `${long} /de la Tour Fictive du Bourg/`, '14 BRUM 9'), `1 NOTE https://exemple.fr/${'a'.repeat(300)}`,
+      '1 NOTE #panic("non") $ *a* @b <c> // d', '1 OCCU laboureur', `2 PLAC ${'Testigny, '.repeat(30)}`, '1 NOTE Suite', ...Array.from({ length: 80 }, (_, line) => `2 CONT Ligne ${line}`))
+    const subject = { kind: 'person', personId: await idOf(id, 'marie') }
+    for (const paper of ['a4', 'a3']) {
+      const { text, pages, isInside, smallest } = await open(await server.print(id, subject, { paper }))
+      expect(isInside).toBe(true)
+      expect(smallest).toBeGreaterThanOrEqual(MIN_POINTS)
+      expect(text.replace(/\s+/g, ' ')).toContain(long)
+      expect(text).toContain('#panic("non") $ *a* @b <c> // d')
+      expect(text).toContain('Ligne 79')
+      expect(text).toContain(`Page 1 sur ${pages.length}`)
+    }
+  })
+
+  it('place les photos, et laisse de côté une image abîmée en le disant', async () => {
+    const id = await server.createTree()
+    const lines = [...person('I1', 'Jean /Témoin/'), '1 OBJE @O1@', '1 OBJE @O2@', '0 @O1@ OBJE', '1 FILE bonne.png', '2 FORM image/png', '2 TITL Au moulin', '0 @O2@ OBJE', '1 FILE abimee.jpg', '2 FORM image/jpeg', '2 TITL Abîmée']
+    await server.importFile(id, buildZip([{ name: 'gedcom.ged', content: file(...lines) }, { name: 'bonne.png', content: tinyPng }, { name: 'abimee.jpg', content: tinyJpeg() }]), 'a.gdz')
+    const subject = { kind: 'person', personId: await idOf(id, 'jean') }
+    const response = await server.print(id, subject)
+    expect(response.headers.get('x-images-left-out')).toBe('1')
+    const { text } = await open(response)
+    expect(text).toContain('Au moulin')
+    expect(text).not.toContain('Abîmée')
+    expect((await open(await server.print(id, subject, { contents: [] }))).text).not.toContain('Photos')
+  })
+
+  it('refuse clairement une demande impossible, sans rien laisser derrière elle', async () => {
+    const id = await load(...witnesses)
+    const refuse = async (subject: unknown, more = {}) => {
+      const response = await server.print(id, subject, more)
+      return [response.status, ((await response.json()) as { error: string }).error]
+    }
+    expect(await refuse({ kind: 'person', personId: 99_999 })).toEqual([400, 'Cette personne n’est plus dans l’arbre.'])
+    expect(await refuse({ kind: 'livre' })).toEqual([400, 'Cette demande n’est pas valide.'])
+    expect((await server.print(await server.createTree('Vide'), { kind: 'person', personId: 1 })).status).toBe(400)
+    // Une personne d'un autre arbre n'existe pas dans celui-ci.
+    const other = await load(...person('I1', 'Zoé /Ailleurs/'))
+    expect(await refuse({ kind: 'person', personId: await idOf(other, 'zoé') })).toEqual([400, 'Cette personne n’est plus dans l’arbre.'])
+  })
+
+  it('un document abandonné laisse sa place au suivant', async () => {
+    const id = await load(...witnesses)
+    const body = JSON.stringify(printing({ kind: 'person', personId: await idOf(id, 'jean') }))
+    const controller = new AbortController()
+    const left = server.app.request(`/api/trees/${id}/print`, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: controller.signal })
+    const next = server.print(id, { kind: 'person', personId: await idOf(id, 'rose') })
+    controller.abort()
+    expect((await Promise.resolve(left).catch(() => ({ status: 400 }))).status).toBe(400)
+    expect((await open(await next)).text).toContain('Rose Modèle')
+  })
+})
+
+describe('impression par un invité', () => {
+  const profile = { sub: 'google-cousine', email: 'cousine@example.com' }
+  let owner: Browser
+  let id: number
+  beforeEach(async () => {
+    server = await startTestServer({ access })
+    owner = new Browser(server)
+    await owner.signIn(ownerProfile)
+    id = ((await (await owner.request('POST', '/api/trees', { name: 'Arbre fictif', color: 'teal' })).json()) as TreeSummary).id
+    await server.app.request(`${access.publicUrl}/api/trees/${id}/import?name=a.gdz`, {
+      method: 'POST', headers: { host: new URL(access.publicUrl).host, origin: access.publicUrl, cookie: owner.cookie, 'content-type': 'application/octet-stream' }, body: Buffer.from(livingArchive),
+    })
+    await vi.waitFor(async () => expect(((await (await owner.request('GET', `/api/trees/${id}`)).json()) as TreeSummary).job).toBeNull(), { timeout: 5000 })
+  })
+  const invite = async (input: Partial<ShareInput>) => {
+    await owner.request('POST', `/api/trees/${id}/shares`, { email: profile.email, role: 'reader', seesLiving: true, canDownload: true, ...input })
+    const guest = new Browser(server)
+    await guest.signIn(profile)
+    return guest
+  }
+  const people = () => (server.db.$client.prepare("SELECT id FROM records WHERE tree_id = ? AND kind = 'INDI' ORDER BY position").all(id) as { id: number }[]).map((row) => row.id)
+  const print = (one: Browser, subject: unknown, more: object = {}) => one.request('POST', `/api/trees/${id}/print`, { ...printing(subject), ...more })
+
+  it('ne dit rien d’une personne vivante masquée, dans aucun document', async () => {
+    const [paul, , lea, , tomas] = people() as [number, number, number, number, number]
+    await owner.request('PATCH', `/api/trees/${id}`, { rootId: tomas })
+    const familyId = (server.db.$client.prepare("SELECT id FROM records WHERE tree_id = ? AND kind = 'FAM' ORDER BY position").all(id) as { id: number }[])[0]!.id
+    const guest = await invite({ seesLiving: false })
+    const subjects = [{ kind: 'person', personId: paul }, { kind: 'family', familyId }, { kind: 'ancestors', personId: tomas }]
+    for (const subject of subjects) {
+      // Le même contrôle trouve bien ces mots dans le document du propriétaire.
+      expect((await open(await print(owner, subject))).text).toMatch(REVEALING)
+      const { text, info } = await open(await print(guest, subject))
+      expect(REVEALING.exec(text + info)).toBeNull()
+      expect(text).toContain('Paul Témoin')
+      expect(text).toContain('Personne vivante')
+    }
+    const refused = await print(guest, { kind: 'person', personId: lea })
+    expect(refused.status).toBe(400)
+    expect(await refused.text()).not.toMatch(REVEALING)
+  })
+
+  it('suit l’autorisation de télécharger, et le propriétaire voit ce qui a été emporté', async () => {
+    const [paul] = people()
+    const subject = { kind: 'person', personId: paul }
+    const guest = await invite({})
+    expect((await print(guest, subject)).status).toBe(200)
+    expect((await print(guest, subject, { paper: 'a3' })).status).toBe(200)
+    expect((await print(owner, subject)).status).toBe(200)
+    const downloads = (await (await owner.request('GET', `/api/trees/${id}/downloads`)).json()) as Download[]
+    expect(downloads.map(({ email, format, isBranch }) => [email, format, isBranch])).toEqual([[profile.email, 'pdf', true]])
+
+    const [share] = (await (await owner.request('GET', `/api/trees/${id}/shares`)).json()) as Share[]
+    await owner.request('PATCH', `/api/trees/${id}/shares/${share!.userId}`, { canDownload: false })
+    expect((await print(guest, subject)).status).toBe(403)
+    await owner.request('DELETE', `/api/trees/${id}/shares/${share!.userId}`)
+    expect((await print(guest, subject)).status).not.toBe(200)
+  })
+})

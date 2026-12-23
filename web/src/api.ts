@@ -11,6 +11,7 @@ import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
+import type { PrintRequest } from '../../core/print.ts'
 import type { DraftTree } from '../../core/drafts.ts'
 import type { Proposal, ProposalList, SentProposal } from '../../core/proposals.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
@@ -157,6 +158,24 @@ export const api = {
   startExport: (id: number, format: ExportFormat, branch: BranchChoice) => call<ExportJob>('POST', `/trees/${id}/export`, { format, branch }),
   /** null si rien n'est préparé. */
   readExport: (id: number) => call<ExportJob | null>('GET', `/trees/${id}/export`),
+}
+
+export interface PrintedFile {
+  content: ArrayBuffer
+  fileName: string
+  /** Images qui n'ont pas pu entrer dans le document. */
+  leftOut: number
+}
+/** Prépare un document à imprimer. `signal` abandonne la demande : un réglage plus récent la remplace. */
+export async function printDocument(treeId: number, request: PrintRequest, signal: AbortSignal): Promise<PrintedFile> {
+  const response = await fetch(`/api/trees/${treeId}/print`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request), signal }).catch((error: unknown) => {
+    if (signal.aborted) throw error
+    throw new ApiError(UNREACHABLE)
+  })
+  if (response.status === 401) location.reload()
+  if (!response.ok) throw readError(await response.text(), response.status)
+  const [, name = ''] = /filename\*=UTF-8''(.+)$/.exec(response.headers.get('content-disposition') ?? '') ?? []
+  return { content: await response.arrayBuffer(), fileName: decodeURIComponent(name) || 'Document.pdf', leftOut: Number(response.headers.get('x-images-left-out')) || 0 }
 }
 
 export const exportUrl = (treeId: number, id: string) => `/api/trees/${treeId}/export/${id}`

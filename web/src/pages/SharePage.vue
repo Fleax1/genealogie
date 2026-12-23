@@ -112,7 +112,7 @@ const stateOf = ({ state, expiresAt }: Share) => {
         </UFormField>
         <URadioGroup v-model="role" legend="Ce que cette personne peut faire" :items="roleItems" variant="card" />
         <USwitch v-model="seesLiving" label="Afficher les personnes vivantes" :description="seesLiving ? 'Leurs noms, dates, lieux, notes et photos sont visibles.' : 'Elles apparaissent comme « Personne vivante », sans aucune information.'" />
-        <USwitch v-model="canDownload" label="Autoriser le téléchargement de l’arbre" :description="canDownload ? `Cette personne peut garder une copie dans un fichier, avec seulement ce qu’elle voit ici${seesLiving ? '' : ', donc sans information sur les personnes vivantes'}. Un fichier téléchargé ne peut plus être repris.` : 'L’arbre se consulte seulement dans l’appli.'" />
+        <USwitch v-model="canDownload" label="Autoriser le téléchargement et l’impression" :description="canDownload ? `Cette personne peut garder une copie de l’arbre et préparer des documents à imprimer, avec seulement ce qu’elle voit ici${seesLiving ? '' : ', donc sans information sur les personnes vivantes'}. Un fichier téléchargé ne peut plus être repris.` : 'L’arbre se consulte seulement dans l’appli.'" />
         <p v-if="role !== 'reader' && !seesLiving" class="text-sm text-muted">Sans les personnes vivantes, cette personne ne peut pas {{ role === 'editor' ? 'modifier les fiches' : 'proposer de changement' }} : une partie des fiches lui est cachée.</p>
         <UButton type="submit" size="lg" icon="i-lucide-user-round-plus" :loading="busy === 'invite'" :disabled="!email.trim()">Inviter</UButton>
       </form>
@@ -156,7 +156,7 @@ const stateOf = ({ state, expiresAt }: Share) => {
         <ul class="divide-y divide-default rounded-xl bg-default ring ring-default">
           <li v-for="one in downloads" :key="one.id" class="px-5 py-4">
             <p class="font-medium break-words text-highlighted">{{ one.email ?? 'Ancien invité' }}</p>
-            <p class="text-sm text-muted">Le {{ formatDate(one.at) }}, {{ one.isBranch ? 'une branche' : 'tout l’arbre' }} en {{ FORMAT_LABELS[one.format] }}, {{ one.seesLiving ? 'personnes vivantes visibles' : 'personnes vivantes masquées' }}</p>
+            <p class="text-sm text-muted">Le {{ formatDate(one.at) }}, {{ one.format === 'pdf' ? 'un document à imprimer' : one.isBranch ? 'une branche' : 'tout l’arbre' }} en {{ FORMAT_LABELS[one.format] }}, {{ one.seesLiving ? 'personnes vivantes visibles' : 'personnes vivantes masquées' }}</p>
           </li>
         </ul>
       </section>

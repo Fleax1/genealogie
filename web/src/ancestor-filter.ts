@@ -2,7 +2,7 @@ import { computed, type ComputedRef, type Ref } from 'vue'
 import { ancestorsOf, directAncestors, generationOf, type AncestorFilter, type Ancestors } from '../../core/ancestors.ts'
 import { isRecord, stored } from './stored.ts'
 import { useTreeData, type LoadedTree } from './tree-data.ts'
-import { formatNumber, plural, useTrees } from './trees.ts'
+import { useTrees } from './trees.ts'
 
 export type FilterSettings = AncestorFilter & { isOn: boolean }
 
@@ -30,16 +30,6 @@ export function ancestorsIn(tree: LoadedTree, rootId: number): Ancestors {
     known.set(tree, ancestors)
   }
   return ancestors!
-}
-
-const SHOWN_NUMBERS = 3
-/** « Sosa 12 et 20 ». Vide pour qui n'est pas un ancêtre de la racine. */
-export function formatSosa(numbers: readonly bigint[] | undefined): string {
-  if (!numbers || numbers.length === 0) return ''
-  const shown = numbers.slice(0, SHOWN_NUMBERS).map(formatNumber)
-  const others = numbers.length - shown.length
-  if (others > 0) return `Sosa ${shown.join(', ')} et ${plural(others, 'autre')}`
-  return `Sosa ${[shown.slice(0, -1).join(', '), shown.at(-1)].filter(Boolean).join(' et ')}`
 }
 
 /** Filtre « Ancêtres directs » d'un arbre. La règle est dans core/ancestors.ts. `tree` : l'arbre dessiné, s'il porte des brouillons. */

@@ -5,7 +5,6 @@ import { CLAUDE_ACCESS_MS, CLAUDE_LINK_DAYS, CLAUDE_REPLACED_DAYS, CLAUDE_REPLAY
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
 import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
-import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, projectTree, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { Position } from '../../core/gazetteer.ts'
@@ -15,7 +14,7 @@ import {
 } from '../../core/photos.ts'
 import { correctProposal, inOrder, MAX_CONTRIBUTED, MAX_PENDING, needsOf, type Proposal } from '../../core/proposals.ts'
 import { applyRelativeEdit, type NewPerson, type RelativeEdit } from '../../core/relatives.ts'
-import { canPropose, INVITATION_DAYS, type ShareInput } from '../../core/sharing.ts'
+import { canPropose, INVITATION_DAYS, type DownloadFormat, type ShareInput } from '../../core/sharing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import {
@@ -216,7 +215,7 @@ export function changeShare(db: AppDatabase, { treeId }: TreeScope, userId: stri
 }
 
 /** Note qu'un invité a emporté l'arbre. Le propriétaire n'est pas noté : c'est le sien. */
-export function recordDownload(db: AppDatabase, { treeId, userId, seesLiving }: TreeScope, { exportId, format, isBranch }: { exportId: string; format: ExportFormat; isBranch: boolean }): void {
+export function recordDownload(db: AppDatabase, { treeId, userId, seesLiving }: TreeScope, { exportId, format, isBranch }: { exportId: string; format: DownloadFormat; isBranch: boolean }): void {
   db.insert(downloads).values({ treeId, userId, exportId, format, isBranch, seesLiving, createdAt: Date.now() }).onConflictDoNothing().run()
 }
 

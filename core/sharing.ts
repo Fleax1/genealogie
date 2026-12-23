@@ -46,12 +46,15 @@ export interface Share extends ShareInput {
   expiresAt: number
 }
 
+/** Ce qu'un invité peut emporter : l'arbre dans un fichier, ou un document à imprimer. */
+export type DownloadFormat = ExportFormat | 'pdf'
+
 /** Un fichier emporté par un invité. */
 export interface Download {
   id: number
   /** null pour un ancien invité, dont l'adresse n'est plus gardée. */
   email: string | null
-  format: ExportFormat
+  format: DownloadFormat
   /** Une partie de l'arbre seulement. */
   isBranch: boolean
   seesLiving: boolean

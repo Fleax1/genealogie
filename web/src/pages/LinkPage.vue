@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, watchEffect } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { formatSosa } from '../../../core/ancestors.ts'
 import { APP_NAME } from '../../../core/app.ts'
 import { FAMILY_CARD, type FamilyNode } from '../../../core/family-view.ts'
 import { layoutAlliance, layoutBlood } from '../../../core/link-view.ts'
@@ -10,7 +11,7 @@ import {
   bloodSentence, formatCanonical, formatCivil, fullLinkLabel, relationshipSentence, relationshipWithDrafts, type BloodLink,
 } from '../../../core/relationship.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
-import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
+import { useAncestorFilter } from '../ancestor-filter.ts'
 import DraftDialog from '../components/DraftDialog.vue'
 import DraftToggle from '../components/DraftToggle.vue'
 import FamilyCard from '../components/FamilyCard.vue'
