@@ -1,6 +1,6 @@
 import { and, eq } from 'drizzle-orm'
-import type { CopiedFile, CopyInput } from '../../../core/copy-people.ts'
-import { EditError } from '../../../core/edit.ts'
+import type { CopiedFile, CopyInput } from '../../../core/merge/copy-people.ts'
+import { EditError } from '../../../core/edit/edit.ts'
 import type { AppDatabase } from '../../db/database.ts'
 import { type CopiedPeople, individuals, records, trees } from '../../db/schema.ts'
 import type { TreeScope } from '../access.ts'

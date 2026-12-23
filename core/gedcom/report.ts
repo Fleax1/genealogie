@@ -1,5 +1,5 @@
-import { dateShape, parseDate } from '../dates.ts'
-import { findParentLoops } from '../pedigree.ts'
+import { dateShape, parseDate } from '../dates/dates.ts'
+import { findParentLoops } from '../tree/pedigree.ts'
 import { familyLinks, indexRecords } from './family-links.ts'
 import { childOf, VOID_POINTER, type GedcomDataset, type GedcomStructure } from './model.ts'
 import { isPlausibleTag } from './parse.ts'

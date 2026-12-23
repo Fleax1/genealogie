@@ -1,5 +1,5 @@
-import type { ActEdit, ActEntry, CitedPerson } from '../../core/act-entry.ts'
-import { blankAct } from '../../core/acts.ts'
+import type { ActEdit, ActEntry, CitedPerson } from '../../core/edit/act-entry.ts'
+import { blankAct } from '../../core/edit/acts.ts'
 
 const nothing = { date: '', place: '' }
 

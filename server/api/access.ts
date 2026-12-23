@@ -1,4 +1,4 @@
-import { canEdit, canModify, canPropose, isOwner, seesActs, seesProposals, type TreeAccess } from '../../core/sharing.ts'
+import { canEdit, canModify, canPropose, isOwner, seesActs, seesProposals, type TreeAccess } from '../../core/sharing/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { openTree } from '../trees/access.ts'
 import type { Handler } from './tools.ts'

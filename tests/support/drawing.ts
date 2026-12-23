@@ -1,6 +1,6 @@
 import { expect } from 'vitest'
-import type { Ruler } from '../../core/print-drawing.ts'
-import { MIN_POINTS, type PrintedDrawing, type PrintMark } from '../../core/print.ts'
+import type { Ruler } from '../../core/print/print-drawing.ts'
+import { MIN_POINTS, type PrintedDrawing, type PrintMark } from '../../core/print/print.ts'
 
 /** Police fictive : chaque signe occupe la moitié de sa hauteur. */
 export const fakeRuler: Ruler = (text) => [...text].length * 0.5

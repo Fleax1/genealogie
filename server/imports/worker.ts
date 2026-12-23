@@ -1,6 +1,6 @@
 // Fil séparé : la lecture et l'enregistrement d'un gros arbre ne bloquent pas le serveur.
 import { parentPort, workerData } from 'node:worker_threads'
-import type { ImportStep } from '../../core/trees.ts'
+import type { ImportStep } from '../../core/tree/trees.ts'
 import { connect } from '../db/database.ts'
 import { explainImportError } from './errors.ts'
 import { runImport, type ImportOutcome, type ImportRequest } from './run-import.ts'

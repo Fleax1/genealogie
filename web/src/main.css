@@ -431,7 +431,7 @@ body {
   box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.5), inset 0 0 0 2px #fff;
 }
 
-/* Carte. MapLibre dessine hors du DOM : web/src/atlas.ts lit ces couleurs. */
+/* Carte. MapLibre dessine hors du DOM : web/src/ui/atlas.ts lit ces couleurs. */
 :root {
   --map-sea: #dbe7ec;
   --map-land: #fbfaf7;

@@ -46,12 +46,12 @@ describe('choix des contrôles', () => {
 })
 
 describe('fichiers sans risque', () => {
-  it.each(['web/src/main.css', 'web/src/pages/FamilyPage.vue', 'core/family-view.ts', 'core/family-view.test.ts', 'docs/avancement.md', 'CLAUDE.md'])(
+  it.each(['web/src/main.css', 'web/src/pages/FamilyPage.vue', 'core/views/family-view.ts', 'core/views/family-view.test.ts', 'docs/avancement.md', 'CLAUDE.md'])(
     '%s peut être retouché', (path) => expect(isSafe(path)).toBe(true))
   it.each([
     'server/api.ts', 'server/db/schema.ts', 'server/backup/create.ts', 'server/backup/backup.test.ts',
-    'core/privacy.ts', 'core/shield.ts', 'core/sharing.ts', 'core/reimport.ts', 'core/missing.ts', 'core/gedcom/parse.ts',
-    'web/src/session.ts', 'web/src/pages/SharePage.vue', 'web/src/pages/ImportPage.vue',
+    'core/tree/privacy.ts', 'core/sharing/shield.ts', 'core/sharing/sharing.ts', 'core/merge/reimport.ts', 'core/research/missing.ts', 'core/gedcom/parse.ts',
+    'web/src/data/session.ts', 'web/src/pages/SharePage.vue', 'web/src/pages/ImportPage.vue',
     'package.json', 'package-lock.json', 'Dockerfile', '.github/workflows/ci.yml', 'scripts/ci-scope.ts', 'tests/ci-scope.test.ts',
     'e2e/support.ts', 'playwright.config.ts', 'un-nouveau-dossier/fichier.ts',
   ])('%s demande la série complète', (path) => expect(isSafe(path)).toBe(false))
@@ -68,7 +68,7 @@ describe('fichiers sans risque', () => {
       }
     }
     globSync('server/**/*.ts', { cwd: root }).filter((file) => !file.endsWith('.test.ts')).forEach((file) => follow(file.replaceAll('\\', '/')))
-    expect(reached).toContain('core/privacy.ts')
+    expect(reached).toContain('core/tree/privacy.ts')
     expect([...reached].filter(isSafe)).toEqual([])
   })
 })

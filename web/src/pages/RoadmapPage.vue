@@ -7,18 +7,18 @@ const shown = ref<Record<string, number>>({})
 
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
-import { countSites, repositoryHelp, yearsOnline, type RepositoryKind, type RoadmapCommune, type RoadmapRow, type RoadmapStop } from '../../../core/roadmap.ts'
-import { readingFor } from '../../../core/research.ts'
-import ActToFind from '../components/ActToFind.vue'
-import PersonLink from '../components/PersonLink.vue'
-import ReadingEditor from '../components/ReadingEditor.vue'
-import ResearchTabs from '../components/ResearchTabs.vue'
-import RoadmapTree from '../components/RoadmapTree.vue'
-import TreeDot from '../components/TreeDot.vue'
-import { todayText, type ReadingTarget } from '../journal.ts'
-import { entryOf } from '../research.ts'
-import { FIELD_CHOICES, useRoadmap } from '../roadmap.ts'
-import { formatNumber, plural, useTrees } from '../trees.ts'
+import { countSites, repositoryHelp, yearsOnline, type RepositoryKind, type RoadmapCommune, type RoadmapRow, type RoadmapStop } from '../../../core/research/roadmap.ts'
+import { readingFor } from '../../../core/research/research.ts'
+import ActToFind from '../components/research/ActToFind.vue'
+import PersonLink from '../components/person/PersonLink.vue'
+import ReadingEditor from '../components/research/ReadingEditor.vue'
+import ResearchTabs from '../components/research/ResearchTabs.vue'
+import RoadmapTree from '../components/research/RoadmapTree.vue'
+import TreeDot from '../components/tree/TreeDot.vue'
+import { todayText, type ReadingTarget } from '../data/journal.ts'
+import { entryOf } from '../data/research.ts'
+import { FIELD_CHOICES, useRoadmap } from '../data/roadmap.ts'
+import { formatNumber, plural, useTrees } from '../data/trees.ts'
 
 /** Tout ce qui est à chercher, site par site, dans tous ses arbres. */
 const { isLoaded } = useTrees()

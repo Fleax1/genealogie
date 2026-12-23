@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { blankAct } from '../../core/acts.ts'
+import { blankAct } from '../../core/edit/acts.ts'
 import { actEntry, cited, someone } from '../../tests/support/acts.ts'
 import { fictionalArchive, file, located, person, tinyJpeg, tinyPng, witnesses } from '../../tests/support/family.ts'
 import { parseGedcom } from '../../core/gedcom/parse.ts'

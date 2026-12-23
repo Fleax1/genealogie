@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { blankReading, READING_RESULT_LABELS, readingTest, type Reading, type ReadingResult } from '../../../core/journal.ts'
-import { displayName } from '../../../core/names.ts'
-import MissingTree from '../components/MissingTree.vue'
-import ReadingEditor from '../components/ReadingEditor.vue'
-import ReadingItem from '../components/ReadingItem.vue'
-import ResearchTabs from '../components/ResearchTabs.vue'
-import { todayText, useJournal, type ReadingTarget } from '../journal.ts'
-import { useTreeData } from '../tree-data.ts'
-import { formatNumber, summaryOf } from '../trees.ts'
+import { blankReading, READING_RESULT_LABELS, readingTest, type Reading, type ReadingResult } from '../../../core/research/journal.ts'
+import { displayName } from '../../../core/text/names.ts'
+import MissingTree from '../components/research/MissingTree.vue'
+import ReadingEditor from '../components/research/ReadingEditor.vue'
+import ReadingItem from '../components/research/ReadingItem.vue'
+import ResearchTabs from '../components/research/ResearchTabs.vue'
+import { todayText, useJournal, type ReadingTarget } from '../data/journal.ts'
+import { useTreeData } from '../data/tree-data.ts'
+import { formatNumber, summaryOf } from '../data/trees.ts'
 
 /** Journal de recherche : les registres déjà lus. */
 const route = useRoute()

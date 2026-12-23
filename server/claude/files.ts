@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto'
-import { EditError } from '../../core/edit.ts'
+import { EditError } from '../../core/edit/edit.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { checkActFile, keepPhotos, PhotoError, sniffType } from '../photo-files.ts'
 import { openClaudeTrees, type TreeScope } from '../trees/access.ts'

@@ -1,13 +1,13 @@
 import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
-import { isPhotoName, PHOTO_FOLDER } from '../../core/photos.ts'
-import { imagesOf } from '../../core/proposals.ts'
-import type { Shield } from '../../core/shield.ts'
+import { isPhotoName, PHOTO_FOLDER } from '../../core/edit/photos.ts'
+import { imagesOf } from '../../core/proposals/proposals.ts'
+import type { Shield } from '../../core/sharing/shield.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { changeRecords, changes, imports, individuals, mediaFiles, proposals, records, treeSnapshots } from '../db/schema.ts'
 import type { TreeFiles } from '../files.ts'
 import type { TreeScope } from './access.ts'
 
-/** Lecture des photos ajoutées dans l'application et des portraits. L'écriture est dans writer.ts, la règle dans core/photos.ts. */
+/** Lecture des photos ajoutées dans l'application et des portraits. L'écriture est dans writer.ts, la règle dans core/edit/photos.ts. */
 
 type Reader = Pick<AppDatabase, 'select'>
 

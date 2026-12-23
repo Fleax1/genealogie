@@ -1,4 +1,4 @@
-import type { BackupReport } from '../../core/account.ts'
+import type { BackupReport } from '../../core/sharing/account.ts'
 
 const HOUR = 3_600_000
 const DAY = 24 * HOUR

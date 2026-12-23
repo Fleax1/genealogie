@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { answerUrl, readAuthorization } from '../../../core/claude-authorization.ts'
-import { CLAUDE_LINK_NAME_MAX, type ClaudeTreeAccess } from '../../../core/claude-link.ts'
-import { isOwner as ownsTree } from '../../../core/sharing.ts'
+import { answerUrl, readAuthorization } from '../../../core/proposals/claude-authorization.ts'
+import { CLAUDE_LINK_NAME_MAX, type ClaudeTreeAccess } from '../../../core/proposals/claude-link.ts'
+import { isOwner as ownsTree } from '../../../core/sharing/sharing.ts'
 import { api } from '../api.ts'
-import ClaudeTreePicker from '../components/ClaudeTreePicker.vue'
-import { useSession } from '../session.ts'
-import { messageOf, useTrees } from '../trees.ts'
+import ClaudeTreePicker from '../components/proposals/ClaudeTreePicker.vue'
+import { useSession } from '../data/session.ts'
+import { messageOf, useTrees } from '../data/trees.ts'
 
 /** claude.ai envoie ici le navigateur. Rien n'est ouvert sans un clic sur « Autoriser », et le serveur relit la demande. */
 const { trees } = useTrees()

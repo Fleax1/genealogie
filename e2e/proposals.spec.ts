@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { PRINT_CONTENTS } from '../core/print.ts'
+import { PRINT_CONTENTS } from '../core/print/print.ts'
 import { expectPosition, openProposal, prepare } from './claude-tree.ts'
 import { counter, forbidOutsideRequests } from './support.ts'
 

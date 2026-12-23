@@ -1,5 +1,5 @@
-import { parseDate, type DateKind } from '../dates.ts'
-import { cleanPlace, searchKey } from '../text.ts'
+import { parseDate, type DateKind } from '../dates/dates.ts'
+import { cleanPlace, searchKey } from '../text/text.ts'
 import { familyLinks, indexRecords } from './family-links.ts'
 import { childOf, VOID_POINTER, type GedcomDataset, type GedcomStructure } from './model.ts'
 import { archivePath, isExternalFile } from './report.ts'

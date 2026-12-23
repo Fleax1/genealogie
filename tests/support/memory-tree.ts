@@ -1,9 +1,9 @@
 import { expect } from 'vitest'
-import { applyActEdit, type ActEdit, type ActStore } from '../../core/act-entry.ts'
-import type { CopyTarget } from '../../core/copy-people.ts'
+import { applyActEdit, type ActEdit, type ActStore } from '../../core/edit/act-entry.ts'
+import type { CopyTarget } from '../../core/merge/copy-people.ts'
 import { familyLinks, indexRecords } from '../../core/gedcom/family-links.ts'
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
-import { applyRelativeEdit, type RecordDraft, type RelativeEdit } from '../../core/relatives.ts'
+import { applyRelativeEdit, type RecordDraft, type RelativeEdit } from '../../core/edit/relatives.ts'
 import { parse, toLines } from './gedcom.ts'
 
 /** Un arbre en mémoire. Les fiches portent leur rang : I1 est la fiche 1, et ainsi de suite dans l'ordre du fichier. */

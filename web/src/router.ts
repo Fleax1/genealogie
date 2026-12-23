@@ -1,5 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
-import { AUTHORIZE_PAGE } from '../../core/claude-authorization.ts'
+import { AUTHORIZE_PAGE } from '../../core/proposals/claude-authorization.ts'
 import AccountPage from './pages/AccountPage.vue'
 import ActEntryPage from './pages/ActEntryPage.vue'
 import ActPage from './pages/ActPage.vue'

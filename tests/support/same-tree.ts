@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
-import { isPhotoName } from '../../core/photos.ts'
+import { isPhotoName } from '../../core/edit/photos.ts'
 import { toLines } from './gedcom.ts'
 import type { TestServer } from './server.ts'
 

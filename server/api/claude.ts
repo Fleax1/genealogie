@@ -1,6 +1,6 @@
 import { bodyLimit } from 'hono/body-limit'
-import { readAuthorization } from '../../core/claude-authorization.ts'
-import { MAX_CLAUDE_LINKS, type NewClaudeLink, readClaudeTrees, readLinkName } from '../../core/claude-link.ts'
+import { readAuthorization } from '../../core/proposals/claude-authorization.ts'
+import { MAX_CLAUDE_LINKS, type NewClaudeLink, readClaudeTrees, readLinkName } from '../../core/proposals/claude-link.ts'
 import { hashToken, newToken, registerClient } from '../claude/authorization.ts'
 import { ClaudeFiles } from '../claude/files.ts'
 import { createClaudeDoor } from '../claude/link.ts'

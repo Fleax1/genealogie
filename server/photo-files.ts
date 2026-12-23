@@ -1,7 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { copyFile, mkdir, open, readdir, rename, rm, stat, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { FileType } from '../core/photos.ts'
+import type { FileType } from '../core/edit/photos.ts'
 import { whenFree } from './db/database.ts'
 import { dataPaths } from './files.ts'
 

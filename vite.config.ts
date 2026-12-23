@@ -4,7 +4,7 @@ import ui from '@nuxt/ui/vite'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, type Plugin } from 'vite'
 import { APP_NAME } from './core/app.ts'
-import { PRESENTATION } from './web/src/presentation.ts'
+import { PRESENTATION } from './web/src/ui/presentation.ts'
 
 /**
  * Écrit la présentation dans la page elle-même : un robot, celui de Google par exemple, la lit sans JavaScript.

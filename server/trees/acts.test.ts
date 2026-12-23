@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { blankAct } from '../../core/acts.ts'
+import { blankAct } from '../../core/edit/acts.ts'
 import { actEntry, cited, someone } from '../../tests/support/acts.ts'
 import { file, person, tinyJpeg, tinyPng, witnesses } from '../../tests/support/family.ts'
 import { dumpTree, snapshot, startTestServer, type TestServer } from '../../tests/support/server.ts'

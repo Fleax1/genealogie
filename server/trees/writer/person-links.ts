@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm'
-import type { LinkState } from '../../../core/same-person.ts'
+import type { LinkState } from '../../../core/merge/same-person.ts'
 import type { AppDatabase } from '../../db/database.ts'
 import { personLinks } from '../../db/schema.ts'
 import type { TreeScope } from '../access.ts'

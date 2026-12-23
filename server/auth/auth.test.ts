@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { AccountInfo } from '../../core/account.ts'
+import type { AccountInfo } from '../../core/sharing/account.ts'
 import { fictionalArchive } from '../../tests/support/family.ts'
 import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { startTestServer, type TestServer } from '../../tests/support/server.ts'

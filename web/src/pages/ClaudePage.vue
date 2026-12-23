@@ -2,13 +2,13 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { CLAUDE_DOOR } from '../../../core/claude-authorization.ts'
-import { CLAUDE_LINK_NAME_MAX, claudeCommand, type ClaudeLink, type ClaudeTreeAccess } from '../../../core/claude-link.ts'
-import { isOwner as ownsTree } from '../../../core/sharing.ts'
+import { CLAUDE_DOOR } from '../../../core/proposals/claude-authorization.ts'
+import { CLAUDE_LINK_NAME_MAX, claudeCommand, type ClaudeLink, type ClaudeTreeAccess } from '../../../core/proposals/claude-link.ts'
+import { isOwner as ownsTree } from '../../../core/sharing/sharing.ts'
 import { api } from '../api.ts'
-import ClaudeTreePicker from '../components/ClaudeTreePicker.vue'
-import { useSession } from '../session.ts'
-import { formatDate, messageOf, summaryOf, useTrees } from '../trees.ts'
+import ClaudeTreePicker from '../components/proposals/ClaudeTreePicker.vue'
+import { useSession } from '../data/session.ts'
+import { formatDate, messageOf, summaryOf, useTrees } from '../data/trees.ts'
 
 const { trees } = useTrees()
 const { isOwner, hasAccount } = useSession()

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { DEFAULT_LIMITS, findIssues, splitIssues, type Checks } from '../../core/checks.ts'
-import { gregorianToJdn } from '../../core/calendars.ts'
-import { indexTree } from '../../core/compact.ts'
+import { DEFAULT_LIMITS, findIssues, splitIssues, type Checks } from '../../core/research/checks.ts'
+import { gregorianToJdn } from '../../core/dates/calendars.ts'
+import { indexTree } from '../../core/tree/compact.ts'
 import { file, person } from '../../tests/support/family.ts'
 import { startTestServer, type TestServer } from '../../tests/support/server.ts'
 

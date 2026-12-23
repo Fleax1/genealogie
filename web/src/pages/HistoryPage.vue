@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import type { TreeChange, TreeHistory } from '../../../core/changes.ts'
-import { displayName, ofPerson } from '../../../core/names.ts'
-import { canModify } from '../../../core/sharing.ts'
+import type { TreeChange, TreeHistory } from '../../../core/edit/changes.ts'
+import { displayName, ofPerson } from '../../../core/text/names.ts'
+import { canModify } from '../../../core/sharing/sharing.ts'
 import { api } from '../api.ts'
-import ChangedRecords from '../components/ChangedRecords.vue'
-import MissingTree from '../components/MissingTree.vue'
-import { copyText } from '../copy-text.ts'
-import { useEditing } from '../editing.ts'
-import { useTreeData } from '../tree-data.ts'
-import { messageOf, summaryOf } from '../trees.ts'
+import ChangedRecords from '../components/editor/ChangedRecords.vue'
+import MissingTree from '../components/research/MissingTree.vue'
+import { copyText } from '../ui/copy-text.ts'
+import { useEditing } from '../data/editing.ts'
+import { useTreeData } from '../data/tree-data.ts'
+import { messageOf, summaryOf } from '../data/trees.ts'
 
 const route = useRoute()
 const treeId = Number(route.params.treeId)

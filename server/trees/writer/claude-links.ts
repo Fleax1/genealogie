@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, gt, lte } from 'drizzle-orm'
-import { CLAUDE_ACCESS_MS, CLAUDE_LINK_DAYS, CLAUDE_REPLACED_DAYS, CLAUDE_REPLAY_MS, type ClaudeLinkInput, type ClaudeTreeAccess, MAX_CLAUDE_LINKS } from '../../../core/claude-link.ts'
+import { CLAUDE_ACCESS_MS, CLAUDE_LINK_DAYS, CLAUDE_REPLACED_DAYS, CLAUDE_REPLAY_MS, type ClaudeLinkInput, type ClaudeTreeAccess, MAX_CLAUDE_LINKS } from '../../../core/proposals/claude-link.ts'
 import type { AppDatabase } from '../../db/database.ts'
 import { claudeGrants, claudeTokens, claudeTokenTrees, trees } from '../../db/schema.ts'
 import { hasOwnSpace } from '../queries.ts'

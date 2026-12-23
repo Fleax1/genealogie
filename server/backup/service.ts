@@ -1,7 +1,7 @@
 import { execFile } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import type { BackupReport } from '../../core/account.ts'
+import type { BackupReport } from '../../core/sharing/account.ts'
 import type { BackupConfig } from '../config.ts'
 import { archiveTime, isBackupDue, reportBackup, sortArchives } from './schedule.ts'
 

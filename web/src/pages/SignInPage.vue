@@ -2,8 +2,8 @@
 import { computed, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { api } from '../api.ts'
-import WelcomeLayout from '../components/WelcomeLayout.vue'
-import { messageOf } from '../trees.ts'
+import WelcomeLayout from '../components/app/WelcomeLayout.vue'
+import { messageOf } from '../data/trees.ts'
 
 const route = useRoute()
 const isLeaving = ref(false)

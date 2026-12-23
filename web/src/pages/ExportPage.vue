@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { branchOf, type BranchChoice } from '../../../core/branch.ts'
+import { branchOf, type BranchChoice } from '../../../core/tree/branch.ts'
 import type { ExportFormat } from '../../../core/gedcom/export.ts'
-import { displayName } from '../../../core/names.ts'
-import { isOwner } from '../../../core/sharing.ts'
-import type { ExportJob } from '../../../core/trees.ts'
+import { displayName } from '../../../core/text/names.ts'
+import { isOwner } from '../../../core/sharing/sharing.ts'
+import type { ExportJob } from '../../../core/tree/trees.ts'
 import { api, exportUrl } from '../api.ts'
-import MissingTree from '../components/MissingTree.vue'
-import PersonPicker from '../components/PersonPicker.vue'
-import TreeDot from '../components/TreeDot.vue'
-import { useTreeData } from '../tree-data.ts'
-import { formatNumber, formatSize, messageOf, plural, summaryOf } from '../trees.ts'
+import MissingTree from '../components/research/MissingTree.vue'
+import PersonPicker from '../components/editor/PersonPicker.vue'
+import TreeDot from '../components/tree/TreeDot.vue'
+import { useTreeData } from '../data/tree-data.ts'
+import { formatNumber, formatSize, messageOf, plural, summaryOf } from '../data/trees.ts'
 
 const treeId = Number(useRoute().params.treeId)
 const tree = computed(() => summaryOf(treeId))

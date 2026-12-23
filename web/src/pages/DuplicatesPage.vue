@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { formatSosa } from '../../../core/ancestors.ts'
-import { orderPair } from '../../../core/duplicates.ts'
-import { useAncestorFilter } from '../ancestor-filter.ts'
-import ComparedPerson from '../components/ComparedPerson.vue'
-import MissingTree from '../components/MissingTree.vue'
-import { lastRanks, useDuplicates } from '../duplicates.ts'
-import { useTreeData } from '../tree-data.ts'
-import { summaryOf } from '../trees.ts'
+import { formatSosa } from '../../../core/tree/ancestors.ts'
+import { orderPair } from '../../../core/merge/duplicates.ts'
+import { useAncestorFilter } from '../data/ancestor-filter.ts'
+import ComparedPerson from '../components/merge/ComparedPerson.vue'
+import MissingTree from '../components/research/MissingTree.vue'
+import { lastRanks, useDuplicates } from '../data/duplicates.ts'
+import { useTreeData } from '../data/tree-data.ts'
+import { summaryOf } from '../data/trees.ts'
 
 /** Doublons probables d'un arbre, un à la fois : les comparer pour les réunir, dire que ce sont deux personnes, ou passer. */
 const route = useRoute()

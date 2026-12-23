@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { NewPerson } from '../../core/relatives.ts'
-import type { EditAnswer } from '../../core/trees.ts'
+import type { NewPerson } from '../../core/edit/relatives.ts'
+import type { EditAnswer } from '../../core/tree/trees.ts'
 import { family, file, person, witnesses } from '../../tests/support/family.ts'
 import { dumpTree, startTestServer, type TestServer } from '../../tests/support/server.ts'
 

@@ -1,5 +1,5 @@
-import type { TreeIndex } from '../../core/compact.ts'
-import { repositoryFinder, type RepositoryFinder } from '../../core/roadmap.ts'
+import type { TreeIndex } from '../../core/tree/compact.ts'
+import { repositoryFinder, type RepositoryFinder } from '../../core/research/roadmap.ts'
 import { gazetteerFor } from '../pdf/gazetteer.ts'
 
 /** Les listes de communes sont lourdes à lire : un arbre garde les siennes tant qu'il est en mémoire, voir sources.ts. */

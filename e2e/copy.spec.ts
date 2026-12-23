@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import type { TreeSummary } from '../core/trees.ts'
+import type { TreeSummary } from '../core/tree/trees.ts'
 import { file, person } from '../tests/support/family.ts'
 import { chooseFile, createTree, forbidOutsideRequests, onSheet, treeName } from './support.ts'
 

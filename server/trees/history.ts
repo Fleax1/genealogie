@@ -1,18 +1,18 @@
 import { createHash } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm'
-import { describeActChange, describeChange, type ChangedRecord, type TreeChange, type TreeHistory } from '../../core/changes.ts'
+import { describeActChange, describeChange, type ChangedRecord, type TreeChange, type TreeHistory } from '../../core/edit/changes.ts'
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
-import { displayName } from '../../core/names.ts'
-import type { RecordDraft } from '../../core/relatives.ts'
-import { isOwner } from '../../core/sharing.ts'
+import { displayName } from '../../core/text/names.ts'
+import type { RecordDraft } from '../../core/edit/relatives.ts'
+import { isOwner } from '../../core/sharing/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { changeRecords, changes, familyMembers, records, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { readCurrentImport } from './queries.ts'
 
-/** Lecture de l'historique d'un arbre. Il cite tout, personnes vivantes comprises : core/sharing.ts, `canModify`, dit qui le lit. */
+/** Lecture de l'historique d'un arbre. Il cite tout, personnes vivantes comprises : core/sharing/sharing.ts, `canModify`, dit qui le lit. */
 
 type Reader = Pick<AppDatabase, 'select'>
 export const HISTORY_PAGE = 50

@@ -1,7 +1,7 @@
-import { blankPerson } from '../../core/relative-choices.ts'
-import type { NewPerson } from '../../core/relatives.ts'
-import { blankRelation, type Proposal, type ProposalContent, type Ref, type Relation, type RelationKind } from '../../core/proposals.ts'
-import type { EventInput } from '../../core/edit.ts'
+import { blankPerson } from '../../core/edit/relative-choices.ts'
+import type { NewPerson } from '../../core/edit/relatives.ts'
+import { blankRelation, type Proposal, type ProposalContent, type Ref, type Relation, type RelationKind } from '../../core/proposals/proposals.ts'
+import type { EventInput } from '../../core/edit/edit.ts'
 
 export const proposal = (content: ProposalContent, change: Partial<Omit<Proposal, 'content'>> = {}): Proposal =>
   ({ content, source: null, page: '', quality: '2', reason: 'Trouvé dans un registre fictif', ...change })

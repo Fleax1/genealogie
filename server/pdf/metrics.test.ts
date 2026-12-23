@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { NodeCompiler } from '@myriaddreamin/typst-ts-node-compiler'
 import { describe, expect, it } from 'vitest'
-import { THEMES } from '../../core/print.ts'
+import { THEMES } from '../../core/print/print.ts'
 import { rulerOf } from './metrics.ts'
 
 describe('mesure du texte', () => {

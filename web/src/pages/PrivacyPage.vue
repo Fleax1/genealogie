@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { onMounted, shallowRef } from 'vue'
-import type { Contact } from '../../../core/account.ts'
+import type { Contact } from '../../../core/sharing/account.ts'
 import { APP_NAME } from '../../../core/app.ts'
-import { INVITATION_DAYS } from '../../../core/sharing.ts'
+import { INVITATION_DAYS } from '../../../core/sharing/sharing.ts'
 import { api } from '../api.ts'
 
 /** Chaque phrase décrit ce que fait le code. À relire quand la connexion, le partage ou les sauvegardes changent. */

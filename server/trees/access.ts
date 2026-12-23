@@ -1,5 +1,5 @@
 import { and, eq, gt } from 'drizzle-orm'
-import type { ShareRole, TreeAccess } from '../../core/sharing.ts'
+import type { ShareRole, TreeAccess } from '../../core/sharing/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { claudeGrants, claudeTokens, shares, trees } from '../db/schema.ts'
 import { branchIn, hasOwnSpace, readClaudeTrees } from './queries.ts'

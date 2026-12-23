@@ -6,8 +6,8 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { placeKey } from '../core/gazetteer.ts'
-import type { CountryFile, WorldFile } from '../core/gazetteer.ts'
+import { placeKey } from '../core/places/gazetteer.ts'
+import type { CountryFile, WorldFile } from '../core/places/gazetteer.ts'
 
 const PACKAGES = ['cities.json@1.1.67', 'all-the-cities@3.1.0', '@etalab/fr-bounding-boxes@0.1.3', '@etalab/decoupage-administratif@6.1.0', '@motionscript/geography@1.12.0']
 /** Départements d'outre-mer, rangés avec la France. */

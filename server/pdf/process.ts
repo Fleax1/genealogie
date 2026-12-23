@@ -1,5 +1,5 @@
 // Processus à part : Typst est du code natif. S'il manque de mémoire ou s'arrête net, l'application continue.
-import { PrintError } from '../../core/print.ts'
+import { PrintError } from '../../core/print/print.ts'
 import { connect } from '../db/database.ts'
 import { runPrint, type PrintJob, type PrintResult } from './run-print.ts'
 

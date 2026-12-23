@@ -1,6 +1,6 @@
 import { type Context, Hono } from 'hono'
-import { isOwner, seesProposals } from '../../core/sharing.ts'
-import type { EditAnswer, TreeSummary } from '../../core/trees.ts'
+import { isOwner, seesProposals } from '../../core/sharing/sharing.ts'
+import type { EditAnswer, TreeSummary } from '../../core/tree/trees.ts'
 import type { Auth } from '../auth/auth.ts'
 import type { BackupService } from '../backup/service.ts'
 import { ClaudeAuthorizations } from '../claude/authorization.ts'

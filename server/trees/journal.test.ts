@@ -1,6 +1,6 @@
 import type { Client } from '@modelcontextprotocol/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { blankReading, type Journal, type ReadingInput } from '../../core/journal.ts'
+import { blankReading, type Journal, type ReadingInput } from '../../core/research/journal.ts'
 import { actEntry } from '../../tests/support/acts.ts'
 import { connectClaude } from '../../tests/support/claude.ts'
 import { family, file, person } from '../../tests/support/family.ts'

@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowReactive, useTemplateRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { formatSosa } from '../../../core/ancestors.ts'
-import { pairOf } from '../../../core/duplicates.ts'
-import type { LinkState } from '../../../core/same-person.ts'
-import { isOwner } from '../../../core/sharing.ts'
-import { useAncestorFilter } from '../ancestor-filter.ts'
-import ComparedPerson from '../components/ComparedPerson.vue'
-import MissingTree from '../components/MissingTree.vue'
-import OtherTree from '../components/OtherTree.vue'
-import { lastRanks, useLinks, useMatches, type FoundMatches, type Match } from '../same-person.ts'
-import { pinTree, useTreeData } from '../tree-data.ts'
-import { summaryOf } from '../trees.ts'
+import { formatSosa } from '../../../core/tree/ancestors.ts'
+import { pairOf } from '../../../core/merge/duplicates.ts'
+import type { LinkState } from '../../../core/merge/same-person.ts'
+import { isOwner } from '../../../core/sharing/sharing.ts'
+import { useAncestorFilter } from '../data/ancestor-filter.ts'
+import ComparedPerson from '../components/merge/ComparedPerson.vue'
+import MissingTree from '../components/research/MissingTree.vue'
+import OtherTree from '../components/merge/OtherTree.vue'
+import { lastRanks, useLinks, useMatches, type FoundMatches, type Match } from '../data/same-person.ts'
+import { pinTree, useTreeData } from '../data/tree-data.ts'
+import { summaryOf } from '../data/trees.ts'
 
 /** Personnes de cet arbre qui sont peut-être aussi dans un autre, une à la fois : les relier, dire que ce sont deux personnes, ou passer. */
 const route = useRoute()

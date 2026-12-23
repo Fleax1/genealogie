@@ -1,6 +1,6 @@
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
-import { PHOTO_FOLDER } from '../core/photos.ts'
+import { PHOTO_FOLDER } from '../core/edit/photos.ts'
 
 /** Imports d'un arbre dont le fichier d'origine est gardé. Les images ne le sont que pour le dernier, et le précédent tant qu'on peut y revenir. */
 export const KEPT_SOURCE_FILES = 3

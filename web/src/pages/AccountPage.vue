@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { useToast } from '@nuxt/ui/composables'
 import { computed, onMounted, ref, shallowRef } from 'vue'
-import { CONTACT_NAME_MAX, type AccountInfo, type Contact, type Device } from '../../../core/account.ts'
+import { CONTACT_NAME_MAX, type AccountInfo, type Contact, type Device } from '../../../core/sharing/account.ts'
 import { api } from '../api.ts'
-import { signOut, useSession } from '../session.ts'
-import { formatDate, messageOf } from '../trees.ts'
+import { signOut, useSession } from '../data/session.ts'
+import { formatDate, messageOf } from '../data/trees.ts'
 
 const { hasAccount, isOwner } = useSession()
 const toast = useToast()

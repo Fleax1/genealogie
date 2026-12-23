@@ -1,6 +1,6 @@
 import { Readable } from 'node:stream'
 import type { ReadableStream } from 'node:stream/web'
-import { type ImportAnswers, type ImportChoices, MERGE_KINDS } from '../../core/trees.ts'
+import { type ImportAnswers, type ImportChoices, MERGE_KINDS } from '../../core/tree/trees.ts'
 import { readReport } from '../trees/queries.ts'
 import { readId, readJson } from './requests.ts'
 import type { Api, ApiTools } from './tools.ts'

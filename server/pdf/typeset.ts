@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NodeCompiler, type NodeTypstDocument } from '@myriaddreamin/typst-ts-node-compiler'
-import { TEXT_SIZES, type Paper, type PrintedDocument, type TextSize, type Theme } from '../../core/print.ts'
+import { TEXT_SIZES, type Paper, type PrintedDocument, type TextSize, type Theme } from '../../core/print/print.ts'
 import { readHeader, wrapJpeg } from './pictures.ts'
 
 export interface Typesetting {

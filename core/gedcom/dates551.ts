@@ -1,4 +1,4 @@
-import { parseDate } from '../dates.ts'
+import { parseDate } from '../dates/dates.ts'
 
 const CALENDAR_ESCAPES: Record<string, string> = {
   'FRENCH R': 'FRENCH_R',

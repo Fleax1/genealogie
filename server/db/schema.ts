@@ -1,18 +1,18 @@
 import { sql } from 'drizzle-orm'
 import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
-import { SHARE_BRANCH_KINDS } from '../../core/branch.ts'
-import { CASE_STATES, type Clue, type Hypothesis } from '../../core/cases.ts'
-import type { CheckRule, Limits } from '../../core/checks.ts'
-import type { CopyCounts } from '../../core/copy-people.ts'
-import type { DateKind } from '../../core/dates.ts'
+import { SHARE_BRANCH_KINDS } from '../../core/tree/branch.ts'
+import { CASE_STATES, type Clue, type Hypothesis } from '../../core/research/cases.ts'
+import type { CheckRule, Limits } from '../../core/research/checks.ts'
+import type { CopyCounts } from '../../core/merge/copy-people.ts'
+import type { DateKind } from '../../core/dates/dates.ts'
 import { EXPORT_FORMATS } from '../../core/gedcom/export.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
-import { READING_RESULTS, type ReadingKind } from '../../core/journal.ts'
-import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
-import { PROPOSAL_ORIGINS, PROPOSAL_STATES, type Proposal } from '../../core/proposals.ts'
-import { LINK_STATES } from '../../core/same-person.ts'
-import { SHARE_ROLES } from '../../core/sharing.ts'
-import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/trees.ts'
+import { READING_RESULTS, type ReadingKind } from '../../core/research/journal.ts'
+import { MISSING_FIELDS, type MissingField } from '../../core/research/missing.ts'
+import { PROPOSAL_ORIGINS, PROPOSAL_STATES, type Proposal } from '../../core/proposals/proposals.ts'
+import { LINK_STATES } from '../../core/merge/same-person.ts'
+import { SHARE_ROLES } from '../../core/sharing/sharing.ts'
+import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/tree/trees.ts'
 
 /**
  * Chaque table de données d'arbre porte `tree_id`. Les clés étrangères le
@@ -653,7 +653,7 @@ export const mediaFiles = sqliteTable(
     /** Valeur FILE du GEDCOM, telle quelle. */
     path: text().notNull(),
     state: text({ enum: ['stored', 'missing', 'external'] }).notNull(),
-    /** Nom dans le dossier de l'import, ou dans celui des photos pour une photo ajoutée : core/photos.ts, `isPhotoName`. */
+    /** Nom dans le dossier de l'import, ou dans celui des photos pour une photo ajoutée : core/edit/photos.ts, `isPhotoName`. */
     storedName: text('stored_name'),
     /** Inconnue pour une photo ajoutée. */
     size: integer(),

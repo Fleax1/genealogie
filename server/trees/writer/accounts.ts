@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { and, eq, isNotNull, lte, ne, notExists, notInArray, sql } from 'drizzle-orm'
-import type { Contact } from '../../../core/account.ts'
+import type { Contact } from '../../../core/sharing/account.ts'
 import type { AppDatabase } from '../../db/database.ts'
 import { accounts, claudeGrants, claudeTokens, sessions, settings, shares, trees, users, verifications } from '../../db/schema.ts'
 import { hasOwnSpace, OWNER_ID, readAddedOwners, readOwnerEmails, readUserByEmail, SETTINGS } from '../queries.ts'

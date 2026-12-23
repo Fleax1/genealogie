@@ -1,5 +1,5 @@
-import { type AccountInfo, CONTACT_NAME_MAX } from '../../core/account.ts'
-import { readEmail } from '../../core/sharing.ts'
+import { type AccountInfo, CONTACT_NAME_MAX } from '../../core/sharing/account.ts'
+import { readEmail } from '../../core/sharing/sharing.ts'
 import { whenFree } from '../db/database.ts'
 import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readContact } from '../trees/queries.ts'
 import { authorizeAccount, deleteGuest, revokeSessions, saveContact, withdrawAccount } from '../trees/writer/accounts.ts'

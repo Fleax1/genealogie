@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Ruler } from '../../core/print-drawing.ts'
-import type { Theme } from '../../core/print.ts'
+import type { Ruler } from '../../core/print/print-drawing.ts'
+import type { Theme } from '../../core/print/print.ts'
 
 const FONTS = join(import.meta.dirname, 'fonts')
 /** Polices de chaque thème, dans l'ordre de `theme.typ` : la suivante sert aux signes que la première n'a pas. */

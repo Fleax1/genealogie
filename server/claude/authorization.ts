@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto'
 import { APP_NAME } from '../../core/app.ts'
-import { answerUrl, AUTHORIZE_PAGE, CLAUDE_CALLBACK, CLAUDE_CLIENT, CLAUDE_DOOR, isSameResource, type AuthorizationRequest } from '../../core/claude-authorization.ts'
-import { CLAUDE_ACCESS_MS, type ClaudeLinkInput } from '../../core/claude-link.ts'
+import { answerUrl, AUTHORIZE_PAGE, CLAUDE_CALLBACK, CLAUDE_CLIENT, CLAUDE_DOOR, isSameResource, type AuthorizationRequest } from '../../core/proposals/claude-authorization.ts'
+import { CLAUDE_ACCESS_MS, type ClaudeLinkInput } from '../../core/proposals/claude-link.ts'
 import { isBusy, whenFree, type AppDatabase } from '../db/database.ts'
 import { openClaudeGrant, renewClaudeGrant, revokeClaudeLink } from '../trees/writer/claude-links.ts'
 

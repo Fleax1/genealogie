@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { encode, parse, toLines } from '../../tests/support/gedcom.ts'
-import { structure } from '../edit.ts'
+import { structure } from '../edit/edit.ts'
 import { parseGedcom } from './parse.ts'
 import { writeGedcom, type GedcomVersion } from './serialize.ts'
 

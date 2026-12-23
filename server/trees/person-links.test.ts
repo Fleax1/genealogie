@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TreeLinks } from '../../core/same-person.ts'
-import type { TreeSummary } from '../../core/trees.ts'
+import type { TreeLinks } from '../../core/merge/same-person.ts'
+import type { TreeSummary } from '../../core/tree/trees.ts'
 import { file, person } from '../../tests/support/family.ts'
 import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { dumpTree, startTestServer, type TestServer } from '../../tests/support/server.ts'

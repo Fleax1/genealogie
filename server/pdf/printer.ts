@@ -1,6 +1,6 @@
 import { fork } from 'node:child_process'
 import { join } from 'node:path'
-import { PrintError, type PrintRequest } from '../../core/print.ts'
+import { PrintError, type PrintRequest } from '../../core/print/print.ts'
 import { viewOf, type TreeScope } from '../trees/access.ts'
 import type { PrintMessage } from './process.ts'
 import type { PrintJob, PrintResult } from './run-print.ts'

@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { family, fictionalArchive, file, person, tinyPng, witnesses } from '../tests/support/family.ts'
-import type { GlobalSearchResults } from '../core/trees.ts'
+import type { GlobalSearchResults } from '../core/tree/trees.ts'
 import { dumpTree, startTestServer, type TestServer } from '../tests/support/server.ts'
 import { buildZip } from '../tests/support/zip.ts'
 

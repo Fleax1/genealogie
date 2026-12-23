@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 import { api, ApiError } from '../api.ts'
-import WelcomeLayout from '../components/WelcomeLayout.vue'
+import WelcomeLayout from '../components/app/WelcomeLayout.vue'
 
 // Le jeton quitte aussitôt l'adresse, donc l'historique du navigateur.
 const token = location.hash.slice(1)

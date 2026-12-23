@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { and, asc, count, desc, eq, isNotNull } from 'drizzle-orm'
-import { isPhotoName } from '../../core/photos.ts'
+import { isPhotoName } from '../../core/edit/photos.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { imports, individuals, mediaFiles, records, trees } from '../db/schema.ts'
 import { dataPaths, KEPT_SOURCE_FILES, MEDIA_FOLDER, SOURCE_FILE } from '../files.ts'

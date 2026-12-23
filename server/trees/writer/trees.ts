@@ -1,5 +1,5 @@
 import { and, eq } from 'drizzle-orm'
-import type { TreeInput } from '../../../core/trees.ts'
+import type { TreeInput } from '../../../core/tree/trees.ts'
 import type { AppDatabase } from '../../db/database.ts'
 import { trees, treeSnapshots } from '../../db/schema.ts'
 import type { TreeScope } from '../access.ts'

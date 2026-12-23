@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import { isOwner as ownsTree } from '../../../core/sharing.ts'
-import type { TreeSummary } from '../../../core/trees.ts'
-import JobProgress from '../components/JobProgress.vue'
-import ServerStatus from '../components/ServerStatus.vue'
-import TreeDot from '../components/TreeDot.vue'
-import PedigreeIllustration from '../PedigreeIllustration.vue'
-import { useSession } from '../session.ts'
-import { ACCESS_LABELS, formatDate, plural, STATUS_LABELS, useTrees } from '../trees.ts'
+import { isOwner as ownsTree } from '../../../core/sharing/sharing.ts'
+import type { TreeSummary } from '../../../core/tree/trees.ts'
+import JobProgress from '../components/tree/JobProgress.vue'
+import ServerStatus from '../components/app/ServerStatus.vue'
+import TreeDot from '../components/tree/TreeDot.vue'
+import PedigreeIllustration from '../ui/PedigreeIllustration.vue'
+import { useSession } from '../data/session.ts'
+import { ACCESS_LABELS, formatDate, plural, STATUS_LABELS, useTrees } from '../data/trees.ts'
 
 const emit = defineEmits<{ create: [] }>()
 const { trees, isLoaded, loadError } = useTrees()

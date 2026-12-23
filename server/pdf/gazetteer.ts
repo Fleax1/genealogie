@@ -1,9 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { TreeIndex } from '../../core/compact.ts'
-import { countryNeeded, indexCountry, type CountryFile, type CountryIndex, type Gazetteer, type WorldFile } from '../../core/gazetteer.ts'
-import { locatorOf } from '../../core/place-locator.ts'
-import type { PlaceOf } from '../../core/place-statistics.ts'
+import type { TreeIndex } from '../../core/tree/compact.ts'
+import { countryNeeded, indexCountry, type CountryFile, type CountryIndex, type Gazetteer, type WorldFile } from '../../core/places/gazetteer.ts'
+import { locatorOf } from '../../core/places/place-locator.ts'
+import type { PlaceOf } from '../../core/statistics/place-statistics.ts'
 
 const ROOT = join(import.meta.dirname, '../..')
 /** Listes de communes servies au navigateur : l'image n'a que l'appli construite, le dépôt a toujours l'original. */

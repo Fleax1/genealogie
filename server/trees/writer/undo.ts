@@ -1,6 +1,6 @@
 import { and, eq, isNull, sql } from 'drizzle-orm'
-import { EditError } from '../../../core/edit.ts'
-import { isOwner } from '../../../core/sharing.ts'
+import { EditError } from '../../../core/edit/edit.ts'
+import { isOwner } from '../../../core/sharing/sharing.ts'
 import type { AppDatabase } from '../../db/database.ts'
 import { changeRecords, proposals } from '../../db/schema.ts'
 import type { TreeScope } from '../access.ts'

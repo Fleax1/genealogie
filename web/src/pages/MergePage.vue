@@ -1,17 +1,17 @@
 <script setup lang="ts">
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { formatSosa } from '../../../core/ancestors.ts'
-import type { MergePreview, MergeRow, MergeSide } from '../../../core/merge-people.ts'
-import { displayName } from '../../../core/names.ts'
-import { canModify } from '../../../core/sharing.ts'
-import { useAncestorFilter } from '../ancestor-filter.ts'
+import { formatSosa } from '../../../core/tree/ancestors.ts'
+import type { MergePreview, MergeRow, MergeSide } from '../../../core/merge/merge-people.ts'
+import { displayName } from '../../../core/text/names.ts'
+import { canModify } from '../../../core/sharing/sharing.ts'
+import { useAncestorFilter } from '../data/ancestor-filter.ts'
 import { api, ApiError } from '../api.ts'
-import ComparedPerson from '../components/ComparedPerson.vue'
-import MissingTree from '../components/MissingTree.vue'
-import { useEditing } from '../editing.ts'
-import { useTreeData } from '../tree-data.ts'
-import { messageOf, plural, summaryOf } from '../trees.ts'
+import ComparedPerson from '../components/merge/ComparedPerson.vue'
+import MissingTree from '../components/research/MissingTree.vue'
+import { useEditing } from '../data/editing.ts'
+import { useTreeData } from '../data/tree-data.ts'
+import { messageOf, plural, summaryOf } from '../data/trees.ts'
 
 /** Réunir deux fiches : choisir là où elles se contredisent, voir ce qui est gardé, puis confirmer. */
 const route = useRoute()

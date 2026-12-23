@@ -1,7 +1,7 @@
 // Fil séparé : préparer un gros arbre et ses images ne bloque pas le serveur.
 import { parentPort, workerData } from 'node:worker_threads'
 import { GedcomError } from '../../core/gedcom/model.ts'
-import type { ExportResult } from '../../core/trees.ts'
+import type { ExportResult } from '../../core/tree/trees.ts'
 import { connect } from '../db/database.ts'
 import { runExport, type ExportRequest } from './run-export.ts'
 

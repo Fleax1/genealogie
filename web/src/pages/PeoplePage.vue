@@ -9,14 +9,14 @@ const MIN_FOR_LETTERS = 40
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { formatSosa } from '../../../core/ancestors.ts'
-import { letterOf, lettersOf, listByName, searchPeople, type SearchablePerson } from '../../../core/search.ts'
-import { communeOf } from '../../../core/statistics.ts'
-import MissingTree from '../components/MissingTree.vue'
-import PersonCard from '../components/PersonCard.vue'
-import { useAncestorFilter } from '../ancestor-filter.ts'
-import { useTreeData } from '../tree-data.ts'
-import { formatNumber, plural, summaryOf } from '../trees.ts'
+import { formatSosa } from '../../../core/tree/ancestors.ts'
+import { letterOf, lettersOf, listByName, searchPeople, type SearchablePerson } from '../../../core/tree/search.ts'
+import { communeOf } from '../../../core/statistics/statistics.ts'
+import MissingTree from '../components/research/MissingTree.vue'
+import PersonCard from '../components/person/PersonCard.vue'
+import { useAncestorFilter } from '../data/ancestor-filter.ts'
+import { useTreeData } from '../data/tree-data.ts'
+import { formatNumber, plural, summaryOf } from '../data/trees.ts'
 
 const route = useRoute()
 const router = useRouter()

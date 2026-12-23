@@ -1,21 +1,21 @@
 import { createHash } from 'node:crypto'
 import { and, asc, count, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm'
-import type { CaseInput } from '../../core/cases.ts'
-import { EditError } from '../../core/edit.ts'
-import { draftFamily, draftId, draftPerson, type DraftProposal, type DraftTree } from '../../core/drafts.ts'
+import type { CaseInput } from '../../core/research/cases.ts'
+import { EditError } from '../../core/edit/edit.ts'
+import { draftFamily, draftId, draftPerson, type DraftProposal, type DraftTree } from '../../core/tree/drafts.ts'
 import { pedigreeOf } from '../../core/gedcom/family-links.ts'
 import { childOf } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
-import { displayName } from '../../core/names.ts'
-import { typeOfFile } from '../../core/photos.ts'
-import { describeAct } from '../../core/person-details.ts'
+import { displayName } from '../../core/text/names.ts'
+import { typeOfFile } from '../../core/edit/photos.ts'
+import { describeAct } from '../../core/tree/person-details.ts'
 import {
   imagesOf, inOrder, isLead, layerOver, LEAD_KINDS, needsOf, peopleOf, prepareLead, prepareProposal, proposalTitle, proposedPerson, StaleError,
   type Prepared, type Proposal, type ProposalContent, type ProposalFile, type ProposalList, type ProposalSource, type ProposalState, type ProposalView, type Ref,
-} from '../../core/proposals.ts'
-import { LoopError, type RecordDraft } from '../../core/relatives.ts'
-import { canModify, canPropose, isOwner } from '../../core/sharing.ts'
-import type { Shield } from '../../core/shield.ts'
+} from '../../core/proposals/proposals.ts'
+import { LoopError, type RecordDraft } from '../../core/edit/relatives.ts'
+import { canModify, canPropose, isOwner } from '../../core/sharing/sharing.ts'
+import type { Shield } from '../../core/sharing/shield.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { proposals, proposalSessions, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
@@ -223,7 +223,7 @@ export function readProposalFile(db: AppDatabase, scope: TreeScope, id: number, 
   return one && imagesOf(one.content.content)[rank]
 }
 
-/** Propositions en attente, ou les dernières tranchées, par séance. Elles citent tout le monde, personnes vivantes comprises : core/sharing.ts, `seesProposals`, dit qui les lit. */
+/** Propositions en attente, ou les dernières tranchées, par séance. Elles citent tout le monde, personnes vivantes comprises : core/sharing/sharing.ts, `seesProposals`, dit qui les lit. */
 export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending' | 'decided' = 'pending'): ProposalList {
   return db.transaction((tx) => {
     const { treeId, userId } = scope

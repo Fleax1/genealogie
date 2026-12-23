@@ -1,16 +1,16 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { blankCase, CASE_STATE_LABELS, CASE_STATES, peopleOfCase, questionAbout, type CaseState } from '../../../core/cases.ts'
-import { relativesOf } from '../../../core/compact.ts'
-import { displayName } from '../../../core/names.ts'
-import CaseEditor from '../components/CaseEditor.vue'
-import MissingTree from '../components/MissingTree.vue'
-import PersonLink from '../components/PersonLink.vue'
-import ResearchTabs from '../components/ResearchTabs.vue'
-import { useCases, type CaseTarget } from '../cases.ts'
-import { useTreeData } from '../tree-data.ts'
-import { formatDate, formatNumber, plural, summaryOf } from '../trees.ts'
+import { blankCase, CASE_STATE_LABELS, CASE_STATES, peopleOfCase, questionAbout, type CaseState } from '../../../core/research/cases.ts'
+import { relativesOf } from '../../../core/tree/compact.ts'
+import { displayName } from '../../../core/text/names.ts'
+import CaseEditor from '../components/research/CaseEditor.vue'
+import MissingTree from '../components/research/MissingTree.vue'
+import PersonLink from '../components/person/PersonLink.vue'
+import ResearchTabs from '../components/research/ResearchTabs.vue'
+import { useCases, type CaseTarget } from '../data/cases.ts'
+import { useTreeData } from '../data/tree-data.ts'
+import { formatDate, formatNumber, plural, summaryOf } from '../data/trees.ts'
 
 /** Dossiers d'énigme d'un arbre. `?personne=` : ceux d'une personne, ou un nouveau si elle n'en a pas. */
 const route = useRoute()

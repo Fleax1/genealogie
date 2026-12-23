@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import WelcomeLayout from '../components/WelcomeLayout.vue'
-import { PRESENTATION } from '../presentation.ts'
+import WelcomeLayout from '../components/app/WelcomeLayout.vue'
+import { PRESENTATION } from '../ui/presentation.ts'
 
 /** Accueil de qui n'est pas connecté. Google demande qu'il décrive l'application sans passer par la connexion. */
 const { title, intro, sections, account, privacy, signIn } = PRESENTATION
