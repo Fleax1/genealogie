@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm'
-import { check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import type { DateKind } from '../../core/dates.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
@@ -411,3 +411,31 @@ export const unreadableLines = sqliteTable(
   { treeId: treeId(), line: integer().notNull(), text: text().notNull() },
   (table) => [primaryKey({ columns: [table.treeId, table.line] })],
 )
+
+/**
+ * Ce que le dernier fichier importé dit d'une fiche, quand l'arbre dit autre chose : le réimport suivant compare les trois
+ * versions. Sans ligne, le fichier disait ce que la fiche contenait avant sa première modification.
+ */
+export const importBases = sqliteTable(
+  'import_bases',
+  {
+    treeId: treeId(),
+    /** Sans lien vers `records` : l'utilisateur a pu refuser ou supprimer la fiche. Son numéro ne sert alors à aucune autre. */
+    recordId: integer('record_id').notNull(),
+    /** null si le fichier n'a pas cette fiche. */
+    structure: text({ mode: 'json' }).$type<GedcomStructure>(),
+  },
+  (table) => [primaryKey({ columns: [table.treeId, table.recordId] })],
+)
+
+/** État d'un arbre juste avant son dernier réimport, pour y revenir. Un seul par arbre. */
+export const treeSnapshots = sqliteTable('tree_snapshots', {
+  treeId: integer('tree_id').primaryKey().references(() => trees.id, { onDelete: 'cascade' }),
+  /** Import qui était en place. */
+  importId: integer('import_id').notNull(),
+  /** Contenu compressé : trees/snapshots.ts. */
+  content: blob({ mode: 'buffer' }).notNull(),
+  /** Photos ajoutées que cet état cite : leurs fichiers restent. */
+  photos: text({ mode: 'json' }).$type<string[]>().notNull(),
+  createdAt: integer('created_at').notNull(),
+})

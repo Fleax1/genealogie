@@ -195,12 +195,19 @@ describe('réimport', () => {
     expect((await server.details(id, paul)).portrait).toBeUndefined()
   })
 
-  it('pose une question si la personne n’est plus dans le fichier', async () => {
+  it('annonce une personne photographiée qui n’est plus dans le fichier, et la garde sauf avis contraire', async () => {
     await addedPhoto()
     const job = await server.importFile(id, file(...person('I8', 'Rose /Modèle/', '1780')))
     expect(job).toMatchObject({ preview: { questions: [{ person: { id: jean }, hasPhotos: true, isMarked: false }] } })
+    expect((await server.points(id, 'removed')).items).toMatchObject([{ choice: 'file' }, { choice: 'file' }, { recordId: jean, hasPhotos: true, choice: 'mine' }])
     await server.confirm(id)
-    expect(server.db.$client.prepare(`SELECT count(*) AS n FROM records WHERE tree_id = ? AND kind = 'OBJE'`).get(id)).toEqual({ n: 0 })
+    const images = server.db.$client.prepare(`SELECT count(*) FROM records WHERE tree_id = ? AND kind = 'OBJE'`).pluck()
+    expect(images.get(id)).toBe(1)
+    expect(await about()).toHaveLength(1)
+    await server.goBack(id)
+    await server.importFile(id, file(...person('I8', 'Rose /Modèle/', '1780')))
+    await server.confirm(id, {}, { [`-${jean}`]: 'file' })
+    expect(images.get(id)).toBe(0)
   })
 })
 
@@ -210,16 +217,19 @@ describe('fichiers', () => {
     await tidyTreeFiles(server.dataDir, id, readTreeFiles(server.db, id))
   }
 
-  it('gardent ce qui peut encore se rétablir, jusqu’au prochain import', async () => {
+  it('gardent ce qui peut encore se rétablir, jusqu’au deuxième import suivant', async () => {
     const [kept, removed] = [await addedPhoto('Gardée'), await addedPhoto('Retirée')]
     await server.choosePortrait(id, jean, kept.recordId)
     await server.editPhotos(id, jean, { kind: 'remove', recordId: removed.recordId })
     await tidy()
     expect(filesIn()).toHaveLength(3)
-    await server.importFile(id, content)
-    await server.confirm(id)
-    await tidy()
-    expect(filesIn()).toHaveLength(2)
+    // Après un import, on peut encore revenir à l'état d'avant, puis annuler le retrait.
+    for (const left of [3, 2]) {
+      await server.importFile(id, content)
+      await server.confirm(id)
+      await tidy()
+      expect(filesIn()).toHaveLength(left)
+    }
     expect((await read(`/api/trees/${id}/media/${kept.recordId}/0`)).status).toBe(200)
     expect((await read((await portraitOf())!)).status).toBe(200)
   })

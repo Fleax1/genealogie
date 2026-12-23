@@ -270,6 +270,53 @@ export interface MatchableRecord {
   /** Pour une famille : clés de ses membres. */
   partners?: readonly string[]
   children?: readonly string[]
+  /** Contenu, sans l'identifiant ni les liens vers d'autres fiches. */
+  content?: string
+  /** Titre d'un acte, nom d'un dépôt, chemin d'une image, texte d'une note. */
+  label?: string
+}
+
+/** Au moins la moitié des mots en commun, ou rien à comparer. */
+function isLikeLabel(a = '', b = ''): boolean {
+  if (a === b || a === '' || b === '') return true
+  const [one, other] = [a, b].map((text) => new Set(searchKey(text).split(' ')))
+  return [...one!].filter((word) => other!.has(word)).length * 2 >= Math.max(one!.size, other!.size)
+}
+
+/**
+ * Retrouve les sources, images, dépôts et notes. L'identifiant seul ne suffit pas : un logiciel peut le donner à une autre
+ * fiche à l'export suivant, et une citation viserait alors le mauvais acte.
+ */
+function matchContents(before: readonly MatchableRecord[], after: readonly MatchableRecord[]): Map<string, string> {
+  const found = new Map<string, string>()
+  const free = new Set(before)
+  const pass = (keyOf: (record: MatchableRecord) => string | undefined, isUnique = false) => {
+    const group = (list: Iterable<MatchableRecord>) => Map.groupBy([...list].filter((one) => keyOf(one) !== undefined), (one) => `${one.kind} ${keyOf(one)}`)
+    const [old, next] = [group(free), group(after.filter(({ key }) => !found.has(key)))]
+    for (const [name, records] of next) {
+      const known = old.get(name) ?? []
+      if (isUnique && (known.length !== 1 || records.length !== 1)) continue
+      for (const [rank, record] of records.entries()) {
+        const one = known[rank]
+        if (!one) break
+        found.set(record.key, one.key)
+        free.delete(one)
+      }
+    }
+  }
+  const byXref = ({ xref }: MatchableRecord) => xref ?? ''
+  pass((one) => (one.content === undefined ? undefined : `${byXref(one)} ${one.content}`))
+  pass(({ content }) => content)
+  pass((one) => (one.label ? `${byXref(one)} ${one.label}` : undefined))
+  pass(({ label }) => label || undefined, true)
+  // Même identifiant, titre corrigé.
+  const old = Map.groupBy(free, (one) => `${one.kind} ${byXref(one)}`)
+  for (const record of after) {
+    if (found.has(record.key)) continue
+    const one = old.get(`${record.kind} ${byXref(record)}`)?.shift()
+    if (one && isLikeLabel(one.label, record.label)) found.set(record.key, one.key)
+  }
+  return found
 }
 
 /**
@@ -294,26 +341,28 @@ export function matchRecords(
   const couple = (keys: readonly string[] = []) => (keys.length > 1 ? keys.toSorted().join(' ') : undefined)
   const translate = (keys: readonly string[] = []) => keys.map((key) => individuals.get(key) ?? `nouveau ${key}`)
 
-  const bySlot = new Map(slotsOf(before))
+  const isFamily = ({ kind }: MatchableRecord) => kind === 'FAM'
+  const bySlot = new Map(slotsOf(before.filter(isFamily)))
   const byCouple = new Map<string, MatchableRecord>()
+  /** Un parent seul se reconnaît avec l'un de ses enfants. */
+  const byParent = new Map<string, MatchableRecord>()
+  const parentKeys = (partners: readonly string[] = [], children: readonly string[] = []) =>
+    (partners.length < 2 ? children.map((child) => `${partners[0] ?? ''} > ${child}`) : [])
   for (const record of before) {
     const key = couple(record.partners)
     if (key && !byCouple.has(key)) byCouple.set(key, record)
+    for (const one of parentKeys(record.partners, record.children)) if (!byParent.has(one)) byParent.set(one, record)
   }
 
-  const found = new Map<string, string>()
+  const found = matchContents(before.filter((one) => !isFamily(one)), after.filter((one) => !isFamily(one)))
   const taken = new Set<string>()
   const attach = (record: MatchableRecord, old: MatchableRecord) => {
     found.set(record.key, old.key)
     taken.add(old.key)
   }
   const pending: { record: MatchableRecord; partners: string[] }[] = []
-  for (const [slot, record] of slotsOf(after)) {
+  for (const [slot, record] of slotsOf(after.filter(isFamily))) {
     const old = bySlot.get(slot)
-    if (record.kind !== 'FAM') {
-      if (old) attach(record, old)
-      continue
-    }
     const partners = translate(record.partners)
     const members = [...partners, ...translate(record.children)]
     const known = new Set([...(old?.partners ?? []), ...(old?.children ?? [])])
@@ -322,8 +371,9 @@ export function matchRecords(
     else pending.push({ record, partners })
   }
   for (const { record, partners } of pending) {
-    const old = byCouple.get(couple(partners) ?? '')
-    if (old && !taken.has(old.key)) attach(record, old)
+    const old = [byCouple.get(couple(partners) ?? ''), ...parentKeys(partners, translate(record.children)).map((key) => byParent.get(key))]
+      .find((one) => one !== undefined && !taken.has(one.key))
+    if (old) attach(record, old)
   }
   return found
 }

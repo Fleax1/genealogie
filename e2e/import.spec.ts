@@ -23,10 +23,10 @@ test('créer un arbre, importer, choisir la racine, réimporter, supprimer', asy
   await expect(page.getByLabel('Individu racine')).toContainText('Jean Témoin ° 1802')
 
   // Le réimport attend une confirmation et garde la racine.
-  await page.getByRole('link', { name: 'Remplacer par un nouveau fichier' }).click()
+  await page.getByRole('link', { name: 'Mettre à jour avec un fichier' }).click()
   await chooseFile(page, file(...family, ...person('I4', 'Rose /Témoin/', '1806')))
   await expect(page.getByText('3 personnes retrouvées, 1 nouvelle, 0 disparue.')).toBeVisible()
-  await page.getByRole('button', { name: 'Remplacer l’arbre' }).click()
+  await page.getByRole('button', { name: 'Mettre l’arbre à jour' }).click()
   await expect(counter(page, 'Individus')).toHaveText('4')
   await expect(page.getByLabel('Individu racine')).toContainText('Jean Témoin')
 
@@ -44,14 +44,15 @@ test('un doute sur la racine pose la question', async ({ page }) => {
   await createTree(page, treeName('Doute'))
   await chooseFile(page, file(...family))
   await page.getByRole('button', { name: /Jean Témoin/ }).click()
-  await page.getByRole('link', { name: 'Remplacer par un nouveau fichier' }).click()
+  await page.getByRole('link', { name: 'Mettre à jour avec un fichier' }).click()
   await chooseFile(page, file(...person('P1', 'Jean /Témoin/', '1802'), ...person('P2', 'Jean /Témoin/', 'ABT 1803')))
 
   await expect(page.getByText('Qui est-ce dans le nouveau fichier ?')).toBeVisible()
-  const replace = page.getByRole('button', { name: 'Remplacer l’arbre' })
-  await expect(replace).toBeDisabled()
+  const next = page.getByRole('button', { name: 'Continuer' })
+  await expect(next).toBeDisabled()
   await page.getByRole('radio', { name: /vers 1803/ }).click()
-  await replace.click()
+  await next.click()
+  await page.getByRole('button', { name: 'Mettre l’arbre à jour' }).click()
   await expect(page.getByLabel('Individu racine')).toContainText('Jean Témoin ° vers 1803')
 })
 

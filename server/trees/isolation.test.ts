@@ -73,7 +73,7 @@ describe('étanchéité', () => {
       const staged = join(dataDir, 'staging', folder)
       mkdirSync(staged)
       writeFileSync(join(staged, 'source'), file(...witnesses, '1 EVEN', '2 TYPE Fête', '2 PLAC Villefictive', ...person('I7', 'Léa /Témoin/'), '0 @O1@ OBJE', '1 FILE a.jpg', 'une ligne illisible'))
-      const request = { dataDir, treeId: id, userId: 'local', folder, fileName: 'a', fileHash: 'a', fileSize: 1, isConfirmed: true, answers: {} }
+      const request = { dataDir, treeId: id, userId: 'local', folder, fileName: 'a', fileHash: 'a', fileSize: 1, isConfirmed: true, answers: {}, choices: {}, isReturn: false }
       expect(await runImport(server.db, request)).toEqual({ state: 'done' })
       const { id: jean } = (await server.people(id, 'jean'))[0]!
       await server.call('PATCH', `/trees/${id}`, { rootId: jean })
@@ -109,6 +109,8 @@ describe('étanchéité', () => {
     await server.call('GET', '/search?q=jean')
     const { id: media } = server.db.$client.prepare(`SELECT id FROM records WHERE kind = 'OBJE'`).get() as { id: number }
     await server.call('GET', `/trees/${id}/media/${media}/0`)
+    const back = { dataDir, treeId: id, userId: 'local', folder: 'retour', fileName: 'a', fileHash: '', fileSize: 0, isConfirmed: true, answers: {}, choices: {}, isReturn: true }
+    expect(await runImport(server.db, back)).toEqual({ state: 'done' })
     await server.call('DELETE', `/trees/${id}`)
 
     // Les accès se lisent par utilisateur, avant de savoir quels arbres lui sont ouverts, et se suppriment avec lui.

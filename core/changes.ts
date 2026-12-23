@@ -6,6 +6,7 @@ import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from './gedcom/project.ts'
 import { confidenceLabel, lifeLabel, nameTypeLabel, pedigreeLabel, roleLabel, sexLabel } from './labels.ts'
 import { readLife } from './life-signs.ts'
 import { displayName } from './names.ts'
+import { printOf } from './merge-record.ts'
 import { labelOf } from './person-details.ts'
 import { PORTRAIT_TAG } from './photos.ts'
 import { cleanPlace } from './text.ts'
@@ -43,7 +44,7 @@ export interface TreeChange {
   records: ChangedRecord[]
   /** Annulation d'un autre changement. */
   isUndo: boolean
-  /** « undone » : annulé depuis. « replaced » : l'arbre a été réimporté depuis. */
+  /** « undone » : annulé depuis. « replaced » : un fichier a été importé depuis, il ne s'annule plus. */
   state: 'undoable' | 'covered' | 'undone' | 'replaced'
 }
 export interface TreeHistory {
@@ -131,24 +132,29 @@ export function describeChange(before: GedcomStructure | null, after: GedcomStru
   return compare(old.filter(isKept(next)), next.filter(isKept(old)), nameFor)
 }
 
+/** Compare deux versions d'une même ligne. null si l'une des deux l'a retirée. */
+export function describeLine(before: GedcomStructure | null, after: GedcomStructure | null, nameFor: NameOf = () => undefined): ChangeLine[] {
+  return compare(before ? [before] : [], after ? [after] : [], nameFor)
+}
+
 /** Ce qui se lit à part de l'événement : ses notes, ses sources et les personnes qu'il cite. */
 const partsOf = ({ tag, children }: GedcomStructure) => (EVENTS.has(tag) || tag === 'NAME' ? children.filter((child) => ['NOTE', 'SOUR', 'ASSO'].includes(child.tag)) : [])
 
 function compare(before: readonly GedcomStructure[], after: readonly GedcomStructure[], nameFor: NameOf, prefix = ''): ChangeLine[] {
   const same = new Map<string, number>()
   for (const one of before) {
-    const key = JSON.stringify(one)
+    const key = printOf(one)
     same.set(key, (same.get(key) ?? 0) + 1)
   }
   const added = after.filter((one) => {
-    const key = JSON.stringify(one)
+    const key = printOf(one)
     const count = same.get(key) ?? 0
     if (count > 0) same.set(key, count - 1)
     return count === 0
   })
   // Ce qui reste dans le compte n'a pas été retrouvé.
   const removed = before.toReversed().filter((one) => {
-    const key = JSON.stringify(one)
+    const key = printOf(one)
     const count = same.get(key) ?? 0
     if (count > 0) same.set(key, count - 1)
     return count > 0

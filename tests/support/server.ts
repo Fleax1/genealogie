@@ -13,7 +13,7 @@ import type { PersonDetails } from '../../core/person-details.ts'
 import type { PhotoEdit } from '../../core/photos.ts'
 import type { RelativeEdit } from '../../core/relatives.ts'
 import { buildSearchIndex, searchPeople } from '../../core/search.ts'
-import type { EditAnswer, ExportJob, ExportResult, ImportJob, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
+import type { EditAnswer, ExportJob, ExportResult, ImportJob, ImportReport, MergeKind, MergePage, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import { createApp } from '../../server/app.ts'
 import type { AppDatabase } from '../../server/db/database.ts'
 import { startServices, type ServiceOptions } from '../../server/start.ts'
@@ -23,7 +23,7 @@ export const temporaryFolder = () => mkdtempSync(join(tmpdir(), 'genealogie-'))
 
 /** Tables qui portent des données d'arbre, avec leur colonne d'identifiant d'arbre. */
 export const TREE_TABLES = [
-  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'place_positions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records',
+  'imports', 'records', 'individuals', 'names', 'events', 'family_members', 'associations', 'exemptions', 'place_positions', 'media_files', 'unreadable_lines', 'shares', 'changes', 'change_records', 'import_bases', 'tree_snapshots',
 ] as const
 
 /** Formulaire d'envoi d'une photo, comme celui du navigateur. */
@@ -69,9 +69,16 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
     await upload(id, content, name)
     return settle(id)
   }
-  const confirm = async (id: number, answers = {}) => {
-    await call('POST', `/trees/${id}/import/confirm`, { answers })
+  const confirm = async (id: number, answers = {}, choices = {}) => {
+    await call('POST', `/trees/${id}/import/confirm`, { answers, choices })
     return settle(id)
+  }
+  /** Points à regarder avant de confirmer un réimport. */
+  const points = async (id: number, kind: MergeKind) => (await call('GET', `/trees/${id}/import/changes?kind=${kind}`)).body as MergePage
+  /** Remet l'arbre comme avant son dernier réimport. */
+  const goBack = async (id: number) => {
+    const { status } = await call('POST', `/trees/${id}/import/restore`)
+    return { status, job: await settle(id) }
   }
   const compact = async (id: number) => (await call('GET', `/trees/${id}/compact`)).body as CompactTree
   /** Recherche dans un arbre, comme le fait le navigateur. */
@@ -134,7 +141,7 @@ export async function startTestServer(options: ServiceOptions & { dataDir?: stri
     }
   }
   return {
-    dataDir, db, jobs, exportTree, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, saveAct, acts, act, history, undo, report, upload, settle, importFile, confirm,
+    dataDir, db, jobs, exportTree, api, app, call, createTree, tree, compact, people, details, mark, markMany, locate, edit, relate, sendForm, addPhoto, choosePortrait, editPhotos, saveAct, acts, act, history, undo, report, upload, settle, importFile, confirm, points, goBack,
     close: () => {
       db.$client.close()
       rmSync(dataDir, { recursive: true, force: true })

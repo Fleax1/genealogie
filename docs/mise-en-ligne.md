@@ -80,7 +80,7 @@ Mesuré le 22 décembre 2026 hors du VPS, serveur et sauvegarde ensemble :
 | Mémoire en pointe (réimport, sauvegarde) | 230 Mo | 770 Mo |
 
 - **Mémoire** : `compose.yaml` fixe un plafond de 1 Go. S'il est trop bas, un gros réimport est refusé et l'arbre en place ne change pas.
-- **Disque** : compte environ 600 Mo par fichier de 50 Mo réimporté plusieurs fois, sauvegardes comprises. Garde au moins 5 Go libres.
+- **Disque** : compte environ 650 Mo par fichier de 50 Mo réimporté plusieurs fois, sauvegardes comprises. Les images des deux derniers imports sont gardées, pour pouvoir revenir en arrière. Garde au moins 5 Go libres.
 
 ## 6. NAS TrueNAS SCALE
 

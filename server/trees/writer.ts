@@ -2,18 +2,17 @@ import { randomUUID } from 'node:crypto'
 import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Contact } from '../../core/account.ts'
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
-import { applyEdit, EditError, rebuild, type RecordEdit } from '../../core/edit.ts'
+import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
-import { childOf, type GedcomStructure, type UnreadableLine } from '../../core/gedcom/model.ts'
-import { associatesOf, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
+import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
+import { associatesOf, projectTree, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { Position } from '../../core/gazetteer.ts'
 import type { MissingField } from '../../core/missing.ts'
 import {
-  addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, restoreAlbum, setCaption, setPortrait, type Crop, type PhotoEdit,
+  addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, setCaption, setPortrait, type Crop, type PhotoEdit,
 } from '../../core/photos.ts'
 import { applyRelativeEdit, type NewPerson, type RelativeEdit } from '../../core/relatives.ts'
 import { INVITATION_DAYS, type ShareInput } from '../../core/sharing.ts'
-import { searchKey } from '../../core/text.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import {
@@ -24,6 +23,7 @@ import {
   events,
   exemptions,
   familyMembers,
+  importBases,
   imports,
   individuals,
   mediaFiles,
@@ -34,6 +34,7 @@ import {
   settings,
   shares,
   trees,
+  treeSnapshots,
   unreadableLines,
   users,
   verifications,
@@ -41,10 +42,11 @@ import {
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { findChange, isUndoable, revisionOf } from './history.ts'
-import { readKeptActRecords } from './kept-acts.ts'
-import { findPhoto, readAlbums, readImagePath, readPhotoRecords } from './photos.ts'
+import type { RecordSource } from './merge-source.ts'
+import { findPhoto } from './photos.ts'
 import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, readVersion, SETTINGS } from './queries.ts'
 import { findRecord, findXref, linkPrint, memberRank, openRecordStore, readFamilyLinks } from './record-store.ts'
+import { packState, readSnapshot } from './snapshots.ts'
 
 const DAY = 24 * 3600 * 1000
 
@@ -268,6 +270,9 @@ export function saveEmergencyLink(db: AppDatabase, identifier: string, expiresAt
   )
 }
 
+/** Retire d'une sauvegarde les états d'avant import : leurs images n'y sont pas, et elle doublerait de taille. */
+export const forgetSnapshots = (db: AppDatabase): void => void db.delete(treeSnapshots).run()
+
 /** Retire d'une copie de la base ce qui permettrait de se connecter. */
 export function forgetSessions(db: AppDatabase): void {
   db.$client.pragma('secure_delete = ON')
@@ -408,12 +413,7 @@ interface RecordChange {
 function insertRecord(tx: Writer, { treeId, userId }: TreeScope, recordId: number, structure: GedcomStructure, kept: KeptRecord | null | undefined): void {
   const last = tx.select({ position: max(records.position) }).from(records).where(eq(records.treeId, treeId)).get()?.position ?? -1
   const base = kept ?? { position: last + 1, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now(), marks: [] }
-  const known = new Map<string, boolean>()
-  /** Un invité parti sans laisser de trace ne peut plus être l'auteur. */
-  const authorOf = (id: string) => {
-    if (!known.has(id)) known.set(id, tx.select({ id: users.id }).from(users).where(eq(users.id, id)).get() !== undefined)
-    return known.get(id) ? id : userId
-  }
+  const authorOf = authorReader(tx, userId)
   const { marks, authorId, ...row } = base
   tx.insert(records).values({ ...row, id: recordId, treeId, kind: structure.tag, xref: structure.xref ?? null, structure, authorId: authorOf(authorId) }).run()
   if (structure.tag !== 'INDI') return
@@ -693,97 +693,147 @@ export interface ImportedState {
   ignored: ReadonlyMap<string, readonly MissingField[]>
   /** Lieux placés à la main, pour un premier import. */
   places: readonly ManualPlace[]
-  /** Personnes dont le portrait est rangé avec les photos de l'arbre. */
-  portraits: ReadonlySet<string>
+}
+
+/** Une fiche à écrire. `source` manque pour ce qui vient du fichier importé. */
+interface TreeRow {
+  /** null pour une fiche nouvelle. */
+  id: number | null
+  source?: RecordSource | undefined
 }
 
 export interface TreeContent {
   tree: ProjectedTree
   unreadable: readonly UnreadableLine[]
-  /** Identifiant interne à reprendre, par clé d'enregistrement. */
-  keptIds: ReadonlyMap<string, number>
+  /** Numéro et origine de chaque fiche de `tree`, dans le même ordre. */
+  rows: readonly TreeRow[]
+  /** Ce que le fichier dit d'une fiche quand l'arbre dit autre chose. `rank` : sa place dans `tree`, absente si elle n'y est pas. */
+  bases: readonly { rank?: number; id: number | null; structure: GedcomStructure | null }[]
   rootId: number | null
   /** Fichiers extraits, par nom d'entrée dans l'archive. */
   media: ReadonlyMap<string, StoredMedia>
+  /** Images déjà en place que l'archive n'a pas, par clé de fiche et chemin. */
+  carried: ReadonlyMap<string, StoredMedia>
+  /** Fichiers présents dans le dossier des photos de l'arbre. */
+  photos: ReadonlySet<string>
   /** Réglages repris d'un fichier exporté par l'application. Les clés sont celles des enregistrements. */
-  state?: ImportedState | undefined
+  state: ImportedState
   import: { folder: string; fileName: string; fileHash: string; report: ImportReport }
 }
 
-/** Actes, photos et portraits d'un arbre, lus avant qu'un import efface ses fiches. */
-function takeAdditions(tx: Writer, scope: TreeScope) {
-  const albums = readAlbums(tx, scope)
-  const photos = readPhotoRecords(tx, scope)
-  const own = new Set(photos.map(({ xref }) => xref))
-  // Une image importée se retrouve par son nom de fichier : son identifiant peut changer d'un export à l'autre.
-  const sources = albums.flatMap(({ album }) => album.portrait?.source ?? []).filter((xref) => !own.has(xref))
-  return { acts: readKeptActRecords(tx, scope), albums, photos, paths: new Map(sources.map((xref) => [xref, readImagePath(tx, scope, xref)])) }
+export const carriedKey = (key: string, path: string) => `${key} ${path}`
+
+/** Un invité parti sans laisser de trace ne peut plus être l'auteur. */
+function authorReader(tx: Writer, fallback: string) {
+  const known = new Map<string, boolean>()
+  return (id: string) => {
+    if (!known.has(id)) known.set(id, tx.select({ id: users.id }).from(users).where(eq(users.id, id)).get() !== undefined)
+    return known.get(id) ? id : fallback
+  }
 }
 
-/**
- * Remet les photos et les portraits sur les personnes retrouvées, une fois les nouvelles fiches en place. Les actes reviennent
- * avec leur dépôt et leurs images, mais ce qu'ils appuyaient est remplacé par le fichier : ils sont de nouveau à rattacher.
- */
-function restoreAdditions(tx: Writer, scope: TreeScope, { acts, albums, photos, paths }: ReturnType<typeof takeAdditions>, people: ReadonlySet<number>): void {
-  const { treeId } = scope
-  const store = openRecordStore(tx, scope)
-  const kept = albums.filter(({ personId }) => people.has(personId))
-  const cited = new Set([
-    ...kept.flatMap(({ album }) => album.links.map(({ pointer }) => pointer)),
-    ...acts.flatMap(({ act }) => act.structure.children.flatMap(({ tag, pointer }) => (tag === 'OBJE' ? [pointer] : []))),
-  ])
-  const renamed = new Map<string, string>()
-  let position = tx.select({ last: max(records.position) }).from(records).where(eq(records.treeId, treeId)).get()?.last ?? -1
-  for (const photo of photos) {
-    if (photo.xref === null || !cited.has(photo.xref)) continue
-    // Le nouveau fichier peut utiliser le même identifiant.
-    const xref = store.idOf(photo.xref) === undefined ? photo.xref : store.freeXref('OBJE', photo.id)
-    renamed.set(photo.xref, xref)
-    const structure = { ...photo.structure, xref }
-    tx.insert(records).values({ ...photo, xref, structure, position: ++position }).run()
-    saveRecord(tx, scope, photo.id, structure)
+/** Efface les fiches d'un arbre et écrit celles-ci à la place, avec tout ce qui s'y lit. Renvoie le numéro de chacune. */
+function fillTree(tx: Writer, { treeId, userId }: TreeScope, tree: ProjectedTree, rows: readonly TreeRow[], photos: ReadonlySet<string>, now: number, onProgress: (done: number, total: number) => void): Map<string, number> {
+  const total = tree.records.length + tree.individuals.length + tree.families.length
+  let done = 0
+  const advance = () => {
+    if (++done % 1000 === 0 || done === total) onProgress(done, total)
   }
-  const freshXref = (kind: 'SOUR' | 'REPO', { id, xref }: { id: number; xref: string | null }) =>
-    (xref !== null && store.idOf(xref) === undefined ? xref : store.freeXref(kind, id))
-  const insert = (row: (typeof acts)[number]['act'], structure: GedcomStructure) =>
-    tx.insert(records).values({ ...row, xref: structure.xref!, structure, position: ++position }).run()
-  /** Dépôt de même nom dans le nouveau fichier. Sinon, l'ancien revient. */
-  const repositoryFor = (row: NonNullable<(typeof acts)[number]['repository']>): string => {
-    const key = searchKey(childOf(row.structure, 'NAME')?.payload ?? '')
-    const known = store.repositories().find(({ name }) => searchKey(name) === key)
-    if (known) return known.xref
-    const xref = freshXref('REPO', row)
-    insert(findRecord(tx, scope, row.id) ? { ...row, id: store.reserve('REPO').id } : row, { ...row.structure, xref })
-    return xref
-  }
-  for (const { act, repository } of acts) {
-    // Le nouveau fichier contient déjà cet acte.
-    if (findRecord(tx, scope, act.id)) continue
-    const links = act.structure.children.flatMap((child, at): [number, GedcomStructure | null][] => {
-      if (child.tag === 'REPO') return repository ? [[at, { ...child, pointer: repositoryFor(repository) }]] : []
-      if (child.tag !== 'OBJE') return []
-      const image = child.pointer === undefined ? undefined : renamed.get(child.pointer)
-      return [[at, image === undefined ? null : { ...child, pointer: image }]]
+  tx.delete(records).where(eq(records.treeId, treeId)).run()
+  tx.delete(unreadableLines).where(eq(unreadableLines.treeId, treeId)).run()
+  tx.delete(importBases).where(eq(importBases.treeId, treeId)).run()
+
+  const value = sql.placeholder
+  const insertRecord = tx
+    .insert(records)
+    .values({
+      id: value('id'), treeId, kind: value('kind'), xref: value('xref'), position: value('position'), structure: value('structure'),
+      authorId: value('authorId'), origin: value('origin'), status: value('status'), createdAt: value('createdAt'),
     })
-    insert(act, { ...rebuild(act.structure, new Map(links)), xref: freshXref('SOUR', act) })
+    .prepare()
+  const insertIndividual = tx.insert(individuals).values({ treeId, id: value('id'), sex: value('sex'), portrait: value('portrait'), portraitOf: value('portraitOf') }).prepare()
+  const insertName = tx
+    .insert(names)
+    .values({
+      treeId, individualId: value('individualId'), position: value('position'), type: value('type'), raw: value('raw'),
+      given: value('given'), surname: value('surname'), key: value('key'),
+    })
+    .prepare()
+  const insertEvent = tx
+    .insert(events)
+    .values({
+      treeId, recordId: value('recordId'), position: value('position'), tag: value('tag'), type: value('type'),
+      value: value('value'), valueKey: value('valueKey'), dateRaw: value('dateRaw'), datePhrase: value('datePhrase'),
+      dateKind: value('dateKind'), dateMin: value('dateMin'), dateMax: value('dateMax'),
+      placeRaw: value('placeRaw'), place: value('place'), latitude: value('latitude'), longitude: value('longitude'), hasProof: value('hasProof'),
+    })
+    .prepare()
+  const insertMember = tx
+    .insert(familyMembers)
+    .values({
+      treeId, familyId: value('familyId'), individualId: value('individualId'), role: value('role'),
+      position: value('position'), side: value('side'), pedigree: value('pedigree'),
+    })
+    .prepare()
+
+  const ids = new Map<string, number>()
+  const idOf = (key: string) => {
+    const id = ids.get(key)
+    if (id === undefined) throw new Error('Lien vers un enregistrement absent')
+    return id
   }
-  for (const { personId, album } of kept) {
-    const { structure } = findRecord(tx, scope, personId)!
-    const imageWith = (path: string | undefined) =>
-      path === undefined ? undefined : structure.children.find(({ tag, pointer }) => tag === 'OBJE' && pointer !== undefined && readImagePath(tx, scope, pointer) === path)?.pointer
-    saveRecord(tx, scope, personId, restoreAlbum(structure, album, (xref) => renamed.get(xref) ?? imageWith(paths.get(xref))))
+  const authorOf = authorReader(tx, userId)
+  const byImport: RecordSource = { authorId: userId, origin: 'import', status: 'official', createdAt: now }
+  /** Première image de chaque identifiant : un portrait cite celle d'où il vient. */
+  const images = new Map<string, number>()
+  const portraits = new Map<string, NonNullable<ReturnType<typeof readPortrait>>>()
+  // SQLite ne redonne jamais un numéro déjà servi : un nouvel identifiant ne prend pas la place d'un ancien.
+  for (const [position, { key, kind, xref = null, structure }] of tree.records.entries()) {
+    const { id, source = byImport } = rows[position]!
+    const { authorId, origin, status, createdAt } = source
+    const { lastInsertRowid } = insertRecord.run({ id, kind, xref, position, structure, authorId: authorOf(authorId), origin, status, createdAt })
+    ids.set(key, Number(lastInsertRowid))
+    if (kind === 'OBJE' && xref !== null && !images.has(xref)) images.set(xref, Number(lastInsertRowid))
+    const portrait = kind === 'INDI' ? readPortrait(structure) : undefined
+    if (portrait && photos.has(portrait.name)) portraits.set(key, portrait)
+    advance()
   }
+
+  const saveEvents = (recordId: number, list: ProjectedTree['families'][number]['events']) =>
+    list.forEach((event, position) =>
+      insertEvent.run({ recordId, position, ...eventRow(event) }),
+    )
+  for (const individual of tree.individuals) {
+    const id = idOf(individual.key)
+    const portrait = portraits.get(individual.key)
+    insertIndividual.run({ id, sex: individual.sex ?? null, portrait: portrait?.name ?? null, portraitOf: images.get(portrait?.source ?? '') ?? null })
+    individual.names.forEach(({ type = null, raw, given, surname, key }, position) =>
+      insertName.run({ individualId: id, position, type, raw, given, surname, key }),
+    )
+    saveEvents(id, individual.events)
+    advance()
+  }
+  for (const family of tree.families) {
+    saveEvents(idOf(family.key), family.events)
+    advance()
+  }
+  tree.links.forEach(({ family, individual, role, side = null, pedigree = null }, position) =>
+    insertMember.run({ familyId: idOf(family), individualId: idOf(individual), role, position, side, pedigree }),
+  )
+  for (const { record, individual } of tree.associations) {
+    tx.insert(associations).values({ treeId, recordId: idOf(record), individualId: idOf(individual) }).run()
+  }
+  return ids
 }
 
 /** Reprend les réglages d'un fichier exporté par l'application. Ceux d'une personne déjà dans l'arbre ne changent pas. Renvoie la racine. */
-function restoreState(tx: Writer, scope: TreeScope, { state, tree, keptIds, rootId }: TreeContent, ids: ReadonlyMap<string, number>, now: number): number | null {
-  const { treeId, userId } = scope
-  const { root, ignored, places, portraits } = state!
+function restoreState(tx: Writer, { treeId, userId }: TreeScope, { state, tree, rows, rootId }: TreeContent, ids: ReadonlyMap<string, number>, now: number): number | null {
+  const { root, ignored, places } = state
   const base = { treeId, authorId: userId, origin: 'import', status: 'official', createdAt: now } as const
-  for (const { key, structure } of tree.records) if (portraits.has(key)) saveRecord(tx, scope, ids.get(key)!, structure)
+  const isKept = new Set(tree.records.filter((_, rank) => rows[rank]!.id !== null).map(({ key }) => key))
   const people = new Map(tree.individuals.map(({ key }) => [key, ids.get(key)!]))
   for (const [key, fields] of ignored) {
-    const individualId = keptIds.has(key) ? undefined : people.get(key)
+    const individualId = isKept.has(key) ? undefined : people.get(key)
     if (individualId !== undefined) for (const field of new Set(fields)) tx.insert(exemptions).values({ ...base, individualId, field }).run()
   }
   const cited = new Set(tx.select({ place: events.place }).from(events).where(eq(events.treeId, treeId)).groupBy(events.place).all().map(({ place }) => place))
@@ -793,7 +843,7 @@ function restoreState(tx: Writer, scope: TreeScope, { state, tree, keptIds, root
   return rootId ?? (root === undefined ? null : (people.get(root) ?? null))
 }
 
-/** Remplace tout le contenu d'un arbre, en une seule transaction. */
+/** Remplace tout le contenu d'un arbre, en une seule transaction. L'état d'avant reste à part : on peut y revenir jusqu'au prochain import. */
 export function replaceTreeContent(
   db: AppDatabase,
   scope: TreeScope,
@@ -801,106 +851,77 @@ export function replaceTreeContent(
   onProgress: (done: number, total: number) => void = () => {},
 ): void {
   const { treeId, userId } = scope
-  const { tree, keptIds, media } = content
+  const { tree, rows, media, carried, photos } = content
   const now = Date.now()
-  const total = tree.records.length + tree.individuals.length + tree.families.length
-  let done = 0
-  const advance = () => {
-    if (++done % 1000 === 0 || done === total) onProgress(done, total)
-  }
 
   db.transaction(
     (tx) => {
+      const before = readCurrentImport(tx, scope)
+      if (before) {
+        const snapshot = { importId: before.id, ...packState(tx, scope), createdAt: now }
+        tx.insert(treeSnapshots).values({ treeId, ...snapshot }).onConflictDoUpdate({ target: treeSnapshots.treeId, set: snapshot }).run()
+      }
       // Effacées avec les anciennes fiches, elles reviennent sur les personnes retrouvées.
       const marks = tx.select().from(exemptions).where(eq(exemptions.treeId, treeId)).all()
-      const additions = takeAdditions(tx, scope)
-      tx.delete(records).where(eq(records.treeId, treeId)).run()
-      tx.delete(unreadableLines).where(eq(unreadableLines.treeId, treeId)).run()
-
-      const value = sql.placeholder
-      const insertRecord = tx
-        .insert(records)
-        .values({
-          id: value('id'), treeId, kind: value('kind'), xref: value('xref'), position: value('position'),
-          structure: value('structure'), authorId: userId, origin: 'import', status: 'official', createdAt: now,
-        })
-        .prepare()
-      const insertIndividual = tx.insert(individuals).values({ treeId, id: value('id'), sex: value('sex') }).prepare()
-      const insertName = tx
-        .insert(names)
-        .values({
-          treeId, individualId: value('individualId'), position: value('position'), type: value('type'), raw: value('raw'),
-          given: value('given'), surname: value('surname'), key: value('key'),
-        })
-        .prepare()
-      const insertEvent = tx
-        .insert(events)
-        .values({
-          treeId, recordId: value('recordId'), position: value('position'), tag: value('tag'), type: value('type'),
-          value: value('value'), valueKey: value('valueKey'), dateRaw: value('dateRaw'), datePhrase: value('datePhrase'),
-          dateKind: value('dateKind'), dateMin: value('dateMin'), dateMax: value('dateMax'),
-          placeRaw: value('placeRaw'), place: value('place'), latitude: value('latitude'), longitude: value('longitude'), hasProof: value('hasProof'),
-        })
-        .prepare()
-      const insertMember = tx
-        .insert(familyMembers)
-        .values({
-          treeId, familyId: value('familyId'), individualId: value('individualId'), role: value('role'),
-          position: value('position'), side: value('side'), pedigree: value('pedigree'),
-        })
-        .prepare()
-
-      const ids = new Map<string, number>()
-      const idOf = (key: string) => {
-        const id = ids.get(key)
-        if (id === undefined) throw new Error('Lien vers un enregistrement absent')
-        return id
-      }
-      // SQLite ne redonne jamais un numéro déjà servi : un nouvel identifiant ne prend pas la place d'un ancien.
-      for (const [position, { key, kind, xref = null, structure }] of tree.records.entries()) {
-        const id = keptIds.get(key) ?? null
-        const { lastInsertRowid } = insertRecord.run({ id, kind, xref, position, structure })
-        ids.set(key, Number(lastInsertRowid))
-        advance()
-      }
-
-      const saveEvents = (recordId: number, list: ProjectedTree['families'][number]['events']) =>
-        list.forEach((event, position) =>
-          insertEvent.run({ recordId, position, ...eventRow(event) }),
-        )
-      const people = new Set<number>()
-      for (const individual of tree.individuals) {
-        const id = idOf(individual.key)
-        people.add(id)
-        insertIndividual.run({ id, sex: individual.sex ?? null })
-        individual.names.forEach(({ type = null, raw, given, surname, key }, position) =>
-          insertName.run({ individualId: id, position, type, raw, given, surname, key }),
-        )
-        saveEvents(id, individual.events)
-        advance()
-      }
-      for (const family of tree.families) {
-        saveEvents(idOf(family.key), family.events)
-        advance()
-      }
-      tree.links.forEach(({ family, individual, role, side = null, pedigree = null }, position) =>
-        insertMember.run({ familyId: idOf(family), individualId: idOf(individual), role, position, side, pedigree }),
-      )
+      const ids = fillTree(tx, scope, tree, rows, photos, now, onProgress)
+      const people = new Set(tree.individuals.map(({ key }) => ids.get(key)!))
       for (const mark of marks) if (people.has(mark.individualId)) tx.insert(exemptions).values(mark).run()
-      for (const { record, individual } of tree.associations) {
-        tx.insert(associations).values({ treeId, recordId: idOf(record), individualId: idOf(individual) }).run()
-      }
+      const photoOf = new Map(tree.records.flatMap(({ key, structure }) => (structure.tag === 'OBJE' ? photoFiles(structure).map(({ path, name }): [string, string] => [carriedKey(key, path), name]) : [])))
       for (const { record, position, path, archivePath } of tree.media) {
-        const stored = archivePath === undefined ? undefined : media.get(archivePath)
-        const state = archivePath === undefined ? 'external' : stored ? 'stored' : 'missing'
-        tx.insert(mediaFiles).values({ treeId, recordId: idOf(record), position, path, state, ...stored }).run()
+        const photo = photoOf.get(carriedKey(record, path))
+        const stored = photo !== undefined && photos.has(photo) ? { storedName: photo } : (carried.get(carriedKey(record, path)) ?? (archivePath === undefined ? undefined : media.get(archivePath)))
+        const state = stored ? 'stored' : archivePath === undefined ? 'external' : 'missing'
+        tx.insert(mediaFiles).values({ treeId, recordId: ids.get(record)!, position, path, state, ...stored }).run()
       }
-      const rootId = content.state ? restoreState(tx, scope, content, ids, now) : content.rootId
-      restoreAdditions(tx, scope, additions, people)
+      const rootId = restoreState(tx, scope, content, ids, now)
+      for (const { rank, id, structure } of content.bases) {
+        const recordId = rank === undefined ? (id ?? reserveId(tx, scope)) : ids.get(tree.records[rank]!.key)!
+        tx.insert(importBases).values({ treeId, recordId, structure }).run()
+      }
       for (const { line, text } of content.unreadable) tx.insert(unreadableLines).values({ treeId, line, text }).run()
 
       tx.insert(imports).values({ treeId, ...content.import, authorId: userId, createdAt: content.import.report.importedAt }).run()
       tx.update(trees).set({ rootId, updatedAt: now, updatedBy: userId }).where(eq(trees.id, treeId)).run()
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Numéro qui ne servira à aucune autre fiche. */
+function reserveId(tx: Writer, { treeId, userId }: TreeScope): number {
+  const { id } = tx.insert(records)
+    .values({ treeId, kind: 'NOTE', position: -1, structure: { tag: 'NOTE', children: [], line: 0, lineCount: 0 }, authorId: userId, origin: 'import', status: 'official', createdAt: 0 })
+    .returning({ id: records.id }).get()
+  tx.delete(records).where(and(eq(records.treeId, treeId), eq(records.id, id))).run()
+  return id
+}
+
+/**
+ * Remet un arbre comme il était avant son dernier réimport. Les modifications faites depuis sont effacées, celles d'avant
+ * s'annulent de nouveau. Faux s'il n'y a pas d'état à reprendre.
+ */
+export function restoreTree(db: AppDatabase, scope: TreeScope, photos: ReadonlySet<string>, onProgress: (done: number, total: number) => void = () => {}): boolean {
+  const { treeId, userId } = scope
+  return db.transaction(
+    (tx) => {
+      const snapshot = readSnapshot(tx, scope)
+      if (!snapshot) return false
+      const { importId, state } = snapshot
+      const now = Date.now()
+      const authorOf = authorReader(tx, userId)
+      const tree = projectTree({ records: state.records.map(({ structure }) => structure) })
+      fillTree(tx, scope, tree, state.records.map(({ id, authorId, origin, status, createdAt }) => ({ id, source: { authorId, origin, status, createdAt } })), photos, now, onProgress)
+      for (const mark of state.exemptions) tx.insert(exemptions).values({ ...mark, treeId, authorId: authorOf(mark.authorId) }).run()
+      for (const { recordId, position, path, state: fileState, storedName, size } of state.media) {
+        tx.insert(mediaFiles).values({ treeId, recordId, position, path, state: fileState, storedName, size }).run()
+      }
+      for (const { recordId, structure } of state.bases) tx.insert(importBases).values({ treeId, recordId, structure }).run()
+      for (const { line, text } of state.unreadable) tx.insert(unreadableLines).values({ treeId, line, text }).run()
+      tx.delete(changes).where(and(eq(changes.treeId, treeId), gt(changes.importId, importId))).run()
+      tx.delete(imports).where(and(eq(imports.treeId, treeId), gt(imports.id, importId))).run()
+      tx.delete(treeSnapshots).where(eq(treeSnapshots.treeId, treeId)).run()
+      tx.update(trees).set({ rootId: state.rootId, updatedAt: now, updatedBy: userId }).where(eq(trees.id, treeId)).run()
+      return true
     },
     { behavior: 'immediate' },
   )

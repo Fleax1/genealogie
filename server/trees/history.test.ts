@@ -146,7 +146,7 @@ describe('historique', () => {
     expect([next.changes.length, next.hasMore]).toEqual([2, false])
   })
 
-  it('un réimport annonce les fiches modifiées, garde l’historique et ne l’annule plus', async () => {
+  it('un réimport garde les fiches modifiées et l’historique, sans pouvoir l’annuler', async () => {
     const { body } = await server.edit(id, jean, add(event('DEAT', { date: '1850' })))
     const back = (await server.edit(id, (await server.people(id, 'rose'))[0]!.id, add(event('DEAT')))).body.changeId
     await server.undo(id, back)
@@ -157,11 +157,11 @@ describe('historique', () => {
     expect((await server.edit(id, jean, add(event('OCCU', { value: 'meunier' })))).status).toBe(409)
     expect((await server.undo(id, body.changeId)).status).toBe(409)
     expect(await server.confirm(id)).toBeNull()
-    expect((await server.details(id, jean)).events.map(({ tag }) => tag)).not.toContain('DEAT')
+    expect((await server.details(id, jean)).events.map(({ tag }) => tag)).toContain('DEAT')
     const { changes } = await server.history(id)
     expect(changes.map(({ state }) => state)).toEqual(['replaced', 'replaced', 'replaced'])
     expect((await server.undo(id, body.changeId)).status).toBe(409)
-    expect(await server.importFile(id, content)).toMatchObject({ preview: { edited: 0 } })
+    expect(await server.importFile(id, content)).toMatchObject({ preview: { edited: 1, points: { conflict: 0, changed: 0, added: 0, removed: 0 } } })
   })
 })
 

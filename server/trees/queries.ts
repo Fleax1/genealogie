@@ -2,14 +2,11 @@ import { and, asc, count, desc, eq, gt, inArray } from 'drizzle-orm'
 import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact } from '../../core/account.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
-import type { MatchableRecord, MatchableTree } from '../../core/reimport.ts'
 import { isOwner, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, changes, events, exemptions, familyMembers, imports, individuals, names, records, sessions, settings, shares, trees, users } from '../db/schema.ts'
+import { accounts, changes, events, exemptions, imports, individuals, names, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
-import { readKeptActs } from './kept-acts.ts'
-import { readPhotoXrefs } from './photos.ts'
 import type { Shields } from './shields.ts'
 
 /**
@@ -82,6 +79,14 @@ export function readVersion(db: Pick<AppDatabase, 'select'>, scope: TreeScope): 
 export const readReport = (db: AppDatabase, scope: TreeScope): ImportReport | undefined =>
   readCurrentImport(db, scope)?.report
 
+/** État d'avant le dernier réimport, si l'on peut y revenir. */
+function readPrevious(db: AppDatabase, { treeId }: TreeScope, currentId: number): TreeSummary['previous'] {
+  const found = db.select({ fileName: imports.fileName, importedAt: imports.createdAt }).from(treeSnapshots)
+    .innerJoin(imports, eq(imports.id, treeSnapshots.importId)).where(eq(treeSnapshots.treeId, treeId)).get()
+  const edits = db.select({ total: count() }).from(changes).where(and(eq(changes.treeId, treeId), eq(changes.importId, currentId))).get()?.total ?? 0
+  return found ? { ...found, edits } : null
+}
+
 export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): Omit<TreeSummary, 'job'> {
   const tree = db.select().from(trees).where(eq(trees.id, scope.treeId)).get()
   if (!tree) throw new Error('Arbre supprimé pendant la lecture')
@@ -98,6 +103,7 @@ export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): O
     import: current
       ? { fileName: isOwner(scope) ? current.fileName : '', importedAt: current.createdAt, ...readCounts(db, scope) }
       : null,
+    previous: current && isOwner(scope) ? readPrevious(db, scope, current.id) : null,
     version: readVersion(db, scope) ?? '',
   }
 }
@@ -108,77 +114,6 @@ export const readRootId = (db: AppDatabase, { treeId }: TreeScope): number | nul
 /** Personnes dont une information est ignorée. */
 export const readMarkedIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>
   db.selectDistinct({ id: exemptions.individualId }).from(exemptions).where(eq(exemptions.treeId, treeId)).all().map(({ id }) => id)
-
-/** L'arbre en place, sous la forme que compare core/reimport.ts. Les clés sont les identifiants internes. */
-export function readMatchable(db: AppDatabase, scope: TreeScope): { tree: MatchableTree; records: MatchableRecord[] } {
-  const { treeId } = scope
-  // Les photos et les actes ajoutés ne viennent pas du fichier : ils se remettent en place à part.
-  const [photos, acts] = [readPhotoXrefs(db, scope), readKeptActs(db, scope)]
-  const allRecords = db
-    .select({ id: records.id, kind: records.kind, xref: records.xref })
-    .from(records)
-    .where(eq(records.treeId, treeId))
-    .orderBy(asc(records.position))
-    .all()
-  const sexes = new Map(
-    db.select().from(individuals).where(eq(individuals.treeId, treeId)).all().map(({ id, sex }) => [id, sex]),
-  )
-  const group = <T>(rows: readonly T[], idOf: (row: T) => number) => Map.groupBy(rows, idOf)
-  const namesOf = group(
-    db.select().from(names).where(eq(names.treeId, treeId)).orderBy(asc(names.position)).all(),
-    (row) => row.individualId,
-  )
-  const eventsOf = group(
-    db
-      .select({ recordId: events.recordId, tag: events.tag, dateMin: events.dateMin, dateMax: events.dateMax })
-      .from(events)
-      .where(eq(events.treeId, treeId))
-      .orderBy(asc(events.position))
-      .all(),
-    (row) => row.recordId,
-  )
-  const members = db
-    .select()
-    .from(familyMembers)
-    .where(eq(familyMembers.treeId, treeId))
-    .orderBy(asc(familyMembers.position))
-    .all()
-  const membersOf = group(members, (row) => row.familyId)
-
-  const people = allRecords.filter(({ kind }) => kind === 'INDI')
-  return {
-    tree: {
-      individuals: people.map(({ id, xref }) => ({
-        key: String(id),
-        ...(xref && { xref }),
-        ...(sexes.get(id) && { sex: sexes.get(id)! }),
-        names: (namesOf.get(id) ?? []).map(({ raw, given, surname, key }) => ({ raw, given, surname, key })),
-        events: (eventsOf.get(id) ?? []).map(({ tag, dateMin, dateMax }) => ({
-          tag,
-          ...(dateMin !== null && { dateMin }),
-          ...(dateMax !== null && { dateMax }),
-        })),
-      })),
-      links: members.map(({ familyId, individualId, role }) => ({
-        family: String(familyId),
-        individual: String(individualId),
-        role,
-      })),
-    },
-    records: allRecords
-      .filter(({ id, kind, xref }) => kind !== 'INDI' && !acts.has(id) && !(kind === 'OBJE' && xref !== null && photos.has(xref)))
-      .map(({ id, kind, xref }) => {
-        const family = membersOf.get(id) ?? []
-        const withRole = (role: string) => family.filter((one) => one.role === role).map((one) => String(one.individualId))
-        return {
-          key: String(id),
-          kind,
-          ...(xref && { xref }),
-          ...(kind === 'FAM' && { partners: withRole('partner'), children: withRole('child') }),
-        }
-      }),
-  }
-}
 
 /** Invités d'un arbre, dans l'ordre des invitations. */
 export function readShares(db: AppDatabase, { treeId }: TreeScope, now = Date.now()): Share[] {

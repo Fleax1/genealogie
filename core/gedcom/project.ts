@@ -167,8 +167,16 @@ export function readRecord(structure: GedcomStructure): Pick<ProjectedIndividual
   }
 }
 
+/** Un réimport lit trois arbres presque identiques, qui partagent leurs fiches inchangées : leur lecture se partage aussi. */
+const readings = new WeakMap<GedcomStructure, ReturnType<typeof readRecord>>()
+function readOnce(structure: GedcomStructure) {
+  let reading = readings.get(structure)
+  if (!reading) readings.set(structure, (reading = readRecord(structure)))
+  return reading
+}
+
 /** Lit un GEDCOM en version 7 et en sort ce que la base range. */
-export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
+export function projectTree({ records: source }: Pick<GedcomDataset, 'records'>): ProjectedTree {
   const tree: ProjectedTree = { records: [], individuals: [], families: [], links: [], media: [], associations: [] }
   const seen = new Map<string, number>()
 
@@ -183,9 +191,9 @@ export function projectTree({ records: source }: GedcomDataset): ProjectedTree {
     tree.records.push({ ...base, kind, structure })
 
     if (kind === 'INDI') {
-      tree.individuals.push({ ...base, ...readRecord(structure) })
+      tree.individuals.push({ ...base, ...readOnce(structure) })
     } else if (kind === 'FAM') {
-      tree.families.push({ ...base, events: readRecord(structure).events })
+      tree.families.push({ ...base, events: readOnce(structure).events })
     } else if (kind === 'OBJE') {
       children
         .filter(({ tag, payload }) => tag === 'FILE' && payload)

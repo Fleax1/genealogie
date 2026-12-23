@@ -6,7 +6,7 @@ import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { Worker } from 'node:worker_threads'
 import { GedcomError } from '../../core/gedcom/model.ts'
-import type { ImportAnswers, ImportJob } from '../../core/trees.ts'
+import type { ImportAnswers, ImportChoices, ImportJob, MergeItem, MergeKind, MergePage } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { dataPaths, SOURCE_FILE, tidyTreeFiles } from '../files.ts'
 import type { TreeScope } from '../trees/access.ts'
@@ -28,6 +28,8 @@ interface Entry {
   scope: TreeScope
   job: ImportJob
   request: ImportRequest
+  /** Points à regarder avant de confirmer. Ils ne partent que par page : un gros arbre en a des milliers. */
+  items: MergeItem[]
   isCancelled: boolean
   worker?: Worker
   upload?: AbortController
@@ -66,8 +68,9 @@ export class ImportJobs {
       job: { fileName, state: 'running', step: 'receiving' },
       request: {
         dataDir: this.#dataDir, treeId: scope.treeId, userId: scope.userId, folder, fileName,
-        fileHash: '', fileSize: 0, isConfirmed: false, answers: {},
+        fileHash: '', fileSize: 0, isConfirmed: false, answers: {}, choices: {}, isReturn: false,
       },
+      items: [],
       isCancelled: false,
       upload,
       finished: received.promise,
@@ -118,12 +121,48 @@ export class ImportJobs {
     throw new ImportConflict('L’arbre n’a pas pu être commencé. Réessaie.')
   }
 
-  /** Confirme un remplacement. Il peut revenir à l'état « confirm » si une question reste sans réponse. */
-  confirm(scope: TreeScope, answers: ImportAnswers): void {
+  #waiting(scope: TreeScope): Entry {
     const entry = this.#entries.get(scope.treeId)
     if (entry?.job.state !== 'confirm') throw new ImportConflict('Aucun import n’attend de confirmation.')
-    entry.request.answers = answers
-    entry.request.isConfirmed = true
+    return entry
+  }
+
+  /** Refait la comparaison avec ces réponses, sans rien enregistrer. */
+  answer(scope: TreeScope, answers: ImportAnswers): void {
+    const entry = this.#waiting(scope)
+    Object.assign(entry.request, { answers, isConfirmed: false })
+    this.#enqueue(entry)
+  }
+
+  /** Confirme les changements. L'import peut revenir à l'état « confirm » si une question reste sans réponse. */
+  confirm(scope: TreeScope, answers: ImportAnswers, choices: ImportChoices): void {
+    const entry = this.#waiting(scope)
+    Object.assign(entry.request, { answers, choices, isConfirmed: true })
+    this.#enqueue(entry)
+  }
+
+  /** Une partie des points à regarder. */
+  changes(scope: TreeScope, kind: MergeKind, from: number, size: number): MergePage {
+    const items = this.#waiting(scope).items.filter((item) => item.kind === kind)
+    return { items: items.slice(from, from + size), total: items.length }
+  }
+
+  /** Remet l'arbre comme avant son dernier réimport, en arrière-plan. */
+  restore(scope: TreeScope, fileName: string): void {
+    const previous = this.#entries.get(scope.treeId)
+    if (previous && previous.job.state !== 'failed') throw new ImportConflict('Un import est déjà en cours pour cet arbre.')
+    const entry: Entry = {
+      scope,
+      job: { fileName, state: 'queued' },
+      request: {
+        dataDir: this.#dataDir, treeId: scope.treeId, userId: scope.userId, folder: randomUUID(), fileName,
+        fileHash: '', fileSize: 0, isConfirmed: true, answers: {}, choices: {}, isReturn: true,
+      },
+      items: [],
+      isCancelled: false,
+      finished: Promise.resolve(),
+    }
+    this.#entries.set(scope.treeId, entry)
     this.#enqueue(entry)
   }
 
@@ -165,6 +204,7 @@ export class ImportJobs {
     if (entry.isCancelled) return
     try {
       if (result.type === 'outcome' && result.outcome.state === 'confirm') {
+        entry.items = result.outcome.items
         entry.job = { fileName, state: 'confirm', preview: result.outcome.preview }
         return
       }

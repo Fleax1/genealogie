@@ -181,7 +181,7 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await guest.getByRole('link', { name: /Arbre à partager/ }).click()
   await expect(guest.getByText('Cet arbre est partagé avec toi.')).toBeVisible()
   for (const name of ['Modifier', 'Supprimer', 'Changer de racine']) await expect(guest.getByRole('button', { name })).toHaveCount(0)
-  for (const name of ['Partager', 'Remplacer par un nouveau fichier']) await expect(guest.getByRole('link', { name })).toHaveCount(0)
+  for (const name of ['Partager', 'Mettre à jour avec un fichier']) await expect(guest.getByRole('link', { name })).toHaveCount(0)
   await expect(guest.getByText('Léa Témoin').first()).toBeVisible()
   await checkBothSizes(guest, 'invite-arbre')
   const treeUrl = guest.url()

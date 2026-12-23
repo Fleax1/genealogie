@@ -4,14 +4,11 @@ import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm'
 import { describeActChange, describeChange, type ChangedRecord, type TreeChange, type TreeHistory } from '../../core/changes.ts'
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
-import { withoutPhotos } from '../../core/photos.ts'
 import { displayName } from '../../core/names.ts'
 import { isOwner } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { changeRecords, changes, familyMembers, records, trees, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
-import { actTitleOf, readKeptActs } from './kept-acts.ts'
-import { readPhotoXrefs } from './photos.ts'
 import { readCurrentImport } from './queries.ts'
 
 /** Lecture de l'historique d'un arbre. Il cite tout, personnes vivantes comprises : core/sharing.ts, `canModify`, dit qui le lit. */
@@ -52,33 +49,12 @@ export function isUndoable(db: Reader, scope: TreeScope, change: StoredChange, i
   return change.records.every(({ recordId, after }) => isDeepStrictEqual(now.get(recordId) ?? null, after))
 }
 
-/** Fiches modifiées depuis l'import en place, et différentes de ce qu'il contenait. Les photos ajoutées ne comptent pas : un import les garde. */
-export function countEdited(db: Reader, scope: TreeScope, importId: number): number {
-  const rows = db.select({ recordId: changeRecords.recordId, before: changeRecords.before, after: changeRecords.after }).from(changeRecords)
-    .innerJoin(changes, and(eq(changes.treeId, changeRecords.treeId), eq(changes.id, changeRecords.changeId)))
-    .where(and(eq(changeRecords.treeId, scope.treeId), eq(changes.importId, importId))).orderBy(asc(changes.id)).all()
-  const first = new Map<number, GedcomStructure | null>()
-  const photos = readPhotoXrefs(db, scope)
-  const kept = readKeptActs(db, scope)
-  for (const { recordId, before, after } of rows) {
-    // Seule une photo ajoutée est un enregistrement OBJE de l'historique.
-    const { tag, xref } = (before ?? after)!
-    if (tag === 'OBJE') photos.add(xref!)
-    // Un acte saisi dans l'application est gardé par un import, avec son dépôt.
-    else if ((tag === 'SOUR' || tag === 'REPO') && !first.has(recordId) && (before === null || kept.has(recordId))) kept.add(recordId)
-    else if (!first.has(recordId)) first.set(recordId, before)
-  }
-  if (first.size === 0) return 0
-  const plain = (one: GedcomStructure | null) => (one?.tag === 'INDI' ? withoutPhotos(one, (xref) => photos.has(xref)) : one)
-  const now = structuresOf(db, scope, [...first.keys()])
-  return [...first].filter(([id, before]) => !isDeepStrictEqual(plain(now.get(id) ?? null), plain(before))).length
-}
-
 interface Cited {
   id: number
   name: string
 }
 const LINKS = ['HUSB', 'WIFE', 'CHIL', 'ASSO', 'SOUR', 'REPO']
+const actTitleOf = (source: GedcomStructure) => childOf(source, 'TITL')?.payload ?? childOf(source, 'ABBR')?.payload ?? 'Acte sans titre'
 const nameOf = (person: GedcomStructure) => {
   if (person.tag === 'SOUR') return actTitleOf(person)
   if (person.tag === 'REPO') return childOf(person, 'NAME')?.payload ?? 'Dépôt sans nom'

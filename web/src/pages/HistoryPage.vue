@@ -5,6 +5,7 @@ import type { TreeChange, TreeHistory } from '../../../core/changes.ts'
 import { displayName, ofPerson } from '../../../core/names.ts'
 import { canModify } from '../../../core/sharing.ts'
 import { api } from '../api.ts'
+import ChangeLines from '../components/ChangeLines.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonLink from '../components/PersonLink.vue'
 import { useEditing } from '../editing.ts'
@@ -56,7 +57,7 @@ async function cancel({ id }: TreeChange) {
 const time = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' })
 const authorOf = ({ author, email }: TreeChange) => (author === 'me' ? 'Toi' : author === 'owner' ? 'Le propriétaire' : (email ?? 'Un invité'))
 const noteOf = ({ state }: TreeChange) =>
-  state === 'undone' ? 'Annulé' : state === 'replaced' ? 'Remplacé par un import' : state === 'covered' ? 'Suivi d’un changement plus récent sur la même fiche' : ''
+  state === 'undone' ? 'Annulé' : state === 'replaced' ? 'Fait avant le dernier import' : state === 'covered' ? 'Suivi d’un changement plus récent sur la même fiche' : ''
 </script>
 
 <template>
@@ -77,21 +78,12 @@ const noteOf = ({ state }: TreeChange) =>
       <li v-for="change in history.changes" :key="change.id" class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4 sm:px-5">
         <div class="min-w-0 flex-1 basis-64 space-y-2">
           <p class="text-sm text-muted">{{ authorOf(change) }}, {{ time.format(change.at) }}<template v-if="change.isUndo">, annulation</template></p>
-          <div v-for="record in change.records" :key="record.recordId" class="space-y-1.5" :class="(change.state === 'undone' || change.state === 'replaced') && 'opacity-60'">
+          <div v-for="record in change.records" :key="record.recordId" class="space-y-1.5" :class="change.state === 'undone' && 'opacity-60'">
             <p class="font-medium text-highlighted">
               <template v-if="record.act !== undefined">Acte : <span v-if="record.fate === 'removed'">{{ record.act }}</span><RouterLink v-else :to="{ name: 'act', params: { treeId, actId: record.recordId } }" class="rounded-sm hover:text-primary hover:underline">{{ record.act }}</RouterLink></template>
               <template v-for="(id, rank) in record.personIds" :key="id"><template v-if="rank > 0"> et </template><PersonLink v-if="tree.personOf.has(id)" :tree="tree" :person-id="id" /><template v-else>{{ record.names[id] ?? 'Personne absente de l’arbre' }}</template></template><span v-if="record.fate" class="font-normal text-muted">{{ record.act !== undefined ? '' : ', fiche' }} {{ (record.fate === 'added' ? 'ajouté' : 'supprimé') + (record.act !== undefined ? '' : 'e') }}</span>
             </p>
-            <dl class="space-y-1">
-              <div v-for="(line, position) in record.lines" :key="position" class="break-words">
-                <dt class="inline text-muted">{{ line.label }} : </dt>
-                <dd class="inline whitespace-pre-line text-default">
-                  <template v-if="line.before !== undefined && line.after !== undefined"><del class="text-muted">{{ line.before }}</del> <UIcon name="i-lucide-arrow-right" class="mx-0.5 inline-block size-3.5 align-middle text-dimmed" aria-hidden="true" /><span class="sr-only"> devient </span> <ins class="no-underline">{{ line.after }}</ins></template>
-                  <template v-else-if="line.before !== undefined"><del class="text-muted">{{ line.before }}</del>, supprimé</template>
-                  <template v-else><ins class="no-underline">{{ line.after }}</ins>, ajouté</template>
-                </dd>
-              </div>
-            </dl>
+            <ChangeLines :lines="record.lines" />
           </div>
           <p v-if="noteOf(change)" class="text-sm text-muted">{{ noteOf(change) }}</p>
         </div>

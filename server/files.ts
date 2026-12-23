@@ -2,7 +2,7 @@ import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { PHOTO_FOLDER } from '../core/photos.ts'
 
-/** Imports d'un arbre dont le fichier d'origine est gardé. Les images ne le sont que pour le dernier. */
+/** Imports d'un arbre dont le fichier d'origine est gardé. Les images ne le sont que pour le dernier, et le précédent tant qu'on peut y revenir. */
 export const KEPT_SOURCE_FILES = 3
 
 /** Emplacements dans le dossier de données. */
@@ -43,13 +43,15 @@ export interface TreeFiles {
   folders: readonly string[]
   /** Photos que la base cite, historique annulable compris. */
   photos: ReadonlySet<string>
+  /** Vrai si l'on peut revenir à l'état d'avant le dernier import : ses images restent. */
+  canRestore: boolean
 }
 
 /**
  * Met le dossier d'un arbre en accord avec la base : un dossier d'import
  * inconnu vient d'un import interrompu, une photo inconnue a été retirée avant le dernier import.
  */
-export async function tidyTreeFiles(dataDir: string, treeId: number, { folders, photos }: TreeFiles, now = Date.now()): Promise<void> {
+export async function tidyTreeFiles(dataDir: string, treeId: number, { folders, photos, canRestore }: TreeFiles, now = Date.now()): Promise<void> {
   const root = dataPaths(dataDir).tree(treeId)
   for (const folder of await list(root)) {
     if (folder === PHOTO_FOLDER) {
@@ -61,7 +63,7 @@ export async function tidyTreeFiles(dataDir: string, treeId: number, { folders, 
     }
     const rank = folders.indexOf(folder)
     if (rank < 0 || rank >= KEPT_SOURCE_FILES) await rm(join(root, folder), { recursive: true, force: true })
-    else if (rank > 0) await rm(join(root, folder, MEDIA_FOLDER), { recursive: true, force: true })
+    else if (rank > (canRestore ? 1 : 0)) await rm(join(root, folder, MEDIA_FOLDER), { recursive: true, force: true })
   }
   if (folders.length === 0) await rm(root, { recursive: true, force: true })
 }

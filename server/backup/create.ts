@@ -10,8 +10,8 @@ import { createGzip } from 'node:zlib'
 import { Encrypter } from 'age-encryption'
 import type { BackupConfig } from '../config.ts'
 import { connect } from '../db/database.ts'
-import { dataPaths } from '../files.ts'
-import { forgetSessions } from '../trees/writer.ts'
+import { dataPaths, MEDIA_FOLDER } from '../files.ts'
+import { forgetSessions, forgetSnapshots } from '../trees/writer.ts'
 import { countContents, IncompleteContents, listImportFolders, MANIFEST, type Manifest } from './contents.ts'
 import { archiveName, KEPT_ARCHIVES, sortArchives } from './schedule.ts'
 
@@ -24,9 +24,10 @@ const duplicate = (from: string, to: string) => link(from, to).catch((error: Nod
   return copyFile(from, to)
 })
 
-async function duplicateFolder(from: string, to: string): Promise<void> {
+async function duplicateFolder(from: string, to: string, except?: string): Promise<void> {
   await mkdir(to, { recursive: true })
   for (const entry of await readdir(from, { withFileTypes: true })) {
+    if (entry.name === except) continue
     const [source, target] = [join(from, entry.name), join(to, entry.name)]
     await (entry.isDirectory() ? duplicateFolder(source, target) : duplicate(source, target))
   }
@@ -45,8 +46,9 @@ async function gather(dataDir: string, folder: string, now: number): Promise<Man
   try {
     // Une sauvegarde volée ou restaurée ne doit pas rouvrir une session.
     forgetSessions(copy)
+    forgetSnapshots(copy)
     for (const { treeId, folders } of listImportFolders(copy)) {
-      for (const name of folders) await duplicateFolder(dataPaths(dataDir).import(treeId, name), dataPaths(folder).import(treeId, name))
+      for (const [rank, name] of folders.entries()) await duplicateFolder(dataPaths(dataDir).import(treeId, name), dataPaths(folder).import(treeId, name), rank > 0 ? MEDIA_FOLDER : undefined)
       if (existsSync(dataPaths(dataDir).photos(treeId))) await duplicateFolder(dataPaths(dataDir).photos(treeId), dataPaths(folder).photos(treeId))
     }
     const manifest: Manifest = { version: 1, createdAt: now, trees: countContents(copy, folder) }

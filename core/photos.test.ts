@@ -3,8 +3,8 @@ import { describeChange } from './changes.ts'
 import { structure } from './edit.ts'
 import type { GedcomStructure } from './gedcom/model.ts'
 import {
-  addPhotoLink, clampCrop, firstCrop, isPhotoName, newPhotoRecord, photoFiles, readAlbum, readCrop, readPhotoEdit, readPortrait,
-  removePhotoLink, restoreAlbum, setCaption, setPortrait, withoutPhotos, zoomCrop,
+  addPhotoLink, clampCrop, firstCrop, isPhotoName, newPhotoRecord, photoFiles, readCrop, readPhotoEdit, readPortrait,
+  removePhotoLink, setCaption, setPortrait, withoutPhotos, zoomCrop,
 } from './photos.ts'
 
 const NAME = `${'1'.repeat(24)}.jpg`
@@ -69,22 +69,6 @@ describe('photos d’une fiche', () => {
 describe('réimport', () => {
   const isPhoto = (xref: string) => xref === '@NO1@'
   const mine = setPortrait(addPhotoLink(jean, '@NO1@', 'Au moulin'), { name: SMALL, source: '@NO1@', crop })
-  const fresh: GedcomStructure = { ...structure('INDI', undefined, [structure('NAME', 'Jehan /Témoin/')]), xref: '@I7@' }
-
-  it('remet les photos, leurs légendes et le portrait sur la nouvelle fiche', () => {
-    expect(readAlbum(jean, isPhoto)).toBeUndefined()
-    const next = restoreAlbum(fresh, readAlbum(mine, isPhoto)!, (xref) => (xref === '@NO1@' ? '@NO1X2@' : undefined))
-    expect(tags(next)).toEqual(['NAME', '@NO1X2@', '_PORTRAIT'])
-    expect(next.children[1]!.children).toMatchObject([{ payload: 'Au moulin' }])
-    expect(readPortrait(next)).toEqual({ name: SMALL, source: '@NO1X2@', crop })
-  })
-
-  it('garde un portrait dont l’image a disparu du fichier', () => {
-    const imported = setPortrait(jean, { name: SMALL, source: '@O1@', crop })
-    expect(readPortrait(restoreAlbum(fresh, readAlbum(imported, isPhoto)!, () => undefined))).toEqual({ name: SMALL })
-    expect(readPortrait(restoreAlbum(fresh, readAlbum(imported, isPhoto)!, () => '@O5@'))).toEqual({ name: SMALL })
-    expect(readPortrait(restoreAlbum({ ...fresh, children: [...fresh.children, link('@O5@')] }, readAlbum(imported, isPhoto)!, () => '@O5@'))).toEqual({ name: SMALL, source: '@O5@', crop })
-  })
 
   it('compare la fiche au fichier sans ses photos', () => {
     expect(withoutPhotos(mine, isPhoto)).toEqual(jean)

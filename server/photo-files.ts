@@ -22,10 +22,19 @@ async function folderSize(folder: string): Promise<number> {
   return sizes.reduce((total, size) => total + size, 0)
 }
 
-/** Range une image JPEG avec les photos de l'arbre. Renvoie son nom. */
-export async function storePhoto(dataDir: string, treeId: number, content: Uint8Array): Promise<string> {
+/** Refuse un fichier qui n'est pas une photo, ou trop lourd. */
+export function checkPhoto(content: Uint8Array): void {
   if (!isJpeg(content)) throw new PhotoError('Ce fichier n’est pas une photo que l’application sait lire.')
   if (content.length > MAX_PHOTO_SIZE) throw new PhotoError('Cette photo est trop lourde.')
+}
+
+/** Fichiers présents dans le dossier des photos d'un arbre. */
+export const listPhotos = async (dataDir: string, treeId: number): Promise<Set<string>> =>
+  new Set(await readdir(dataPaths(dataDir).photos(treeId)).catch(() => []))
+
+/** Range une image JPEG avec les photos de l'arbre. Renvoie son nom. */
+export async function storePhoto(dataDir: string, treeId: number, content: Uint8Array): Promise<string> {
+  checkPhoto(content)
   const folder = dataPaths(dataDir).photos(treeId)
   await mkdir(folder, { recursive: true })
   if ((await folderSize(folder)) + content.length > MAX_ALBUM_SIZE) throw new PhotoError('Cet arbre a atteint sa limite de 500 Mo de photos.')

@@ -12,7 +12,7 @@ import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { Share, ShareInput } from '../../core/sharing.ts'
-import type { EditAnswer, ExportJob, GlobalSearchResults, ImportAnswers, ImportReport, TreeInput, TreeSummary } from '../../core/trees.ts'
+import type { EditAnswer, ExportJob, GlobalSearchResults, ImportAnswers, ImportChoices, ImportReport, MergeKind, MergePage, TreeInput, TreeSummary } from '../../core/trees.ts'
 
 /** Refus du serveur ou panne. Le message est prêt à afficher. */
 export class ApiError extends Error {
@@ -127,8 +127,12 @@ export const api = {
   },
   undoChange: (treeId: number, changeId: number) => call<EditAnswer>('POST', `/trees/${treeId}/changes/${changeId}/undo`),
   searchAllTrees: (query: string) => call<GlobalSearchResults>('GET', `/search?q=${encodeURIComponent(query)}`),
-  confirmImport: (id: number, answers: ImportAnswers) =>
-    call<TreeSummary>('POST', `/trees/${id}/import/confirm`, { answers }),
+  /** Refait la comparaison avec ces réponses, sans rien enregistrer. */
+  answerImport: (id: number, answers: ImportAnswers) => call<TreeSummary>('POST', `/trees/${id}/import/answers`, { answers }),
+  readImportChanges: (id: number, kind: MergeKind, from: number) => call<MergePage>('GET', `/trees/${id}/import/changes?kind=${kind}&from=${from}`),
+  confirmImport: (id: number, answers: ImportAnswers, choices: ImportChoices) =>
+    call<TreeSummary>('POST', `/trees/${id}/import/confirm`, { answers, choices }),
+  restoreImport: (id: number) => call<TreeSummary>('POST', `/trees/${id}/import/restore`),
   cancelImport: (id: number) => call<TreeSummary>('DELETE', `/trees/${id}/import`),
   startExport: (id: number, format: ExportFormat, branch: BranchChoice) => call<ExportJob>('POST', `/trees/${id}/export`, { format, branch }),
   /** null si rien n'est préparé. */

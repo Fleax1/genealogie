@@ -8,7 +8,7 @@ Phase 1 « Consulter ». Découpage validé le 21 décembre 2026. **Lots 5 et 6 
 
 Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propriétaire, sans attendre la mise en ligne. Découpage proposé le même jour. **Tous les lots sont faits. Lots 8 à 12 à tester.**
 
-Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Lots 13 à 17 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
+Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 13 à 18 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -33,7 +33,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | Carte. Événements, déplacements animés, distances | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 16. Actes, sources et transcriptions | Fait le 22 décembre 2026, à vérifier à l'écran |
 | 17. Export GEDCOM 7, GDZ et 5.5.1 | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 18. Réimport avec comparaison | À faire |
+| 18. Réimport avec comparaison | Fait le 23 décembre 2026, à vérifier à l'écran |
 
 ## Règles Git
 
@@ -375,7 +375,7 @@ Vue famille ajoutée à ce lot par le propriétaire le 22 décembre 2026, et ré
 - Date saisie en français, « vers 1780 » ou « 14 brumaire an IX », avec ce que l'appli a compris affiché dessous. Une date non comprise est gardée en toutes lettres.
 - Historique par arbre et par personne : qui, quand, avant et après. Chaque changement s'annule, et l'annulation aussi.
 - Un invité « Modification » qui voit les personnes vivantes peut faire la même chose.
-- Avant un réimport, l'appli dit combien de fiches modifiées seront remplacées. La comparaison fine arrive au lot 18.
+- Avant un réimport, l'appli dit combien de fiches ont été modifiées. Elles sont gardées depuis le lot 18.
 
 **Critères de fin**
 - Ce que le formulaire ne montre pas (sources, images, témoins, tags inconnus) reste intact après une modification.
@@ -494,7 +494,24 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 
 ## Lot 18. Réimport avec comparaison
 
-- Aperçu des ajouts, modifications, disparitions et conflits avec les saisies faites dans l'appli, au choix du propriétaire. L'état précédent reste restaurable.
+**Contenu**
+- « Mettre à jour avec un fichier », depuis l'accueil de l'arbre. Le nouveau fichier est comparé à l'arbre et au fichier précédent : ce que seul le fichier a changé est repris, ce que seule l'appli a changé est gardé.
+- L'écran montre quatre listes avant d'enregistrer : à départager, modifié dans le fichier, nouveau, absent. Un choix par ligne, ou pour toute une liste.
+- Si l'appli n'est pas sûre de reconnaître une personne, elle demande d'abord qui est qui, puis refait la comparaison.
+- « Revenir à l'état d'avant » : l'arbre d'avant le dernier import, avec ses images et son historique.
+- Un fichier exporté par l'appli se réimporte dans le même arbre sans rien doubler.
+
+**Critères de fin**
+- Réimporter le fichier en place ne change rien à un arbre modifié : fiches, liens, actes, photos, portraits.
+- Rien n'est écrit avant la confirmation. Une copie de la base est faite juste avant.
+- Le retour redonne l'arbre à l'identique, dans toutes les tables et tous les fichiers.
+
+**À vérifier par toi**
+- Modifie une date dans l'appli, puis réimporte ton fichier d'origine : ta date reste.
+- Corrige la même date autrement dans ton logiciel et réimporte : l'appli te demande laquelle garder.
+- Ajoute une personne dans ton logiciel et réimporte : elle est dans « Nouveau dans le fichier ».
+- Reviens à l'état d'avant, puis regarde l'arbre.
+- Regarde l'écran de comparaison sur ton téléphone.
 
 ## Choix techniques
 
@@ -511,7 +528,7 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 - **Modèle** (lot 3) : `records` garde chaque enregistrement GEDCOM complet. Les autres tables en sont une lecture, faite par `core/gedcom/project.ts`. Une correction de cette lecture demande un réimport ou une migration.
 - **Écritures** (lot 3) : `server/trees/writer.ts` est le seul fichier qui modifie la base, un test le vérifie. Toute lecture demande un `TreeScope`, que seul `server/trees/access.ts` délivre après contrôle des droits.
 - **Rattachement au réimport** (lot 3) : `core/reimport.ts` compare nom, dates, famille et sexe. Une seule différence garde l'identifiant. Seule une personne qui porte un réglage donne lieu à une question. Les autres cas douteux reçoivent un nouvel identifiant interne et comptent comme « disparue » et « nouvelle ».
-- **Fichiers gardés** (lot 3) : le fichier d'origine des 3 derniers imports, les images du dernier, et 10 copies de la base. Une copie garde les données d'un arbre supprimé jusqu'à son remplacement.
+- **Fichiers gardés** (lot 3) : le fichier d'origine des 3 derniers imports, les images des 2 derniers (lot 18), et 10 copies de la base. Une copie garde les données d'un arbre supprimé jusqu'à son remplacement.
 - **Image abîmée dans un GDZ** (lot 3) : le fichier entier est refusé, comme pour un `gedcom.ged` abîmé.
 
 - **Version compacte** (lot 4) : `core/compact.ts` décrit ce que le navigateur reçoit d'un coup, `web/src/tree-data.ts` le garde en mémoire et le recharge après chaque import. Une donnée nécessaire à un calcul de tout l'arbre s'ajoute là. Le reste passe par les détails d'une fiche, `core/person-details.ts`.
@@ -653,7 +670,7 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 - Choix par défaut du lot 15, à confirmer par le propriétaire :
   - 8 Mo par photo et 500 Mo par arbre, photos encore récupérables comprises. Ajout refusé s'il reste moins de 2 Go sur le disque, partagé avec d'autres sites ;
   - une photo retirée reste récupérable jusqu'au prochain import, puis son fichier est effacé ;
-  - au réimport, photos, légendes et portrait reviennent sur les personnes retrouvées. L'appli demande qui est qui quand elle n'est pas sûre ;
+  - au réimport, photos, légendes et portrait restent sur les personnes retrouvées. L'appli demande qui est qui quand elle n'est pas sûre ;
   - une image du fichier importé peut servir de portrait, mais ne se légende pas et ne se retire pas ici. Aucun portrait n'est choisi tout seul ;
   - après la première photo d'une personne, le cadrage du portrait s'ouvre. Il se ferme sans rien changer ;
   - pour un invité qui ne voit pas les personnes vivantes, une photo dont la légende nomme l'une d'elles est retirée, portrait compris. Une photo de groupe sans légende n'est pas reconnue ;
@@ -685,14 +702,14 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
   - le métier d'un défunt cité est ajouté sans date, car l'acte ne dit pas quand il l'exerçait ;
   - images réduites à 3 000 pixels, 6 par envoi à la saisie, 8 Mo chacune, dans les mêmes 500 Mo par arbre que les photos ;
   - supprimer un acte garde les dates et les liens qu'il a apportés ;
-  - après un réimport, les actes saisis ici restent, mais sont à rattacher de nouveau : le fichier a remplacé les fiches ;
+  - après un réimport, les actes saisis ici restent, attachés aux personnes depuis le lot 18 ;
   - les actes ne sont pas montrés à un invité qui ne voit pas les personnes vivantes, car une transcription peut les nommer ;
   - les dépôts sont propres à chaque arbre. Pas de neuvième onglet : les actes s'ouvrent depuis l'accueil de l'arbre et les fiches ;
   - l'âge donné par un acte ne se saisit pas encore.
 
 - **Export** (lot 17) : `core/gedcom/export.ts` choisit et prépare les fiches, `to551.ts` les convertit, `serialize.ts` écrit les lignes. `server/exports/` lit la base en une fois dans un fil séparé et écrit le fichier dans `staging/`. Le ZIP est écrit sans dépendance : images non compressées de nouveau, 4 Go et 20 000 fichiers au plus, comme à l'import. Aucune migration.
 - Ce que la norme ne prévoit pas garde sa ligne propre à l'appli (`_REGISTER`, `_VIEW`, `_LINK`, `_LIFE`, `_PORTRAIT`, `_ROOT`, `_IGNORED`, `_PLACE`) et reçoit un double que tout logiciel lit : note, image ou coordonnées. L'import retire le double s'il n'a pas changé (`core/gedcom/app-lines.ts`, les deux sens au même endroit).
-- Une photo ajoutée s'appelle `images/photo-…` dans le fichier. Relue, elle devient une image importée comme les autres. Le portrait est la première image de la fiche, celle que les logiciels montrent.
+- Une photo ajoutée s'appelle `images/photo-…` dans le fichier. Relue dans un autre arbre, elle devient une image importée comme les autres. Le portrait est la première image de la fiche, celle que les logiciels montrent.
 - Un lien vers une fiche absente devient `@VOID@`, comme la norme le demande. Un identifiant non conforme est renommé.
 - Choix par défaut du lot 17, à confirmer par le propriétaire :
   - GDZ proposé en premier. Les deux `.ged` ne contiennent ni images ni portraits, et l'écran le dit ;
@@ -703,6 +720,21 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
   - les lignes illisibles du fichier importé ne sont pas réécrites. Leur nombre s'affiche ;
   - le fichier préparé reste disponible une heure, un seul par arbre.
 
+- **Comparaison** (lot 18) : `core/merge-record.ts` fusionne une fiche à trois versions, `core/merge-tree.ts` l'arbre entier : personnes, liens de famille, actes. `server/trees/merge-source.ts` retrouve la version du fichier précédent. La table `import_bases` (migration 0010) ne la garde que pour les fiches qui diffèrent du fichier. Pour un arbre importé avant ce lot, l'historique la donne.
+- Une source, une image ou une note se reconnaît à son contenu, puis à son titre, et pas à son seul identifiant : un logiciel peut le donner à une autre fiche à l'export suivant.
+- Les photos ajoutées et les portraits se reconnaissent à leur contenu (`server/imports/app-images.ts`). Une image en place que le nouveau fichier ne joint pas est recopiée.
+- **Retour** (lot 18) : `tree_snapshots` garde l'état d'avant, compressé, un seul par arbre. Les images des deux derniers imports restent donc sur le disque. Les sauvegardes chiffrées ne contiennent pas cet état.
+- 50 000 individus : comparaison en 9 secondes, enregistrement en 15, avec la même mémoire qu'avant le lot.
+- Choix par défaut du lot 18, à confirmer par le propriétaire :
+  - une information changée des deux côtés garde la version de l'appli tant que rien n'est choisi ;
+  - ce que seul le fichier a changé ou ajouté est accepté d'avance ;
+  - une personne absente du fichier part, sauf si elle a été modifiée ici ou a des photos. Une personne ajoutée ici reste toujours ;
+  - une personne supprimée ici ne revient pas, sauf si le fichier l'a modifiée depuis et que tu le demandes ;
+  - un refus est retenu : la même version du fichier ne le propose plus ;
+  - une personne gardée alors que le fichier ne l'a plus est ensuite traitée comme une saisie de l'appli ;
+  - le retour efface les modifications faites depuis l'import, après un avertissement qui donne leur nombre. Un seul retour possible, jusqu'à l'import suivant ;
+  - les lieux placés à la main sur la carte ne changent ni à l'import, ni au retour.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -711,9 +743,6 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 
 ## À prévoir dans un lot suivant
 
-- **Lot 18** : réimporter dans le même arbre un fichier exporté par l'appli double les photos et les actes ajoutés, déjà remis par ailleurs. L'écran d'export conseille un nouvel arbre d'ici là. Les identifiants du fichier sont ceux de l'arbre, ce qui permet de les reconnaître.
-- **Lot 18** : les actes gardés après un réimport (`takeAdditions`, `restoreAdditions`) seraient en double si le fichier vient de l'export de l'appli.
-- **Lot 18** : la comparaison doit traiter à part les photos ajoutées et le portrait, qui sont déjà remis après un réimport (`restoreAlbum`).
 - **Photos** : relier une même photo de groupe à plusieurs personnes, et préparer des vignettes sur le serveur. Aujourd'hui, la fiche charge les photos entières.
 - **Contrôles de cohérence** : signaler les dates qui se contredisent, que `core/periods.ts` écarte aujourd'hui sans rien dire.
 

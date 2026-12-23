@@ -155,7 +155,7 @@ describe('réimport', () => {
     expect(await server.confirm(id)).toBeNull()
     return job
   }
-  it('garde les actes saisis, avec leur dépôt et leurs images, à rattacher de nouveau', async () => {
+  it('garde les actes saisis, avec leur dépôt, leurs images et ce qu’ils prouvent', async () => {
     await deposit('IMG 1')
     const { body } = await server.saveAct(id, actEntry(jean, { tag: 'DEAT', date: '1850' }, { fields }), [tinyJpeg('décès')])
     await server.saveAct(id, actEntry(jean, { tag: 'CHR', date: '1802' }, { fields: { ...blankAct(), repository: 'Mairie' } }))
@@ -164,16 +164,15 @@ describe('réimport', () => {
     const next = file(...person('I3', 'Jean /Témoin/', '12 MAR 1802'), `0 ${xref} SOUR`, '1 TITL Autre registre', '0 @R7@ REPO', '1 NAME Archives de Testigny')
     for (let turn = 0; turn < 2; turn++) {
       const job = await reimport(next)
-      // Jean est modifié la première fois. Les actes ajoutés, eux, sont gardés : ils ne comptent pas.
-      expect(job).toMatchObject({ preview: { edited: turn === 0 ? 1 : 0, after: { sources: 4 } } })
+      // Seul Jean est modifié. Les actes ajoutés ne comptent pas.
+      expect(job).toMatchObject({ preview: { edited: 1, after: { sources: 4 } } })
       const { acts, repositories } = await server.acts(id)
-      expect(acts.map(({ title, citedBy }) => [title, citedBy])).toEqual([['Autre registre', 0], ['IMG 1', 0], ['Décès de Jean Témoin, 1850', 0], ['Baptême de Jean Témoin, 1802', 0]])
+      expect(acts.map(({ title, citedBy }) => [title, citedBy])).toEqual([['Autre registre', 0], ['IMG 1', 0], ['Décès de Jean Témoin, 1850', 1], ['Baptême de Jean Témoin, 1802', 1]])
       expect(repositories).toEqual(['Archives de Testigny', 'Mairie'])
       const kept = await server.act(id, body.actId!)
       expect(kept).toMatchObject({ fields: { repository: 'Archives de Testigny', transcription: 'L’an dix' }, media: [{ state: 'stored' }] })
       expect(await status(`/api/trees/${id}/media/${kept.media[0]!.recordId}/0`)).toBe(200)
     }
-    expect((await server.saveAct(id, actEntry(jean, { tag: 'DEAT', date: '1850' }, { actId: body.actId!, fields }))).status).toBe(200)
     expect((await eventOf('DEAT'))!.citations).toHaveLength(1)
   })
 })

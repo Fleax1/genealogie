@@ -170,7 +170,7 @@ const warnings = computed(() => {
           </ul>
         </div>
         <p v-if="lost.length === 0 && moved.length === 0 && warnings.length === 0" class="flex items-center gap-2 text-default"><UIcon name="i-lucide-check" class="size-5 shrink-0 text-success" /> Rien n’est laissé de côté.</p>
-        <p class="text-sm text-muted">Le fichier reste prêt pendant une heure. Pour le relire dans l’appli, importe-le dans un nouvel arbre : dans celui-ci, les photos et les actes ajoutés seraient en double.</p>
+        <p class="text-sm text-muted">Le fichier reste prêt pendant une heure. Tu peux le modifier dans un autre logiciel, puis le réimporter dans cet arbre : l’appli te montrera ce qui a changé.</p>
       </section>
       <UButton v-else size="xl" block icon="i-lucide-file-output" :loading="job?.state === 'running'" :disabled="!branch" @click="prepare">
         {{ job?.state === 'running' ? 'Préparation du fichier…' : 'Préparer le fichier' }}

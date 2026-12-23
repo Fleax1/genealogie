@@ -52,14 +52,14 @@ describe('réimport', () => {
     expect(readdirSync(join(server.dataDir, 'backups'))).toEqual([expect.stringMatching(/avant-reimport\.sqlite$/)])
   })
 
-  it('garde le fichier d’origine des trois derniers imports, et les images du dernier', async () => {
+  it('garde le fichier d’origine des trois derniers imports, et les images des deux derniers', async () => {
     for (let turn = 0; turn < 4; turn++) {
       await server.importFile(id, fictionalArchive(20, 1).archive)
       await server.confirm(id, { [rootId]: null })
     }
     const files = Object.keys(hashFiles(join(server.dataDir, 'trees', String(id))))
     expect(files.filter((path) => path.endsWith('/source'))).toHaveLength(3)
-    expect(new Set(files.filter((path) => path.includes('/media/')).map((path) => path.split('/')[1])).size).toBe(1)
+    expect(new Set(files.filter((path) => path.includes('/media/')).map((path) => path.split('/')[1])).size).toBe(2)
   })
 
   it('un nom ou une date corrigé ne détache pas la racine', async () => {

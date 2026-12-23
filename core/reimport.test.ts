@@ -182,4 +182,25 @@ describe('autres enregistrements', () => {
       ),
     ).toEqual({ f: 'F' })
   })
+
+  it('retrouve un parent seul par son enfant', () => {
+    const lone: MatchableRecord = { key: 'L', kind: 'FAM', xref: '@NF9@', partners: ['P'], children: ['E'] }
+    const find = (partners: string[], children: string[]) => Object.fromEntries(matchRecords([lone], [{ key: 'f', kind: 'FAM', xref: '@F9@', partners, children }], people))
+    expect(find(['p'], ['e', 'x'])).toEqual({ f: 'L' })
+    expect(find(['m'], ['e'])).toEqual({})
+    expect(find(['p'], ['x'])).toEqual({})
+  })
+
+  it('ne suit pas un identifiant donné à un autre acte', () => {
+    const act = (key: string, xref: string, label: string, content = label): MatchableRecord => ({ key, kind: 'SOUR', xref, label, content })
+    const link = (before: MatchableRecord[], after: MatchableRecord[]) => Object.fromEntries(matchRecords(before, after, new Map()))
+    const [one, two] = [act('A', '@S1@', 'Naissance de Jean'), act('B', '@S2@', 'Mariage de Pierre')]
+    // Un acte ajouté en tête décale tous les suivants.
+    expect(link([one, two], [act('x', '@S1@', 'Recensement'), act('a', '@S2@', 'Naissance de Jean'), act('b', '@S3@', 'Mariage de Pierre')])).toEqual({ a: 'A', b: 'B' })
+    expect(link([one], [act('x', '@S1@', 'Recensement')])).toEqual({})
+    expect(link([one], [act('a', '@S1@', 'Naissance de Jean', 'cote corrigée')])).toEqual({ a: 'A' })
+    expect(link([one], [act('a', '@S1@', 'Naissance de Jehan')])).toEqual({ a: 'A' })
+    // Deux copies du même contenu gardent chacune la leur.
+    expect(link([act('A', '@S1@', 'x'), act('B', '@S2@', 'x')], [act('b', '@S2@', 'x'), act('a', '@S1@', 'x')])).toEqual({ a: 'A', b: 'B' })
+  })
 })

@@ -126,7 +126,7 @@ test('une fiche changée ailleurs n’est pas écrasée', async ({ page, context
   await expect(title(page)).toHaveText('Gaspard Témoin')
 })
 
-test('un réimport prévient que les modifications seront remplacées', async ({ page }) => {
+test('un réimport garde les modifications, sans pouvoir annuler celles d’avant', async ({ page }) => {
   await openJean(page, 'Réimport')
   await page.getByRole('button', { name: 'Modifier le nom' }).click()
   await dialog(page).getByLabel('Prénoms').fill('Gaspard')
@@ -134,16 +134,19 @@ test('un réimport prévient que les modifications seront remplacées', async ({
   await expect(title(page)).toHaveText('Gaspard Témoin')
 
   await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name: 'Accueil' }).click()
-  await page.getByRole('link', { name: 'Remplacer par un nouveau fichier' }).click()
+  await page.getByRole('link', { name: 'Mettre à jour avec un fichier' }).click()
   await chooseFile(page, file(...witnesses, '0 @S1@ SOUR', '1 TITL Registre fictif'))
   await expect(page.getByText('1 fiche modifiée dans l’appli')).toBeVisible()
   await expectNoOverflow(page)
-  await page.getByRole('button', { name: 'Remplacer l’arbre' }).click()
+  await page.getByRole('button', { name: 'Mettre l’arbre à jour' }).click()
   await expect(counter(page, 'Individus')).toHaveText('4')
+  await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name: 'Personnes' }).click()
+  await expect(page.getByRole('main').getByRole('link', { name: /Gaspard Témoin/ })).toBeVisible()
+  await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link', { name: 'Accueil' }).click()
 
   // L'historique reste lisible, sans retour arrière possible.
   await page.getByRole('link', { name: 'Historique' }).click()
-  await expect(page.getByText('Gaspard')).toBeVisible()
+  await expect(page.getByRole('insertion').getByText('Gaspard')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(0)
 })
 

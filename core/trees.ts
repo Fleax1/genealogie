@@ -1,3 +1,4 @@
+import type { ChangeLine } from './changes.ts'
 import type { ExportFormat, PreparedExport } from './gedcom/export.ts'
 import type { Loss } from './gedcom/to551.ts'
 import type { GedcomReport } from './gedcom/report.ts'
@@ -46,6 +47,8 @@ export interface TreeSummary {
   root: PersonSummary | null
   /** null tant qu'aucun fichier n'a été importé. */
   import: ImportSummary | null
+  /** État d'avant le dernier réimport, si l'on peut y revenir. `edits` : changements faits depuis, qui seraient effacés. null pour un invité. */
+  previous: { fileName: string; importedAt: number; edits: number } | null
   /** Change à chaque import et à chaque modification d'une fiche. */
   version: string
   /** null quand aucun import n'est en cours ni à regarder, et pour un invité. */
@@ -102,8 +105,50 @@ export interface ImportQuestion {
   isMarked: boolean
   /** Vrai si des photos ou un portrait y ont été ajoutés. */
   hasPhotos: boolean
+  /** Vrai si sa fiche a été ajoutée ou modifiée dans l'application. */
+  isEdited: boolean
   /** Vide si personne ne lui ressemble dans le nouveau fichier. */
   candidates: ImportCandidate[]
+  /** Réponse déjà donnée. Absente tant que la question se pose. */
+  answer?: string | null
+}
+
+/** Ce que l'utilisateur peut choisir : une information changée des deux côtés, une fiche que le fichier change, ajoute ou n'a plus. */
+export const MERGE_KINDS = ['conflict', 'changed', 'added', 'removed'] as const
+export type MergeKind = (typeof MERGE_KINDS)[number]
+
+/** Un point de la comparaison entre l'arbre et le nouveau fichier. */
+export interface MergeItem {
+  /** Reste la même tant que l'arbre et le fichier ne changent pas. */
+  key: string
+  kind: MergeKind
+  about: 'person' | 'union' | 'act'
+  title: string
+  life?: string
+  /** Fiche en place, si l'arbre l'a. */
+  recordId?: number
+  /** Pour une personne ajoutée : « Enfant de… ». */
+  relation?: string
+  /** `before` est la version de l'arbre, `after` celle du fichier. */
+  lines: ChangeLine[]
+  /** « mine » : l'arbre reste comme il est. « file » : le fichier est suivi. */
+  default: 'mine' | 'file'
+  choice: 'mine' | 'file'
+  /** Supprimée dans l'application, et modifiée dans le fichier. */
+  isDeletedHere?: boolean
+  /** Une union que le fichier n'a plus. */
+  isGone?: boolean
+  isEdited?: boolean
+  hasPhotos?: boolean
+  isRoot?: boolean
+  isMarked?: boolean
+}
+/** Choix de l'utilisateur, par point, ou par sorte pour tous les points sans choix propre. Le reste suit le choix par défaut. */
+export type ImportChoices = Record<string, 'mine' | 'file'>
+
+export interface MergePage {
+  items: MergeItem[]
+  total: number
 }
 
 export interface ImportPreview {
@@ -113,8 +158,10 @@ export interface ImportPreview {
   questions: ImportQuestion[]
   /** Vrai si c'est exactement le fichier déjà en place. */
   isSameFile: boolean
-  /** Fiches modifiées dans l'application, que le fichier remplacera. */
+  /** Fiches ajoutées, modifiées ou supprimées dans l'application. */
   edited: number
+  /** Points à regarder, par sorte. Leur détail se demande à part. */
+  points: Record<MergeKind, number>
 }
 
 export type ImportJob = { fileName: string } & (

@@ -104,26 +104,6 @@ export function withoutPhotos(person: GedcomStructure, isPhoto: (xref: string) =
   return { ...bare, children: bare.children.filter(({ tag, pointer }) => tag !== 'OBJE' || pointer === undefined || !isPhoto(pointer)) }
 }
 
-/** Photos et portrait d'une personne, à remettre sur sa fiche après un réimport. */
-export interface Album {
-  links: GedcomStructure[]
-  portrait?: PortraitLine
-}
-export function readAlbum(person: GedcomStructure, isPhoto: (xref: string) => boolean): Album | undefined {
-  const links = person.children.filter(({ tag, pointer }) => tag === 'OBJE' && pointer !== undefined && isPhoto(pointer))
-  const portrait = readPortrait(person)
-  return links.length > 0 || portrait ? { links, ...(portrait && { portrait }) } : undefined
-}
-/** `rename` donne l'identifiant d'une image dans le nouvel arbre. undefined si elle n'y est plus : le portrait reste, sans sa photo. */
-export function restoreAlbum(person: GedcomStructure, { links, portrait }: Album, rename: (xref: string) => string | undefined): GedcomStructure {
-  const next = rebuild(person, new Map(), links.map((link) => ({ ...link, pointer: rename(link.pointer!) ?? link.pointer! })))
-  if (!portrait) return next
-  const { source, crop, name } = portrait
-  const found = source === undefined ? undefined : rename(source)
-  const isLinked = found !== undefined && next.children.some(isLink(found))
-  return setPortrait(next, { name, ...(isLinked && { source: found, ...(crop && { crop }) }) })
-}
-
 // Cadrage d'un portrait.
 
 export const MAX_ZOOM = 8

@@ -182,9 +182,10 @@ async function removeTree() {
             <h2 id="report-title" class="text-lg font-semibold text-highlighted">{{ isHandmade ? 'Commencé dans l’appli' : 'Rapport d’import' }}</h2>
             <p class="text-sm text-muted">{{ formatDate(tree.import.importedAt) }}</p>
           </div>
-          <UButton v-if="!tree.job" color="neutral" variant="subtle" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">
-            {{ isHandmade ? 'Remplacer par un fichier' : 'Remplacer par un nouveau fichier' }}
-          </UButton>
+          <div v-if="!tree.job" class="flex flex-wrap gap-2">
+            <UButton v-if="tree.previous" color="neutral" variant="ghost" icon="i-lucide-undo-2" :to="{ name: 'import', params: { treeId } }">Revenir en arrière</UButton>
+            <UButton color="neutral" variant="subtle" icon="i-lucide-upload" :to="{ name: 'import', params: { treeId } }">Mettre à jour avec un fichier</UButton>
+          </div>
         </div>
         <ImportReport v-if="report && !isHandmade" :report="report" />
       </section>
@@ -198,7 +199,7 @@ async function removeTree() {
           et le fichier que tu avais choisi reste sur ton ordinateur.
         </p>
         <p class="mt-3 text-sm text-muted">
-          Les copies de secours déjà faites avant un remplacement gardent ses données. Elles s’effacent au fil des suivantes.
+          Les copies de secours déjà faites avant un import gardent ses données. Elles s’effacent au fil des suivantes.
         </p>
       </template>
       <template #footer>

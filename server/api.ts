@@ -21,7 +21,9 @@ import {
   isTreeStatus,
   readTreeName,
   type EditAnswer,
+  MERGE_KINDS,
   type ImportAnswers,
+  type ImportChoices,
   type TreeSummary,
 } from '../core/trees.ts'
 import { AUTH_ROUTES, type Auth } from './auth/auth.ts'
@@ -106,6 +108,9 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
 ]
 
+/** Points de la comparaison envoyés en une fois. */
+const MERGE_PAGE = 50
+
 const readId = (text: string): number | undefined => (/^\d{1,15}$/.test(text) ? Number(text) : undefined)
 
 /** Nom d'origine, sans son dossier, pour l'en-tête Content-Disposition. */
@@ -159,6 +164,13 @@ function readAnswers(value: unknown): ImportAnswers | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const entries = Object.entries(value)
   return entries.every(([, answer]) => answer === null || typeof answer === 'string') ? (Object.fromEntries(entries) as ImportAnswers) : undefined
+}
+
+function readChoices(value: unknown): ImportChoices | undefined {
+  if (value === undefined) return {}
+  if (typeof value !== 'object' || value === null) return undefined
+  const entries = Object.entries(value)
+  return entries.every(([, side]) => side === 'mine' || side === 'file') ? (Object.fromEntries(entries) as ImportChoices) : undefined
 }
 
 interface Variables {
@@ -327,7 +339,7 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     await jobs.cancel(scope)
     await exports.discard(scope.treeId)
     await whenFree(() => deleteTree(db, scope))
-    await tidyTreeFiles(dataDir, scope.treeId, { folders: [], photos: new Set() })
+    await tidyTreeFiles(dataDir, scope.treeId, { folders: [], photos: new Set(), canRestore: false })
     return c.body(null, 204)
   })
 
@@ -580,10 +592,33 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     return c.json(summary(c.get('scope')), 202)
   })
 
-  api.post('/trees/:treeId/import/confirm', async (c) => {
+  // Points à regarder avant de confirmer un réimport.
+  api.get('/trees/:treeId/import/changes', (c) => {
+    const kind = MERGE_KINDS.find((one) => one === c.req.query('kind'))
+    const from = readId(c.req.query('from') ?? '0')
+    if (!kind || from === undefined) return c.json({ error: 'Demande non valide.' }, 400)
+    return c.json(jobs.changes(c.get('scope'), kind, from, MERGE_PAGE))
+  })
+
+  api.post('/trees/:treeId/import/answers', async (c) => {
     const answers = readAnswers((await readJson(c)).answers)
     if (!answers) return c.json({ error: 'Réponses non valides.' }, 400)
-    jobs.confirm(c.get('scope'), answers)
+    jobs.answer(c.get('scope'), answers)
+    return c.json(summary(c.get('scope')), 202)
+  })
+
+  api.post('/trees/:treeId/import/confirm', async (c) => {
+    const body = await readJson(c)
+    const [answers, choices] = [readAnswers(body.answers), readChoices(body.choices)]
+    if (!answers || !choices) return c.json({ error: 'Réponses non valides.' }, 400)
+    jobs.confirm(c.get('scope'), answers, choices)
+    return c.json(summary(c.get('scope')), 202)
+  })
+
+  api.post('/trees/:treeId/import/restore', (c) => {
+    const { previous } = summary(c.get('scope'))
+    if (!previous) return c.json({ error: 'Il n’y a pas d’état précédent à reprendre.' }, 409)
+    jobs.restore(c.get('scope'), previous.fileName)
     return c.json(summary(c.get('scope')), 202)
   })
 

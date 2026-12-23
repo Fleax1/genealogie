@@ -250,6 +250,16 @@ describe('droits d’un invité', () => {
     await invite(id)
     expect((await get<TreeSummary>(await newGuest(), `/trees/${id}`)).import!.fileName).toBe('')
   })
+
+  it('même avec le droit de modifier, ne compare pas un import et ne revient pas en arrière', async () => {
+    const id = await newTree()
+    await invite(id, 'editor')
+    const guest = await newGuest()
+    for (const [method, path] of [['GET', 'changes?kind=added'], ['POST', 'answers'], ['POST', 'confirm'], ['POST', 'restore']] as const) {
+      expect(await statusOf(guest, method, `/trees/${id}/import/${path}`, method === 'POST' ? {} : undefined), path).toBe(403)
+    }
+    expect(await get<TreeSummary>(guest, `/trees/${id}`)).toMatchObject({ job: null, previous: null })
+  })
 })
 
 describe('personnes vivantes masquées', () => {

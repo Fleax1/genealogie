@@ -30,7 +30,7 @@ export function connect(dataDir: string, { busyTimeout = 50, logger }: ConnectOp
 }
 
 /** Copie la base dans le dossier des copies locales et retire les plus anciennes. */
-export function backupDatabase(db: AppDatabase, dataDir: string, reason: 'migration' | 'reimport'): string {
+export function backupDatabase(db: AppDatabase, dataDir: string, reason: 'migration' | 'reimport' | 'retour'): string {
   const { backups } = dataPaths(dataDir)
   mkdirSync(backups, { recursive: true })
   const stamp = new Date().toISOString().replace(/[:.]/g, '-')
