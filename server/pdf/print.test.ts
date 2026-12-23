@@ -115,6 +115,49 @@ describe('impression', () => {
     expect((await open(await server.print(id, { kind: 'person', personId: jean }, { theme: 'decorative' }))).isInside).toBe(true)
   })
 
+  const everything = { kind: 'statistics', themes: ['jobs', 'ages', 'families', 'places', 'names', 'calendar', 'research'], filter: { place: '' }, axis: 'century' }
+  const gaps = { kind: 'missing', fields: ['birth', 'marriage', 'death', 'places', 'job', 'father', 'mother', 'record'], filter: { name: '', place: '', event: 'any', states: {} }, sort: { by: 'name' } }
+
+  it('imprime un lien de parenté, les statistiques et les lacunes, dans les trois styles', async () => {
+    const id = await load(...witnesses)
+    const [jean, pierre] = [await idOf(id, 'jean'), await idOf(id, 'pierre')]
+    await server.call('PATCH', `/trees/${id}`, { rootId: jean })
+    const kinds = [
+      [{ kind: 'link', personId: jean, otherId: pierre }, 'Lien de parenté Jean Témoin et Pierre Témoin.pdf', ['Jean Témoin est l’enfant de Pierre Témoin.', 'Degré civil', 'Sosa 2']],
+      [everything, 'Statistiques Famille Témoin.pdf', ['Statistiques', 'tout l’arbre', 'Métiers', 'Naissances par mois', 'Complétude par génération', 'Petit effectif']],
+      [{ ...everything, comparison: { scope: 'direct', place: '' } }, 'Statistiques Famille Témoin.pdf', ['A : ', 'B : ', 'ancêtres directs', 'Mesure']],
+      [gaps, 'Informations manquantes Famille Témoin.pdf', ['Personne', 'À trouver', 'à chercher', 'Jean Témoin', '12 mars 1802', 'Sosa 1']],
+    ] as const
+    for (const [subject, name, words] of kinds) {
+      for (const [paper, theme, textSize] of [['a4', 'sober', 'normal'], ['a4', 'decorative', 'large'], ['a3', 'ink', 'normal']] as const) {
+        const response = await server.print(id, subject, { paper, theme, textSize })
+        const { text, smallest, isInside, pages } = await open(response)
+        expect(decodeURIComponent(response.headers.get('content-disposition')!)).toContain(name)
+        for (const word of words) expect(text.replace(/\s+/g, ' ')).toContain(word)
+        expect(text).toContain(`Page 1 sur ${pages.length}`)
+        expect(isInside).toBe(true)
+        expect(smallest).toBeGreaterThanOrEqual(MIN_POINTS)
+        expect(pages[0]!.width === 210 || pages[0]!.width === 297 || pages[0]!.width === 420).toBe(true)
+      }
+    }
+    const nobody = await server.print(id, { ...gaps, filter: { ...gaps.filter, name: 'zzz' } })
+    expect([nobody.status, await nobody.json()]).toEqual([400, { error: 'Personne ne correspond à ces filtres.' }])
+  })
+
+  it('calcule les distances avec les communes de la carte, et garde l’information ignorée', async () => {
+    const id = await load(
+      ...person('I1', 'Jean /Témoin/', '1802'), '2 PLAC Rouen, Seine-Maritime, France', ...person('I2', 'Rose /Modèle/', '1804'), '2 PLAC Dieppe, Seine-Maritime, France',
+      '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 MARR', '2 DATE 1825',
+    )
+    const { text } = await open(await server.print(id, { ...everything, themes: ['places'] }))
+    expect(text.replace(/\s+/g, ' ')).toMatch(/Distance entre les conjoints .*Médiane 5\d km/)
+    const jean = await idOf(id, 'jean')
+    await server.mark(id, jean, 'birth', true)
+    const own = { ...gaps, fields: ['birth'] }
+    expect((await open(await server.print(id, own))).text).toMatch(/Ignoré, 1802/)
+    expect((await open(await server.print(id, { ...own, isSought: true }))).text).not.toContain('Jean Témoin')
+  })
+
   it('refuse clairement une demande impossible, sans rien laisser derrière elle', async () => {
     const id = await load(...witnesses)
     const refuse = async (subject: unknown, more = {}) => {
@@ -170,7 +213,7 @@ describe('impression par un invité', () => {
     const familyId = (server.db.$client.prepare("SELECT id FROM records WHERE tree_id = ? AND kind = 'FAM' ORDER BY position").all(id) as { id: number }[])[0]!.id
     const guest = await invite({ seesLiving: false })
     const subjects = [{ kind: 'person', personId: paul }, { kind: 'family', familyId }, { kind: 'ancestors', personId: tomas },
-      { kind: 'ascent', personId: tomas }, { kind: 'wheel', personId: tomas }, { kind: 'descent', personId: paul }]
+      { kind: 'ascent', personId: tomas }, { kind: 'wheel', personId: tomas }, { kind: 'descent', personId: paul }, { kind: 'link', personId: paul, otherId: tomas }]
     for (const subject of subjects) {
       // Le même contrôle trouve bien ces mots dans le document du propriétaire.
       expect((await open(await print(owner, subject))).text).toMatch(REVEALING)
@@ -178,6 +221,17 @@ describe('impression par un invité', () => {
       expect(REVEALING.exec(text + info)).toBeNull()
       expect(text.replace(/\s+/g, ' ')).toContain('Paul Témoin')
       expect(text.replace(/\s+/g, ' ')).toContain('Personne vivante')
+    }
+    // Une personne masquée ne compte ni dans les nombres, ni dans la liste des lacunes.
+    const whole = [
+      { kind: 'statistics', themes: ['jobs', 'ages', 'families', 'places', 'names', 'calendar', 'research'], filter: { place: '' }, axis: 'commune' },
+      { kind: 'missing', fields: ['birth', 'marriage', 'places', 'job', 'father'], filter: { name: '', place: '', event: 'any', states: {} }, sort: { by: 'name' } },
+    ]
+    for (const subject of whole) {
+      expect((await open(await print(owner, subject))).text).toMatch(REVEALING)
+      const { text, info } = await open(await print(guest, subject))
+      expect(REVEALING.exec(text + info)).toBeNull()
+      expect(text.replace(/\s+/g, ' ')).toContain('2 personnes, tout l’arbre')
     }
     const refused = await print(guest, { kind: 'person', personId: lea })
     expect(refused.status).toBe(400)

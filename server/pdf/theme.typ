@@ -21,11 +21,13 @@
 #let theme = themes.at(name)
 
 // Double filet et coins arrondis vers l'intérieur, à la manière des anciens tableaux.
+// `page.width` reste la largeur du papier debout, même sur une feuille tournée.
 #let ornament = context {
+  let (width, height) = if page.flipped { (page.height, page.width) } else { (page.width, page.height) }
   // Sur une affiche, le cadre grandit moins vite que la feuille : le texte garde ses marges.
-  let edge = 210mm * calc.sqrt(calc.min(page.width, page.height) / 210mm)
+  let edge = 210mm * calc.sqrt(calc.min(width, height) / 210mm)
   let (outer, gap, corner) = (edge * 0.018, edge * 0.007, edge * 0.028)
-  let (w, h) = (page.width, page.height)
+  let (w, h) = (width, height)
   let thick = edge * 0.0022
   let frame(inset, radius, width) = {
     let (l, t, r, b) = (inset, inset, w - inset, h - inset)
@@ -43,3 +45,6 @@
   frame(outer + gap, corner, thick * 0.4)
 }
 #let backdrop = if name == "decorative" { (fill: theme.paper, background: ornament) } else { (:) }
+
+// Niveaux d'un graphique, du plus soutenu au plus clair. Les nombres sont toujours écrits à côté.
+#let shades = if name == "ink" { (luma(25%), luma(60%), luma(85%), white) } else { (100%, 68%, 42%, 20%).map(part => color.mix((theme.accent, part), (theme.card, 100% - part))) }

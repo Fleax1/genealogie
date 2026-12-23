@@ -12,7 +12,7 @@ Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, ab
 
 Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 19 à 22 à tester.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
 
-Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Lots 23 à 26 à tester.**
+Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Tous les lots sont faits. Lots 23 à 27 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -46,7 +46,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 24. Proches qui contribuent | Fait le 23 décembre 2026, à vérifier en ligne |
 | 25. PDF : socle, fiche et liste d'ascendance | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 26. PDF : arbres dessinés, de l'A4 à l'affiche | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 27. PDF : lien de parenté, statistiques et lacunes | À faire |
+| 27. PDF : lien de parenté, statistiques et lacunes | Fait le 23 décembre 2026, à vérifier à l'écran |
 
 ## Règles Git
 
@@ -76,7 +76,7 @@ Décision du propriétaire, 22 décembre 2026 : une petite correction ne lance q
 
 - `main` ne refait pas la série complète pour une version déjà au vert sur sa branche. Attends donc le vert de la branche, puis avance `main` sur le même commit, sans créer de commit de fusion.
 - Si `main` a bougé entre-temps, intègre-le dans la branche et attends de nouveau le vert.
-- `core/missing.ts` demande la série complète : le masquage des personnes vivantes s'en sert. `core/missing-list.ts`, `core/relationship.ts` et `core/kinship.ts` aussi depuis le lot 19 : les réponses à Claude s'en servent.
+- `core/missing.ts` demande la série complète : le masquage des personnes vivantes s'en sert. `core/missing-list.ts`, `core/relationship.ts` et `core/kinship.ts` aussi depuis le lot 19 : les réponses à Claude s'en servent. `core/link-view.ts`, `core/family-block.ts` et les fichiers de statistiques de `core/` aussi depuis le lot 27 : les PDF s'en servent.
 - Une version de `main` au vert est mise en ligne toute seule par la tâche « Mettre le site à jour » (`scripts/deploy.sh`), sauf si elle ne change que des documents. `/api/health` donne le commit en ligne. Détails dans `docs/mise-en-ligne.md`, étape 5.
 - La raison du choix est écrite dans le résumé de chaque lancement. « Run workflow », dans l'onglet Actions, lance la série complète à la main.
 
@@ -718,9 +718,25 @@ Le droit « Contribution », entre lecture et modification. Les changements d'un
 - Dans un arbre de plusieurs pages, touche « Suite page… » dans le PDF ouvert.
 - Imprime une page A4 sans mise à l'échelle : tout se lit sans effort.
 
-## Lot 27. Suite de la phase 5
+## Lot 27. PDF : lien de parenté, statistiques et lacunes
 
-- **27. PDF, le reste** : lien de parenté (annoncé au lot 8), statistiques et informations manquantes (annoncées au lot 6).
+**Contenu**
+- Trois documents de plus dans la page « Imprimer ». Les écrans « Lien de parenté », « Statistiques » et « Lacunes » y mènent par un bouton.
+- Lien de parenté : la phrase, les degrés et le schéma de l'écran, de l'A4 à l'affiche. S'il y a plusieurs liens, l'un d'eux est dessiné et les autres sont nommés, ou tous sont dessinés, un par un.
+- Statistiques : les graphiques des thèmes cochés, avec la sélection de l'écran. Une comparaison donne le tableau des chiffres clés.
+- Informations manquantes : le tableau de l'écran, avec ses filtres, son ordre et ses colonnes, des cases à cocher et la période où chercher. « Ignoré » y est écrit et ne compte pas comme à chercher.
+- Correction : le cadre du style décoratif suit maintenant la feuille couchée. Il gardait la forme d'une feuille debout pour les fiches en A3 depuis le lot 26.
+
+**Critères de fin**
+- Les nombres imprimés sont ceux de l'écran : le même code les calcule.
+- Aucun texte sous 8 points, rien hors de la page, dans les trois styles.
+- Le PDF d'un invité ne nomme ni ne compte une personne qui lui est masquée.
+- Une proposition pas encore validée n'est jamais imprimée.
+
+**À vérifier par toi**
+- Ouvre un lien de parenté, « Imprimer » : le schéma apparaît. S'il y a plusieurs liens, essaie « Tous, un par un ».
+- Dans « Statistiques », choisis un siècle, puis « Imprimer » : le document le dit en tête. Coche d'autres thèmes.
+- Dans « Lacunes », filtre une commune, puis « Imprimer » : emporterais-tu cette feuille aux archives ?
 
 Le livre de branche et le partage d'une seule branche restent en phase 7.
 
@@ -830,7 +846,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - « Petit effectif » s'affiche en dessous de 10.
 - **Rapidité mesurée** (lot 10), en local avec 50 000 individus : écran ouvert en 0,3 s, passage aux âges en 0,4 s.
 - **ECharts** (lot 10) : 6.1.0, prévu au cahier des charges, en SVG. La page est chargée à la première ouverture de l'onglet (186 ko compressés) : le reste de l'appli ne s'alourdit pas. Si le site a été mis à jour entre-temps, la page se recharge d'elle-même (`web/src/router.ts`).
-- **Statistiques** (lot 11) : une règle par fichier de `core/` (`family-statistics`, `place-statistics`, `name-statistics`, `calendar-statistics`, `completeness`). `web/src/stat-views.ts` décrit chaque cadre, `StatView.vue` le dessine. Un nouveau cadre s'ajoute là, sans nouveau composant. Précisions choisies par défaut :
+- **Statistiques** (lot 11) : une règle par fichier de `core/` (`family-statistics`, `place-statistics`, `name-statistics`, `calendar-statistics`, `completeness`). `core/stat-views.ts` décrit chaque cadre, `StatView.vue` le dessine. Un nouveau cadre s'ajoute là, sans nouveau composant. Précisions choisies par défaut :
   - les lieux sont comparés d'après leurs noms en quatre niveaux : même commune, même département ou région, plus loin, autre pays ;
   - la mobilité compare la naissance d'une personne à celle de son père ou de sa mère, le plus proche des deux ;
   - des naissances à moins de 30 jours sont des jumeaux, et un intervalle de 1 à 5 mois est signalé comme une erreur de date ;
@@ -1020,6 +1036,19 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - la roue donne les années de vie, sans lieux ni métiers, et la seule photo du centre ;
   - le sens de la feuille est choisi tout seul ;
   - une descendance s'imprime entière, sauf si le filtre « Ancêtres directs » est allumé.
+
+- **Statistiques et lacunes imprimées** (lot 27) : `core/print-statistics.ts` et `core/print-missing.ts` préparent le contenu, `server/pdf/report.typ` le met en page. Les cadres viennent de `core/stat-views.ts` et `core/age-view.ts`, partagés avec l'écran. Les distances lisent sur le serveur les mêmes fichiers de communes que la carte (`server/pdf/gazetteer.ts`).
+- **Lien imprimé** (lot 27) : `core/print-link.ts` part du schéma de l'écran (`core/link-view.ts`) et donne à chaque case la taille de son texte. Un long lien est coupé entre deux générations, avec des renvois.
+- **Limite** (lot 27) : 2 000 personnes par tableau de lacunes, `MAX_ROWS`. Mesuré : 1 990 personnes en 187 pages, 3 secondes et 543 Mo au plus ; toutes les statistiques d'un arbre de 50 000 personnes, 5 secondes et 403 Mo.
+- Choix par défaut du lot 27, à confirmer par le propriétaire :
+  - la sélection se règle sur l'écran d'origine, pas dans la page « Imprimer », qui la rappelle en mots ;
+  - depuis « Statistiques », seul le thème affiché est coché. Depuis l'accueil, tous le sont ;
+  - une comparaison n'imprime que le tableau des chiffres clés, pas deux fois chaque graphique ;
+  - les listes de personnes derrière un nombre ne sont pas imprimées, et un classement s'arrête à 20 lignes, avec le nombre de lignes en plus ;
+  - un cadre sans rien à calculer est nommé en bas de son thème, sans place perdue ;
+  - le lien le plus proche est dessiné, les autres sont nommés dessous ;
+  - les lacunes ne montrent que les personnes à compléter, sauf si on décoche la case. Une feuille A4 se couche au-delà de trois colonnes, et un lieu y est réduit à sa commune ;
+  - statistiques et lacunes en A4 et A3 seulement.
 
 ## Constats sur les fichiers du propriétaire
 

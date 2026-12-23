@@ -137,6 +137,7 @@ function download() {
             </template>
           </UPopover>
           <UButton color="neutral" variant="outline" icon="i-lucide-download" aria-label="Exporter en CSV" title="Exporter la liste affichée en CSV" :disabled="ids.length === 0" @click="download"><span class="max-md:hidden">Exporter en CSV</span></UButton>
+          <UButton v-if="summary.access.canDownload" color="neutral" variant="outline" icon="i-lucide-printer" aria-label="Imprimer" title="Imprimer la liste affichée" :disabled="ids.length === 0 || fields.length === 0" :to="{ name: 'print', params: { treeId }, query: { document: 'lacunes' } }"><span class="max-md:hidden">Imprimer</span></UButton>
         </div>
       </div>
       <div v-if="tree" class="flex flex-wrap items-center gap-2">

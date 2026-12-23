@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { VIEWS, type Cell, type ViewId } from '../stat-views.ts'
-import { SMALL_COUNT, type ListKey, type Source } from '../statistics.ts'
+import { VIEWS, type Cell, type ViewId } from '../../../core/stat-views.ts'
+import { SMALL_COUNT, type ListKey, type Source } from '../../../core/stat-source.ts'
 import { formatNumber } from '../trees.ts'
 import StatBars from './StatBars.vue'
 import StatCard from './StatCard.vue'

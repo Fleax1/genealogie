@@ -269,6 +269,15 @@ export function lineage(tree: TreeIndex, rootId: number, line: 'father' | 'mothe
   return ids
 }
 
+/** Métiers le long d'une lignée, tels qu'écrits dans le fichier. `isInherited` : un métier du parent qui suit. */
+export function jobLineage(tree: TreeIndex, rootId: number, line: 'father' | 'mother'): { id: number; texts: string[]; hasJob: boolean; isInherited: boolean }[] {
+  const steps = lineage(tree, rootId, line).map((id) => {
+    const texts = [...new Set(jobsOf(tree.personOf.get(id)!).map(({ text }) => text.trim()))]
+    return { id, texts, keys: new Set(texts.flatMap((text) => jobsIn(text).map(({ key }) => key))) }
+  })
+  return steps.map(({ id, texts, keys }, rank) => ({ id, texts, hasJob: keys.size > 0, isInherited: [...keys].some((key) => steps[rank + 1]?.keys.has(key)) }))
+}
+
 // Âges
 
 export const AGE_MEASURES = ['death', 'marriage', 'first-birth', 'gap'] as const

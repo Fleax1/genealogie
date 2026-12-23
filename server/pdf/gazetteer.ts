@@ -1,0 +1,22 @@
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import type { TreeIndex } from '../../core/compact.ts'
+import { countryNeeded, indexCountry, type CountryFile, type CountryIndex, type WorldFile } from '../../core/gazetteer.ts'
+import { locatorOf } from '../../core/place-locator.ts'
+import type { PlaceOf } from '../../core/place-statistics.ts'
+
+const ROOT = join(import.meta.dirname, '../..')
+/** Listes de communes servies au navigateur : l'image n'a que l'appli construite, le dépôt a toujours l'original. */
+const FOLDERS = ['web/public', 'dist/web'].map((folder) => join(ROOT, folder, 'carte/lieux'))
+
+/** Positions des lieux d'un arbre, pour les distances. Seules les listes des pays cités sont lues. undefined si elles manquent. */
+export function placesOf(tree: Pick<TreeIndex, 'places' | 'positions'>): PlaceOf | undefined {
+  const folder = FOLDERS.find((one) => existsSync(join(one, 'monde.json')))
+  if (!folder) return undefined
+  const read = <T>(name: string) => JSON.parse(readFileSync(join(folder, `${name}.json`), 'utf8')) as T
+  const countries = new Map<string, CountryIndex>()
+  for (const code of new Set(tree.places.map(countryNeeded))) {
+    if (/^[A-Z]{2}$/.test(code) && existsSync(join(folder, `${code}.json`))) countries.set(code, indexCountry(code, read<CountryFile>(code)))
+  }
+  return locatorOf(tree, { world: read<WorldFile>('monde'), countries })
+}

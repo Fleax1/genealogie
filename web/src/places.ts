@@ -1,6 +1,6 @@
 import { computed, shallowRef, triggerRef, watch } from 'vue'
-import { countryNeeded, fromMark, indexCountry, locate, type CountryFile, type CountryIndex, type Gazetteer, type Located, type WorldFile } from '../../core/gazetteer.ts'
-import { communeOf } from '../../core/statistics.ts'
+import { countryNeeded, indexCountry, type CountryFile, type CountryIndex, type Gazetteer, type WorldFile } from '../../core/gazetteer.ts'
+import { locatorOf } from '../../core/place-locator.ts'
 import type { LoadedTree } from './tree-data.ts'
 
 /**
@@ -39,19 +39,6 @@ export const readCountry = (code: string) => once(code, async () => {
   const file = /^[A-Z]{2}$/.test(code) ? await readMapFile<CountryFile>(`lieux/${code}`) : undefined
   if (file) countries.set(code, indexCountry(code, file))
 })
-
-/** Position d'après le fichier ou choisie à la main, sinon celle que l'appli reconnaît. */
-function locatorOf(tree: LoadedTree, current: Gazetteer) {
-  const known = new Map<number, Located | undefined>()
-  return (place: number): Located | undefined => {
-    if (!known.has(place)) {
-      const text = tree.places[place] ?? ''
-      const mark = tree.positions[place]
-      known.set(place, mark ? fromMark(text, communeOf(text) || text, mark, current) : locate(text, current))
-    }
-    return known.get(place)
-  }
-}
 
 /** `isWanted` retarde la lecture des listes tant que l'écran n'en a pas besoin. */
 export function usePlaces(tree: () => LoadedTree | undefined, isWanted: () => boolean = () => true) {

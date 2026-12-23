@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { ageStatistics, binAges, BIN_YEARS, summarize, type AgeMeasure, type AgeSample, type Selection, type Sex } from '../../../core/statistics.ts'
+import { ageView } from '../../../core/age-view.ts'
+import type { AgeMeasure, Selection, Sex } from '../../../core/statistics.ts'
 import { tooltipBox, type ChartColors } from '../chart.ts'
-import { centuryLabel, EXCLUSION_LABELS, EXCLUSIONS, GROUPS, groupLabels, MEASURES, peopleOrCouples, SMALL_COUNT, years, type ListKey } from '../statistics.ts'
+import { EXCLUSION_LABELS, MEASURES, peopleOrCouples, SMALL_COUNT, years, type ListKey } from '../../../core/stat-source.ts'
 import { formatNumber } from '../trees.ts'
 import ChartBox from './ChartBox.vue'
 import StatCard from './StatCard.vue'
@@ -12,40 +13,15 @@ const props = defineProps<{ measure: AgeMeasure; selection: Selection; includesV
 const emit = defineEmits<{ open: [key: ListKey] }>()
 
 const isTable = ref(false)
-const statistics = computed(() => ageStatistics(props.selection, props.measure, props.includesVague))
-const summary = computed(() => summarize(statistics.value.samples))
-/** Les ancêtres, leurs frères et sœurs, puis tous ensemble. */
-const longevity = computed(() => {
-  if (!props.siblings) return []
-  const others = ageStatistics(props.siblings, props.measure, props.includesVague).samples
-  return [
-    { label: 'Ancêtres directs', summary: summary.value, part: 'all' }, { label: 'Leurs frères et sœurs', summary: summarize(others), part: 'siblings' },
-    { label: 'Tous ensemble', summary: summarize([...statistics.value.samples, ...others]), part: undefined },
-  ]
-})
-const labels = computed(() => groupLabels(props.measure))
-const groups = computed(() => GROUPS.filter((group) => statistics.value.samples.some((sample) => sample.group === group)))
-const bins = computed(() =>
-  binAges(statistics.value.samples, BIN_YEARS[props.measure]).map(({ from, to, samples }) => ({
-    from, to, key: `${from}-${to}`, total: samples.length, counts: Object.fromEntries(GROUPS.map((group) => [group, samples.filter((one) => one.group === group).length])) as Record<Sex, number>,
-  })))
-const exclusions = computed(() => EXCLUSIONS.map((kind) => ({ kind, count: statistics.value[kind].length })).filter(({ count }) => count > 0))
-
-/** Un écart entre conjoints n'a pas de colonne par sexe : elle compterait autre chose. */
-const columns = computed((): (Sex | '')[] => (props.measure === 'gap' || groups.value.length < 2 ? [''] : ['', ...groups.value]))
-const centuries = computed(() => {
-  const all = new Map<string, AgeSample[]>()
-  for (const sample of statistics.value.samples) {
-    const key = String(sample.century ?? 'none')
-    const list = all.get(key)
-    if (list) list.push(sample)
-    else all.set(key, [sample])
-  }
-  return [...all].sort(([a], [b]) => (Number(a) || Infinity) - (Number(b) || Infinity)).map(([key, samples]) => ({
-    key, label: key === 'none' ? 'Non daté' : centuryLabel(Number(key)),
-    cells: columns.value.map((group) => ({ group, summary: summarize(group ? samples.filter((one) => one.group === group) : samples) })),
-  }))
-})
+const view = computed(() => ageView(props.measure, props.selection, props.includesVague, props.siblings))
+const summary = computed(() => view.value.summary)
+const longevity = computed(() => view.value.longevity)
+const labels = computed(() => view.value.labels)
+const groups = computed(() => view.value.groups)
+const bins = computed(() => view.value.bins)
+const exclusions = computed(() => view.value.exclusions)
+const columns = computed(() => view.value.columns)
+const centuries = computed(() => view.value.centuries)
 
 const option = computed(() => {
   const [list, shown, names] = [bins.value, groups.value, labels.value]

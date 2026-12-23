@@ -275,9 +275,10 @@ export interface DrawnPages {
   entries: readonly SummaryEntry[]
 }
 
-/** Assemble le document : sommaire s'il y a plusieurs pages, dessins, pieds de page. */
+/** Assemble le document : sommaire s'il y a plusieurs parties, dessins, pieds de page. */
 export function assemble({ sheet, growth, count, pageOf: drawnPage, draw, entries }: DrawnPages, heading: Heading, setup: DrawingSetup): PrintedDrawing {
-  const isSingle = count === 1
+  // Sans entrée, les pages se suivent simplement : un sommaire n'aiderait pas.
+  const isSingle = count === 1 || entries.length === 0
   // Le nombre de pages du sommaire ne dépend pas des numéros qu'il donne.
   const before = isSingle ? 0 : summary(entries, heading, sheet, setup, () => 1).length
   const pageFrom = (here?: number): PageOf => (to) => {

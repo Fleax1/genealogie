@@ -1,7 +1,6 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { directAncestors } from '../../../core/ancestors.ts'
 import { canEdit } from '../../../core/sharing.ts'
 import { AGE_MEASURES, selectPeople, type AgeMeasure, type JobAxis } from '../../../core/statistics.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
@@ -14,8 +13,9 @@ import SelectionFields from '../components/SelectionFields.vue'
 import StatTile from '../components/StatTile.vue'
 import StatView from '../components/StatView.vue'
 import { today, useMissing } from '../missing.ts'
-import { jobFigures, readList, THEME_VIEWS, WIDE_VIEWS, type ViewId } from '../stat-views.ts'
-import { comparisonOf, factsIn, includesVague, settingsOf, siblingSelection, type ListKey, type PeopleList, type Source, type Theme } from '../statistics.ts'
+import { jobFigures, readList, THEME_VIEWS, WIDE_VIEWS, type ViewId } from '../../../core/stat-views.ts'
+import { LONGEVITY, secondSource, siblingSelection, THEME_LABELS, THEMES, type ListKey, type PeopleList, type Source, type Theme } from '../../../core/stat-source.ts'
+import { comparisonOf, factsIn, includesVague, jobAxis as axis, settingsOf } from '../statistics.ts'
 import { usePlaces } from '../places.ts'
 import { useTreeData } from '../tree-data.ts'
 import { plural, useTrees } from '../trees.ts'
@@ -34,31 +34,21 @@ const set = (change: Partial<typeof settings.value>) => (settings.value = { ...s
 const comparison = comparisonOf(treeId)
 const compare = (change: Partial<typeof comparison.value>) => (comparison.value = { ...comparison.value, ...change })
 const facts = computed(() => tree.value && factsIn(tree.value))
-const axis = ref<JobAxis>('century')
 const { placeOf, error: placesError, retry } = usePlaces(() => tree.value, () => settings.value.theme === 'places')
 
-const themes: { value: Theme; label: string; icon: string }[] = [
-  { value: 'jobs', label: 'Métiers', icon: 'i-lucide-hammer' }, { value: 'ages', label: 'Âges', icon: 'i-lucide-hourglass' }, { value: 'families', label: 'Familles', icon: 'i-lucide-baby' },
-  { value: 'places', label: 'Lieux', icon: 'i-lucide-map-pin' }, { value: 'names', label: 'Noms', icon: 'i-lucide-signature' }, { value: 'calendar', label: 'Calendrier', icon: 'i-lucide-calendar-days' },
-  { value: 'research', label: 'Recherche', icon: 'i-lucide-list-checks' },
-]
+const ICONS: Record<Theme, string> = {
+  jobs: 'i-lucide-hammer', ages: 'i-lucide-hourglass', families: 'i-lucide-baby', places: 'i-lucide-map-pin', names: 'i-lucide-signature', calendar: 'i-lucide-calendar-days', research: 'i-lucide-list-checks',
+}
+const themes = THEMES.map((value) => ({ value, label: THEME_LABELS[value], icon: ICONS[value] }))
 const hasHidden = computed(() => tree.value?.people.some((person) => person.isHidden))
 
 const first = computed((): Source | undefined => tree.value && facts.value && statusesOf.value && {
   tree: tree.value, selection: selectPeople(facts.value, settings.value, isKept.value), filter: settings.value, ancestors: ancestors.value, side: isOn.value ? ancestorSettings.value.side : undefined,
-  isAncestorsOnly: isOn.value, statusesOf: statusesOf.value, today: today(), axis: axis.value, placeOf: placeOf.value,
+  isAncestorsOnly: isOn.value, statusesOf: statusesOf.value, today: today(), axis: axis.value, includesVague: includesVague.value, placeOf: placeOf.value,
 })
-/** Seconde sélection. Sans racine, seul « Tout l'arbre » a un sens. */
 const second = computed((): Source | undefined => {
   if (!comparison.value.isOn || !first.value) return undefined
-  const { scope } = comparison.value
-  const own = { ...first.value, filter: comparison.value }
-  const { facts: shared } = first.value.selection
-  if (scope === 'same') return { ...own, selection: selectPeople(shared, comparison.value, isKept.value) }
-  if (scope === 'all' || !ancestors.value) return { ...own, selection: selectPeople(shared, comparison.value), side: undefined, isAncestorsOnly: false }
-  const side = scope === 'direct' ? undefined : scope
-  const kept = directAncestors(ancestors.value, { side })
-  return { ...own, selection: selectPeople(shared, comparison.value, (id) => kept.has(id)), side, isAncestorsOnly: true }
+  return secondSource(first.value, comparison.value)
 })
 const sides = computed(() => [
   ...(first.value ? [{ letter: 'A', prefix: '', source: first.value }] : []), ...(second.value ? [{ letter: 'B', prefix: 'B~', source: second.value }] : []),
@@ -70,7 +60,6 @@ const cards = computed((): Card[] => settings.value.theme === 'ages'
   : THEME_VIEWS[settings.value.theme].map((view) => ({ key: view, isWide: WIDE_VIEWS.includes(view), view })))
 const tiles = computed(() => (settings.value.theme === 'jobs' && first.value && !second.value ? jobFigures(first.value) : []))
 
-const LONGEVITY = 'Les ancêtres directs ont tous vécu assez longtemps pour avoir des enfants : cet âge est plus élevé que celui de leurs frères et sœurs.'
 const siblingsFor = (measure: AgeMeasure, source: Source) => (measure === 'death' && source.isAncestorsOnly ? siblingSelection(source) : undefined)
 
 /** La liste est dans l'adresse. Le bouton « Précédent » la ferme, et revenir d'une fiche la rouvre. */
@@ -90,7 +79,10 @@ const close = () => router.replace({ query: {} })
   <MissingTree v-if="!summary" />
   <UContainer v-else as="main" class="flex-1 space-y-5 py-6 sm:py-8">
     <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-      <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Statistiques</h1>
+      <div class="flex items-center gap-3">
+        <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Statistiques</h1>
+        <UButton v-if="summary.access.canDownload && summary.import" class="max-lg:ml-auto" color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId }, query: { document: 'statistiques', themes: settings.theme } }">Imprimer</UButton>
+      </div>
       <div class="-mx-4 flex gap-1 overflow-x-auto px-4 max-lg:w-screen sm:mx-0 sm:px-0 lg:rounded-lg lg:bg-elevated/60 lg:p-1" role="group" aria-label="Thème">
         <UButton
           v-for="{ value, label, icon } in themes" :key="value" class="shrink-0" :color="settings.theme === value ? 'primary' : 'neutral'" :variant="settings.theme === value ? 'subtle' : 'ghost'" :icon="icon"

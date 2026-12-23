@@ -8,7 +8,7 @@ import { layoutAlliance, layoutBlood } from '../../../core/link-view.ts'
 import { isDraftId } from '../../../core/drafts.ts'
 import { displayName } from '../../../core/names.ts'
 import {
-  bloodSentence, formatCanonical, formatCivil, fullLinkLabel, relationshipSentence, relationshipWithDrafts, type BloodLink,
+  ALLIANCE_NOTE, bloodSentence, COUPLE_NOTE, formatCivil, fullLinkLabel, linkFacts, linkWarnings, relationshipSentence, relationshipWithDrafts, type BloodLink,
 } from '../../../core/relationship.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
@@ -55,28 +55,22 @@ const layout = computed(() => {
   return relationship.value.type === 'alliance' ? layoutAlliance(tree.value, first, second, relationship.value.link) : undefined
 })
 
-const facts = computed(() => {
-  if (!link.value) return []
-  const { up, down, ancestors: shared } = link.value
-  const isDirect = up.length === 0 || down.length === 0
-  return [
-    { label: 'Degré civil', value: formatCivil(link.value), hint: 'Nombre de générations en remontant jusqu’à l’ancêtre commun, puis en redescendant.' },
-    { label: 'Degré canonique', value: formatCanonical(link.value), hint: 'Ancien droit de l’Église, celui des dispenses de mariage : la longueur de la plus longue lignée, ou des deux quand elles sont inégales.' },
-    ...(isDirect ? [] : [{ label: `Générations jusqu’${shared.length === 1 ? 'à l’ancêtre commun' : 'aux ancêtres communs'}`, value: `${up.length} et ${down.length}`, hint: 'Pour la première personne, puis pour la seconde.' }]),
-  ]
-})
+const facts = computed(() => (link.value ? linkFacts(link.value) : []))
 /** Réserves à lire avec le schéma. */
 const warnings = computed(() => {
-  const drawn = relationship.value?.type === 'alliance' ? [relationship.value.link.left, relationship.value.link.right] : [link.value]
-  const all = drawn.filter((one) => one !== undefined)
   const shown = relationship.value?.type === 'alliance' ? relationship.value.link : link.value
   return [
     ...(shown && found.value?.isDraft(shown) ? ['Ce lien passe par une proposition pas encore validée, en pointillés violets.'] : []),
     ...(found.value?.official ? [`Sans elle : ${relationshipSentence(official.value!, ids.personId.value, ids.otherId.value, found.value.official)}`] : []),
-    ...(all.some(({ isHalf }) => isHalf) ? ['Demi-parenté : les deux lignées viennent d’unions différentes d’un même ancêtre.'] : []),
-    ...(all.some(({ kind }) => kind === 'possible') ? ['Lien à vérifier : la filiation d’une personne du chemin est incertaine, en pointillés.'] : []),
-    ...(all.some(({ kind }) => kind === 'adoptive') ? ['Le chemin passe par une adoption ou une famille d’accueil, en pointillés.'] : []),
+    ...(shown ? linkWarnings(shown) : []),
   ]
+})
+/** Lien à imprimer. Une proposition pas encore validée ne s'imprime jamais. undefined : rien à imprimer. */
+const printed = computed(() => {
+  const known = found.value?.official ?? relationship.value
+  if (!isComplete.value || !known || known.type === 'none' || known.type === 'same') return undefined
+  const rank = found.value?.official || !link.value || found.value?.isDraft(link.value) ? 0 : position.value
+  return { document: 'lien', personne: ids.personId.value, avec: ids.otherId.value, ...(rank > 0 && { lien: rank + 1 }) }
 })
 const through = ({ ancestors: shared }: BloodLink) => shared.map((id) => displayName(tree.value?.personOf.get(id))).join(' et ')
 
@@ -145,9 +139,11 @@ watchEffect(() => {
             </div>
           </dl>
           <p v-for="warning in warnings" :key="warning" class="flex gap-2 text-sm text-default"><UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0 text-warning" />{{ warning }}</p>
-          <p v-if="relationship.type === 'blood' && relationship.couple" class="flex gap-2 text-sm text-default"><UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0 text-muted" />Ces deux personnes ont aussi formé un couple.</p>
-          <p v-if="relationship.type === 'alliance'" class="text-sm text-muted">Aucun lien de sang connu. C’est le lien le plus court par un mariage ou une union.</p>
+          <p v-if="relationship.type === 'blood' && relationship.couple" class="flex gap-2 text-sm text-default"><UIcon name="i-lucide-info" class="mt-0.5 size-4 shrink-0 text-muted" />{{ COUPLE_NOTE }}</p>
+          <p v-if="relationship.type === 'alliance'" class="text-sm text-muted">{{ ALLIANCE_NOTE }}</p>
           <p v-if="isFilterOn" class="text-sm text-muted">Recherché dans tout l’arbre, même si le filtre « Ancêtres directs » est actif.</p>
+
+          <UButton v-if="printed && summary.access.canDownload" color="neutral" variant="subtle" icon="i-lucide-printer" :to="{ name: 'print', params: { treeId }, query: printed }">Imprimer</UButton>
 
           <div v-if="links.length > 1">
             <h2 class="mb-2 text-sm font-semibold text-highlighted">{{ plural(links.length, 'lien') }}, du plus proche au plus lointain</h2>

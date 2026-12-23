@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { Cell, Figure } from '../stat-views.ts'
-import { SMALL_COUNT } from '../statistics.ts'
+import type { Cell, Figure } from '../../../core/stat-views.ts'
+import { SMALL_COUNT } from '../../../core/stat-source.ts'
 
 /** Chiffres clés d'un cadre, toujours avec leur effectif. */
 defineProps<{ figures: readonly Figure[] }>()

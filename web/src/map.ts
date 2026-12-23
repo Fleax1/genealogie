@@ -27,7 +27,7 @@ export function doubtOf({ level, isUnsure, name, source }: Located): string | un
   return isUnsure ? `Lieu peu précis, ou nom porté par plusieurs communes. Le point est à ${name}.` : undefined
 }
 
-export const formatKm = (km: number) => (km < 1 ? 'même commune' : `${new Intl.NumberFormat('fr-FR', { maximumFractionDigits: km < 10 ? 1 : 0 }).format(km)} km`)
+export { formatKm } from '../../core/numbers.ts'
 
 /** Écarte les courbes de deux branches qui suivent le même trajet. */
 export const branchCurve = (from: Position, to: Position, branch: Branch) => curveBetween(from, to, 32, 1 + 0.45 * BRANCHES.indexOf(branch))

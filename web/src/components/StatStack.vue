@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { Body, Cell } from '../stat-views.ts'
-import { SMALL_COUNT } from '../statistics.ts'
+import type { Body, Cell } from '../../../core/stat-views.ts'
+import { SMALL_COUNT } from '../../../core/stat-source.ts'
 import { formatNumber, plural } from '../trees.ts'
 
 /** Répartition en niveaux ordonnés, une barre par siècle ou par génération. Toutes les barres ont la même longueur : elles montrent des parts. */

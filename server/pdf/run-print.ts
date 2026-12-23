@@ -3,14 +3,18 @@ import { join } from 'node:path'
 import { indexTree } from '../../core/compact.ts'
 import { prepareAncestors } from '../../core/print-ancestors.ts'
 import { prepareDrawing } from '../../core/print-lineage.ts'
-import { prepareSheet } from '../../core/print-sheet.ts'
-import { isDrawn, PrintError, printFileName, printTitle, TEXT_SIZES, type PrintImage, type PrintRequest } from '../../core/print.ts'
+import { prepareLink } from '../../core/print-link.ts'
+import { prepareMissing } from '../../core/print-missing.ts'
+import { prepareSheet, type PrintInput } from '../../core/print-sheet.ts'
+import { prepareStatistics } from '../../core/print-statistics.ts'
+import { PrintError, printFileName, printTitle, TEXT_SIZES, type PrintedDocument, type PrintImage, type PrintRequest } from '../../core/print.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { dataPaths, MEDIA_FOLDER } from '../files.ts'
 import { openTree, type TreeScope } from '../trees/access.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from '../trees/person-queries.ts'
 import { readTree } from '../trees/queries.ts'
-import { Shields } from '../trees/shields.ts'
+import { Shields, today } from '../trees/shields.ts'
+import { placesOf } from './gazetteer.ts'
 import { rulerOf } from './metrics.ts'
 import { typeset } from './typeset.ts'
 
@@ -71,11 +75,22 @@ export function runPrint(db: AppDatabase, { dataDir, treeId, userId, seesLiving,
     const compact = readCompactTree(db, scope, shields)
     if (!compact) throw new PrintError('Cet arbre est encore vide.')
     const { name, root } = readTree(db, scope, shields)
-    const input = { tree: indexTree(compact), rootId: root?.id ?? null, contents }
-    const document = isDrawn(subject)
-      ? prepareDrawing(input, subject, { paper, theme, textSize, ruler: rulerOf(theme), tree: name, day })
-      : subject.kind === 'ancestors' ? prepareAncestors(input, subject) : prepareSheet(input, subject, (id) => readPersonDetails(db, scope, id, shields))
-    return { name, title: printTitle(input.tree, subject)!, document, images: readImages(db, scope, dataDir, shields, document.images) }
+    const input: PrintInput = { tree: indexTree(compact), rootId: root?.id ?? null, contents }
+    const setup = { paper, theme, textSize, ruler: rulerOf(theme), tree: name, day }
+    const whole = { today: today(now), name }
+    const prepare = (): PrintedDocument => {
+      switch (subject.kind) {
+        case 'ancestors': return prepareAncestors(input, subject)
+        case 'link': return prepareLink(input, subject, setup)
+        case 'missing': return prepareMissing(input, subject, whole)
+        case 'statistics': return prepareStatistics(input, subject, { ...whole, placeOf: subject.themes.includes('places') ? placesOf(input.tree) : undefined })
+        case 'person':
+        case 'family': return prepareSheet(input, subject, (id) => readPersonDetails(db, scope, id, shields))
+        default: return prepareDrawing(input, subject, setup)
+      }
+    }
+    const document = prepare()
+    return { name, title: printTitle(input.tree, subject, name)!, document, images: readImages(db, scope, dataDir, shields, document.images) }
   })()
   const { pdf, pages, unreadable } = typeset({ document, paper, theme, textSize, tree: name, day, images })
   return {

@@ -39,9 +39,8 @@ const SAFE = [
   'docs/**',
   'web/src/**',
   'e2e/*.spec.ts',
-  // Dessin des arbres. Le serveur n'utilise aucun de ces fichiers, un test le vérifie.
-  'core/{descent,family,link}-view{,.test}.ts',
-  'core/family-block{,.test}.ts',
+  // Dessin des arbres à l'écran. Le serveur n'utilise aucun de ces fichiers, un test le vérifie.
+  'core/{descent,family}-view{,.test}.ts',
 ]
 /** Écrans de l'import et des accès, et ce qui relie la page au serveur. */
 const SENSITIVE = [

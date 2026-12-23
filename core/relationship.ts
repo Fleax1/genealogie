@@ -350,3 +350,30 @@ export function relationshipSentence(tree: TreeIndex, first: number, second: num
     `${nameIn(tree, id)}, ${lowerFirst(linkLabel(tree, id, link))} ${ofPerson(person)}`
   return `${one} et ${other} sont liés par alliance : ${present(spouses[0], reversed(left!), one)}, et ${present(spouses[1], right!, other)}, ont formé un couple.`
 }
+
+export interface LinkFact {
+  label: string
+  value: string
+  hint: string
+}
+/** Degrés et générations, à lire avec la phrase. */
+export function linkFacts(link: BloodLink): LinkFact[] {
+  const { up, down, ancestors } = link
+  const isDirect = up.length === 0 || down.length === 0
+  return [
+    { label: 'Degré civil', value: formatCivil(link), hint: 'Nombre de générations en remontant jusqu’à l’ancêtre commun, puis en redescendant.' },
+    { label: 'Degré canonique', value: formatCanonical(link), hint: 'Ancien droit de l’Église, celui des dispenses de mariage : la longueur de la plus longue lignée, ou des deux quand elles sont inégales.' },
+    ...(isDirect ? [] : [{ label: `Générations jusqu’${ancestors.length === 1 ? 'à l’ancêtre commun' : 'aux ancêtres communs'}`, value: `${up.length} et ${down.length}`, hint: 'Pour la première personne, puis pour la seconde.' }]),
+  ]
+}
+/** Réserves à lire avec le schéma d'un lien. */
+export function linkWarnings(link: BloodLink | AllianceLink): string[] {
+  const all = 'spouses' in link ? [link.left, link.right].filter((one) => one !== undefined) : [link]
+  return [
+    ...(all.some(({ isHalf }) => isHalf) ? ['Demi-parenté : les deux lignées viennent d’unions différentes d’un même ancêtre.'] : []),
+    ...(all.some(({ kind }) => kind === 'possible') ? ['Lien à vérifier : la filiation d’une personne du chemin est incertaine, en pointillés.'] : []),
+    ...(all.some(({ kind }) => kind === 'adoptive') ? ['Le chemin passe par une adoption ou une famille d’accueil, en pointillés.'] : []),
+  ]
+}
+export const COUPLE_NOTE = 'Ces deux personnes ont aussi formé un couple.'
+export const ALLIANCE_NOTE = 'Aucun lien de sang connu. C’est le lien le plus court par un mariage ou une union.'

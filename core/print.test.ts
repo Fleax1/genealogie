@@ -34,12 +34,30 @@ describe('demande d’impression', () => {
       { ...valid, subject: { kind: 'ancestors', personId: 4, from: 5, to: 2 } }, { ...valid, subject: { kind: 'ancestors', personId: 4, from: 0 } },
     ]) expect(readPrintRequest(wrong)).toBeUndefined()
   })
+  it('lit un lien de parenté, des statistiques et des lacunes, et rien d’autre que ce qui est prévu', () => {
+    const read = (subject: object, more: object = {}) => readPrintRequest({ ...valid, ...more, subject })?.subject
+    expect(read({ kind: 'link', personId: 4, otherId: 5, link: 'all', extra: 1 }, { paper: 'a0' })).toEqual({ kind: 'link', personId: 4, otherId: 5, link: 'all' })
+    expect(read({ kind: 'link', personId: 4, otherId: 5 })).toEqual({ kind: 'link', personId: 4, otherId: 5 })
+    const statistics = { kind: 'statistics', themes: ['names', 'ages'], filter: { place: 'Testigny', sex: 'F', century: 'none' }, axis: 'century' }
+    expect(read({ ...statistics, kept: { side: 'maternal', from: 2, extra: 1 }, isVague: true, comparison: { scope: 'all', place: '' } }))
+      .toEqual({ ...statistics, themes: ['ages', 'names'], kept: { side: 'maternal', from: 2 }, isVague: true, comparison: { scope: 'all', place: '' } })
+    const missing = { kind: 'missing', fields: ['birth', 'record'], filter: { name: '', place: '', event: 'any', states: { birth: ['missing'] } }, sort: { by: 'birth' } }
+    expect(read({ ...missing, isSought: true, kept: {} })).toEqual({ ...missing, isSought: true, kept: {} })
+    for (const wrong of [
+      { kind: 'link', personId: 4 }, { kind: 'link', personId: 4, otherId: 5, link: -1 }, { ...statistics, themes: [] }, { ...statistics, themes: ['argent'] }, { ...statistics, axis: 'mois' },
+      { ...statistics, filter: {} }, { ...statistics, filter: { place: 'x'.repeat(300) } }, { ...statistics, kept: { side: 'nord' } }, { ...statistics, comparison: { place: '', scope: 'moi' } },
+      { ...missing, fields: [] }, { ...missing, fields: ['secret'] }, { ...missing, filter: { ...missing.filter, states: { birth: ['perdu'] } } }, { ...missing, sort: { by: 'secret' } },
+    ]) expect(read(wrong)).toBeUndefined()
+    // Une affiche ne sert qu'aux dessins.
+    expect(read(statistics, { paper: 'a0' })).toBeUndefined()
+  })
   it('n’écrit jamais sous 8 points', () => {
     for (const sizes of Object.values(TEXT_SIZES)) for (const size of Object.values(sizes)) expect(size).toBeGreaterThanOrEqual(MIN_POINTS)
   })
   it('donne un nom de fichier que tous les systèmes acceptent', () => {
     expect(printFileName('person', 'Jean « dit » Fictif / Témoin ?')).toBe('Fiche Jean « dit » Fictif Témoin.pdf')
     expect(printFileName('ancestors', '')).toBe('Ascendance.pdf')
+    expect(printFileName('missing', 'Famille : Témoin')).toBe('Informations manquantes Famille Témoin.pdf')
   })
   it('coupe un mot démesuré sans toucher aux noms ordinaires', () => {
     expect(breakable('Marie-Antoinette Saint-Barthélemy')).toBe('Marie-Antoinette Saint-Barthélemy')

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Body, Cell } from '../stat-views.ts'
+import type { Body, Cell } from '../../../core/stat-views.ts'
 
 /** Tableau croisé teinté. Chaque case ouvre sa liste. */
 defineProps<{ body: Extract<Body, { kind: 'grid' }> }>()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Facts, Sex, StatisticsFilter } from '../../../core/statistics.ts'
-import { centuryLabel, SCOPE_LABELS, SCOPES, SEX_LABELS, type Scope } from '../statistics.ts'
+import { centuryLabel, SCOPE_LABELS, SCOPES, SEX_LABELS, type Scope } from '../../../core/stat-source.ts'
 
 /** Réglages d'une sélection : sexe, siècle de naissance, commune, et personnes de départ pour la seconde. */
 const props = defineProps<{ facts: Facts; filter: StatisticsFilter; scope?: Scope; hasRoot?: boolean }>()

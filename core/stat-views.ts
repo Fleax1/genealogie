@@ -1,17 +1,16 @@
-import { SEASON_EVENTS, seasonOf, type SeasonEvent } from '../../core/calendar-statistics.ts'
-import { COMPLETENESS_FIELDS, completenessByGeneration, provenFacts } from '../../core/completeness.ts'
-import { birthIntervals, childrenStatistics, couplesOf, FATES, fateOf, unionStatistics, type Couple, type Fate } from '../../core/family-statistics.ts'
-import { FIELD_LABELS, STATE_LABELS } from '../../core/missing.ts'
-import { crossFirstNames, groupFirstNames, groupSurnames, NAMESAKES, namesakes, type Namesake } from '../../core/name-statistics.ts'
-import { birthplaces, coupleDistances, coupleTrips, DISTANCES, KM_CLASSES, parentDistances, parentTrips, type Distance, type Move, type Trips } from '../../core/place-statistics.ts'
-import { AGE_MEASURES, ageStatistics, crossJobs, groupJobs, HANDOVERS, jobHandovers, OTHERS, summarize, summarizeValues, type Handover, type JobGrid, type JobGroup } from '../../core/statistics.ts'
-import { centuryLabel, columnLabel, GRID_COLUMNS, GRID_ROWS, HANDOVER_LABELS, includesVague, MEASURES, readAgeList, SEX_LABELS, years, type PeopleList, type Source, type Theme } from './statistics.ts'
-import { formatKm } from './map.ts'
-import { formatNumber, plural } from './trees.ts'
+import { SEASON_EVENTS, seasonOf, type SeasonEvent } from './calendar-statistics.ts'
+import { COMPLETENESS_FIELDS, completenessByGeneration, provenFacts } from './completeness.ts'
+import { birthIntervals, childrenStatistics, couplesOf, FATES, fateOf, unionStatistics, type Couple, type Fate } from './family-statistics.ts'
+import { FIELD_LABELS, STATE_LABELS } from './missing.ts'
+import { crossFirstNames, groupFirstNames, groupSurnames, NAMESAKES, namesakes, type Namesake } from './name-statistics.ts'
+import { birthplaces, coupleDistances, coupleTrips, DISTANCES, KM_CLASSES, parentDistances, parentTrips, type Distance, type Move, type Trips } from './place-statistics.ts'
+import { AGE_MEASURES, ageStatistics, crossJobs, groupJobs, HANDOVERS, jobHandovers, OTHERS, summarize, summarizeValues, type Handover, type JobGrid, type JobGroup } from './statistics.ts'
+import { centuryLabel, columnLabel, GRID_COLUMNS, GRID_ROWS, HANDOVER_LABELS, MEASURES, readAgeList, SEX_LABELS, years, type PeopleList, type Source, type Theme } from './stat-source.ts'
+import { formatKm, formatNumber, plural } from './numbers.ts'
 
 /**
  * Contenu de chaque cadre de statistiques. Un nombre affiché est une `Cell` : le même objet donne le nombre et la liste des
- * personnes. Les deux ne peuvent donc pas se contredire. StatView.vue dessine, sans rien savoir du sujet.
+ * personnes. Les deux ne peuvent donc pas se contredire. StatView.vue et le PDF dessinent, sans rien savoir du sujet.
  */
 export interface Cell {
   key: string
@@ -501,7 +500,7 @@ export function themeFigures(theme: Theme, source: Source): { title: string; fig
   if (theme === 'jobs') return [{ title: 'Métiers', figures: jobFigures(source) }]
   if (theme === 'ages') {
     return AGE_MEASURES.map((measure) => {
-      const summary = summarize(ageStatistics(source.selection, measure, includesVague.value).samples)
+      const summary = summarize(ageStatistics(source.selection, measure, source.includesVague).samples)
       return { title: MEASURES[measure].title, figures: summary ? [{ label: 'Médiane', value: years(summary.median), count: summary.count, detail: plural(summary.count, measure === 'gap' ? 'couple' : 'personne') }] : [] }
     })
   }
@@ -510,6 +509,19 @@ export function themeFigures(theme: Theme, source: Source): { title: string; fig
     const [first] = body.kind === 'rank' ? body.rows : []
     // Un classement se résume à son premier.
     return { title, figures: first ? [{ label: 'En tête', value: first.label, count: first.cell.count, detail: plural(first.cell.count, 'personne') }] : figures }
+  })
+}
+
+/** Les mêmes chiffres pour deux sélections, l'un à côté de l'autre. */
+export function comparisonRows(theme: Theme, first: Source, second: Source): { key: string; title: string; values: (Figure | undefined)[] }[] {
+  const others = themeFigures(theme, second)
+  return themeFigures(theme, first).flatMap(({ title, figures }, rank) => {
+    const sides = [figures, others[rank]!.figures]
+    const labels = [...new Set(sides.flat().map(({ label }) => label))]
+    return labels.map((label) => ({
+      key: `${title}.${label}`, title: labels.length > 1 || label !== 'Médiane' ? `${title} : ${label.charAt(0).toLowerCase()}${label.slice(1)}` : `${title}, médiane`,
+      values: sides.map((list) => list.find((figure) => figure.label === label)),
+    }))
   })
 }
 

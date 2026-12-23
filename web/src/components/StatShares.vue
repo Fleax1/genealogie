@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Body, Cell } from '../stat-views.ts'
+import type { Body, Cell } from '../../../core/stat-views.ts'
 import { formatNumber } from '../trees.ts'
 
 /** Parts : combien, sur combien de cas connus. */

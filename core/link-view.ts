@@ -1,13 +1,15 @@
 import { filiationsOf } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
 import { isDraftId } from './drafts.ts'
-import { FAMILY_CARD, type FamilyLayout, type FamilyNode } from './family-view.ts'
+import { FAMILY_CARD, type FamilyLayout, type FamilyNode } from './family-block.ts'
 import { ancestorLabel } from './kinship.ts'
 import { displayName, ofPerson } from './names.ts'
 import { isDraftFamily, isDraftFiliation, type AllianceLink, type BloodLink } from './relationship.ts'
 import { boundsOf, type TreeLine } from './tree-drawing.ts'
 
-const ROW = FAMILY_CARD.height + 48
+/** D'une génération à la suivante. */
+export const LINK_ROW = FAMILY_CARD.height + 48
+const ROW = LINK_ROW
 const HALF = FAMILY_CARD.width / 2
 /** Du milieu du dessin au milieu d'une lignée, et au milieu d'un conjoint du couple d'ancêtres. */
 const LINEAGE = 104

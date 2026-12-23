@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { formatSosa } from '../../../core/ancestors.ts'
-import type { PeopleList } from '../statistics.ts'
+import type { PeopleList } from '../../../core/stat-source.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { formatNumber, plural } from '../trees.ts'
 import PersonCard from './PersonCard.vue'

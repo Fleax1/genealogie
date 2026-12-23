@@ -21,7 +21,7 @@ export const MAX_DRAWN = 2500
 const SIGNS: Record<string, string> = { BIRT: '°', DEAT: '†', MARR: '×' }
 
 /** Écrit ce qu'une case dit d'une personne, selon le contenu choisi. */
-class Writer {
+export class Writer {
   readonly images: PrintImage[] = []
   readonly #input: PrintInput
   readonly #sizes: { body: number; small: number }

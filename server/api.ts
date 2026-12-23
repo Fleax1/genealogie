@@ -16,7 +16,7 @@ import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit } from '../core/photos.ts'
 import { MAX_PENDING, readProposal, REFUSAL_MAX, type SentProposal } from '../core/proposals.ts'
 import { readBranch } from '../core/branch.ts'
-import { PrintError, readPrintRequest, type PrintSubject } from '../core/print.ts'
+import { isWholeTree, PrintError, readPrintRequest, type PrintSubject } from '../core/print.ts'
 import { isExportFormat } from '../core/gedcom/export.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
 import { canEdit, canModify, canPropose, isOwner, isShareRole, readEmail, seesProposals, type ShareInput, type TreeAccess } from '../core/sharing.ts'
@@ -715,7 +715,8 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups 
   })
 
   // Document à imprimer. Il part des mêmes lectures que l'écran, donc avec le même masquage : server/pdf/run-print.ts.
-  const subjectId = (subject: PrintSubject) => (subject.kind === 'family' ? subject.familyId : subject.personId)
+  const subjectId = (subject: PrintSubject) =>
+    subject.kind === 'family' ? subject.familyId : isWholeTree(subject) ? 'arbre' : subject.kind === 'link' ? `${subject.personId}-${subject.otherId}` : subject.personId
   api.post('/trees/:treeId/print', async (c) => {
     const [scope, request] = [c.get('scope'), readPrintRequest(await readJson(c))]
     if (!request) return c.json({ error: 'Cette demande n’est pas valide.' }, 400)

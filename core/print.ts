@@ -1,8 +1,12 @@
 import type { AncestorFilter, Branch, Side } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
+import { FIELD_STATES, isMissingField, type FieldState, type MissingField } from './missing.ts'
+import { PLACE_EVENTS, type MissingFilter, type MissingSort, type PlaceEvent } from './missing-list.ts'
 import { displayName, HIDDEN_NAME } from './names.ts'
+import { SCOPES, THEMES as STAT_THEMES, type Scope, type Theme as StatTheme } from './stat-source.ts'
+import type { JobAxis, Sex, StatisticsFilter } from './statistics.ts'
 
-/** Documents à imprimer : ce que l'utilisateur demande, et ce que le moteur de mise en page reçoit. Le contenu est préparé par core/print-sheet.ts et core/print-ancestors.ts. */
+/** Documents à imprimer : ce que l'utilisateur demande, et ce que le moteur de mise en page reçoit. Le contenu est préparé par les autres fichiers core/print-*.ts. */
 
 /** Papiers de la maison, puis affiches. */
 export const HOME_PAPERS = ['a4', 'a3'] as const
@@ -30,13 +34,42 @@ export type PrintSubject =
   | { kind: 'family'; familyId: number }
   | ({ kind: 'ancestors'; personId: number } & AncestorFilter)
   | DrawnSubject
+  | LinkSubject
+  | StatisticsSubject
+  | MissingSubject
+
+/** Schéma du lien entre deux personnes. `link` : rang du lien dessiné, du plus proche au plus lointain, ou tous. */
+export interface LinkSubject { kind: 'link'; personId: number; otherId: number; link?: number | 'all' }
+
+/** Personnes de l'arbre entier, réduites par le filtre « Ancêtres directs » quand `kept` est donné. */
+interface TreeSubject { kept?: AncestorFilter }
+export interface StatisticsSubject extends TreeSubject {
+  kind: 'statistics'
+  themes: readonly StatTheme[]
+  filter: StatisticsFilter
+  axis: JobAxis
+  /** Compter les dates imprécises dans les âges. */
+  isVague?: true
+  /** Seconde sélection : le document compare alors les chiffres clés. */
+  comparison?: StatisticsFilter & { scope: Scope }
+}
+export interface MissingSubject extends TreeSubject {
+  kind: 'missing'
+  filter: MissingFilter
+  sort: MissingSort
+  fields: readonly MissingField[]
+  /** Seulement les personnes à qui il manque quelque chose dans ces colonnes. */
+  isSought?: true
+}
+/** Document qui porte sur l'arbre entier, sans personne de départ. */
+export const isWholeTree = (subject: PrintSubject): subject is StatisticsSubject | MissingSubject => subject.kind === 'statistics' || subject.kind === 'missing'
 
 /** Arbre dessiné. `to` : dernière génération, la personne de départ étant la première. */
 export type DrawnSubject =
   | { kind: 'ascent' | 'wheel'; personId: number; side?: Side; to?: number }
   /** `isDirect` : seulement les ancêtres directs de l'individu racine, et ceux qui y mènent. */
   | { kind: 'descent'; personId: number; to?: number; isDirect?: true }
-export const isDrawn = (subject: PrintSubject): subject is DrawnSubject => ['ascent', 'wheel', 'descent'].includes(subject.kind)
+export const isDrawnKind = (kind: PrintSubject['kind']) => ['ascent', 'wheel', 'descent', 'link'].includes(kind)
 /** Contenu qui a un sens dans chaque document. */
 export function contentsOf(kind: PrintSubject['kind']): readonly PrintContent[] {
   const without = (...left: PrintContent[]) => PRINT_CONTENTS.filter((one) => !left.includes(one))
@@ -44,6 +77,9 @@ export function contentsOf(kind: PrintSubject['kind']): readonly PrintContent[] 
     case 'ancestors': return without('sosa', 'notes', 'sources', 'colors')
     case 'ascent':
     case 'descent': return without('notes', 'sources')
+    case 'link': return without('notes', 'sources', 'colors')
+    case 'statistics': return []
+    case 'missing': return ['sosa']
     case 'wheel': return ['dates', 'photos', 'sosa', 'colors']
     default: return without('colors')
   }
@@ -65,11 +101,62 @@ export class PrintError extends Error {
 const isId = (value: unknown): value is number => Number.isSafeInteger(value) && Number(value) >= 0
 const isGeneration = (value: unknown): value is number | undefined => value === undefined || (Number.isSafeInteger(value) && Number(value) > 0)
 
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+/** Un filtre tapé à l'écran : assez long pour un nom de lieu entier. */
+const isShortText = (value: unknown): value is string => typeof value === 'string' && value.length <= 200
+
+/** null si le filtre n'a pas la bonne forme. */
+function readAncestorFilter(value: unknown): AncestorFilter | null {
+  if (!isObject(value)) return null
+  const { side, from, to } = value
+  if ((side !== undefined && side !== 'paternal' && side !== 'maternal') || !isGeneration(from) || !isGeneration(to)) return null
+  return { ...(side && { side }), ...(from !== undefined && { from }), ...(to !== undefined && { to }) }
+}
+function readStatisticsFilter(value: unknown): StatisticsFilter | undefined {
+  if (!isObject(value)) return undefined
+  const { sex, century, place } = value
+  if (!isShortText(place) || ![undefined, 'M', 'F', 'U'].includes(sex as Sex) || (century !== undefined && century !== 'none' && !Number.isSafeInteger(century))) return undefined
+  return { place, ...(sex !== undefined && { sex: sex as Sex }), ...(century !== undefined && { century: century as number | 'none' }) }
+}
+function readStatistics(value: Record<string, unknown>): StatisticsSubject | undefined {
+  const { themes, axis, isVague, comparison } = value
+  const filter = readStatisticsFilter(value.filter)
+  if (!filter || !Array.isArray(themes) || themes.length === 0 || !themes.every((one) => STAT_THEMES.includes(one as StatTheme)) || (axis !== 'century' && axis !== 'commune')) return undefined
+  const other = comparison === undefined ? undefined : readStatisticsFilter(comparison)
+  const scope = isObject(comparison) ? comparison.scope as Scope : undefined
+  if (comparison !== undefined && (!other || !SCOPES.includes(scope!))) return undefined
+  return {
+    kind: 'statistics', themes: STAT_THEMES.filter((one) => themes.includes(one)), filter, axis,
+    ...(isVague === true && { isVague }), ...(other && { comparison: { ...other, scope: scope! } }),
+  }
+}
+function readMissing({ filter, sort, fields, isSought }: Record<string, unknown>): MissingSubject | undefined {
+  if (!isObject(filter) || !isObject(sort) || !isObject(filter.states) || !Array.isArray(fields) || fields.length === 0 || !fields.every(isMissingField)) return undefined
+  const { name, place, event, states } = filter
+  if (!isShortText(name) || !isShortText(place) || !PLACE_EVENTS.includes(event as PlaceEvent)) return undefined
+  const isStates = ([field, list]: [string, unknown]) => isMissingField(field) && Array.isArray(list) && list.every((one) => FIELD_STATES.includes(one as FieldState))
+  if (!Object.entries(states as object).every(isStates) || (sort.by !== 'name' && !isMissingField(sort.by))) return undefined
+  return {
+    kind: 'missing', fields: [...new Set(fields)], filter: { name, place, event: event as PlaceEvent, states: states as MissingFilter['states'] },
+    sort: { by: sort.by, ...(sort.isReversed === true && { isReversed: true }) }, ...(isSought === true && { isSought }),
+  }
+}
+
 function readSubject(value: unknown): PrintSubject | undefined {
   if (typeof value !== 'object' || value === null) return undefined
   const { kind, personId, familyId, side, from, to, isDirect } = value as Record<string, unknown>
   if (kind === 'family') return isId(familyId) ? { kind, familyId } : undefined
+  if (kind === 'statistics' || kind === 'missing') {
+    const { kept } = value as { kept?: unknown }
+    const own = kept === undefined ? undefined : readAncestorFilter(kept)
+    const subject = kind === 'statistics' ? readStatistics(value as Record<string, unknown>) : readMissing(value as Record<string, unknown>)
+    return subject && own !== null ? { ...subject, ...(own && { kept: own }) } : undefined
+  }
   if (!isId(personId)) return undefined
+  if (kind === 'link') {
+    const { otherId, link } = value as Record<string, unknown>
+    return isId(otherId) && (link === undefined || link === 'all' || isId(link)) ? { kind, personId, otherId, ...(link !== undefined && { link }) } : undefined
+  }
   if (kind === 'person') return { kind, personId }
   if (!isGeneration(from) || !isGeneration(to) || (side !== undefined && side !== 'paternal' && side !== 'maternal')) return undefined
   if (kind === 'ascent' || kind === 'wheel') return { kind, personId, ...(side && { side }), ...(to !== undefined && { to }) }
@@ -85,7 +172,7 @@ export function readPrintRequest(value: unknown): PrintRequest | undefined {
   const { subject: asked, paper, theme = 'sober', textSize, contents } = value as Record<string, unknown>
   const subject = readSubject(asked)
   if (!subject || !PAPERS.includes(paper as Paper) || (textSize !== 'normal' && textSize !== 'large')) return undefined
-  if (!THEMES.includes(theme as Theme) || (!isDrawn(subject) && !HOME_PAPERS.some((one) => one === paper))) return undefined
+  if (!THEMES.includes(theme as Theme) || (!isDrawnKind(subject.kind) && !HOME_PAPERS.some((one) => one === paper))) return undefined
   if (!Array.isArray(contents) || !contents.every((one) => PRINT_CONTENTS.includes(one as PrintContent))) return undefined
   return { subject, paper: paper as Paper, theme: theme as Theme, textSize, contents: PRINT_CONTENTS.filter((one) => contents.includes(one)) }
 }
@@ -96,8 +183,13 @@ const familyOf = ({ unions }: TreeIndex, familyId: number) => {
 }
 export { familyOf as findUnion }
 
-/** Titre du document, qui sert aussi de nom de fichier. undefined si son sujet n'est pas dans l'arbre. */
-export function printTitle(tree: TreeIndex, subject: PrintSubject): string | undefined {
+/** Titre du document, qui sert aussi de nom de fichier. undefined si son sujet n'est pas dans l'arbre. `name` : nom de l'arbre. */
+export function printTitle(tree: TreeIndex, subject: PrintSubject, name = ''): string | undefined {
+  if (isWholeTree(subject)) return name
+  if (subject.kind === 'link') {
+    const [one, other] = [tree.personOf.get(subject.personId), tree.personOf.get(subject.otherId)]
+    return one && other && `${displayName(one)} et ${displayName(other)}`
+  }
   if (subject.kind === 'family') {
     const names = familyOf(tree, subject.familyId)?.partners.map((id) => displayName(tree.personOf.get(id)))
     return names && names.join(' et ')
@@ -109,6 +201,7 @@ export function printTitle(tree: TreeIndex, subject: PrintSubject): string | und
 const FILE_LABELS: Record<PrintSubject['kind'], string> = {
   person: 'Fiche', family: 'Fiche familiale', ancestors: 'Ascendance',
   ascent: 'Arbre d’ascendance', descent: 'Arbre de descendance', wheel: 'Roue d’ascendance',
+  link: 'Lien de parenté', statistics: 'Statistiques', missing: 'Informations manquantes',
 }
 /** « Fiche Jean Témoin.pdf ». */
 export function printFileName(kind: PrintSubject['kind'], title: string): string {
@@ -229,12 +322,69 @@ export type PrintedDocument =
   | (PrintedBase & { kind: 'family'; partners: PrintedSheet[]; facts: PrintedFact[]; children: PrintedChild[]; notes: PrintedNote[]; photos: { key: string; caption: string }[] })
   | (PrintedBase & { kind: 'ancestors'; generations: PrintedGeneration[] })
   | (PrintedBase & { kind: 'drawing'; drawing: PrintedDrawing })
+  /** `details` : ce que le document compte, une ligne chacun. */
+  | (PrintedBase & { kind: 'statistics'; details: string[]; themes: PrintedTheme[] })
+  | (PrintedBase & { kind: 'missing'; details: string[]; columns: { label: string; count: number }[]; rows: PrintedGapRow[] })
+
+/** Chiffre clé, toujours avec son effectif. */
+export interface PrintedFigure {
+  label: string
+  value: string
+  detail: string
+  /** Trop peu de cas pour conclure. */
+  isSmall?: boolean
+}
+/** Part d'un ensemble, dans l'ordre des niveaux. */
+export type PrintedChart =
+  /** Colonnes empilées. `name` : ce que dit la barre. */
+  | { kind: 'columns'; levels: string[]; bars: { name: string; total: number; parts: number[] }[] }
+  | { kind: 'ranks'; rows: { label: string; count: number }[]; more?: string }
+  | { kind: 'grid'; columns: string[]; rows: { label: string; cells: ({ text: string; heat: number } | null)[] }[] }
+  | { kind: 'stack'; levels: string[]; rows: { label: string; total: string; isSmall: boolean; parts: number[] }[] }
+  | { kind: 'shares'; rows: { label: string; count: number; known: number }[] }
+/** Tableau simple. La première colonne nomme la ligne. */
+export interface PrintedTable {
+  title: string
+  head?: string[]
+  rows: string[][]
+}
+export interface PrintedCard {
+  title: string
+  help: string
+  /** Prend toute la largeur. */
+  isWide: boolean
+  figures: PrintedFigure[]
+  warning?: string
+  chart?: PrintedChart
+  tables: PrintedTable[]
+  /** « Non comptés : 3 sans date. » */
+  excluded?: string
+}
+export interface PrintedTheme {
+  title: string
+  cards: PrintedCard[]
+  comparison?: { label: string; values: (PrintedFigure | null)[] }[]
+  /** Cadres sans rien à calculer. */
+  empty?: string
+}
+
+/** Une case du tableau des informations manquantes. */
+export interface PrintedGap {
+  state: FieldState
+  text?: string
+  note?: string
+  /** Où chercher : « entre 1812 et 1820 ». */
+  period?: string
+}
+export interface PrintedGapRow extends PrintedPerson {
+  cells: PrintedGap[]
+}
 
 /** Au-delà, un mot sans espace déborderait de sa colonne. */
 const LONGEST_WORD = 24
 /** Ajoute des coupures invisibles dans les mots démesurés, comme une adresse web : aucun texte ne sort de la page. */
-export const breakable = (text: string): string =>
-  text.replace(new RegExp(`\\S{${LONGEST_WORD + 1},}`, 'gu'), (word) => (word.match(new RegExp(`.{1,${LONGEST_WORD}}`, 'gsu')) ?? [word]).join('\u200B'))
+export const breakable = (text: string, longest = LONGEST_WORD): string =>
+  text.replace(new RegExp(`\\S{${longest + 1},}`, 'gu'), (word) => (word.match(new RegExp(`.{1,${longest}}`, 'gsu')) ?? [word]).join('\u200B'))
 
 export const HIDDEN_REMARK = 'Certaines informations ne sont pas imprimées, parce qu’elles concernent aussi une personne vivante.'
 export const HIDDEN_SUBJECT = `La fiche d’une personne masquée ne s’imprime pas : elle ne contient que « ${HIDDEN_NAME} ».`

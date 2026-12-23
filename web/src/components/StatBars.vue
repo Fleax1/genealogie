@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { tooltipBox, type ChartColors } from '../chart.ts'
-import type { Body, Cell } from '../stat-views.ts'
+import type { Body, Cell } from '../../../core/stat-views.ts'
 import { formatNumber, plural } from '../trees.ts'
 import ChartBox from './ChartBox.vue'
 

@@ -1,20 +1,12 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { themeFigures, type Figure } from '../stat-views.ts'
-import { SMALL_COUNT, type Source, type Theme } from '../statistics.ts'
+import { comparisonRows } from '../../../core/stat-views.ts'
+import { SMALL_COUNT, type Source, type Theme } from '../../../core/stat-source.ts'
 import StatCard from './StatCard.vue'
 
 /** Les mêmes chiffres pour les deux sélections, l'un à côté de l'autre. */
 const props = defineProps<{ theme: Theme; first: Source; second: Source }>()
-const rows = computed(() => {
-  const [a, b] = [themeFigures(props.theme, props.first), themeFigures(props.theme, props.second)]
-  return a.flatMap(({ title, figures }, rank) => {
-    const others = b[rank]!.figures
-    const labels = [...new Set([...figures, ...others].map(({ label }) => label))]
-    const find = (list: readonly Figure[], label: string) => list.find((figure) => figure.label === label)
-    return labels.map((label) => ({ key: `${title}.${label}`, title: labels.length > 1 || label !== 'Médiane' ? `${title} : ${label.charAt(0).toLowerCase()}${label.slice(1)}` : `${title}, médiane`, values: [find(figures, label), find(others, label)] }))
-  })
-})
+const rows = computed(() => comparisonRows(props.theme, props.first, props.second))
 </script>
 
 <template>
