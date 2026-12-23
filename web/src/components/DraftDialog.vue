@@ -37,6 +37,8 @@ async function read() {
     if (request === latest) error.value = messageOf(cause)
   }
 }
+/** Ce qui vient d'être tranché quitte la fenêtre tout de suite, sans attendre que l'arbre soit relu. */
+const leave = (decided: readonly number[]) => (all.value = all.value?.filter(({ id }) => !decided.includes(id)))
 /** Gardés pendant que la fenêtre se ferme. */
 const name = ref('')
 const ids = shallowRef<ReadonlySet<number>>(new Set())
@@ -72,6 +74,7 @@ async function validate(one: ProposalView, list: readonly { id: number; revision
   busy.value = one.id
   try {
     await accept(list)
+    leave(list.map(({ id }) => id))
   } catch (cause) {
     toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
     await read()
@@ -99,8 +102,8 @@ async function validate(one: ProposalView, list: readonly { id: number; revision
         <WithdrawModal v-model:target="refusing" :tree-id="tree.treeId" :all="all ?? []" @done="read" />
       </template>
       <template v-else>
-        <ProposalEditor v-model:target="correcting" :tree="tree" />
-        <RefusalModal v-model:target="refusing" :tree-id="tree.treeId" @failed="read" />
+        <ProposalEditor v-model:target="correcting" :tree="tree" @done="leave" />
+        <RefusalModal v-model:target="refusing" :tree-id="tree.treeId" @done="leave" @failed="read" />
       </template>
     </template>
   </UModal>

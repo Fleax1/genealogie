@@ -104,6 +104,52 @@ describe('sur ton ordinateur', () => {
     expect((await server.details(id, await idOf(id, 'marc'))).about.citations).toMatchObject([{ title: 'Mariage fictif', quality: expect.any(String) }])
   })
 
+  it('la même chose redemandée ne fait pas une deuxième proposition', async () => {
+    const first = await propose('propose_source', { title: 'Mariage fictif' })
+    const again = await ask('propose_source', { treeId: id, sessionId, reason: 'Retrouvé ailleurs', title: 'Mariage fictif' })
+    expect(again.value).toMatchObject({ proposalId: first, alreadyPending: true })
+    // Une autre précision, ou deux enfants sans prénom, sont bien deux propositions.
+    expect(await propose('propose_source', { title: 'Mariage fictif', page: 'vue 2', callNumber: 'E 12' })).not.toBe(first)
+    const child = { given: '', surname: 'Témoin', sex: 'U', isDead: true, relation: { kind: 'child', of: { personId: pierre } } }
+    expect(await propose('propose_person', child)).not.toBe(await propose('propose_person', child))
+  })
+
+  it('la même chose déjà proposée deux fois entre une seule fois, et s’annule ensemble', async () => {
+    // Des doublons d'avant cette règle attendent déjà : ils sont recopiés à la main.
+    const copy = (one: number, content?: (text: string) => string) => {
+      const row = server.db.$client.prepare('SELECT * FROM proposals WHERE id = ?').get(one) as Record<string, unknown>
+      const rest: Record<string, unknown> = { ...row, content: content ? content(row.content as string) : row.content }
+      delete rest.id
+      return Number(server.db.$client.prepare(`INSERT INTO proposals (${Object.keys(rest).join(', ')}) VALUES (${Object.keys(rest).map(() => '?').join(', ')})`).run(...Object.values(rest)).lastInsertRowid)
+    }
+    const act = await propose('propose_source', { title: 'Mariage fictif' })
+    const marc = await father({ personId: pierre }, 'Marc', { source: { proposalId: act, confidence: 'proven' } })
+    const otherAct = copy(act)
+    const otherMarc = copy(marc, (text) => text.replace(`{"proposal":${act}}`, `{"proposal":${otherAct}}`))
+    await propose('propose_note', { person: { proposalId: otherMarc }, text: 'Une piste.' })
+    const before = official(id)
+
+    const seen = await views(id)
+    expect(seen).toHaveLength(5)
+    const { body } = await accept(id, seen.slice(0, 2))
+    // Il ne reste que la note : elle s'appuie maintenant sur la personne ajoutée.
+    const [note, ...others] = await views(id)
+    expect(others).toEqual([])
+    expect(note).toMatchObject({ needs: [], isStale: false, problem: '' })
+    expect((await accept(id, [seen[2]!])).status).toBe(409)
+    expect((await accept(id, [seen[0]!])).status).toBe(409)
+    expect(await server.people(id, 'marc')).toHaveLength(1)
+    expect((await server.history(id)).changes).toHaveLength(2)
+
+    expect((await server.undo(id, body.changeId)).status).toBe(200)
+    expect((await views(id)).map((one) => one.id)).toEqual(expect.arrayContaining([marc, otherMarc]))
+    // Tout valider d'un coup n'en ajoute pas deux non plus.
+    expect((await accept(id, await views(id))).status).toBe(200)
+    expect(await server.people(id, 'marc')).toHaveLength(1)
+    expect(await views(id)).toEqual([])
+    expect(official(id)).not.toEqual(before)
+  })
+
   it('valide ancêtre par ancêtre, puis annule et rétablit', async () => {
     const marc = await father({ personId: pierre })
     await father({ proposalId: marc }, 'Luc')

@@ -71,8 +71,15 @@ function choose(id: number | undefined) {
     card?.scrollIntoView({ block: 'nearest' })
   })
 }
+/** Ce qui vient d'être tranché quitte la liste tout de suite, même si la relecture tarde ou échoue. */
+function leave(decided: readonly number[]) {
+  if (!list.value || decided.length === 0) return
+  const sessions = list.value.sessions.map((one) => ({ ...one, proposals: one.proposals.filter(({ id }) => !decided.includes(id)) }))
+  list.value = { ...list.value, sessions: sessions.filter(({ proposals }) => proposals.length > 0) }
+}
 /** Une fenêtre qui se ferme rend le clavier à la proposition choisie. Après une décision, la suivante prend sa place : on enchaîne sans la souris. */
-async function follow(rank: number) {
+async function follow(rank: number, decided: readonly number[] = []) {
+  leave(decided)
   await read()
   choose(all.value[Math.min(rank, all.value.length - 1)]?.id)
 }
@@ -94,8 +101,9 @@ async function validate(one: ProposalView) {
   const rank = rankOf(one)
   busy.value = one.id
   try {
-    await accept([...one.needs, one])
-    await follow(Math.max(0, rank - one.needs.length))
+    const decided = [...one.needs, one]
+    await accept(decided)
+    await follow(Math.max(0, rank - one.needs.length), decided.map(({ id }) => id))
   } catch (cause) {
     fail(cause)
     await read()
@@ -130,7 +138,9 @@ async function validateAll(session: ProposalSession) {
   if (isWorking.value) return
   isWorking.value = true
   try {
-    await accept(readyIn(session))
+    const decided = readyIn(session)
+    await accept(decided)
+    leave(decided.map(({ id }) => id))
   } catch (cause) {
     fail(cause)
   } finally {
@@ -225,11 +235,11 @@ onBeforeUnmount(() => {
 
       <template v-if="isMine">
         <ContributionEditor v-if="tree" v-model:target="rewriting" :tree="tree" @done="follow(Math.max(0, all.findIndex(({ id }) => id === current)))" @closed="choose(current)" />
-        <WithdrawModal v-model:target="refusing" :tree-id="treeId" :all="all" @done="follow(refusedRank)" @closed="choose(current)" />
+        <WithdrawModal v-model:target="refusing" :tree-id="treeId" :all="all" @done="follow(refusedRank, $event)" @closed="choose(current)" />
       </template>
       <template v-else>
-        <ProposalEditor v-if="tree" v-model:target="correcting" :tree="tree" @done="follow(Math.max(0, all.findIndex(({ id }) => id === current)))" @closed="choose(current)" />
-        <RefusalModal v-model:target="refusing" :tree-id="treeId" @done="follow(refusedRank)" @failed="read" @closed="choose(current)" />
+        <ProposalEditor v-if="tree" v-model:target="correcting" :tree="tree" @done="follow(Math.max(0, all.findIndex(({ id }) => id === current)), $event)" @closed="choose(current)" />
+        <RefusalModal v-model:target="refusing" :tree-id="treeId" @done="follow(refusedRank, $event)" @failed="read" @closed="choose(current)" />
         <UModal :open="validating !== undefined" :title="`Valider ${validating ? readyIn(validating).length : 0} propositions ?`" :description="validating && headingOf(validating)" @update:open="!$event && (validating = undefined)" @after:leave="choose(current)">
           <template #body><p class="text-default">Elles entrent toutes dans l’arbre, ou aucune si deux se contredisent. Celles qui sont périmées ou bloquées restent en attente.</p></template>
           <template #footer>

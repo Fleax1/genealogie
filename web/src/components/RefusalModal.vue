@@ -8,7 +8,7 @@ import { messageOf, plural, useTrees } from '../trees.ts'
 /** Refuse une proposition, avec un motif facultatif que Claude ou le proche relira. */
 const props = defineProps<{ treeId: number }>()
 const target = defineModel<ProposalView | undefined>('target', { required: true })
-const emit = defineEmits<{ done: []; failed: []; closed: [] }>()
+const emit = defineEmits<{ done: [decided: number[]]; failed: []; closed: [] }>()
 const { put } = useTrees()
 const toast = useToast()
 
@@ -22,10 +22,11 @@ async function refuse() {
   if (isWorking.value || !target.value) return
   isWorking.value = true
   try {
-    put(await api.refuseProposals(props.treeId, [target.value.id], reason.value))
+    const { id } = target.value
+    put(await api.refuseProposals(props.treeId, [id], reason.value))
     target.value = undefined
     toast.add({ title: 'Proposition refusée', icon: 'i-lucide-x' })
-    emit('done')
+    emit('done', [id])
   } catch (cause) {
     toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
     emit('failed')

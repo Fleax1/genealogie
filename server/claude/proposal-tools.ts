@@ -135,8 +135,8 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
     if (!proposal) throw new ToolError('Cette proposition n’est pas valide. Vérifie ses valeurs.')
     // Ajoutée après la lecture : seul le serveur nomme un fichier.
     if (proposal.content.kind === 'act' && images.length > 0) proposal.content.images = images
-    const { id, title, needs } = saveProposal(db, scope, session, proposal, replaces)
-    return { proposalId: id, title, state: 'pending', ...(needs.length > 0 && { needs }), ...(!source && content.kind !== 'act' && { isHypothesis: true }) }
+    const { id, title, needs, isKnown } = saveProposal(db, scope, session, proposal, replaces)
+    return { proposalId: id, title, state: 'pending', ...(isKnown && { alreadyPending: true }), ...(needs.length > 0 && { needs }), ...(!source && content.kind !== 'act' && { isHypothesis: true }) }
   }
 
   server.registerTool('start_session', {

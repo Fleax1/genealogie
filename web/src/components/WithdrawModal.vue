@@ -7,7 +7,7 @@ import { plural } from '../trees.ts'
 /** Un proche retire une de ses propositions, avec celles qui s'appuient dessus. */
 const props = defineProps<{ treeId: number; /** Toutes ses propositions en attente. */ all: readonly ProposalView[] }>()
 const target = defineModel<ProposalView | undefined>('target', { required: true })
-const emit = defineEmits<{ done: []; closed: [] }>()
+const emit = defineEmits<{ done: [withdrawn: number[]]; closed: [] }>()
 const { withdraw } = useEditing(() => props.treeId)
 const isWorking = ref(false)
 const lineage = computed(() => (target.value ? lineageOf(props.all, target.value.id) : []))
@@ -15,10 +15,11 @@ const lineage = computed(() => (target.value ? lineageOf(props.all, target.value
 async function confirm() {
   if (isWorking.value || !target.value) return
   isWorking.value = true
-  await withdraw(lineage.value.map(({ id }) => id))
+  const ids = lineage.value.map(({ id }) => id)
+  const isDone = await withdraw(ids)
   isWorking.value = false
   target.value = undefined
-  emit('done')
+  emit('done', isDone ? ids : [])
 }
 </script>
 

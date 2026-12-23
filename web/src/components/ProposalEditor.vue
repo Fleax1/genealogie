@@ -10,7 +10,7 @@ import QualitySelect from './QualitySelect.vue'
 /** Corrige une proposition, puis la valide. Qui elle concerne et sa source ne se changent pas : on la refuse alors. */
 const props = defineProps<{ tree: LoadedTree }>()
 const target = defineModel<ProposalView | undefined>('target', { required: true })
-const emit = defineEmits<{ done: []; closed: [] }>()
+const emit = defineEmits<{ done: [decided: number[]]; closed: [] }>()
 const { accept } = useEditing(() => props.tree.treeId)
 
 /** Copie : le contenu reste affiché pendant que la fenêtre se ferme. */
@@ -31,9 +31,10 @@ async function send() {
   error.value = ''
   isSaving.value = true
   try {
-    await accept([...shown.value.needs, shown.value], draft.value)
+    const decided = [...shown.value.needs, shown.value]
+    await accept(decided, draft.value)
     target.value = undefined
-    emit('done')
+    emit('done', decided.map(({ id }) => id))
   } catch (cause) {
     error.value = messageOf(cause)
   } finally {

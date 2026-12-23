@@ -1,6 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
 import { expect, type Page } from '@playwright/test'
-import type { NewClaudeLink } from '../core/claude-link.ts'
+import type { ClaudeLink, NewClaudeLink } from '../core/claude-link.ts'
 import type { TreeSummary } from '../core/trees.ts'
 import { file, person, witnesses } from '../tests/support/family.ts'
 import { buildZip } from '../tests/support/zip.ts'
@@ -27,6 +27,13 @@ export async function prepare(page: Page) {
   const treeId = trees.find((one) => one.name === name)!.id
   const { token } = (await (await page.request.post('/api/claude', { data: { name: 'Portable', trees: [{ treeId }] } })).json()) as NewClaudeLink
   const client = new Client({ name: 'essai', version: '1' })
+  // Tous les essais partagent la même application, et ses connexions sont comptées : chacun coupe la sienne en partant.
+  const linkId = ((await (await page.request.get('/api/claude')).json()) as ClaudeLink[]).find(({ trees: open }) => open.some((one) => one.treeId === treeId))!.id
+  const close = client.close.bind(client)
+  client.close = async () => {
+    await close()
+    await page.request.delete(`/api/claude/${encodeURIComponent(linkId)}`)
+  }
   await client.connect(new StreamableHTTPClientTransport(new URL('/api/mcp', page.url()), { requestInit: { headers: { authorization: `Bearer ${token}` } } }))
   const ask = async (tool: string, input: Record<string, unknown> = {}) => {
     const { content: answer, isError } = await client.callTool({ name: tool, arguments: { treeId, ...input } })

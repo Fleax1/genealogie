@@ -80,6 +80,35 @@ test('lire, corriger, valider et refuser ce que Claude propose', async ({ page }
   await client.close()
 })
 
+test('une proposition tranchée quitte la liste, même si la relecture tarde', async ({ page }) => {
+  const { client, ask, idOf, sessionId, treeId, pierre } = await prepare(page)
+  const person = { personId: await idOf('luc') }
+  const propose = (text: string) => ask('propose_note', { sessionId, reason: 'Lu dans un registre fictif.', person, text })
+  for (const text of ['Une.', 'Deux.', 'Trois.', 'Quatre.']) await propose(text)
+  await ask('propose_event', { sessionId, reason: 'Lu.', person: { personId: pierre }, event: 'DEAT', date: '1840' })
+  await page.goto(`/arbres/${treeId}/propositions`)
+  const articles = page.getByRole('article')
+  await expect(articles).toHaveCount(5)
+  const accept = page.waitForRequest('**/proposals/accept')
+  await page.route('**/proposals?view=pending', (route) => route.abort())
+
+  await articles.first().getByRole('button', { name: 'Valider' }).click()
+  await expect(articles).toHaveCount(4)
+  await articles.first().getByRole('button', { name: 'Refuser' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Refuser' }).click()
+  await expect(articles).toHaveCount(3)
+  await articles.last().getByRole('button', { name: 'Corriger' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Valider' }).click()
+  await expect(articles).toHaveCount(2)
+  // La même demande envoyée une deuxième fois est refusée.
+  const again = await accept
+  expect((await page.request.post(again.url(), { data: again.postDataJSON() })).status()).toBe(409)
+  await page.unroute('**/proposals?view=pending')
+  await page.reload()
+  await expect(articles).toHaveCount(2)
+  await client.close()
+})
+
 test('lire l’acte que Claude joint avant de le valider', async ({ page }) => {
   const { client, ask, sessionId, treeId, pierre } = await prepare(page)
   const base = { sessionId, reason: 'L’acte nomme le père de Pierre.' }

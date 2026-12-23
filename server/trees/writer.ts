@@ -861,6 +861,8 @@ interface SavedProposal {
   title: string
   /** Propositions en attente à valider avant elle. */
   needs: number[]
+  /** La même attendait déjà : aucune n'a été ajoutée. */
+  isKnown?: true
 }
 function queueProposal(tx: Writer, scope: TreeScope, sessionId: number, proposal: Proposal, replaces: number | undefined, words: QueueWords): SavedProposal {
   const { treeId } = scope
@@ -879,6 +881,15 @@ function queueProposal(tx: Writer, scope: TreeScope, sessionId: number, proposal
   const { prepared, print, error, needs } = book.evaluate(proposal)
   if (!prepared || print === undefined) throw error!
   if (needs.length > MAX_NEEDS) throw new EditError(`Trop de propositions s’enchaînent : ${MAX_NEEDS} au plus. ${words.decide}`)
+
+  // Claude redemande parfois la même chose : il retrouve sa proposition, au lieu d'en ajouter une deuxième.
+  const twin = before ? undefined : book.twinsOf(proposal).find((one) => one.print === print && findSession(tx, scope, one.sessionId))
+  if (twin) {
+    const [{ content }, images] = [twin.content, imagesOf(proposal.content)]
+    // Elle attendait sans image : celle-ci la complète.
+    if (content.kind === 'act' && imagesOf(content).length === 0 && images.length > 0) tx.update(proposals).set({ content: { ...twin.content, content: { ...content, images: [...images] } } }).where(and(eq(proposals.treeId, treeId), eq(proposals.id, twin.id))).run()
+    return { id: twin.id, title: twin.title, needs, isKnown: true }
+  }
 
   // Une source réécrite garde les images déjà jointes, sauf si d'autres les remplacent.
   const joined = before ? imagesOf(before.content.content) : []
@@ -972,6 +983,9 @@ export function acceptProposals(db: AppDatabase, scope: TreeScope, list: readonl
         // Relu à chaque fois : la précédente a changé l'arbre.
         const book = openProposals(tx, scope)
         const one = book.find(id)!
+        // Une autre de la liste demandait la même chose : elle vient d'entrer avec elle.
+        if (one.state !== 'pending') continue
+        const twins = book.twinsOf(one.content).filter((twin) => twin.id !== id && imagesOf(twin.content.content).every((name) => imagesOf(one.content.content).includes(name)))
         const content = id !== correctedId ? one.content : correctProposal(one.content, correction)
         if (!content) throw new EditError('Cette correction n’est pas valide.')
         const found = book.evaluate(content)
@@ -989,6 +1003,11 @@ export function acceptProposals(db: AppDatabase, scope: TreeScope, list: readonl
             isCorrected: one.isCorrected || JSON.stringify(content) !== JSON.stringify(one.content), decidedAt: Date.now(), decidedBy: userId,
           })
           .where(and(eq(proposals.treeId, treeId), eq(proposals.id, id))).run()
+        // La même chose proposée deux fois n'entre qu'une fois. Ce qui s'appuie sur l'autre retrouve la fiche ajoutée.
+        if (twins.length > 0) {
+          tx.update(proposals).set({ state: 'accepted', refusal: '', changeId, madeId, decidedAt: Date.now(), decidedBy: userId })
+            .where(and(eq(proposals.treeId, treeId), inArray(proposals.id, twins.map((twin) => twin.id)))).run()
+        }
         outcome = { state: 'done', changeId, personId: content.content.kind === 'person' ? madeId : null }
       }
       return outcome

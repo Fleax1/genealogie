@@ -98,6 +98,12 @@ it('montre l’acte avant la validation, puis l’ajoute à l’arbre avec sa so
   expect((await views())[0]!.files).toEqual(files)
 })
 
+it('redemander la même source avec son image complète celle qui attend', async () => {
+  const { value: { proposalId } } = await source()
+  for (const url of ['https://archives.test/1.jpg', 'https://archives.test/1.jpg']) expect((await source({ imageUrls: [url] })).value).toMatchObject({ proposalId, alreadyPending: true })
+  expect((await views()).map(({ files }) => files.length)).toEqual([1])
+})
+
 it('fait la proposition sans image, et dit pourquoi elle manque', async () => {
   const { value } = await source({ imageUrls: ['https://archives.test/visionneuse', 'https://archives.test/1.jpg', 'https://archives.test/ferme', 'https://archives.test/3.tif'], link: 'https://archives.test/visionneuse' })
   expect(value).toMatchObject({

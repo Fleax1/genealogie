@@ -604,6 +604,15 @@ Demandée par le propriétaire le 23 décembre 2026 : Claude joint l'acte, le pr
 - Valide : l'acte entre dans l'arbre avec son image.
 - Sur une proposition sans image, essaie « Ajouter l'image ».
 
+### Suite : une proposition tranchée quitte la liste
+
+Signalé par le propriétaire le 23 décembre 2026. Deux causes reproduites :
+
+- la proposition ne partait qu'après une relecture de la liste : si celle-ci tardait ou échouait, elle restait affichée, déjà validée. Elle part maintenant dès la réponse du serveur, sur la page et dans la fenêtre de l'arbre ;
+- Claude pouvait proposer deux fois exactement la même chose, et le double prenait la place de la première. Il retrouve maintenant sa proposition en attente. Des doubles déjà en attente se valident ensemble, et une seule fiche entre dans l'arbre.
+
+Une même proposition ne pouvait déjà pas entrer deux fois : le serveur refuse la seconde validation, et un test le vérifie. Deux enfants sans prénom restent deux propositions.
+
 ## Lot 21. Brouillons dans l'arbre
 
 **Contenu**

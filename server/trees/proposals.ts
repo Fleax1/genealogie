@@ -137,7 +137,18 @@ export function openProposals(tx: Reader, scope: TreeScope) {
   const isStale = ({ print }: Pick<StoredProposal, 'print'>, found: Evaluation) => found.error instanceof StaleError || (found.print !== undefined && found.print !== print)
   /** Contenu montré et état de l'arbre. Une validation la redonne : elle porte ainsi sur ce que l'utilisateur a lu. */
   const revisionOf = ({ content }: Pick<StoredProposal, 'content'>, { print, error }: Evaluation) => hash(JSON.stringify([content, print ?? error?.message]))
-  return { find, isPending, titleOf, resolver, evaluate, isStale, revisionOf }
+  /** Ce qu'elle demande, sans son motif ni ses fichiers. Une personne déjà ajoutée est citée de la même façon, qu'elle vienne de l'arbre ou d'une proposition. */
+  const askOf = ({ content, source, page, quality }: Proposal) => JSON.stringify([{ ...content, images: undefined }, source, page, quality], (_, value: unknown) => {
+    const cited = typeof value === 'object' && value !== null && 'proposal' in value ? find(value.proposal as number) : undefined
+    return cited?.state === 'accepted' && cited.madeId !== null ? { id: cited.madeId } : value
+  })
+  /** Propositions en attente qui demandent exactement la même chose. Deux enfants sans prénom ne sont pas forcément le même. */
+  const twinsOf = (proposal: Proposal): StoredProposal[] => {
+    if (proposal.content.kind === 'person' && proposal.content.person.given.trim() === '') return []
+    const ask = askOf(proposal)
+    return tx.select().from(proposals).where(and(eq(proposals.treeId, treeId), eq(proposals.state, 'pending'))).orderBy(asc(proposals.id)).all().filter(({ content }) => askOf(content) === ask)
+  }
+  return { find, isPending, titleOf, resolver, evaluate, isStale, revisionOf, twinsOf }
 }
 
 function sourceOf(tx: Reader, scope: TreeScope, book: ReturnType<typeof openProposals>, { content: { source, content }, madeId }: StoredProposal): ProposalSource | null {
