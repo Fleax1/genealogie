@@ -68,6 +68,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 41. Nouveau design : accueil d'un arbre et personnes | Fait le 23 décembre 2026, à vérifier |
 | 42. Nouveau design : autres écrans et ordinateur | Fait le 23 décembre 2026, à vérifier |
 | 43. Plus de contexte pour Claude | Fait le 23 décembre 2026, à vérifier avec le vrai Claude |
+| 45. « Ce jour-là » sur l'accueil d'un arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
 
 ## Règles Git
 
@@ -1273,6 +1274,29 @@ Demandé par le propriétaire le 23 décembre 2026.
 - Dans une nouvelle conversation, demande à Claude « quelles incohérences et quels doublons vois-tu dans mon arbre ? » : il doit donner les mêmes que les pages.
 - Demande-lui « quels témoins reviennent autour de » suivi du nom d'un ancêtre bloqué.
 - S'il dit ne pas avoir ces outils, déconnecte puis reconnecte l'appli dans les réglages de claude.ai.
+
+## Lot 45. « Ce jour-là »
+
+Demandé par le propriétaire le 23 décembre 2026.
+
+**Contenu**
+- L'accueil d'un arbre montre la naissance, le mariage ou le décès d'un ancêtre à la date du jour, avec l'année et le nombre d'années écoulées. Toucher la ligne ouvre sa fiche.
+- La règle est dans `core/on-this-day.ts`. Aucune donnée de plus n'est demandée au serveur.
+
+**Critères de fin**
+- Seule une date sûre au jour près compte. Une date républicaine compte pour son jour grégorien.
+- Un invité ne voit rien d'une personne vivante masquée : la règle lit l'arbre déjà masqué par le serveur.
+- L'appli laissée ouverte change de jour en revenant à l'écran.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Seulement les ancêtres directs de la racine, vivants compris, sans la racine ni les oncles et cousins.
+- Un jour sans événement, rien ne s'affiche : l'accueil reste court. Au-delà de trois événements, un bouton montre les autres.
+- Sans date de naissance ou de décès, un baptême ou une inhumation est montré sous son vrai nom.
+- Un 29 février est montré le 28, les années qui n'en ont pas.
+
+**À vérifier par toi**
+- Ouvre un arbre le jour anniversaire d'un ancêtre : « Ce jour-là » est sous l'individu racine.
+- Le lendemain, la ligne a disparu ou changé.
 
 ## Choix techniques
 

@@ -80,6 +80,7 @@ declare module 'vue' {
     NextActs: typeof import('./src/components/NextActs.vue')['default']
     NotesFields: typeof import('./src/components/NotesFields.vue')['default']
     NoteText: typeof import('./src/components/NoteText.vue')['default']
+    OnThisDay: typeof import('./src/components/OnThisDay.vue')['default']
     OtherTree: typeof import('./src/components/OtherTree.vue')['default']
     OtherTreePicker: typeof import('./src/components/OtherTreePicker.vue')['default']
     PanZoom: typeof import('./src/components/PanZoom.vue')['default']

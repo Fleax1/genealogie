@@ -15,6 +15,7 @@ import ImportReport from '../components/ImportReport.vue'
 import JobProgress from '../components/JobProgress.vue'
 import MissingTree from '../components/MissingTree.vue'
 import NextActs from '../components/NextActs.vue'
+import OnThisDay from '../components/OnThisDay.vue'
 import PersonCard from '../components/PersonCard.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import StartTree from '../components/StartTree.vue'
@@ -203,6 +204,8 @@ async function removeTree() {
             </p>
             <PersonPicker v-if="mayEdit && (!tree.root || isPickingRoot)" :key="tree.import.importedAt" class="mt-4" :tree-id="treeId" @choose="chooseRoot" />
           </section>
+
+          <OnThisDay v-if="treeData && ancestors" :tree="treeData" :ancestors="ancestors" />
 
           <section v-if="tree.root" aria-labelledby="explore-title" class="max-md:hidden">
             <h2 id="explore-title" class="mb-2.5 text-lg font-bold tracking-tight text-highlighted">Explorer</h2>
