@@ -10,18 +10,17 @@ const isOpen = ref(false)
 const shown = computed(() => props.groups.filter(({ actions }) => actions.length > 0))
 const items = computed(() => shown.value.map((group) => [
   { type: 'label' as const, label: group.title },
-  ...group.actions.map(({ label, icon, to, onSelect, isDanger }) => ({ label, icon, ...(to && { to }), ...(onSelect && { onSelect }), ...(isDanger && { color: 'error' as const }) })),
+  ...group.actions.map((action) => ({ label: action.label, icon: action.icon, ...(action.to && { to: action.to }), ...(action.isDanger && { color: 'error' as const }), ...(action.onSelect && { onSelect: () => choose(action) }) })),
 ]))
 
-/** L'action attend que le panneau soit fermé : la fenêtre qu'elle ouvre reprend ainsi la main. */
+/** L'action attend que le panneau ou le menu soit fermé : sinon, en se fermant, il peut emporter la fenêtre qu'elle ouvre. */
 let chosen: MenuAction | undefined
 function choose(action: MenuAction) {
   if (action.isImmediate) action.onSelect?.()
   else chosen = action
   isOpen.value = false
 }
-function onMoved(isNowOpen: boolean) {
-  if (isNowOpen) return
+function onClosed() {
   const action = chosen
   chosen = undefined
   action?.onSelect?.()
@@ -30,7 +29,7 @@ const ROW = 'flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left f
 </script>
 
 <template>
-  <UDrawer v-if="isPhone" v-model:open="isOpen" :title="title" description="Choisis une action" :ui="{ header: 'sr-only', container: 'pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]' }" @animation-end="onMoved">
+  <UDrawer v-if="isPhone" v-model:open="isOpen" :title="title" description="Choisis une action" :ui="{ header: 'sr-only', container: 'pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]' }" @animation-end="!$event && onClosed()">
     <slot />
     <template #body>
       <p class="px-3 text-lg font-semibold text-highlighted" aria-hidden="true">{{ title }}</p>
@@ -49,5 +48,5 @@ const ROW = 'flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left f
       </section>
     </template>
   </UDrawer>
-  <UDropdownMenu v-else :items="items" :content="{ align: 'end' }" :ui="{ content: 'min-w-64' }"><slot /></UDropdownMenu>
+  <UDropdownMenu v-else :items="items" :content="{ align: 'end', onCloseAutoFocus: onClosed }" :ui="{ content: 'min-w-64' }"><slot /></UDropdownMenu>
 </template>
