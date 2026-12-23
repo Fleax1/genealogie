@@ -48,6 +48,11 @@ export default defineConfig({
       autoImport: false,
       ui: {
         colors: { primary: 'teal', neutral: 'zinc' },
+        // Sur téléphone, un bouton ou un champ se touche du pouce sans viser.
+        button: { slots: { base: 'max-md:min-h-10 max-md:min-w-10 max-md:justify-center' }, compoundVariants: [{ variant: 'link', class: 'max-md:min-h-0 max-md:min-w-0' }] },
+        input: { slots: { base: 'max-md:min-h-11' } },
+        select: { slots: { base: 'max-md:min-h-11' } },
+        radioGroup: { variants: { variant: { card: { item: 'bg-default' } } } },
         // Le bas d'un panneau reste au-dessus de la barre de l'iPhone.
         slideover: { slots: { content: 'pb-[env(safe-area-inset-bottom)]' } },
       },

@@ -46,7 +46,7 @@ function choose({ id }: { id: number }) {
 <template>
   <div class="space-y-4">
     <URadioGroup :model-value="isBranch ? 'branch' : 'all'" legend="Ce que cette personne voit" :items="extents" variant="card" @update:model-value="setExtent" />
-    <div v-if="isBranch" class="space-y-4 rounded-xl p-4 ring ring-default" data-testid="branch">
+    <div v-if="isBranch" class="space-y-4 rounded-xl bg-default p-4 ring ring-default" data-testid="branch">
       <div v-if="person" class="flex flex-wrap items-center justify-between gap-3">
         <p class="min-w-0">
           <span class="font-medium break-words text-highlighted">{{ displayName(person) }}</span> <span class="text-sm text-muted tabular-nums">{{ person.life }}</span>

@@ -68,38 +68,41 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
     <SignInPage v-else-if="mustSignIn" />
     <div v-else-if="isLoaded" class="flex flex-col" :class="[route.meta.isCanvas ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh', hasBar ? 'md:pb-[env(safe-area-inset-bottom)]' : 'pb-[env(safe-area-inset-bottom)]']">
       <header class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
-        <UContainer class="flex h-16 items-center gap-4 max-md:h-14 max-md:gap-2">
-          <RouterLink :to="{ name: 'home' }" class="flex shrink-0 items-center gap-3 rounded-md">
-            <img src="/favicon.svg" alt="" class="size-7">
-            <span class="font-semibold tracking-tight text-highlighted max-sm:sr-only">{{ APP_NAME }}</span>
-          </RouterLink>
-          <TreeSwitcher v-if="trees.length > 0" :active="active" @create="isCreating = true" />
-          <div class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+        <!-- Une seule rangée sur grand écran. Entre les deux, les onglets passent dessous. -->
+        <div class="mx-auto flex max-w-(--ui-container) flex-wrap items-center gap-x-4 px-4 max-md:h-14 max-md:flex-nowrap max-md:gap-x-2 sm:px-6 lg:px-8 xl:h-16 xl:max-w-[100rem] xl:flex-nowrap">
+          <div class="flex min-w-0 items-center gap-4 max-md:contents md:h-14">
+            <RouterLink :to="{ name: 'home' }" class="flex shrink-0 items-center gap-3 rounded-md">
+              <img src="/favicon.svg" alt="" class="size-7">
+              <span class="font-semibold tracking-tight text-highlighted" :class="menuTreeId ? 'sr-only' : 'max-sm:sr-only'">{{ APP_NAME }}</span>
+            </RouterLink>
+            <TreeSwitcher v-if="trees.length > 0" :active="active" @create="isCreating = true" />
+          </div>
+          <TreeNav v-if="menuTreeId" class="max-xl:order-last max-xl:w-full xl:mx-auto" :tree-id="menuTreeId" />
+          <div class="ml-auto flex shrink-0 items-center gap-1.5" :class="menuTreeId > 0 && 'xl:ml-0'">
             <FilterButton v-if="routeTreeId && active?.import" :tree-id="routeTreeId" />
             <UButton
               v-if="trees.some((tree) => tree.import)"
               color="neutral"
-              variant="outline"
+              variant="ghost"
+              size="xl"
               icon="i-lucide-search"
               class="shrink-0"
               aria-label="Rechercher"
+              title="Rechercher (⌘K ou Ctrl K)"
               @click="isSearching = true"
-            >
-              <span class="pr-6 text-muted max-sm:hidden">Rechercher</span>
-              <span class="flex gap-0.5 max-sm:hidden" aria-hidden="true"><UKbd value="meta" /><UKbd value="K" /></span>
-            </UButton>
+            />
             <UButton
               v-if="hasAccount"
               color="neutral"
               variant="ghost"
+              size="xl"
               icon="i-lucide-circle-user-round"
               class="shrink-0"
               aria-label="Mon compte"
               :to="{ name: 'account' }"
             />
           </div>
-        </UContainer>
-        <TreeNav v-if="menuTreeId" :tree-id="menuTreeId" />
+        </div>
         <FilterBanner v-if="routeTreeId && active?.import" :tree-id="routeTreeId" />
       </header>
       <RouterView :key="String(route.params.treeId ?? '')" @create="isCreating = true" />

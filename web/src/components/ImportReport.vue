@@ -62,7 +62,7 @@ const size = computed(() => `${(props.report.fileSize / 1e6).toLocaleString('fr-
 
     <UAlert v-for="warning in report.warnings" :key="warning" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :description="warning" />
 
-    <ul v-if="problems.length > 0" class="divide-y divide-default rounded-lg ring ring-default">
+    <ul v-if="problems.length > 0" class="divide-y divide-default rounded-lg bg-default ring ring-default">
       <li v-for="check in problems" :key="check.label" class="px-4 py-3">
         <div class="flex items-baseline justify-between gap-4">
           <span class="font-medium text-default">{{ check.label }}</span>

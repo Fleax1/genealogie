@@ -113,7 +113,7 @@ watchEffect(() => {
       <p v-else-if="!tree" class="appear-late text-muted" role="status">{{ summary.import ? 'Chargement de l’arbre…' : 'Cet arbre est vide.' }}</p>
       <template v-else>
         <div class="relative grid grid-cols-2 gap-2">
-          <div v-for="({ slot, person }, index) in people" :key="slot" class="flex min-w-0 flex-col rounded-lg p-3 ring ring-default" :class="index === 0 ? 'pr-5' : 'pl-5'">
+          <div v-for="({ slot, person }, index) in people" :key="slot" class="flex min-w-0 flex-col rounded-lg bg-default p-3 ring ring-default" :class="index === 0 ? 'pr-5' : 'pl-5'">
             <RouterLink v-if="person" :to="{ name: 'person', params: { treeId, personId: person.id } }" class="rounded-sm leading-snug font-medium break-words text-highlighted hover:text-primary hover:underline">{{ displayName(person) }}</RouterLink>
             <span v-else class="text-muted">{{ index === 0 ? 'Première personne' : 'Seconde personne' }}</span>
             <span v-if="person?.life" class="text-sm text-muted tabular-nums">{{ person.life }}</span>

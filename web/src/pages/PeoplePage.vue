@@ -101,7 +101,7 @@ const groups = computed(() => {
 
 <template>
   <MissingTree v-if="!summary" />
-  <UContainer v-else as="main" class="flex-1 space-y-4 pt-5 pb-10 sm:py-8" :class="letters.length > 0 && 'max-lg:pr-10'">
+  <UContainer v-else as="main" class="flex-1 space-y-4 pt-5 pb-10 sm:py-8" :class="letters.length > 0 && 'max-sm:pr-10 sm:max-lg:pr-12 lg:max-xl:pr-14'">
     <div class="flex items-baseline justify-between gap-4">
       <h1 class="text-[1.625rem] leading-tight font-bold tracking-tight text-highlighted sm:text-3xl">Personnes</h1>
       <p v-if="found" class="text-sm text-muted tabular-nums" role="status">{{ plural(found.total, 'personne') }}</p>
@@ -109,7 +109,7 @@ const groups = computed(() => {
     <UAlert v-if="error && !tree" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: reload }]" />
     <template v-else-if="found">
       <div class="flex flex-col gap-3 lg:flex-row lg:items-center">
-        <UInput v-model="query" icon="i-lucide-search" size="xl" variant="soft" class="w-full lg:w-96" placeholder="Prénom ou nom" aria-label="Filtrer la liste" autocomplete="off">
+        <UInput v-model="query" icon="i-lucide-search" size="xl" variant="soft" class="w-full lg:w-96" :ui="{ base: 'md:bg-default md:ring md:ring-accented' }" placeholder="Prénom ou nom" aria-label="Filtrer la liste" autocomplete="off">
           <template v-if="query" #trailing><UButton color="neutral" variant="link" icon="i-lucide-x" aria-label="Effacer le filtre" @click="query = ''" /></template>
         </UInput>
         <ul v-if="branchNames.length > 1" class="-mx-4 flex gap-2 overflow-x-auto px-4 py-0.5 lg:mx-0 lg:px-0" aria-label="Noms des quatre branches">
@@ -122,7 +122,7 @@ const groups = computed(() => {
       <UButton v-if="previousCount > 0" block color="neutral" variant="subtle" size="lg" icon="i-lucide-arrow-up" @click="showPrevious">Afficher les précédentes ({{ formatNumber(previousCount) }})</UButton>
       <section v-for="(group, position) in groups" :key="position" :aria-label="group.letter ? (group.letter === '#' ? 'Sans nom de famille' : `Lettre ${group.letter}`) : undefined">
         <h2 v-if="group.letter" class="mb-1 text-sm font-semibold text-muted">{{ group.letter === '#' ? 'Sans nom de famille' : group.letter }}</h2>
-        <ul class="-mx-2 grid gap-x-4 gap-y-0.5 sm:grid-cols-2 lg:grid-cols-3">
+        <ul class="page-card is-list grid gap-x-4 gap-y-0.5 max-md:-mx-2 sm:grid-cols-2 lg:grid-cols-3">
           <li v-for="person in group.people" :key="person.id"><PersonCard :tree-id="treeId" :person="person" :sosa="formatSosa(sosaOf(person.id))" :place="placeOf(person.id)" has-bold-surname /></li>
         </ul>
       </section>

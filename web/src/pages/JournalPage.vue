@@ -60,7 +60,7 @@ const edit = ({ id, ...reading }: Reading) => (target.value = { id, reading })
     <UAlert v-if="error || (treeError && !tree)" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error || treeError" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: () => void (error ? retry() : reload()) }]" />
     <p v-else-if="!summary.import" class="text-muted">Cet arbre est vide.</p>
     <p v-else-if="!tree || !journal" class="appear-late py-8 text-center text-muted" role="status">Chargement du journal…</p>
-    <div v-else-if="readings.length === 0" class="rounded-xl p-8 text-center ring ring-default">
+    <div v-else-if="readings.length === 0" class="rounded-xl bg-default p-8 text-center ring ring-default">
       <h2 class="text-lg font-semibold text-highlighted">Ton journal est vide</h2>
       <p class="mx-auto mt-1 max-w-prose text-muted">Après avoir lu un registre, note-le ici, ou touche le carnet à côté d’un acte à trouver : la commune, les années et la personne sont déjà remplies.</p>
     </div>
@@ -74,7 +74,7 @@ const edit = ({ id, ...reading }: Reading) => (target.value = { id, reading })
         <UInput v-model="query" class="w-full sm:ml-auto sm:w-72" icon="i-lucide-search" aria-label="Chercher dans le journal" placeholder="Commune, cote ou personne" autocomplete="off" />
       </div>
       <p v-if="found.length === 0" class="text-muted">Aucune lecture ne correspond à ces filtres.</p>
-      <ul v-else class="divide-y divide-default rounded-xl p-5 ring ring-default" aria-label="Journal de recherche">
+      <ul v-else class="divide-y divide-default rounded-xl bg-default p-5 ring ring-default" aria-label="Journal de recherche">
         <ReadingItem v-for="reading in found.slice(0, limit)" :key="reading.id" :tree="tree" :reading="reading" @edit="edit(reading)" @remove="remove(reading)" />
       </ul>
       <div v-if="found.length > limit" class="text-center"><UButton color="neutral" variant="subtle" @click="limit += PAGE">Afficher la suite</UButton></div>

@@ -37,7 +37,7 @@ const forget = () => Object.assign(proof.value, { source: null, page: '', qualit
       <UTextarea v-model="proof.reason" size="lg" class="w-full" :rows="2" autoresize :maxrows="10" :maxlength="REASON_MAX" placeholder="Un souvenir de famille, une photo, un livret de famille…" />
     </UFormField>
     <template v-if="!isSource">
-      <div v-if="proof.source" class="space-y-3 rounded-lg p-4 ring ring-default">
+      <div v-if="proof.source" class="space-y-3 rounded-lg bg-default p-4 ring ring-default">
         <div class="flex items-start justify-between gap-2">
           <p class="min-w-0 font-medium break-words text-highlighted">{{ title }}</p>
           <UButton color="neutral" variant="ghost" size="sm" icon="i-lucide-x" aria-label="Ne plus citer cet acte" title="Ne plus citer" @click="forget" />

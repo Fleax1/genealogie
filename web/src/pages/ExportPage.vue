@@ -131,7 +131,7 @@ const warnings = computed(() => {
 
       <div class="space-y-4">
         <URadioGroup v-model="kind" legend="Qui ?" :items="kinds" variant="card" size="lg" :ui="{ legend: 'text-lg font-semibold text-highlighted mb-2' }" />
-        <div v-if="kind !== 'all'" class="space-y-4 rounded-xl p-4 ring ring-default" data-testid="branch">
+        <div v-if="kind !== 'all'" class="space-y-4 rounded-xl bg-default p-4 ring ring-default" data-testid="branch">
           <div v-if="person" class="flex flex-wrap items-center justify-between gap-3">
             <p class="min-w-0">
               <span class="font-medium text-highlighted">{{ displayName(person) }}</span> <span class="text-sm text-muted tabular-nums">{{ person.life }}</span>
@@ -150,7 +150,7 @@ const warnings = computed(() => {
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
       <UAlert v-if="job?.state === 'failed'" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="job.message" />
 
-      <section v-if="result && job" class="space-y-5 rounded-xl p-5 ring ring-default" aria-live="polite" data-testid="result">
+      <section v-if="result && job" class="space-y-5 rounded-xl bg-default p-5 ring ring-default" aria-live="polite" data-testid="result">
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div class="min-w-0 flex-1 basis-60">
             <h2 class="font-semibold break-words text-highlighted">{{ result.fileName }}</h2>

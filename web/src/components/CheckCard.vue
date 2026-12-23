@@ -38,7 +38,7 @@ const linkOf = ({ personIds }: CheckFact) => ({ name: 'person', params: { treeId
     </div>
 
     <p v-if="issue.text" class="max-w-prose text-default">{{ issue.text }}</p>
-    <ul class="divide-y divide-default rounded-xl ring ring-default" aria-label="Ce qui se contredit">
+    <ul class="divide-y divide-default rounded-xl bg-default ring ring-default" aria-label="Ce qui se contredit">
       <li v-for="(fact, rank) in facts" :key="rank" class="flex items-center gap-3 px-4 py-3">
         <div class="grid min-w-0 flex-1 gap-x-5 sm:grid-cols-[11rem_1fr]">
           <p v-if="fact.date" class="font-semibold text-highlighted tabular-nums">{{ fact.date }}</p>

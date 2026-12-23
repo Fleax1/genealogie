@@ -18,7 +18,7 @@ const own = computed(() => links.value?.same.flatMap(({ personId, other }) => {
   <section v-if="own.length > 0" aria-label="Dans d’autres arbres">
     <h3 class="mb-3 text-lg font-semibold text-highlighted">Dans d’autres arbres</h3>
     <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-      <li v-for="{ other, tree } in own" :key="other.id" class="flex items-center gap-1 rounded-lg pr-1 ring ring-default">
+      <li v-for="{ other, tree } in own" :key="other.id" class="flex items-center gap-1 rounded-lg bg-default pr-1 ring ring-default">
         <RouterLink :to="{ name: 'person', params: { treeId: other.treeId, personId: other.id } }" class="flex min-w-0 flex-1 items-center gap-3 rounded-lg px-4 py-3 hover:bg-elevated focus-visible:outline-2 focus-visible:outline-primary">
           <TreeDot :color="tree.color" />
           <span class="min-w-0">

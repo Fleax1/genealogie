@@ -128,7 +128,7 @@ async function confirm() {
 
       <p v-if="!owns" class="text-default">Seul le propriétaire d’un arbre peut en copier des fiches.</p>
       <p v-else-if="tree && !person" class="text-default">Cette personne n’est plus dans l’arbre.</p>
-      <div v-else-if="others.length === 0" class="rounded-xl p-6 text-center ring ring-default">
+      <div v-else-if="others.length === 0" class="rounded-xl bg-default p-6 text-center ring ring-default">
         <p class="font-semibold text-highlighted">Il te faut un second arbre</p>
         <p class="mt-1 text-muted">Crée-le depuis l’accueil. Il peut rester vide : la copie le remplira.</p>
         <UButton class="mt-4" color="neutral" variant="subtle" :to="{ name: 'home' }">Voir mes arbres</UButton>
@@ -141,7 +141,7 @@ async function confirm() {
         <section v-if="other && otherTree && found.length > 0" aria-labelledby="known-title">
           <h2 id="known-title" class="text-lg font-semibold text-highlighted">Déjà dans «&nbsp;{{ other.name }}&nbsp;» ?</h2>
           <p class="text-sm text-muted">Une même personne n’est pas copiée : sa fiche là-bas reste, et les autres s’y rattachent.</p>
-          <ul class="mt-3 divide-y divide-default rounded-xl ring ring-default">
+          <ul class="mt-3 divide-y divide-default rounded-xl bg-default ring ring-default">
             <li v-for="match in found" :key="match.key" class="space-y-3 p-4" :aria-label="displayName(tree!.personOf.get(match.personId))">
               <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2">
                 <p v-for="[from, id, label] in ([[tree!, match.personId, summary], [otherTree, match.otherId, other]] as const)" :key="id" class="min-w-0">
@@ -159,7 +159,7 @@ async function confirm() {
         </section>
 
         <UAlert v-if="problem" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="problem" />
-        <section v-if="preview && other" class="space-y-4 rounded-xl p-5 ring ring-default" aria-live="polite" data-testid="preview">
+        <section v-if="preview && other" class="space-y-4 rounded-xl bg-default p-5 ring ring-default" aria-live="polite" data-testid="preview">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div class="min-w-0 flex-1 basis-60">
               <h2 class="font-semibold break-words text-highlighted">À copier dans «&nbsp;{{ other.name }}&nbsp;»</h2>

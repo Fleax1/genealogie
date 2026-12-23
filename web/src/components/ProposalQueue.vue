@@ -19,7 +19,7 @@ const emit = defineEmits<{ pick: [id: number]; all: [session: ProposalSession] }
             <p class="text-sm text-muted">{{ session.from === 'claude' ? `Séance de Claude du ${formatDate(session.createdAt)}, connexion « ${session.linkName} »` : `Depuis le ${formatDate(session.createdAt)}` }}</p>
             <NoteText v-if="session.summary" :text="session.summary" class="pt-1 text-sm" />
           </div>
-          <ul class="divide-y divide-default overflow-hidden rounded-xl ring ring-default">
+          <ul class="divide-y divide-default overflow-hidden rounded-xl bg-default ring ring-default">
             <li v-for="one in session.proposals" :key="one.id">
               <button
                 type="button" class="flex min-h-11 w-full items-start justify-between gap-3 px-3 py-2.5 text-left text-sm hover:bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"

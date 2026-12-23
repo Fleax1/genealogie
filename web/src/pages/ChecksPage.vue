@@ -151,7 +151,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           </div>
         </footer>
       </template>
-      <div v-else-if="split" class="mt-6 space-y-4 rounded-xl p-8 text-center ring ring-default">
+      <div v-else-if="split" class="mt-6 space-y-4 rounded-xl bg-default p-8 text-center ring ring-default">
         <p class="text-lg font-semibold text-highlighted">{{ isNormalView ? 'Rien n’est jugé normal' : 'Aucune incohérence' }}</p>
         <p class="mx-auto max-w-prose text-muted">{{ isNormalView ? 'Un cas que tu juges normal se range ici.' : isOn ? 'Rien ne se contredit parmi les ancêtres directs. Coupe le filtre pour voir tout l’arbre.' : 'Aucune date ne se contredit dans cet arbre. Une date qui manque se trouve dans « Lacunes ».' }}</p>
       </div>

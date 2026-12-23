@@ -45,7 +45,7 @@ watch(() => props.tabs.map(({ id }) => id).join(), () => nextTick(follow))
 </script>
 
 <template>
-  <nav ref="nav" :aria-label="label" class="sticky z-5 flex overflow-x-auto overflow-y-hidden border-b border-default bg-default" :style="{ top: `${top}px` }">
+  <nav ref="nav" :aria-label="label" class="sticky z-5 flex overflow-x-auto overflow-y-hidden border-b border-default bg-(--page-ground)" :style="{ top: `${top}px` }">
     <button
       v-for="{ id, label: name, count } in tabs" :key="id" type="button" :aria-current="current === id ? 'true' : undefined"
       class="-mb-px flex h-11 flex-auto items-center justify-center gap-1 border-b-3 px-2 text-[0.9375rem] whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary"

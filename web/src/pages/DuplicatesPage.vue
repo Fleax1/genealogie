@@ -129,7 +129,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
         </div>
       </footer>
     </template>
-    <div v-else-if="split" class="mt-6 space-y-4 rounded-xl p-8 text-center ring ring-default">
+    <div v-else-if="split" class="mt-6 space-y-4 rounded-xl bg-default p-8 text-center ring ring-default">
       <p class="text-lg font-semibold text-highlighted">{{ view === 'distinct' ? 'Aucune paire écartée' : 'Aucun doublon' }}</p>
       <p class="mx-auto max-w-prose text-muted">{{ view === 'distinct' ? 'Deux fiches que tu juges différentes se rangent ici.' : isOn ? 'Aucun ancêtre direct ne semble être là deux fois. Coupe le filtre pour voir tout l’arbre.' : 'Aucune fiche ne semble être là deux fois. Si tu en connais une, ouvre-la et choisis « Fusionner avec… ».' }}</p>
     </div>

@@ -133,7 +133,7 @@ const stateOf = ({ state, expiresAt }: Share) => {
     <template v-else>
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
 
-      <form class="space-y-6 rounded-xl p-5 ring ring-default sm:p-6" aria-labelledby="invite-title" @submit.prevent="invite">
+      <form class="space-y-6 rounded-xl bg-default p-5 ring ring-default sm:p-6" aria-labelledby="invite-title" @submit.prevent="invite">
         <h2 id="invite-title" class="text-lg font-semibold text-highlighted">Inviter quelqu’un</h2>
         <UFormField label="Adresse de son compte Google" help="C’est cette adresse exacte qui ouvre l’arbre, pas une autre.">
           <UInput v-model="email" type="email" size="lg" class="w-full sm:w-96" placeholder="prenom.nom@gmail.com" autocomplete="off" required />

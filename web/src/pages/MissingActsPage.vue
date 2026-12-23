@@ -119,7 +119,7 @@ const titleOf = (title: string) => title || (order.value === 'commune' ? 'Commun
       <p v-if="rows.length === 0" class="text-muted">{{ all.length > 0 ? 'Aucun acte ne correspond à ces filtres.' : 'Aucun acte ne manque.' }}</p>
       <section v-for="group in visible" :key="group.title" class="space-y-3" :aria-label="order === 'name' ? 'Actes manquants' : titleOf(group.title)">
         <h2 v-if="order !== 'name'" class="text-lg font-semibold break-words text-highlighted">{{ titleOf(group.title) }} <span class="text-sm font-normal text-muted tabular-nums">{{ plural(group.total, 'acte') }}</span></h2>
-        <ul class="divide-y divide-default rounded-xl p-5 ring ring-default">
+        <ul class="divide-y divide-default rounded-xl bg-default p-5 ring ring-default">
           <li v-for="{ key, personIds, act } in group.rows" :key="key" class="grid gap-x-6 gap-y-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto]">
             <div class="min-w-0">
               <p class="break-words"><PersonLink :tree="tree" :person-id="personIds[0]!" /></p>

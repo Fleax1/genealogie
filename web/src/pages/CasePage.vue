@@ -45,16 +45,17 @@ const readings = computed(() => (one.value && journal.value ? readingsOf(one.val
 const people = computed(() => one.value?.personIds.filter((id) => tree.value?.personOf.has(id)) ?? [])
 const goneCount = computed(() => (one.value?.personIds.length ?? 0) - people.value.length)
 
-async function run(change: () => Promise<void>) {
-  if (isWorking.value) return
+/** Un geste fait pendant que le précédent s'enregistre attend son tour, au lieu d'être perdu. */
+let last = Promise.resolve()
+function run(change: () => Promise<void>) {
   isWorking.value = true
-  try {
-    await change()
-  } catch (cause) {
+  const own = last.then(change).catch((cause: unknown) => {
     toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
-  } finally {
-    isWorking.value = false
-  }
+  }).finally(() => {
+    if (last === own) isWorking.value = false
+  })
+  last = own
+  return own
 }
 const change = (edit: (current: Case) => CaseInput) => run(() => save(caseId.value, edit))
 const setState = (state: CaseState) => change((current) => ({ ...current, state }))
@@ -120,7 +121,7 @@ const COLORS = { open: 'info', paused: 'warning', solved: 'success' } as const
         <ul v-else class="space-y-4" aria-label="Hypothèses">
           <HypothesisCard v-for="hypothesis in hypotheses" :key="hypothesis.id" :tree="tree" :one="one" :hypothesis="hypothesis" @edit="editHypothesis(hypothesis)" @judge="judge(hypothesis.id, $event)" @add="addClue(hypothesis.id, $event)" @edit-clue="editClue" />
         </ul>
-        <section v-if="loose.length > 0" aria-labelledby="loose-title" class="rounded-xl p-5 ring ring-default">
+        <section v-if="loose.length > 0" aria-labelledby="loose-title" class="rounded-xl bg-default p-5 ring ring-default">
           <h3 id="loose-title" class="font-semibold text-highlighted">Indices à classer</h3>
           <p class="text-sm text-muted">Modifie un indice pour dire quelle hypothèse il appuie ou contredit.</p>
           <ul class="mt-3 space-y-2" aria-label="Indices à classer"><ClueItem v-for="clue in loose" :key="clue.id" :tree-id="treeId" :clue="clue" @edit="editClue(clue)" /></ul>
@@ -132,7 +133,7 @@ const COLORS = { open: 'info', paused: 'warning', solved: 'success' } as const
           <h2 id="readings-title" class="text-xl font-semibold text-highlighted">Registres déjà vus</h2>
           <UButton color="neutral" variant="subtle" icon="i-lucide-notebook-pen" @click="noteReading">Noter un registre</UButton>
         </div>
-        <ul v-if="readings.length > 0" class="divide-y divide-default rounded-xl p-5 ring ring-default" aria-label="Registres déjà vus">
+        <ul v-if="readings.length > 0" class="divide-y divide-default rounded-xl bg-default p-5 ring ring-default" aria-label="Registres déjà vus">
           <ReadingItem v-for="reading in readings" :key="reading.id" :tree="tree" :reading="reading" @edit="editReading(reading)" @remove="removeReading(reading)" />
         </ul>
         <p v-else class="max-w-prose text-muted">Les registres de ton journal lus pour ces personnes, ou pour celles de tes hypothèses, s’affichent ici.</p>

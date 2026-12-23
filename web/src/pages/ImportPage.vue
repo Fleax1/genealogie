@@ -132,12 +132,12 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
 
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
 
-      <section v-if="uploading" class="rounded-xl p-6 ring ring-default" aria-live="polite">
+      <section v-if="uploading" class="rounded-xl bg-default p-6 ring ring-default" aria-live="polite">
         <p class="mb-4 truncate font-medium text-highlighted">{{ uploading.fileName }}</p>
         <JobProgress :job="{ fileName: uploading.fileName, state: 'running', step: 'receiving' }" :upload-ratio="uploading.ratio" />
       </section>
 
-      <section v-else-if="job?.state === 'queued' || job?.state === 'running'" class="space-y-5 rounded-xl p-6 ring ring-default" aria-live="polite">
+      <section v-else-if="job?.state === 'queued' || job?.state === 'running'" class="space-y-5 rounded-xl bg-default p-6 ring ring-default" aria-live="polite">
         <p class="truncate font-medium text-highlighted">{{ job.fileName }}</p>
         <JobProgress :job="job" />
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -147,7 +147,7 @@ const cancel = () => act(async () => put(await api.cancelImport(treeId)))
       </section>
 
       <div v-else-if="job?.state === 'confirm' && preview" class="space-y-6">
-        <section class="space-y-5 rounded-xl p-5 ring ring-default sm:p-6" aria-labelledby="compare-title">
+        <section class="space-y-5 rounded-xl bg-default p-5 ring ring-default sm:p-6" aria-labelledby="compare-title">
           <div>
             <h2 id="compare-title" class="text-lg font-semibold text-highlighted">Ce que ce fichier change</h2>
             <p class="mt-1 truncate text-sm text-muted">{{ job.fileName }}</p>

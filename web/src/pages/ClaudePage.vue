@@ -98,7 +98,7 @@ const treesOf = ({ trees: list }: ClaudeLink) =>
     <template v-else>
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
 
-      <section v-if="hasAccount" class="space-y-4 rounded-xl p-5 ring ring-default sm:p-6" aria-labelledby="online-title">
+      <section v-if="hasAccount" class="space-y-4 rounded-xl bg-default p-5 ring ring-default sm:p-6" aria-labelledby="online-title">
         <h2 id="online-title" class="text-lg font-semibold text-highlighted">Avec claude.ai, sur ordinateur ou téléphone</h2>
         <ol class="list-decimal space-y-2 pl-5 text-default">
           <li>
@@ -125,7 +125,7 @@ const treesOf = ({ trees: list }: ClaudeLink) =>
         <p class="text-sm text-muted">Elle ne sera plus affichée. Garde-la pour toi : elle permet à qui la possède de lire les arbres choisis et d’y faire des propositions.</p>
       </section>
 
-      <form v-else class="space-y-6 rounded-xl p-5 ring ring-default sm:p-6" aria-labelledby="new-title" @submit.prevent="create">
+      <form v-else class="space-y-6 rounded-xl bg-default p-5 ring ring-default sm:p-6" aria-labelledby="new-title" @submit.prevent="create">
         <h2 id="new-title" class="text-lg font-semibold text-highlighted">Avec Claude Code, dans un terminal</h2>
         <p v-if="own.length === 0" class="text-muted">Crée d’abord un arbre.</p>
         <template v-else>

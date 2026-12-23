@@ -26,7 +26,7 @@ function setWho(who: CitedPerson['who'] | undefined) {
 </script>
 
 <template>
-  <fieldset class="space-y-3 rounded-lg p-4 ring ring-default" :class="row.isParent && row.state === 'absent' && 'bg-muted/40'">
+  <fieldset class="space-y-3 rounded-lg bg-default p-4 ring ring-default" :class="row.isParent && row.state === 'absent' && 'bg-muted/40'">
     <legend class="sr-only">{{ title }}</legend>
     <div class="flex items-center justify-between gap-2">
       <p v-if="row.isParent" class="font-medium text-highlighted" aria-hidden="true">{{ title }}</p>

@@ -8,7 +8,7 @@ defineSlots<{ default(): unknown; action?(): unknown; more?(): unknown }>()
 
 <template>
   <div class="flex min-h-dvh flex-col">
-    <header class="border-b border-default">
+    <header class="border-b border-default bg-default">
       <UContainer class="flex h-16 items-center justify-between gap-3">
         <RouterLink :to="{ name: 'home' }" class="flex items-center gap-3 rounded-md">
           <img src="/favicon.svg" alt="" class="size-7">

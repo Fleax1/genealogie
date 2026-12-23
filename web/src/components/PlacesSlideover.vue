@@ -42,7 +42,7 @@ const noteOf = (located: Located | undefined) => {
       <UInput v-model="search" icon="i-lucide-search" size="lg" class="mb-4 w-full" placeholder="Chercher un lieu" aria-label="Chercher un lieu" autocomplete="off" />
       <section v-for="section in sections" :key="section.title" class="mb-6" :aria-label="section.title">
         <h3 class="mb-2 text-sm font-semibold text-highlighted">{{ section.title }} <span class="font-normal text-muted">({{ formatNumber(section.total) }})</span></h3>
-        <ul class="divide-y divide-default rounded-lg ring ring-default">
+        <ul class="divide-y divide-default rounded-lg bg-default ring ring-default">
           <li v-for="{ place, text, count, located } in section.rows" :key="place" class="flex items-start gap-2 p-3">
             <div class="min-w-0 flex-1">
               <button v-if="located" type="button" class="cursor-pointer text-left font-medium break-words text-primary hover:underline" @click="$emit('show', place)">{{ text }}</button>

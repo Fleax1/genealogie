@@ -11,7 +11,7 @@ const current = computed(() => props.images[Math.min(rank.value, props.images.le
 </script>
 
 <template>
-  <section v-if="current" aria-label="Images de l’acte" class="flex min-h-0 flex-col overflow-hidden rounded-xl ring ring-default">
+  <section v-if="current" aria-label="Images de l’acte" class="flex min-h-0 flex-col overflow-hidden rounded-xl bg-default ring ring-default">
     <div class="flex items-center gap-1 border-b border-default p-1.5">
       <template v-if="images.length > 1">
         <UButton color="neutral" variant="ghost" icon="i-lucide-chevron-left" aria-label="Image précédente" @click="rank = (rank - 1 + images.length) % images.length" />

@@ -100,7 +100,7 @@ async function note({ act, personIds, treeId }: RoadmapRow) {
     <template v-if="isReady">
       <p class="text-sm text-muted tabular-nums" role="status">{{ plural(rows.length, 'acte') }}, {{ countSites(stops) === 0 ? 'aucun site en ligne' : `${plural(countSites(stops), 'site')} en ligne` }}</p>
       <p v-if="rows.length === 0" class="text-muted">Aucun acte à chercher avec ces choix.</p>
-      <section v-for="stop in stops" :key="stop.repository.key" class="rounded-xl ring ring-default" :aria-label="stop.repository.title">
+      <section v-for="stop in stops" :key="stop.repository.key" class="rounded-xl bg-default ring ring-default" :aria-label="stop.repository.title">
         <div class="flex items-center gap-1 p-4 sm:gap-4 sm:px-5">
           <h2 class="min-w-0 flex-1">
             <button type="button" class="flex w-full cursor-pointer items-center gap-3 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-primary" :aria-expanded="isOpen(stop)" @click="toggle(stop)">

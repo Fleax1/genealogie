@@ -42,7 +42,7 @@ const pdfs = computed(() => act.value?.media.filter(isPdf).map((one) => mediaUrl
 const documents = computed(() => act.value?.media.filter((one) => !isImage(one) && !isPdf(one)) ?? [])
 /** Plusieurs lecteurs l'un sous l'autre ne suivent pas la page. */
 const readers = computed(() => pdfs.value.length + (images.value.length > 0 ? 1 : 0))
-const readerSize = computed(() => (readers.value === 1 ? 'h-[60vh] lg:sticky lg:top-32 lg:h-[calc(100dvh-10rem)]' : 'h-[60vh]'))
+const readerSize = computed(() => (readers.value === 1 ? 'h-[60vh] lg:sticky lg:top-32 lg:h-[calc(100dvh-10rem)] xl:top-22 xl:h-[calc(100dvh-7.5rem)]' : 'h-[60vh]'))
 const title = computed(() => act.value?.fields.title || 'Acte sans titre')
 const facts = computed(() => {
   if (!act.value) return []
@@ -134,7 +134,7 @@ const remove = () => run(async () => {
           <section aria-labelledby="facts-title">
             <h2 id="facts-title" class="mb-2 text-lg font-semibold text-highlighted">Ce qu’il appuie</h2>
             <p v-if="act.facts.length === 0" class="text-muted">Aucune fiche ne cite encore cet acte.</p>
-            <ul v-else class="divide-y divide-default rounded-lg ring ring-default">
+            <ul v-else class="divide-y divide-default rounded-lg bg-default ring ring-default">
               <li v-for="(fact, rank) in act.facts" :key="rank" class="px-4 py-3">
                 <p class="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span class="font-medium text-highlighted">{{ fact.label ?? 'Fiche entière' }}</span>

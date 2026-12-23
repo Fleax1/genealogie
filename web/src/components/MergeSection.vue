@@ -65,7 +65,7 @@ const isPlainConflict = (item: MergeItem) => item.kind === 'conflict' && !item.i
 </script>
 
 <template>
-  <section class="overflow-hidden rounded-xl ring ring-default" :aria-labelledby="`points-${kind}`">
+  <section class="overflow-hidden rounded-xl bg-default ring ring-default" :aria-labelledby="`points-${kind}`">
     <div class="flex flex-wrap items-end justify-between gap-3 border-b border-default p-4 sm:px-5">
       <div class="min-w-0 flex-1 basis-64">
         <h3 :id="`points-${kind}`" class="font-semibold text-highlighted">{{ texts.title }} <span class="font-normal text-muted tabular-nums">{{ formatNumber(total) }}</span></h3>

@@ -273,12 +273,12 @@ onBeforeUnmount(() => {
           <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: () => void read() }]" />
           <template v-else-if="list && list.sessions.length === 0">
             <p v-if="view === 'decided'" class="text-default">Aucune proposition tranchée pour l’instant.</p>
-            <div v-else-if="isMine" class="space-y-4 rounded-xl p-8 text-center ring ring-default">
+            <div v-else-if="isMine" class="space-y-4 rounded-xl bg-default p-8 text-center ring ring-default">
               <p class="text-lg font-semibold text-highlighted">Aucune proposition en attente</p>
               <p class="mx-auto max-w-prose text-muted">Ouvre la fiche d’une personne pour proposer un proche, un événement, une correction ou une note.</p>
               <UButton color="neutral" variant="subtle" icon="i-lucide-users-round" :to="{ name: 'people', params: { treeId } }">Voir les personnes</UButton>
             </div>
-            <div v-else class="space-y-4 rounded-xl p-8 text-center ring ring-default">
+            <div v-else class="space-y-4 rounded-xl bg-default p-8 text-center ring ring-default">
               <p class="text-lg font-semibold text-highlighted">Rien à valider</p>
               <p v-if="seen.size > 0" class="mx-auto max-w-prose text-default">C’est fini : tout est tranché. Tu retrouves tes décisions dans « Déjà tranchées ».</p>
               <p v-else class="mx-auto max-w-prose text-muted">Dans Claude Code, demande par exemple : « Cherche les parents de cette personne et propose-les dans l’arbre. »</p>
@@ -296,7 +296,7 @@ onBeforeUnmount(() => {
                   <NoteText v-if="session.summary" :text="session.summary" class="pt-1" />
                 </div>
               </div>
-              <div class="divide-y divide-default rounded-xl ring ring-default">
+              <div class="divide-y divide-default rounded-xl bg-default ring ring-default">
                 <ProposalCard
                   v-for="one in session.proposals" :key="one.id" :ref="(card) => keep(one.id, card)" :tree="tree" :view="one" :is-busy="busy === one.id" :is-mine="isMine"
                   @focusin="current = one.id" @correct="correct(one)" @refuse="askRefusal(one)" @reopen="reopen(one)"

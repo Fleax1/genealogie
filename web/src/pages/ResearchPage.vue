@@ -68,7 +68,7 @@ const rows = computed(() => {
         <p class="text-sm text-muted tabular-nums" role="status">{{ plural(rows.length, 'ancêtre') }}</p>
       </div>
       <p v-if="rows.length === 0" class="text-muted">{{ front.rows.length > 0 ? 'Aucun ancêtre ne correspond à ces filtres.' : 'Aucun parent à chercher pour l’instant.' }}</p>
-      <ul v-else class="divide-y divide-default rounded-xl p-5 ring ring-default" aria-label="Prochains actes à trouver">
+      <ul v-else class="divide-y divide-default rounded-xl bg-default p-5 ring ring-default" aria-label="Prochains actes à trouver">
         <NextActItem
           v-for="row in rows.slice(0, shown)" :key="row.id" :tree="tree" :row="row" is-full
           :can-enter="canModify(summary.access)" :can-drop="canEdit(summary.access)" :can-note="isMine"
@@ -79,7 +79,7 @@ const rows = computed(() => {
         <UButton color="neutral" variant="subtle" size="lg" @click="shown += PAGE">Afficher la suite ({{ formatNumber(shown) }} sur {{ formatNumber(rows.length) }})</UButton>
       </div>
 
-      <section v-if="front.dropped.length > 0" aria-labelledby="dropped-title" class="rounded-xl p-5 ring ring-default">
+      <section v-if="front.dropped.length > 0" aria-labelledby="dropped-title" class="rounded-xl bg-default p-5 ring ring-default">
         <h2 id="dropped-title" class="text-lg font-semibold text-highlighted">Écartés des recherches</h2>
         <p class="text-sm text-muted">Tu as choisi d’ignorer leurs parents, ici ou dans « Lacunes ».</p>
         <ul class="mt-4 divide-y divide-default">

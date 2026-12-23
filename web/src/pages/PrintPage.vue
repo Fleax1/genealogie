@@ -290,12 +290,12 @@ const legend = 'mb-2 text-lg font-semibold text-highlighted'
       <form class="space-y-7" @submit.prevent>
         <section aria-labelledby="who-title">
           <h2 id="who-title" :class="legend">Pour qui ?</h2>
-          <div v-if="isWhole" class="space-y-3 rounded-xl p-4 ring ring-default">
+          <div v-if="isWhole" class="space-y-3 rounded-xl bg-default p-4 ring ring-default">
             <p class="font-medium break-words text-highlighted first-letter:uppercase" data-testid="people">{{ kind === 'statistics' ? statisticsPeople : missingPeople }}</p>
             <p class="text-sm text-muted">{{ kind === 'statistics' ? 'Ce sont les réglages de l’écran Statistiques.' : 'Ce sont les filtres, l’ordre et les colonnes de l’écran Lacunes.' }}</p>
             <UButton color="neutral" variant="subtle" :to="{ name: kind === 'statistics' ? 'statistics' : 'missing', params: { treeId } }">Changer ces réglages</UButton>
           </div>
-          <div v-else class="space-y-3 rounded-xl p-4 ring ring-default">
+          <div v-else class="space-y-3 rounded-xl bg-default p-4 ring ring-default">
             <template v-for="one in slots" :key="one.slot">
               <div v-if="one.person" class="flex flex-wrap items-center justify-between gap-3">
                 <p class="min-w-0"><span v-if="one.slot === 'other'" class="text-muted">avec </span><span class="font-medium break-words text-highlighted">{{ displayName(one.person) }}</span> <span class="text-sm text-muted tabular-nums">{{ one.person.life }}</span></p>

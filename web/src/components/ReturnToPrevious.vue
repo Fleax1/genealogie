@@ -28,7 +28,7 @@ async function restore() {
 </script>
 
 <template>
-  <section class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default" aria-labelledby="return-title">
+  <section class="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-default p-5 ring ring-default" aria-labelledby="return-title">
     <div class="min-w-0 flex-1 basis-64">
       <h2 id="return-title" class="font-semibold text-highlighted">Le dernier import ne te convient pas ?</h2>
       <p class="mt-1 text-sm text-muted">L’arbre d’avant est gardé jusqu’au prochain import.</p>

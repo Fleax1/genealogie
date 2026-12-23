@@ -72,7 +72,7 @@ const COLORS = { open: 'info', paused: 'warning', solved: 'success' } as const
     <UAlert v-if="(error && !cases) || (treeError && !tree)" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error || treeError" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: () => void (error ? retry() : reload()) }]" />
     <p v-else-if="!summary.import" class="text-muted">Cet arbre est vide.</p>
     <p v-else-if="!tree || !cases" class="appear-late py-8 text-center text-muted" role="status">Chargement des énigmes…</p>
-    <div v-else-if="cases.length === 0" class="rounded-xl p-8 text-center ring ring-default">
+    <div v-else-if="cases.length === 0" class="rounded-xl bg-default p-8 text-center ring ring-default">
       <h2 class="text-lg font-semibold text-highlighted">Aucune énigme pour l’instant</h2>
       <p class="mx-auto mt-1 max-w-prose text-muted">Commence par une question précise, comme « Qui est le père de Jean ? ». Tu peux aussi partir du bouton « Ouvrir une énigme », à côté d’un ancêtre à remonter ou sur une fiche.</p>
     </div>
@@ -85,7 +85,7 @@ const COLORS = { open: 'info', paused: 'warning', solved: 'success' } as const
       </div>
       <p v-if="found.length === 0" class="text-muted">Aucune énigme dans cet état.</p>
       <ul v-else class="grid gap-4 lg:grid-cols-2" aria-label="Énigmes">
-        <li v-for="one in found" :key="one.id" class="min-w-0 space-y-2 rounded-xl p-5 ring ring-default">
+        <li v-for="one in found" :key="one.id" class="min-w-0 space-y-2 rounded-xl bg-default p-5 ring ring-default">
           <div class="flex items-start justify-between gap-3">
             <h2 class="min-w-0 text-lg font-semibold break-words"><RouterLink :to="{ name: 'case', params: { treeId, caseId: one.id } }" class="rounded-sm text-highlighted hover:text-primary hover:underline">{{ one.question }}</RouterLink></h2>
             <UBadge class="shrink-0" :color="COLORS[one.state]" variant="subtle">{{ CASE_STATE_LABELS[one.state] }}</UBadge>

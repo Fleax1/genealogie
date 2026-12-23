@@ -104,7 +104,7 @@ async function confirm() {
             <fieldset v-for="row in sorted" :key="row.key" class="min-w-0">
               <legend class="mb-1.5 text-sm font-medium text-highlighted">{{ row.label }}</legend>
               <div class="grid gap-2" :class="row.options!.length > 2 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'">
-                <label v-for="{ side, lines } in sidesOf(row)" :key="side" class="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg px-3 py-2.5 ring ring-default hover:bg-elevated/50 has-checked:bg-primary/5 has-checked:ring-2 has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
+                <label v-for="{ side, lines } in sidesOf(row)" :key="side" class="flex min-w-0 cursor-pointer items-start gap-2.5 rounded-lg bg-default px-3 py-2.5 ring ring-default hover:bg-elevated/50 has-checked:bg-primary/5 has-checked:ring-2 has-checked:ring-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-primary">
                   <input v-model="choices[row.key]" type="radio" :name="row.key" :value="side" class="mt-1 size-4 shrink-0 accent-(--ui-primary) outline-none">
                   <span class="min-w-0 text-default"><span v-for="line in lines" :key="line" class="block break-words">{{ line }}</span></span>
                 </label>
@@ -113,7 +113,7 @@ async function confirm() {
           </section>
           <section v-if="plain.length > 0" aria-labelledby="kept-title">
             <h2 id="kept-title" class="mb-2 text-lg font-semibold text-highlighted">Gardé sans rien choisir</h2>
-            <dl class="divide-y divide-default rounded-xl ring ring-default">
+            <dl class="divide-y divide-default rounded-xl bg-default ring ring-default">
               <div v-for="row in plain" :key="row.key" class="grid gap-x-4 px-4 py-2.5 sm:grid-cols-[11rem_1fr]">
                 <dt class="text-sm text-muted sm:pt-0.5">{{ row.label }}</dt>
                 <dd class="min-w-0 text-default"><span v-for="line in valuesOf(row)" :key="line" class="line-clamp-3 break-words">{{ line }}</span></dd>
@@ -128,7 +128,7 @@ async function confirm() {
         <p class="text-sm text-muted" role="status">{{ left > 0 ? `${plural(left, 'choix reste', 'choix restent')} à faire.` : '' }}</p>
       </footer>
     </template>
-    <div v-else-if="tree && people.length < 2" class="mt-6 rounded-xl p-8 text-center ring ring-default">
+    <div v-else-if="tree && people.length < 2" class="mt-6 rounded-xl bg-default p-8 text-center ring ring-default">
       <p class="text-lg font-semibold text-highlighted">Il n’y a plus rien à comparer</p>
       <p class="mt-1 text-muted">Une de ces deux fiches n’est plus dans l’arbre.<template v-if="people[0]"> Il reste celle de {{ displayName(people[0]) }}.</template></p>
       <UButton class="mt-4" color="neutral" variant="subtle" :to="{ name: 'duplicates', params: { treeId } }">Voir les doublons</UButton>

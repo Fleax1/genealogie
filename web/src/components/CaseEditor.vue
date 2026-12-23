@@ -122,7 +122,7 @@ const remove = () => run(async () => {
           <UFormField label="Lien"><UInput v-model="shown.item.link" size="lg" class="w-full" autocomplete="off" inputmode="url" placeholder="https://" /></UFormField>
           <div class="space-y-2">
             <p class="text-sm font-medium text-default">Acte de l’arbre</p>
-            <div v-if="shown.item.actId !== null" class="flex items-center justify-between gap-2 rounded-lg px-3 py-1.5 ring ring-default">
+            <div v-if="shown.item.actId !== null" class="flex items-center justify-between gap-2 rounded-lg bg-default px-3 py-1.5 ring ring-default">
               <p class="min-w-0 text-sm break-words text-highlighted">{{ actTitle(shown.item.actId) }}</p>
               <UButton color="neutral" variant="ghost" icon="i-lucide-x" aria-label="Ne plus citer cet acte" title="Ne plus citer cet acte" @click="shown.item.actId = null" />
             </div>

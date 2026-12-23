@@ -64,7 +64,7 @@ async function send() {
     <template #body>
       <form id="citations-form" class="space-y-6" @submit.prevent="send">
         <ul v-if="citations.length > 0" class="space-y-4">
-          <li v-for="(citation, rank) in citations" :key="`${citation.at}.${citation.source}`" class="space-y-3 rounded-lg p-4 ring ring-default">
+          <li v-for="(citation, rank) in citations" :key="`${citation.at}.${citation.source}`" class="space-y-3 rounded-lg bg-default p-4 ring ring-default">
             <div class="flex items-start justify-between gap-2">
               <p class="min-w-0 font-medium break-words text-highlighted">{{ titles.get(citation.source) ?? 'Source' }}</p>
               <UButton color="neutral" variant="ghost" size="sm" icon="i-lucide-x" :aria-label="`Ne plus citer ${titles.get(citation.source) ?? 'cette source'}`" title="Ne plus citer" @click="citations.splice(rank, 1)" />

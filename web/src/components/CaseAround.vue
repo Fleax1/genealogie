@@ -46,7 +46,7 @@ const relationOf = (id: number, relation: CollateralRelation) => RELATIONS[relat
     </div>
     <p v-if="one.personIds.length === 0" class="text-default">Ajoute les personnes concernées par cette énigme : l’appli cherchera autour d’elles.</p>
     <div v-else class="grid items-start gap-5 lg:grid-cols-2">
-      <section aria-labelledby="witnesses-title" class="min-w-0 rounded-xl p-5 ring ring-default">
+      <section aria-labelledby="witnesses-title" class="min-w-0 rounded-xl bg-default p-5 ring ring-default">
         <h3 id="witnesses-title" class="font-semibold text-highlighted">Témoins et parrains qui reviennent</h3>
         <UAlert v-if="error && !witnesses" class="mt-3" color="error" variant="subtle" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: () => void retry() }]" />
         <p v-else-if="witnesses?.length === 0" class="mt-1 text-sm text-muted">Personne n’est cité deux fois autour d’eux. Quand tu saisis un acte, ajoute ses témoins : ceux qui reviennent apparaîtront ici.</p>
@@ -69,7 +69,7 @@ const relationOf = (id: number, relation: CollateralRelation) => RELATIONS[relat
         <UButton v-if="witnesses && witnesses.length > shownWitnesses" class="mt-3" color="neutral" variant="subtle" @click="shownWitnesses += PAGE">Afficher la suite</UButton>
       </section>
 
-      <section aria-labelledby="kin-title" class="min-w-0 rounded-xl p-5 ring ring-default">
+      <section aria-labelledby="kin-title" class="min-w-0 rounded-xl bg-default p-5 ring ring-default">
         <h3 id="kin-title" class="font-semibold text-highlighted">Proches dont un acte reste à trouver</h3>
         <p v-if="kin?.length === 0" class="mt-1 text-sm text-muted">Aucun acte à chercher chez les frères, sœurs, enfants et conjoints connus.</p>
         <ul v-else-if="kin" class="mt-3 divide-y divide-default" aria-label="Proches dont un acte reste à trouver">

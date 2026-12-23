@@ -103,7 +103,7 @@ async function deposit(event: Event) {
     <p v-if="!maySee">{{ summary?.access.branch ? 'Les actes entiers ne sont pas montrés quand une seule branche est partagée.' : 'Les actes ne sont pas montrés quand les personnes vivantes sont masquées.' }}</p>
     <UAlert v-else-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: retry }]" />
     <p v-else-if="!list" class="appear-late text-muted" role="status">Chargement des actes…</p>
-    <div v-else-if="acts.length === 0" class="rounded-xl p-8 text-center ring ring-default">
+    <div v-else-if="acts.length === 0" class="rounded-xl bg-default p-8 text-center ring ring-default">
       <h2 class="text-lg font-semibold text-highlighted">Aucun acte pour l’instant</h2>
       <p v-if="mayModify" class="mt-1 text-muted">Saisis un acte, ou dépose toutes tes images d’un coup pour les rattacher plus tard.</p>
     </div>
@@ -119,7 +119,7 @@ async function deposit(event: Event) {
       <p v-if="found.length === 0" class="text-muted">Aucun acte ici.</p>
       <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         <li v-for="act in found.slice(0, limit)" :key="act.id">
-          <RouterLink :to="{ name: 'act', params: { treeId, actId: act.id } }" class="flex h-full gap-4 rounded-xl p-3 ring ring-default hover:ring-primary focus-visible:outline-2 focus-visible:outline-primary">
+          <RouterLink :to="{ name: 'act', params: { treeId, actId: act.id } }" class="flex h-full gap-4 rounded-xl bg-default p-3 ring ring-default hover:ring-primary focus-visible:outline-2 focus-visible:outline-primary">
             <img v-if="act.image" :src="mediaUrl(treeId, act.image)" alt="" loading="lazy" decoding="async" class="size-20 shrink-0 rounded-md bg-elevated object-cover object-top">
             <span v-else class="flex size-20 shrink-0 items-center justify-center rounded-md bg-elevated"><UIcon name="i-lucide-file-text" class="size-7 text-dimmed" /></span>
             <span class="min-w-0 space-y-1">

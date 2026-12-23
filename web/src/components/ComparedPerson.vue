@@ -22,7 +22,7 @@ const lines = computed(() => {
 </script>
 
 <template>
-  <section class="rounded-xl p-4 ring ring-default" :aria-label="`Fiche ${person.id}`">
+  <section class="rounded-xl bg-default p-4 ring ring-default" :aria-label="`Fiche ${person.id}`">
     <p v-if="origin" class="mb-3 flex items-center gap-2 text-sm font-medium text-default"><TreeDot :color="origin.color" /><span class="min-w-0 truncate">{{ origin.name }}</span></p>
     <div class="flex items-center gap-3">
       <svg class="size-12 shrink-0" viewBox="0 0 56 56" aria-hidden="true"><PersonDisc :person="person" :sex="person.sex" :cx="28" :cy="28" :r="28" /></svg>

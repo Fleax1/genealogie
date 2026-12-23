@@ -169,7 +169,7 @@ async function removeTree() {
       <template v-if="!tree.access.seesLiving">{{ ' ' }}Les informations des personnes vivantes sont masquées.</template>
     </p>
 
-    <section v-if="tree.job" class="flex flex-wrap items-center gap-4 rounded-xl p-5 ring ring-default">
+    <section v-if="tree.job" class="flex flex-wrap items-center gap-4 rounded-xl bg-default p-5 ring ring-default">
       <JobProgress v-if="tree.job.state === 'queued' || tree.job.state === 'running'" :job="tree.job" class="flex-1" />
       <p v-else class="flex-1 text-default">
         {{ tree.job.state === 'confirm' ? 'Un nouveau fichier attend ta confirmation.' : 'Le dernier fichier envoyé a été refusé.' }}
@@ -177,7 +177,7 @@ async function removeTree() {
       <UButton color="neutral" variant="subtle" :to="{ name: 'import', params: { treeId } }">Voir l’import</UButton>
     </section>
 
-    <section v-if="isEmpty && !tree.job" class="rounded-xl p-8 text-center ring ring-default">
+    <section v-if="isEmpty && !tree.job" class="rounded-xl bg-default p-8 text-center ring ring-default">
       <h2 class="text-lg font-semibold text-highlighted">{{ tree.access.branch ? 'Cette branche n’est plus disponible' : 'Cet arbre est vide' }}</h2>
       <p class="mt-1 text-muted">{{ owns ? 'Importe un fichier GEDCOM ou GDZ, ou commence par une personne.' : tree.access.branch ? 'La personne d’où elle part n’est plus dans l’arbre. Demande au propriétaire d’en choisir une autre.' : 'Son propriétaire ne l’a pas encore rempli.' }}</p>
       <div v-if="owns" class="mt-5 flex flex-wrap justify-center gap-2">

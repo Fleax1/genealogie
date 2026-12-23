@@ -185,7 +185,7 @@ const none = computed(() => {
         </div>
       </footer>
     </template>
-    <div v-else-if="split && isReady && !shown" class="mt-6 space-y-4 rounded-xl p-8 text-center ring ring-default">
+    <div v-else-if="split && isReady && !shown" class="mt-6 space-y-4 rounded-xl bg-default p-8 text-center ring ring-default">
       <p class="text-lg font-semibold text-highlighted">{{ VIEWS[view].none }}</p>
       <p class="mx-auto max-w-prose text-muted">{{ none }}</p>
     </div>

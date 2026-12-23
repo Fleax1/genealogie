@@ -77,7 +77,7 @@ async function save(position: Position | null) {
       <UInput v-model="search" icon="i-lucide-search" class="min-w-0 flex-1" placeholder="Commune" aria-label="Chercher une commune" autocomplete="off" />
       <USelectMenu v-model="country" :items="countries" value-key="value" class="w-32" aria-label="Pays" :search-input="{ placeholder: 'Pays' }" />
     </div>
-    <ul v-if="found.length > 0" class="mt-2 max-h-52 divide-y divide-default overflow-y-auto rounded-lg ring ring-default" aria-label="Communes trouvées">
+    <ul v-if="found.length > 0" class="mt-2 max-h-52 divide-y divide-default overflow-y-auto rounded-lg bg-default ring ring-default" aria-label="Communes trouvées">
       <li v-for="{ name, at } in found" :key="`${name}.${at}`">
         <button type="button" class="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left text-sm hover:bg-elevated focus-visible:bg-elevated focus-visible:outline-none" :aria-pressed="isSame(at)" @click="pick(at)">
           <span class="min-w-0 break-words text-default">{{ name }}</span><UIcon v-if="isSame(at)" name="i-lucide-check" class="size-4 shrink-0 text-primary" />

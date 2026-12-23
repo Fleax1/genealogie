@@ -212,9 +212,9 @@ watch(() => props.personId, () => {
     <DraftDialog v-if="count > 0" v-model:person-id="reviewing" :tree="tree" :drawn="drawn" :draft="draft" />
 
     <!-- Une colonne sur téléphone, dans l'ordre des raccourcis. Deux sur ordinateur : sa vie, puis ses proches. -->
-    <div class="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-x-12">
-      <div class="contents lg:block lg:space-y-10">
-        <section id="vie" aria-labelledby="life-title" class="order-1 min-w-0 space-y-6">
+    <div class="flex flex-col gap-10 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start md:gap-5">
+      <div class="contents lg:block lg:space-y-5">
+        <section id="vie" aria-labelledby="life-title" class="order-1 min-w-0 space-y-6 page-card">
           <div class="flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <h3 id="life-title" class="text-lg font-semibold text-highlighted">Sa vie</h3>
             <UButton v-if="person" color="neutral" variant="ghost" icon="i-lucide-plus" class="-mr-2.5" @click="addEvent">{{ mayPropose ? 'Proposer un événement' : 'Ajouter un événement' }}</UButton>
@@ -251,7 +251,7 @@ watch(() => props.personId, () => {
           </template>
         </section>
 
-        <section v-if="details && hasActs" id="actes" aria-labelledby="acts-title" class="order-4 min-w-0 space-y-4">
+        <section v-if="details && hasActs" id="actes" aria-labelledby="acts-title" class="order-4 min-w-0 space-y-4 page-card">
           <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <h3 id="acts-title" class="text-lg font-semibold text-highlighted">Actes et notes</h3>
             <UButton v-if="person && mayPropose" color="neutral" variant="ghost" icon="i-lucide-plus" class="-mr-2.5" @click="editNotes">Proposer une note</UButton>
@@ -264,7 +264,7 @@ watch(() => props.personId, () => {
             <li v-for="act in eventActs" :key="act.actId ?? act.title">
               <component
                 :is="act.actId !== undefined && maySeeActs ? RouterLink : 'div'" v-bind="act.actId !== undefined && maySeeActs ? { to: { name: 'act', params: { treeId: tree.treeId, actId: act.actId } } } : {}"
-                class="group flex items-center gap-3 rounded-lg px-3 py-2.5 ring ring-default focus-visible:outline-2 focus-visible:outline-primary" :class="act.actId !== undefined && maySeeActs && 'hover:ring-primary'"
+                class="group flex items-center gap-3 rounded-lg bg-default px-3 py-2.5 ring ring-default focus-visible:outline-2 focus-visible:outline-primary" :class="act.actId !== undefined && maySeeActs && 'hover:ring-primary'"
               >
                 <UIcon name="i-lucide-file-text" class="size-5 shrink-0 text-muted" />
                 <span class="min-w-0 flex-1">
@@ -285,8 +285,8 @@ watch(() => props.personId, () => {
         </section>
       </div>
 
-      <div class="contents lg:block lg:space-y-10">
-        <div id="famille" class="order-2 min-w-0 space-y-8">
+      <div class="contents lg:block lg:space-y-5">
+        <div id="famille" class="order-2 min-w-0 space-y-8 page-card">
           <PersonFamily ref="family" :tree="tree" :drawn="drawn" :person-id="personId" :can-modify="mayModify" :can-propose="mayPropose" @review="reviewing = $event" />
           <section v-if="details && details.associates.length + details.appearances.length > 0">
             <h3 class="mb-3 text-lg font-semibold text-highlighted">Autres personnes liées</h3>
@@ -308,9 +308,9 @@ watch(() => props.personId, () => {
           <PersonLinks :tree-id="tree.treeId" :person-id="personId" />
         </div>
 
-        <PersonPhotos v-if="details && hasPhotos" id="photos" ref="gallery" class="order-3 min-w-0" :tree="tree" :person-id="personId" :details="details" :photos="photos" :record="mayModify ? person : undefined" />
+        <PersonPhotos v-if="details && hasPhotos" id="photos" ref="gallery" class="order-3 min-w-0 page-card" :tree="tree" :person-id="personId" :details="details" :photos="photos" :record="mayModify ? person : undefined" />
 
-        <div id="recherche" class="order-5 min-w-0 space-y-8 empty:hidden">
+        <div id="recherche" class="order-5 min-w-0 space-y-8 empty:hidden page-card">
           <PersonDuplicates :tree="tree" :person-id="personId" />
           <PersonChecks :tree="tree" :person-id="personId" />
           <PersonGaps :tree="tree" :person-id="personId" />

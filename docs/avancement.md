@@ -66,7 +66,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 39. Nouveau design : vue famille et ascendance | Fait le 23 décembre 2026, à vérifier |
 | 40. Nouveau design : fiche d'une personne | Fait le 23 décembre 2026, à vérifier |
 | 41. Nouveau design : accueil d'un arbre et personnes | Fait le 23 décembre 2026, à vérifier |
-| 42. Nouveau design : autres écrans et ordinateur | À faire |
+| 42. Nouveau design : autres écrans et ordinateur | Fait le 23 décembre 2026, à vérifier |
 
 ## Règles Git
 
@@ -1208,7 +1208,7 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 **Contenu**
 - L'accueil d'un arbre tient en moins de trois écrans de téléphone : l'avancée des ancêtres, la racine, « À faire », le prochain acte à trouver, puis l'arbre lui-même.
 - « Gérer l'arbre » range tout ce qui se fait sur l'arbre entier, en Donner, Compléter et Gérer.
-- « À faire » réunit les propositions, les ancêtres à remonter, les incohérences, les doublons et les autres arbres. Une ligne sans rien à faire ne s'affiche pas.
+- « À faire » réunit les propositions, les incohérences, les doublons et les ancêtres à remonter. Comparer ses arbres reste dans le menu, « Autres arbres ». Une ligne sans rien à faire ne s'affiche pas.
 - Personnes : la liste est rangée par lettre, avec un alphabet à toucher sur téléphone, le nom en gras et la commune.
 
 **Critères de fin**
@@ -1226,8 +1226,30 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 - Touche « Gérer l'arbre » et retrouve partager, exporter, imprimer, historique.
 - Dans Personnes, touche une lettre de l'alphabet, à droite.
 
+## Lot 42. Autres écrans et ordinateur
+
+**Contenu**
+- Sur grand écran, l'arbre, les onglets et les boutons tiennent sur une seule rangée. Entre la tablette et 1280 pixels, les onglets passent dessous.
+- Sur ordinateur, le fond est un peu gris et chaque partie est un cadre blanc : fiche, liste des personnes, actes, historique, impression.
+- Sur téléphone, les boutons font au moins 40 pixels de haut et les champs 44.
+- Dans une énigme, un geste fait juste après un autre attend son tour. Avant, il était perdu sans rien dire.
+
+**Critères de fin**
+- Aucun écran ne déborde, du téléphone de 320 pixels à l'ordinateur, en clair et en sombre.
+- « Ancêtres directs » et « Rechercher » gardent leurs touches, A et Ctrl K.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- « Ancêtres directs » et « Rechercher » sont des icônes, avec leur nom au survol.
+- Sur téléphone, le fond reste blanc, comme sur les maquettes.
+
+**À vérifier par toi**
+- Sur ordinateur, ouvre une fiche, puis Personnes et Statistiques.
+- Sur iPhone, les boutons se touchent sans viser.
+- Repasse en mode sombre.
+
 ## Choix techniques
 
+- **Fond et cadres** (lot 42) : `--page-ground` et `.page-card`, dans `web/src/main.css`. La taille des boutons sur téléphone est réglée une seule fois, dans `vite.config.ts`.
 - **Avancée des ancêtres** (lot 41) : `core/progress.ts` compte, par génération, les ancêtres connus et les places attendues. `lettersOf`, dans `core/search.ts`, donne les lettres de la liste.
 - **Menus d'actions** (lot 40) : `web/src/actions.ts` décrit une action, `ActionMenu.vue` la montre dans un panneau sur téléphone et un menu sur ordinateur. Une action qui ouvre le choix d'un fichier est immédiate (`isImmediate`), sinon Safari la refuse.
 - **Ligne de vie** (lot 40) : `core/life-line.ts` place la naissance des enfants et réunit les actes cités, `splitDate` sépare l'année du reste.

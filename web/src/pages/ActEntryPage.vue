@@ -147,7 +147,7 @@ const pdf = computed(() => {
   return found && mediaUrl(treeId, found)
 })
 const hasReader = computed(() => images.value.length > 0 || pdf.value !== undefined)
-const READER = 'h-[45vh] max-lg:sticky max-md:top-14 md:max-lg:top-26 max-lg:z-5 max-lg:bg-default lg:sticky lg:top-32 lg:h-[calc(100dvh-10rem)]'
+const READER = 'h-[45vh] max-lg:sticky max-md:top-14 md:max-lg:top-26 max-lg:z-5 max-lg:bg-(--page-ground) lg:sticky lg:top-32 lg:h-[calc(100dvh-10rem)] xl:top-22 xl:h-[calc(100dvh-7.5rem)]'
 
 async function addRow() {
   const key = nextKey()

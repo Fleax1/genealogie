@@ -42,7 +42,7 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <section ref="frame" aria-label="PDF de l’acte" class="flex min-h-0 flex-col overflow-hidden rounded-xl ring ring-default">
+  <section ref="frame" aria-label="PDF de l’acte" class="flex min-h-0 flex-col overflow-hidden rounded-xl bg-default ring ring-default">
     <div class="flex items-center gap-1 border-b border-default p-1.5">
       <template v-if="count > 1">
         <UButton color="neutral" variant="ghost" icon="i-lucide-chevron-left" aria-label="Page précédente" :disabled="number === 1" @click="turn(-1)" />

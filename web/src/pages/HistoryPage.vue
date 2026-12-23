@@ -74,7 +74,7 @@ const noteOf = ({ state }: TreeChange) =>
     <p v-if="!mayRead" class="text-default">Seules les personnes qui peuvent modifier les fiches lisent l’historique.</p>
     <UAlert v-else-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" :actions="[{ label: 'Réessayer', color: 'neutral', variant: 'subtle', onClick: () => read() }]" />
     <p v-else-if="history?.changes.length === 0" class="text-default">Aucun changement pour l’instant.</p>
-    <ol v-if="mayRead && history && tree && history.changes.length > 0" class="divide-y divide-default rounded-xl ring ring-default">
+    <ol v-if="mayRead && history && tree && history.changes.length > 0" class="divide-y divide-default rounded-xl bg-default ring ring-default">
       <li v-for="change in history.changes" :key="change.id" class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4 sm:px-5">
         <div class="min-w-0 flex-1 basis-64 space-y-2">
           <p class="text-sm text-muted">{{ authorOf(change) }}, {{ time.format(change.at) }}<template v-if="change.isUndo">, annulation</template><template v-if="change.isFromClaude">, proposé par Claude</template><template v-else-if="change.proposedBy">, proposé par {{ change.proposedBy.isMine ? 'toi' : (change.proposedBy.email ?? 'un proche') }}</template></p>
