@@ -24,7 +24,7 @@ const app = createApp({
   dataDir,
   webDir: join(import.meta.dirname, '../dist/web'),
   api,
-  isSecure: access.mode === 'google' && access.publicUrl.startsWith('https:'),
+  publicUrl: access.mode === 'google' ? access.publicUrl : undefined,
   version: process.env.APP_VERSION,
 })
 

@@ -38,7 +38,7 @@ export function photoForm(fields: Record<string, string | Uint8Array>): FormData
 export async function startTestServer(options: ServiceOptions & { dataDir?: string } = {}) {
   const { dataDir = temporaryFolder(), ...serviceOptions } = options
   const { db, api, jobs } = await startServices(dataDir, serviceOptions)
-  const app = createApp({ dataDir, webDir: dataDir, api })
+  const app = createApp({ dataDir, webDir: dataDir, api, publicUrl: serviceOptions.access?.mode === 'google' ? serviceOptions.access.publicUrl : undefined })
 
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const response = await app.request(`/api${path}`, {

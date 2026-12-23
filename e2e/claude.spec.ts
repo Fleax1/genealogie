@@ -36,7 +36,7 @@ test('connecter Claude à un arbre, changer ce qu’il lit, puis couper la conne
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Connecter Claude')
 
   // Les autres essais partagent la même base : seul l'arbre d'où l'on vient est coché.
-  const form = page.getByRole('form', { name: 'Nouvelle connexion' })
+  const form = page.getByRole('form', { name: 'Avec Claude Code, dans un terminal' })
   await expect(form.getByRole('checkbox', { checked: true })).toHaveCount(1)
   const row = form.getByRole('listitem', { name, exact: true })
   await expect(row.getByRole('checkbox')).toBeChecked()

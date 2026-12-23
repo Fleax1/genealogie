@@ -7,6 +7,7 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
+import { readAuthorization } from '../core/claude-authorization.ts'
 import { MAX_CLAUDE_LINKS, readClaudeTrees, readLinkName, type NewClaudeLink } from '../core/claude-link.ts'
 import { readActEdit } from '../core/act-entry.ts'
 import { EditError, isFields, isRank, readEdit, readLine, readText } from '../core/edit.ts'
@@ -30,7 +31,8 @@ import {
 } from '../core/trees.ts'
 import { AUTH_ROUTES, type Auth } from './auth/auth.ts'
 import type { BackupService } from './backup/service.ts'
-import { createClaudeDoor, hashToken, newToken } from './claude/link.ts'
+import { ClaudeAuthorizations, hashToken, newToken, registerClient } from './claude/authorization.ts'
+import { createClaudeDoor } from './claude/link.ts'
 import { isLoopback } from './config.ts'
 import { whenFree, type AppDatabase } from './db/database.ts'
 import type { ExportJobs } from './exports/jobs.ts'
@@ -52,6 +54,7 @@ import {
   authorizeAccount,
   changeClaudeLink,
   changeShare,
+  claudeLinkObstacle,
   createClaudeLink,
   createTree,
   deleteGuest,
@@ -86,7 +89,7 @@ export interface ApiOptions {
 }
 
 /** « local » : le propriétaire est toujours connecté, mais seul son ordinateur est servi. */
-export type Login = { mode: 'local'; owner: string } | { mode: 'google'; auth: Auth }
+export type Login = { mode: 'local'; owner: string } | { mode: 'google'; auth: Auth; publicUrl: string }
 
 /** Un intermédiaire signale qu'il relaie la demande d'une autre machine. */
 const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-real-ip']
@@ -95,6 +98,8 @@ const FILE_NAME_MAX = 200
 const QUERY_MAX = 200
 /** Images envoyées avec un acte, en une fois. */
 const MAX_ACT_IMAGES = 6
+/** Une demande de jeton ou d'enregistrement tient largement dans cette taille. */
+const MAX_OAUTH_BODY = 16 * 1024
 
 /** Ce qu'un invité peut demander dans un arbre partagé, selon son droit. */
 const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: TreeAccess) => boolean][] = [
@@ -120,6 +125,9 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['GET', /^\/drafts$/, canModify],
   ['POST', /^\/proposals\/(accept|refuse|\d+\/reopen)$/, canModify],
 ]
+
+const CLAUDE_ORIGIN = 'https://claude.ai'
+const CLAUDE_ROUTES = /^(\/api)?\/(mcp|oauth\/(token|register))$/
 
 /** Points de la comparaison envoyés en une fois. */
 const MERGE_PAGE = 50
@@ -207,7 +215,9 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     const origin = c.req.header('origin')
     if (!['GET', 'HEAD'].includes(c.req.method) && origin !== undefined) {
       const host = URL.parse(origin)?.host
-      if (!host || host !== c.req.header('host')) return c.json({ error: 'Requête refusée : elle vient d’un autre site.' }, 403)
+      // Ces portes ne lisent aucun cookie : le navigateur n'y prête ses droits à personne.
+      const isClaude = origin === CLAUDE_ORIGIN && CLAUDE_ROUTES.test(c.req.path)
+      if (!isClaude && (!host || host !== c.req.header('host'))) return c.json({ error: 'Requête refusée : elle vient d’un autre site.' }, 403)
     }
     c.header('Cache-Control', 'no-store')
     await next()
@@ -247,8 +257,22 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
   })
 
   // Claude, avec son jeton. Hors des sessions : ni l'un ni l'autre n'ouvre la porte de l'autre.
-  const claudeDoor = createClaudeDoor(db, shields)
+  const claudeDoor = createClaudeDoor(db, shields, login.mode === 'google' ? login.publicUrl : undefined)
   api.all('/mcp', (c) => claudeDoor(c.req.raw))
+  // claude.ai demande et renouvelle ses jetons. Il ne peut rien obtenir sans un code accepté par le propriétaire.
+  const authorizations = login.mode === 'google' ? new ClaudeAuthorizations(db, login.publicUrl) : undefined
+  if (authorizations) {
+    const oauthLimit = bodyLimit({ maxSize: MAX_OAUTH_BODY, onError: (c) => c.json({ error: 'invalid_request' }, 413) })
+    api.post('/oauth/register', oauthLimit, async (c) => {
+      const { status, body } = registerClient(await readJson(c))
+      return c.json(body, status)
+    })
+    api.post('/oauth/token', oauthLimit, async (c) => {
+      const isForm = /^application\/x-www-form-urlencoded\b/i.test(c.req.header('content-type') ?? '')
+      const { status, body } = await authorizations.answer(isForm ? await c.req.text() : '')
+      return c.json(body, status)
+    })
+  }
 
   // Tout ce qui suit demande d'être connecté.
   api.use(async (c, next) => {
@@ -316,6 +340,7 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
   })
 
   // Connexions de Claude. Le jeton n'apparaît que dans la réponse à la création.
+  const FULL = `Tu as déjà ${MAX_CLAUDE_LINKS} connexions. Coupes-en une avant d’en créer une autre.`
   api.use('/claude', ownerOnly)
   api.use('/claude/*', ownerOnly)
   api.get('/claude', (c) => c.json(readClaudeLinks(db, c.get('userId'))))
@@ -325,10 +350,24 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     if (name === undefined || !trees) return c.json({ error: 'Donne un nom à cette connexion et choisis au moins un arbre.' }, 400)
     const token = newToken()
     const outcome = await whenFree(() => createClaudeLink(db, userId, { name, trees }, hashToken(token)))
-    if (outcome === 'full') return c.json({ error: `Tu as déjà ${MAX_CLAUDE_LINKS} connexions. Coupes-en une avant d’en créer une autre.` }, 409)
+    if (outcome === 'full') return c.json({ error: FULL }, 409)
     if (outcome === 'refused') return c.json({ error: 'Un de ces arbres n’existe pas.' }, 404)
     return c.json<NewClaudeLink>({ token, links: readClaudeLinks(db, userId) }, 201)
   })
+  // Réponse à la page d'autorisation de claude.ai. Le serveur relit la demande : la page a pu être ouverte par n'importe qui.
+  if (authorizations && login.mode === 'google') {
+    api.post('/claude/authorization', async (c) => {
+      const [userId, body] = [c.get('userId'), await readJson(c)]
+      const [name, trees] = [readLinkName(body.name), readClaudeTrees(body.trees)]
+      const request = typeof body.query === 'string' ? readAuthorization(body.query, login.publicUrl) : undefined
+      if (!request) return c.json({ error: 'Cette demande ne vient pas de claude.ai, ou elle est incomplète. Recommence depuis Claude.' }, 400)
+      if (name === undefined || !trees) return c.json({ error: 'Donne un nom à cette connexion et choisis au moins un arbre.' }, 400)
+      const obstacle = claudeLinkObstacle(db, userId, trees)
+      if (obstacle === 'full') return c.json({ error: FULL }, 409)
+      if (obstacle === 'refused') return c.json({ error: 'Un de ces arbres n’existe pas.' }, 404)
+      return c.json({ url: authorizations.accept(userId, { name, trees }, request) })
+    })
+  }
   api.patch('/claude/:linkId', async (c) => {
     const trees = readClaudeTrees((await readJson(c)).trees)
     if (!trees) return c.json({ error: 'Choisis au moins un arbre, ou coupe la connexion.' }, 400)

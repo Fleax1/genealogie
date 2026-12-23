@@ -10,7 +10,7 @@ Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propri�
 
 Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 13 à 18 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
 
-Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Lots 19 à 21 à tester. Lot 22 à faire.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
+Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 19 à 22 à tester.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -39,7 +39,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 19. Connecter Claude, en lecture seule | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 20. Propositions de Claude et file de validation | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 21. Brouillons dans l'arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 22. Connexion depuis claude.ai | À faire |
+| 22. Connexion depuis claude.ai | Fait le 23 décembre 2026, à essayer avec un vrai compte Claude |
 
 ## Règles Git
 
@@ -600,7 +600,27 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 
 **Contenu**
 - La même connexion depuis claude.ai et son application mobile, sans terminal. claude.ai demande une vraie page d'autorisation (OAuth) : le jeton du lot 19 ne suffit pas.
+- La page « Connecter Claude » donne une adresse à coller dans claude.ai. Au retour, une page de l'appli demande quels arbres ouvrir, et on accepte ou on refuse.
 - Mêmes garanties : arbres choisis, personnes vivantes masquées, coupure immédiate.
+
+**Critères de fin**
+- Rien n'est ouvert sans un clic du propriétaire, connecté à l'appli. Un invité ne peut pas accepter.
+- La réponse ne part que vers claude.ai. Un code sert une fois, pendant cinq minutes, et seulement à qui l'a demandé.
+- Un jeton n'ouvre que la porte de Claude. Une copie d'un jeton déjà renouvelé coupe toute la connexion.
+- Le client officiel du protocole va de la seule adresse aux réponses, en test. **Pas encore essayé avec le vrai claude.ai** : il faut le compte du propriétaire.
+
+**À vérifier par toi**
+- Ouvre « Connecter Claude », copie l'adresse, puis sur claude.ai : Personnaliser, Connecteurs, ajouter un connecteur personnalisé. Colle l'adresse et connecte-toi.
+- Choisis un arbre et autorise. Demande ensuite à Claude « Quels sont mes arbres ? », sur l'ordinateur puis sur le téléphone.
+- Demande-lui une personne vivante : il ne doit pas la trouver.
+- Coupe la connexion « claude.ai » dans l'appli, puis repose une question : Claude ne doit plus avoir accès.
+
+**Choix par défaut, faciles à changer**
+- Seul claude.ai peut demander l'accès ainsi, avec son application mobile et Claude Desktop, qui passent par la même adresse. Claude Code garde sa commande du lot 19.
+- La connexion dure un an, comme au lot 19, et compte dans la limite de dix.
+- S'il n'y a qu'un arbre, il est coché d'avance. Les personnes vivantes restent masquées.
+
+D'après l'aide d'Anthropic, lue le 23 décembre 2026, les connecteurs personnalisés marchent avec tous les abonnements. Un compte gratuit en accepte un seul.
 
 Les pistes et les dossiers d'énigme restent en phase 6, les contributeurs en phase 5.
 
@@ -845,6 +865,10 @@ Les pistes et les dossiers d'énigme restent en phase 6, les contributeurs en ph
 - **`eventId`** (lot 20) : Claude désigne un événement par un numéro qui contient l'empreinte de ce qui lui a été montré. S'il a changé, il doit relire la fiche.
 - **Brouillons dessinés** (lot 21) : `/drafts` donne les seules fiches que les propositions ajouteraient. `core/drafts.ts` les pose sur une copie de l'arbre, dans le navigateur, et seuls les arbres dessinés, la fiche et le lien de parenté la lisent. Tout le reste garde l'arbre officiel.
 - **Numéros négatifs** (lot 21) : une personne proposée a un numéro négatif, tiré de sa proposition. Il ne rencontre jamais une vraie fiche.
+
+- **OAuth maison** (lot 22) : deux adresses et une page, dans `server/claude/authorization.ts` et `core/claude-authorization.ts`, sans nouvelle dépendance. Un seul client est servi, dont l'adresse de retour est écrite dans le code : rien de ce que la demande contient ne peut envoyer la réponse ailleurs, et aucune adresse reçue n'est ouverte par le serveur. Si Anthropic change l'adresse de retour, c'est `CLAUDE_CALLBACK` qu'il faut modifier.
+- **Jetons de claude.ai** (lot 22) : un jeton d'accès d'une heure et un jeton de renouvellement à usage unique, dans `claude_grants`, par empreinte. Ils pendent à une connexion du lot 19 : les droits, la coupure et la liste sont les mêmes.
+- **Fenêtre d'autorisation** (lot 22) : claude.ai peut ouvrir la page dans une fenêtre et doit la retrouver au retour. Elle seule a donc `Cross-Origin-Opener-Policy: unsafe-none`.
 
 ## Constats sur les fichiers du propriétaire
 

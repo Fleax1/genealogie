@@ -1,7 +1,7 @@
 import { and, eq, gt } from 'drizzle-orm'
 import type { TreeAccess } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { claudeTokens, shares, trees } from '../db/schema.ts'
+import { claudeGrants, claudeTokens, shares, trees } from '../db/schema.ts'
 import { hasOwnSpace, readClaudeTrees } from './queries.ts'
 
 declare const granted: unique symbol
@@ -40,9 +40,12 @@ export function openAllTrees(db: AppDatabase, userId: string): TreeScope[] {
   return [...own.map(({ id }) => grant(id, userId, OWNER)), ...shared.map(({ treeId, role, seesLiving }) => grant(treeId, userId, { role, seesLiving }))]
 }
 
-/** Connexion de Claude qui porte cette empreinte de jeton, si elle est encore valable et son compte encore autorisé. */
+/** Connexion de Claude qui porte cette empreinte de jeton, personnel ou donné à claude.ai, si elle est encore valable et son compte encore autorisé. */
 export function findClaudeLink(db: AppDatabase, tokenHash: string, now = Date.now()): { id: string; lastUsedAt: number | null } | undefined {
-  const found = db.select().from(claudeTokens).where(and(eq(claudeTokens.tokenHash, tokenHash), gt(claudeTokens.expiresAt, now))).get()
+  // Un jeton de renouvellement n'ouvre pas la porte : il ne sert qu'à en demander un autre.
+  const grant = db.select({ id: claudeGrants.tokenId }).from(claudeGrants).where(and(eq(claudeGrants.hash, tokenHash), eq(claudeGrants.kind, 'access'), gt(claudeGrants.expiresAt, now))).get()
+  const isIt = grant ? eq(claudeTokens.id, grant.id) : eq(claudeTokens.tokenHash, tokenHash)
+  const found = db.select().from(claudeTokens).where(and(isIt, gt(claudeTokens.expiresAt, now))).get()
   return found && hasOwnSpace(db, found.userId) ? { id: found.id, lastUsedAt: found.lastUsedAt } : undefined
 }
 

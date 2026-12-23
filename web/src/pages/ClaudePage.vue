@@ -2,6 +2,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import { CLAUDE_DOOR } from '../../../core/claude-authorization.ts'
 import { CLAUDE_LINK_NAME_MAX, claudeCommand, type ClaudeLink, type ClaudeTreeAccess } from '../../../core/claude-link.ts'
 import { isOwner as ownsTree } from '../../../core/sharing.ts'
 import { api } from '../api.ts'
@@ -10,7 +11,7 @@ import { useSession } from '../session.ts'
 import { formatDate, messageOf, useTrees } from '../trees.ts'
 
 const { trees } = useTrees()
-const { isOwner } = useSession()
+const { isOwner, hasAccount } = useSession()
 const toast = useToast()
 const route = useRoute()
 const own = computed(() => trees.value.filter(({ access }) => ownsTree(access)))
@@ -48,12 +49,13 @@ const create = () => run('create', async () => {
   links.value = list
   command.value = claudeCommand(location.origin, token)
 })
-async function copy() {
+const address = location.origin + CLAUDE_DOOR
+async function copy(text: string, title: string, description: string) {
   try {
-    await navigator.clipboard.writeText(command.value)
-    toast.add({ title: 'Commande copiée', description: 'Colle-la dans un terminal.', icon: 'i-lucide-check', color: 'success' })
+    await navigator.clipboard.writeText(text)
+    toast.add({ title, description, icon: 'i-lucide-check', color: 'success' })
   } catch {
-    toast.add({ title: 'Le navigateur refuse la copie', description: 'Sélectionne la commande et copie-la toi-même.', icon: 'i-lucide-triangle-alert' })
+    toast.add({ title: 'Le navigateur refuse la copie', description: 'Sélectionne le texte et copie-le toi-même.', icon: 'i-lucide-triangle-alert' })
   }
 }
 
@@ -88,7 +90,7 @@ const treesOf = ({ trees: list }: ClaudeLink) =>
     <div class="space-y-3">
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Connecter Claude</h1>
       <p class="max-w-prose text-default">
-        Claude Code peut lire tes arbres et répondre à tes questions : qui manque, où chercher, quel lien entre deux personnes.
+        Claude peut lire tes arbres et répondre à tes questions : qui manque, où chercher, quel lien entre deux personnes.
         Il peut aussi te proposer des changements. Rien n’entre dans un arbre sans ton accord : tu valides, corriges ou refuses chaque proposition ici.
       </p>
     </div>
@@ -96,19 +98,35 @@ const treesOf = ({ trees: list }: ClaudeLink) =>
     <template v-else>
       <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
 
+      <section v-if="hasAccount" class="space-y-4 rounded-xl p-5 ring ring-default sm:p-6" aria-labelledby="online-title">
+        <h2 id="online-title" class="text-lg font-semibold text-highlighted">Avec claude.ai, sur ordinateur ou téléphone</h2>
+        <ol class="list-decimal space-y-2 pl-5 text-default">
+          <li>
+            Copie cette adresse :
+            <div class="mt-2 flex flex-wrap items-center gap-2">
+              <span class="min-w-0 rounded-lg bg-elevated px-3 py-2 font-mono text-sm break-all select-all" data-testid="address">{{ address }}</span>
+              <UButton color="neutral" variant="subtle" icon="i-lucide-copy" @click="copy(address, 'Adresse copiée', 'Colle-la dans Claude.')">Copier l’adresse</UButton>
+            </div>
+          </li>
+          <li>Sur claude.ai, ouvre <a href="https://claude.ai/customize/connectors" target="_blank" rel="noopener noreferrer" class="text-primary underline underline-offset-4">la page des connecteurs</a> et ajoute un connecteur personnalisé avec cette adresse.</li>
+          <li>Choisis « Se connecter » : tu reviens ici pour choisir les arbres et accepter.</li>
+        </ol>
+        <p class="max-w-prose text-sm text-muted">La connexion marche ensuite aussi dans l’application Claude de ton téléphone. Un compte Claude gratuit suffit : il accepte un connecteur personnalisé.</p>
+      </section>
+
       <section v-if="command" class="space-y-4 rounded-xl bg-primary/5 p-5 ring ring-primary/40 sm:p-6" aria-labelledby="command-title">
         <h2 id="command-title" class="text-lg font-semibold text-highlighted">Dernière étape : coller cette commande</h2>
         <p class="text-default">Ouvre un terminal sur l’ordinateur où Claude Code est installé, colle la commande, puis lance Claude Code et demande-lui par exemple « Quels sont mes arbres ? ».</p>
         <p class="rounded-lg bg-default p-4 font-mono text-sm break-all text-default ring ring-default select-all" data-testid="command">{{ command }}</p>
         <div class="flex flex-wrap gap-2">
-          <UButton icon="i-lucide-copy" @click="copy">Copier la commande</UButton>
+          <UButton icon="i-lucide-copy" @click="copy(command, 'Commande copiée', 'Colle-la dans un terminal.')">Copier la commande</UButton>
           <UButton color="neutral" variant="ghost" @click="command = ''">J’ai terminé</UButton>
         </div>
         <p class="text-sm text-muted">Elle ne sera plus affichée. Garde-la pour toi : elle permet à qui la possède de lire les arbres choisis et d’y faire des propositions.</p>
       </section>
 
       <form v-else class="space-y-6 rounded-xl p-5 ring ring-default sm:p-6" aria-labelledby="new-title" @submit.prevent="create">
-        <h2 id="new-title" class="text-lg font-semibold text-highlighted">Nouvelle connexion</h2>
+        <h2 id="new-title" class="text-lg font-semibold text-highlighted">Avec Claude Code, dans un terminal</h2>
         <p v-if="own.length === 0" class="text-muted">Crée d’abord un arbre.</p>
         <template v-else>
           <UFormField label="Nom de la connexion" help="Pour la reconnaître plus tard : un ordinateur, un usage.">

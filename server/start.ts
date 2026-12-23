@@ -24,6 +24,6 @@ export async function startServices(dataDir: string, { access = { mode: 'local' 
   const jobs = new ImportJobs(db, dataDir)
   const exports = new ExportJobs(dataDir)
   const backups = backup && new BackupService(backup)
-  const login = isOnline ? { mode: 'google' as const, auth: createAuth(db, access) } : { mode: 'local' as const, owner }
+  const login = isOnline ? { mode: 'google' as const, auth: createAuth(db, access), publicUrl: access.publicUrl } : { mode: 'local' as const, owner }
   return { db, jobs, backups, api: createApi({ db, dataDir, jobs, exports, login, backups }) }
 }

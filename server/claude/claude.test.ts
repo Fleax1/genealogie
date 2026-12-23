@@ -214,7 +214,7 @@ describe('en ligne', () => {
     const { token } = (await json<NewClaudeLink>(owner, 'POST', '/claude', { name: 'Essai', trees: [{ treeId: id }] })).body
     expect((await raw(token, {}, access.publicUrl)).status).toBe(200)
     const refused = await raw(undefined, { cookie: owner.cookie, origin: access.publicUrl, host: new URL(access.publicUrl).host }, access.publicUrl)
-    expect([refused.status, refused.headers.get('www-authenticate')]).toEqual([401, 'Bearer'])
+    expect([refused.status, refused.headers.get('www-authenticate')]).toEqual([401, `Bearer resource_metadata="${access.publicUrl}/.well-known/oauth-protected-resource/api/mcp"`])
     for (const [method, path] of [['GET', '/trees'], ['GET', `/trees/${id}/compact`], ['DELETE', `/trees/${id}`], ['GET', '/claude'], ['POST', '/claude'], ['GET', '/account']]) {
       expect((await server.app.request(`${access.publicUrl}/api${path}`, { method: method!, headers: { authorization: `Bearer ${token}` } })).status, path).toBe(401)
     }

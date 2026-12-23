@@ -80,7 +80,7 @@ export function openDatabase(dataDir: string, options: ConnectOptions & { migrat
   return db
 }
 
-const isBusy = (error: unknown) => {
+export const isBusy = (error: unknown) => {
   const { code, cause } = error as { code?: string; cause?: { code?: string } }
   return (code ?? cause?.code ?? '').startsWith('SQLITE_BUSY')
 }

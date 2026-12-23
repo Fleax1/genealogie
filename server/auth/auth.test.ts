@@ -95,7 +95,7 @@ describe('connexion Google', () => {
 
 describe('contrôle d’accès', () => {
   /** Seules ces routes répondent sans connexion. */
-  const OPEN = ['/session', '/contact', '/health/backup', '/auth/sign-in/social', '/auth/callback/google', '/auth/sign-out', '/auth/emergency']
+  const OPEN = ['/session', '/contact', '/health/backup', '/auth/sign-in/social', '/auth/callback/google', '/auth/sign-out', '/auth/emergency', '/oauth/register', '/oauth/token']
 
   it('répond 401 sur chaque route de l’API, images comprises', async () => {
     const treeId = createTree(server.db, OWNER_ID, { name: 'Nom secret', color: 'teal', status: 'active' })

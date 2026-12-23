@@ -92,6 +92,13 @@
       "when": 1797995110929,
       "tag": "0012_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "6",
+      "when": 1797999387241,
+      "tag": "0013_claude_ai",
+      "breakpoints": true
     }
   ]
 }

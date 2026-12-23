@@ -6,6 +6,13 @@ export const CLAUDE_LINK_NAME_MAX = 60
 export const MAX_CLAUDE_LINKS = 10
 const MAX_TREES = 200
 
+/** Durée d'un jeton d'accès de claude.ai, qui le renouvelle tout seul. */
+export const CLAUDE_ACCESS_MS = 3600 * 1000
+/** Un renouvellement demandé deux fois de suite, par deux serveurs de claude.ai ou après une coupure, reste accepté. */
+export const CLAUDE_REPLAY_MS = 60 * 1000
+/** Temps pendant lequel la copie d'un jeton déjà renouvelé est reconnue. */
+export const CLAUDE_REPLACED_DAYS = 30
+
 export interface ClaudeTreeAccess {
   treeId: number
   /** Faux par défaut : les personnes vivantes arrivent masquées. */

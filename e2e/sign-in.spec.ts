@@ -1,7 +1,9 @@
 import { execFile } from 'node:child_process'
+import { createHash, randomBytes } from 'node:crypto'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { expect, test, type Page } from '@playwright/test'
+import { CLAUDE_CALLBACK } from '../core/claude-authorization.ts'
 import { livingArchive, REVEALING } from '../tests/support/living.ts'
 import { ONLINE_ENV, ONLINE_URL, signInGuest } from './online.ts'
 import { chooseFile, createTree } from './support.ts'
@@ -251,6 +253,76 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await guest.reload()
   await expect(signInButton(guest)).toBeVisible()
   await guest.context().close()
+})
+
+test('claude.ai demande l’accès : le propriétaire choisit, accepte, puis coupe', async ({ page }) => {
+  onlyOnce()
+  // claude.ai n'est jamais appelé : ses pages sont remplacées par une page vide.
+  await page.context().route('https://claude.ai/**', (route) => route.fulfill({ contentType: 'text/html', body: '<title>Claude fictif</title>' }))
+  const verifier = randomBytes(32).toString('base64url')
+  const query = (redirect = CLAUDE_CALLBACK) => new URLSearchParams({
+    response_type: 'code', client_id: 'claude-ai', redirect_uri: redirect, state: 'état', resource: `${ONLINE_URL}/api/mcp`,
+    code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256',
+  }).toString()
+
+  // Sans connexion, la page demande de se connecter, puis revient à la même demande.
+  await page.goto(`/claude/autoriser?${query()}`)
+  await expect(page.getByText('Claude demande à lire tes arbres.')).toBeVisible()
+  let callback = ''
+  await page.route('**/api/auth/sign-in/social', (route) => {
+    callback = (route.request().postDataJSON() as { callbackURL: string }).callbackURL
+    return route.fulfill({ status: 403, json: { error: 'Essai' } })
+  })
+  await signInButton(page).click()
+  await expect(page.getByText('Essai')).toBeVisible()
+  expect(new URL(callback, ONLINE_URL).searchParams.get('redirect_uri')).toBe(CLAUDE_CALLBACK)
+
+  await signIn(page)
+  await createTree(page, 'Arbre pour Claude')
+  await page.goto(`/claude/autoriser?${query('https://ailleurs.example/')}`)
+  await expect(page.getByText('Cette demande n’est pas valable')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Autoriser' })).toHaveCount(0)
+
+  // claude.ai ouvre une fenêtre, et la retrouve au retour.
+  await page.goto('https://claude.ai/connecteurs')
+  const open = async () => {
+    const [popup] = await Promise.all([page.waitForEvent('popup'), page.evaluate(`void open(${JSON.stringify(`${ONLINE_URL}/claude/autoriser?${query()}`)})`)])
+    return popup
+  }
+  const refused = await open()
+  await refused.getByRole('button', { name: 'Refuser' }).click()
+  await refused.waitForURL(`${CLAUDE_CALLBACK}?**`)
+  expect(new URL(refused.url()).searchParams.get('error')).toBe('access_denied')
+  await refused.close()
+
+  const popup = await open()
+  const row = popup.getByRole('listitem', { name: 'Arbre pour Claude', exact: true })
+  if (!(await row.getByRole('checkbox').isChecked())) await row.getByRole('checkbox').click()
+  await expect(row.getByRole('switch', { name: 'Montrer les personnes vivantes' })).not.toBeChecked()
+  await checkBothSizes(popup, 'autoriser')
+  await popup.getByRole('button', { name: 'Autoriser' }).click()
+  await popup.waitForURL(`${CLAUDE_CALLBACK}?**`)
+  expect(await popup.evaluate('opener !== null')).toBe(true)
+  const { code, state } = Object.fromEntries(new URL(popup.url()).searchParams)
+  expect(state).toBe('état')
+  await popup.close()
+
+  const answer = await page.request.post('/api/oauth/token', { form: { grant_type: 'authorization_code', code: code!, client_id: 'claude-ai', redirect_uri: CLAUDE_CALLBACK, code_verifier: verifier } })
+  const { access_token: token } = (await answer.json()) as { access_token: string }
+  const ask = () => page.request.post('/api/mcp', {
+    headers: { authorization: `Bearer ${token}`, accept: 'application/json, text/event-stream' }, data: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_trees', arguments: {} } },
+  })
+  expect(await (await ask()).text()).toContain('Arbre pour Claude')
+
+  await page.goto('/claude')
+  await expect(page.getByTestId('address')).toHaveText(`${ONLINE_URL}/api/mcp`)
+  const link = page.getByRole('region', { name: 'Connexions ouvertes' }).getByRole('listitem', { name: 'claude.ai', exact: true })
+  await expect(link).toContainText('Arbre pour Claude')
+  await checkBothSizes(page, 'claude')
+  await link.getByRole('button', { name: 'Couper claude.ai' }).click()
+  await page.getByRole('button', { name: 'Couper la connexion' }).click()
+  await expect(link).toHaveCount(0)
+  expect((await ask()).status()).toBe(401)
 })
 
 test('mon compte : remplir le contact public', async ({ page }) => {

@@ -63,7 +63,7 @@ describe('étanchéité', () => {
     const { withTree, without } = schemaTables()
     expect(withTree.map(({ name }) => name).sort()).toEqual([...TREE_TABLES].sort())
     expect(withTree.every(({ isRequired }) => isRequired)).toBe(true)
-    expect(without.sort()).toEqual(['accounts', 'claude_tokens', 'sessions', 'settings', 'trees', 'users', 'verifications'])
+    expect(without.sort()).toEqual(['accounts', 'claude_grants', 'claude_tokens', 'sessions', 'settings', 'trees', 'users', 'verifications'])
   })
 
   it('aucune requête ne touche une table d’arbre sans identifiant d’arbre', async () => {

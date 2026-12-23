@@ -94,6 +94,8 @@ export const api = {
   removeShare: (treeId: number, userId: string) => call<Share[]>('DELETE', `/trees/${treeId}/shares/${encodeURIComponent(userId)}`),
   listClaudeLinks: () => call<ClaudeLink[]>('GET', '/claude'),
   createClaudeLink: (input: ClaudeLinkInput) => call<NewClaudeLink>('POST', '/claude', input),
+  /** Accepte la demande de claude.ai, telle qu'elle est dans l'adresse de la page. Rend l'adresse où retourner. */
+  acceptClaudeAi: (query: string, input: ClaudeLinkInput) => call<{ url: string }>('POST', '/claude/authorization', { query, ...input }),
   changeClaudeLink: (id: string, trees: ClaudeTreeAccess[]) => call<ClaudeLink[]>('PATCH', `/claude/${encodeURIComponent(id)}`, { trees }),
   cutClaudeLink: (id: string) => call<ClaudeLink[]>('DELETE', `/claude/${encodeURIComponent(id)}`),
   readReport: (id: number) => call<ImportReport | null>('GET', `/trees/${id}/report`),

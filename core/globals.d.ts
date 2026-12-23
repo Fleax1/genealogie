@@ -6,3 +6,13 @@ declare class TextDecoder {
 }
 declare function decodeURIComponent(encoded: string): string
 declare function encodeURI(uri: string): string
+declare class URL {
+  static parse(url: string): URL | null
+  readonly href: string
+}
+declare class URLSearchParams {
+  constructor(init?: string | Record<string, string>)
+  get(name: string): string | null
+  keys(): Iterable<string>
+  toString(): string
+}

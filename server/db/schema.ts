@@ -160,6 +160,23 @@ export const claudeTokenTrees = sqliteTable(
   (table) => [primaryKey({ columns: [table.treeId, table.tokenId] }), index('claude_token_trees_token').on(table.tokenId)],
 )
 
+/**
+ * Jetons donnés à claude.ai pour une de ces connexions : un jeton d'accès court, et un autre pour le renouveler. Là aussi,
+ * seules les empreintes sont gardées. Couper la connexion les efface tous.
+ */
+export const claudeGrants = sqliteTable(
+  'claude_grants',
+  {
+    hash: text().primaryKey(),
+    tokenId: text('token_id').notNull().references(() => claudeTokens.id, { onDelete: 'cascade' }),
+    kind: text({ enum: ['access', 'refresh'] }).notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    /** Un jeton de renouvellement ne sert qu'une fois. Gardé un temps, pour reconnaître une copie volée. */
+    replacedAt: integer('replaced_at'),
+  },
+  (table) => [index('claude_grants_token').on(table.tokenId), check('claude_grants_kind', sql`${table.kind} in ('access', 'refresh')`)],
+)
+
 export const settings = sqliteTable('settings', { key: text().primaryKey(), value: text().notNull() })
 
 /** Un import réussi. Le plus récent est celui en place. */

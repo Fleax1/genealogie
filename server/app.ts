@@ -4,7 +4,9 @@ import { Hono } from 'hono'
 import { compress } from 'hono/compress'
 import { secureHeaders } from 'hono/secure-headers'
 import type { HealthReport } from '../core/app.ts'
+import { AUTHORIZE_PAGE } from '../core/claude-authorization.ts'
 import type { createApi } from './api.ts'
+import { discoveryDocument } from './claude/authorization.ts'
 import { isStorageWritable } from './storage.ts'
 
 export interface AppOptions {
@@ -12,13 +14,13 @@ export interface AppOptions {
   webDir: string
   /** Routes des arbres. Absentes, seules la page et la route de santé répondent. */
   api?: ReturnType<typeof createApi>
-  /** Vrai si le site est en https : le navigateur refuse alors de revenir à http. */
-  isSecure?: boolean
+  /** Adresse publique, si l'application est en ligne. En https, le navigateur refuse alors de revenir à http. */
+  publicUrl?: string | undefined
   /** Commit dont l'image est issue, lu par le déploiement automatique. */
   version?: string | undefined
 }
 
-const pageHeaders = (isSecure: boolean) =>
+const pageHeaders = (isSecure: boolean, isPopup = false) =>
   secureHeaders({
     contentSecurityPolicy: {
       defaultSrc: ["'self'"],
@@ -33,14 +35,17 @@ const pageHeaders = (isSecure: boolean) =>
     strictTransportSecurity: isSecure ? 'max-age=31536000' : false,
     xFrameOptions: 'DENY',
     referrerPolicy: 'same-origin',
+    // claude.ai ouvre la page d'autorisation dans une fenêtre à part, et doit la retrouver au retour.
+    crossOriginOpenerPolicy: isPopup ? 'unsafe-none' : 'same-origin',
   })
 
-export function createApp({ dataDir, webDir, api, isSecure = false, version }: AppOptions): Hono {
+export function createApp({ dataDir, webDir, api, publicUrl, version }: AppOptions): Hono {
   const app = new Hono()
 
   // Les en-têtes de page ne concernent pas l'API : ils gêneraient l'affichage d'un PDF.
-  const headers = pageHeaders(isSecure)
-  app.use('*', (c, next) => (c.req.path.startsWith('/api/') ? next() : headers(c, next)))
+  const isSecure = publicUrl?.startsWith('https:') === true
+  const [headers, popupHeaders] = [pageHeaders(isSecure), pageHeaders(isSecure, true)]
+  app.use('*', (c, next) => (c.req.path.startsWith('/api/') ? next() : (c.req.path === AUTHORIZE_PAGE ? popupHeaders : headers)(c, next)))
   // Même public, le site n'a rien à faire dans un moteur de recherche.
   app.use('*', async (c, next) => {
     await next()
@@ -55,6 +60,12 @@ export function createApp({ dataDir, webDir, api, isSecure = false, version }: A
   })
   if (api) app.route('/api', api)
   app.all('/api/*', (c) => c.json({ error: 'Route inconnue' }, 404))
+
+  // Ce que claude.ai lit avant de demander l'accès. Tout le reste est absent, plutôt que remplacé par la page d'accueil.
+  app.get('/.well-known/*', (c) => {
+    const found = publicUrl === undefined ? undefined : discoveryDocument(c.req.path, publicUrl)
+    return found ? c.json(found) : c.json({ error: 'Adresse inconnue' }, 404)
+  })
 
   // Listes de lieux et contours de la carte : lourds, toujours les mêmes, et cinq fois plus petits compressés.
   app.use('/carte/*', compress(), async (c, next) => {

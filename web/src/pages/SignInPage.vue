@@ -39,6 +39,7 @@ async function signIn() {
 <template>
   <WelcomeLayout title="Se connecter">
     <p class="max-w-prose text-lg text-pretty text-muted">Utilise le compte Google dont l’adresse a été invitée.</p>
+    <p v-if="route.name === 'claude-authorize'" class="max-w-prose text-default">Claude demande à lire tes arbres. Une fois connecté, tu choisiras lesquels, ou tu refuseras.</p>
     <UAlert v-if="failure || refusal" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="failure || refusal" />
     <UButton size="xl" color="neutral" variant="outline" :loading="isLeaving" @click="signIn">
       <template #leading>
