@@ -8,6 +8,7 @@ import { api } from '../api.ts'
 import ImportReport from '../components/ImportReport.vue'
 import JobProgress from '../components/JobProgress.vue'
 import MissingTree from '../components/MissingTree.vue'
+import NextActs from '../components/NextActs.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import StartTree from '../components/StartTree.vue'
@@ -156,6 +157,8 @@ async function removeTree() {
         </div>
         <UButton icon="i-lucide-list-checks" :to="{ name: 'proposals', params: { treeId } }">Voir les propositions</UButton>
       </section>
+
+      <NextActs v-if="tree.root" :tree-id="treeId" />
 
       <section v-if="tree.access.seesLiving" aria-labelledby="acts-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default">
         <div class="min-w-0 flex-1 basis-64">

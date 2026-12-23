@@ -14,6 +14,8 @@ Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le proprié
 
 Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Tous les lots sont faits. Lots 23 à 27 à tester.**
 
+Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lot 28 à tester.**
+
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
 | Lot | État |
@@ -48,6 +50,12 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 25. PDF : socle, fiche et liste d'ascendance | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 26. PDF : arbres dessinés, de l'A4 à l'affiche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 27. PDF : lien de parenté, statistiques et lacunes | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 28. Front de recherche : prochains actes à trouver | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 29. Actes manquants et journal de recherche | À faire |
+| 30. Dossiers d'énigme | À faire |
+| 31. Feuille de route par dépôt d'archives | À faire |
+| 32. Contrôles de cohérence | À faire |
+| 33. Doublons et fusion | À faire |
 
 ## Règles Git
 
@@ -761,6 +769,54 @@ Le droit « Contribution », entre lecture et modification. Les changements d'un
 
 Le livre de branche et le partage d'une seule branche restent en phase 7.
 
+## Lot 28. Front de recherche
+
+**Contenu**
+- Accueil d'un arbre : « Prochains actes à trouver ». Les ancêtres directs dont un parent manque, par numéro Sosa, avec l'acte à chercher d'abord, sa date ou sa période probable, et son lieu.
+- Sans lieu connu, l'appli propose par où commencer, et dit pourquoi : la commune où est né un enfant, celle du mariage, une résidence.
+- Page complète : filtre par nom ou commune et par branche, actes à essayer ensuite, indices de chaque période.
+- « Saisir l'acte » ouvre la saisie avec la bonne sorte d'acte et les bonnes personnes.
+- « Ne plus chercher ses parents » écarte un ancêtre dont l'origine restera inconnue. Il reste en bas de la page, et se reprend.
+
+**Critères de fin**
+- Chaque règle a ses tests : acte déjà cité, date approchée, union sans mariage, personne vivante ou masquée, adoption, parent sans nom, implexe.
+- Ce qui est « Ignoré » dans les lacunes n'est jamais réclamé ici.
+- La liste suit les mêmes ancêtres que le filtre « Ancêtres directs », avec son côté et ses générations quand il est allumé.
+- Un lieu suggéré est toujours présenté comme une piste.
+
+**À vérifier par toi**
+- Ouvre l'accueil de ton arbre : les premiers actes proposés sont-ils ceux que tu chercherais ?
+- « Voir toute la liste », puis filtre une commune où tu comptes chercher.
+- Écarte un ancêtre avec la cloche barrée : il passe en bas de la page. Remets-le.
+- Touche « Saisir l'acte » sur un mariage : les deux époux sont déjà choisis.
+
+## Lot 29. Actes manquants et journal de recherche
+
+- Tous les actes manquants, pour tout l'arbre : par personne, branche, commune et période.
+- Journal : registres dépouillés, vues parcourues, résultats négatifs compris. Les prochains actes en tiennent compte.
+- Statistique « actes trouvés par mois », reportée du lot 11.
+- Le journal est privé : ni un invité, ni son fichier téléchargé (`guestCopy`) ne le reçoivent.
+
+## Lot 30. Dossiers d'énigme
+
+- Une question, des hypothèses, les indices pour et contre, les registres déjà vus. Pause et reprise.
+- Collatéraux et témoins récurrents, pour contourner un blocage.
+- Claude propose une piste ou un indice, validé comme le reste.
+- Dossiers privés, comme le journal.
+
+## Lot 31. Feuille de route
+
+- Ce qui est à chercher dans chaque dépôt d'archives, tous arbres confondus, sans mélanger les données des arbres. À emporter en PDF.
+
+## Lot 32. Contrôles de cohérence
+
+- Dates impossibles ou contradictoires, dont celles que `core/periods.ts` écarte aujourd'hui sans rien dire. Seuils réglables et exceptions mémorisées.
+- Une date de décès absente est une lacune, pas une erreur.
+
+## Lot 33. Doublons et fusion
+
+- Détection en arrière-plan, puis fusion guidée champ par champ, annulable.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -1075,6 +1131,16 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - les lacunes ne montrent que les personnes à compléter, sauf si on décoche la case. Une feuille A4 se couche au-delà de trois colonnes, et un lieu y est réduit à sa commune ;
   - statistiques et lacunes en A4 et A3 seulement.
 
+- **Front de recherche** (lot 28) : `core/research.ts` est la seule règle. Il part des états de `core/missing.ts` et des périodes de `core/periods.ts`. Aucune migration, et rien de plus n'est envoyé au navigateur : pour un invité, il part de l'arbre déjà masqué.
+- Choix par défaut du lot 28, à confirmer par le propriétaire :
+  - l'acte proposé d'abord est le plus facile à trouver : jour et commune connus, puis période de moins de 11 ans et commune, et ainsi de suite. À égalité : naissance, mariage, décès ;
+  - un acte est tenu pour trouvé si sa date est complète et porte une source. Une source sur une date approchée vient d'un autre acte : le vrai reste à chercher ;
+  - avant le 20 septembre 1792, « baptême » et « sépulture » ; à partir de 1793, « naissance » et « décès ». C'est la règle française, appliquée partout ;
+  - un parent sans nom compte comme inconnu, et une filiation seulement adoptive ne donne pas de parent ;
+  - écarter un ancêtre ignore son père et sa mère, comme dans « Lacunes » ;
+  - une naissance ou un mariage de moins de 75 ans est signalé comme à demander à la mairie ;
+  - cinq ancêtres sur l'accueil. La fiche de la racine y reste, en dessous.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -1092,6 +1158,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 
 ## Idées hors lot
 
+- Donner à Claude la liste des prochains actes à trouver, par un outil de lecture (lot 28).
 - Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).
 - PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).
 - Laisser un proche proposer une photo ou l'image d'un acte : la file ne contient que du texte (lot 24).

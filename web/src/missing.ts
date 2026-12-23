@@ -77,14 +77,14 @@ let lastToast: string | number | undefined
 export function useMissing(treeId: () => number) {
   const { tree } = useTreeData(treeId)
   const toast = useToast()
-  /** Ignore une information pour ces personnes, ou la signale de nouveau. Pour plusieurs personnes, le message permet d'annuler. */
-  async function mark(ids: readonly number[], field: MissingField, isMarked: boolean): Promise<void> {
+  /** Ignore une information pour ces personnes, ou la signale de nouveau. Pour plusieurs personnes, le message permet d'annuler. Faux en cas d'échec, déjà annoncé. */
+  async function mark(ids: readonly number[], field: MissingField, isMarked: boolean): Promise<boolean> {
     const id = treeId()
     try {
       await api.markField(id, ids, field, isMarked)
     } catch (cause) {
       toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
-      return
+      return false
     }
     replaceMarks(id, (marks) => {
       const changed = ids.map((person) => {
@@ -101,6 +101,7 @@ export function useMissing(treeId: () => number) {
         color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{ label: 'Annuler', color: 'neutral', variant: 'outline', onClick: () => void mark(ids, field, !isMarked) }],
       }).id
     }
+    return true
   }
   const statusesOf = computed(() => tree.value && assessedIn(tree.value))
   return {

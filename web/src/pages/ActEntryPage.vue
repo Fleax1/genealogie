@@ -40,7 +40,7 @@ const actId = Number(route.query.acte) || undefined
 const { act, error: actError } = useAct(() => treeId, () => actId)
 
 const fields = ref<ActFields>(blankAct())
-const event = ref<{ tag: ActTag; type: string; date: string; place: string }>({ tag: 'BIRT', type: '', date: '', place: '' })
+const event = ref<{ tag: ActTag; type: string; date: string; place: string }>({ tag: ACT_TAGS.find((tag) => tag === route.query.sorte) ?? 'BIRT', type: '', date: '', place: '' })
 const other = ref({ date: '', place: '' })
 const principals = ref<Principal[]>([{ who: undefined, search: '', job: '' }, { who: undefined, search: '', job: '' }])
 const rows = ref<(CitedRow & { search: string })[]>([])
@@ -129,6 +129,8 @@ watch([tree, act], () => {
   if (act.value) fields.value = { ...act.value.fields }
   const personId = Number(route.query.personne)
   setPrincipal(0, tree.value.personOf.has(personId) ? { id: personId } : undefined)
+  const partnerId = Number(route.query.conjoint)
+  if (isCouple.value && tree.value.personOf.has(partnerId)) setPrincipal(1, { id: partnerId })
   isReady.value = true
   initial = state()
 }, { immediate: true })

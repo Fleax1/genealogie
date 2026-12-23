@@ -20,6 +20,7 @@ import PeoplePage from './pages/PeoplePage.vue'
 import PersonPage from './pages/PersonPage.vue'
 import PrivacyPage from './pages/PrivacyPage.vue'
 import ProposalsPage from './pages/ProposalsPage.vue'
+import ResearchPage from './pages/ResearchPage.vue'
 import SharePage from './pages/SharePage.vue'
 import SignInPage from './pages/SignInPage.vue'
 import TreePage from './pages/TreePage.vue'
@@ -52,6 +53,7 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/carte', name: 'map', component: () => import('./pages/MapPage.vue'), meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/personnes', name: 'people', component: PeoplePage },
     { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)', name: 'person', component: PersonPage },
+    { path: '/arbres/:treeId(\\d+)/prochains-actes', name: 'research', component: ResearchPage },
     { path: '/arbres/:treeId(\\d+)/actes', name: 'acts', component: ActsPage },
     { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage },
     { path: '/arbres/:treeId(\\d+)/actes/:actId(\\d+)', name: 'act', component: ActPage },

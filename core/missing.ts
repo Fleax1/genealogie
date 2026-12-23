@@ -18,6 +18,7 @@ export const FIELD_LABELS: Record<MissingField, string> = {
 export const FIELD_STATES = ['missing', 'vague', 'complete', 'ignored', 'none'] as const
 export type FieldState = (typeof FIELD_STATES)[number]
 export const STATE_LABELS: Record<FieldState, string> = { missing: 'Manquant', vague: 'Imprécis', complete: 'Complet', ignored: 'Ignoré', none: 'Sans objet' }
+export const ADOPTIVE_ONLY = 'Filiation adoptive seulement'
 /** Reste à chercher : c'est aussi ce que l'utilisateur peut ignorer, quand rien ne se trouvera. */
 export const isSought = (state: FieldState): boolean => state === 'missing' || state === 'vague'
 
@@ -87,7 +88,7 @@ export function eventFrom(events: readonly (CompactEvent & { tag: string })[], t
 const unionsOf = (tree: TreeIndex, id: number): readonly CompactFamily[] =>
   (tree.unions.get(id) ?? []).filter(({ partners, children, marriage, isUnmarried }) => partners.length > 1 || children.length > 0 || marriage || isUnmarried)
 /** Unions où un mariage est à chercher, ou déjà trouvé. */
-const marriagesOf = (tree: TreeIndex, id: number) =>
+export const marriagesOf = (tree: TreeIndex, id: number) =>
   tree.personOf.get(id)?.isNeverMarried ? [] : unionsOf(tree, id).filter(({ isUnmarried }) => !isUnmarried)
 
 /** Union dont le mariage est le moins complet : celle que décrit la colonne « Mariage ». */
@@ -243,7 +244,7 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
     const parent = (one: number | undefined): FieldStatus => {
       if (one === undefined) return { state: 'missing' }
       const text = displayName(tree.personOf.get(one))
-      const note = parentage?.isAdoptive ? 'Filiation adoptive seulement' : parentage?.isUncertain ? (isAlone ? 'Filiation incertaine' : 'Plusieurs filiations possibles') : undefined
+      const note = parentage?.isAdoptive ? ADOPTIVE_ONLY : parentage?.isUncertain ? (isAlone ? 'Filiation incertaine' : 'Plusieurs filiations possibles') : undefined
       return { state: note || text === UNNAMED ? 'vague' : 'complete', text, ...(note && { note }) }
     }
 

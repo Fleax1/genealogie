@@ -54,6 +54,8 @@ const previous = computed(() => {
   if (name === 'map') return 'Retour à la carte'
   if (name === 'history') return 'Retour à l’historique'
   if (name === 'acts') return 'Retour aux actes'
+  if (name === 'research') return 'Retour aux prochains actes'
+  if (name === 'tree') return 'Retour à l’accueil de l’arbre'
   if (name === 'print') return 'Retour à l’impression'
   if (name === 'act') return 'Retour à l’acte'
   const from = name === 'person' ? tree.value?.personOf.get(Number(params.personId)) : undefined

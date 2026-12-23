@@ -62,6 +62,8 @@ declare module 'vue' {
     MissingTree: typeof import('./src/components/MissingTree.vue')['default']
     NamesFields: typeof import('./src/components/NamesFields.vue')['default']
     NewPersonFields: typeof import('./src/components/NewPersonFields.vue')['default']
+    NextActItem: typeof import('./src/components/NextActItem.vue')['default']
+    NextActs: typeof import('./src/components/NextActs.vue')['default']
     NotesFields: typeof import('./src/components/NotesFields.vue')['default']
     NoteText: typeof import('./src/components/NoteText.vue')['default']
     PdfPreview: typeof import('./src/components/PdfPreview.vue')['default']
