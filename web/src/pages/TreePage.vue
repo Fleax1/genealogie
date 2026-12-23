@@ -168,6 +168,7 @@ async function removeTree() {
         <div class="flex flex-wrap gap-2">
           <UButton icon="i-lucide-book-open-text" :to="{ name: 'acts', params: { treeId } }">Voir les actes</UButton>
           <UButton v-if="canModify(tree.access)" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId } }">Saisir un acte</UButton>
+          <UButton color="neutral" variant="subtle" icon="i-lucide-file-search" :to="{ name: 'missing-acts', params: { treeId } }">Actes manquants</UButton>
         </div>
       </section>
 

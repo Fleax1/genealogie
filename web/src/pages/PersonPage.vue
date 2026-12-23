@@ -55,6 +55,8 @@ const previous = computed(() => {
   if (name === 'history') return 'Retour à l’historique'
   if (name === 'acts') return 'Retour aux actes'
   if (name === 'research') return 'Retour aux prochains actes'
+  if (name === 'missing-acts') return 'Retour aux actes manquants'
+  if (name === 'journal') return 'Retour au journal'
   if (name === 'tree') return 'Retour à l’accueil de l’arbre'
   if (name === 'print') return 'Retour à l’impression'
   if (name === 'act') return 'Retour à l’acte'

@@ -12,6 +12,7 @@ import { MAX_CLAUDE_LINKS, readClaudeTrees, readLinkName, type NewClaudeLink } f
 import { readActEdit } from '../core/act-entry.ts'
 import { EditError, isFields, isRank, readEdit, readLine, readText } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
+import { readReading } from '../core/journal.ts'
 import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit, typeOfFile } from '../core/photos.ts'
 import { MAX_PENDING, readProposal, REFUSAL_MAX, type SentProposal } from '../core/proposals.ts'
@@ -48,7 +49,7 @@ import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
 import { countPending, readDrafts, readProposalFile, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
-import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readDownloads, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
@@ -64,6 +65,7 @@ import {
   createClaudeLink,
   createTree,
   deleteGuest,
+  deleteReading,
   deleteTree,
   editActs,
   editPhotos,
@@ -79,6 +81,7 @@ import {
   revokeClaudeLink,
   revokeSessions,
   saveContact,
+  saveReading,
   undoChange,
   updateTree,
   withdrawAccount,
@@ -607,6 +610,28 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
     for (const file of files) images.push(new Uint8Array(await file.arrayBuffer()))
     const outcome = await savePhotos(c.get('scope'), images, (names) => editActs(db, c.get('scope'), version, edit, names))
     return answerEdit(c, outcome, 'L’arbre a changé entre-temps. Vérifie ta saisie, puis enregistre de nouveau.')
+  })
+
+  // Journal de recherche : privé, donc absent de GUEST_ROUTES. Chaque écriture rend le journal entier.
+  const GONE = 'Cette lecture n’est plus dans le journal.'
+  const INVALID = 'Cette lecture n’est pas valide.'
+  api.get('/trees/:treeId/readings', compress(), (c) => c.json(readJournal(db, c.get('scope'))))
+  api.post('/trees/:treeId/readings', async (c) => {
+    const reading = readReading(await readJson(c))
+    if (!reading) return c.json({ error: INVALID }, 400)
+    await whenFree(() => saveReading(db, c.get('scope'), reading))
+    return c.json(readJournal(db, c.get('scope')), 201)
+  })
+  api.put('/trees/:treeId/readings/:readingId', async (c) => {
+    const [id, reading] = [readId(c.req.param('readingId')), readReading(await readJson(c))]
+    if (!reading) return c.json({ error: INVALID }, 400)
+    const isDone = id !== undefined && (await whenFree(() => saveReading(db, c.get('scope'), reading, id)))
+    return isDone ? c.json(readJournal(db, c.get('scope'))) : c.json({ error: GONE }, 404)
+  })
+  api.delete('/trees/:treeId/readings/:readingId', async (c) => {
+    const id = readId(c.req.param('readingId'))
+    const isDone = id !== undefined && (await whenFree(() => deleteReading(db, c.get('scope'), id)))
+    return isDone ? c.json(readJournal(db, c.get('scope'))) : c.json({ error: GONE }, 404)
   })
 
   // Commence un arbre sans fichier, par une première personne.

@@ -8,11 +8,14 @@ const shownCounts = new Map<number, number>()
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { BRANCH_LABELS, BRANCHES, branchOf, formatSosa, type Branch } from '../../../core/ancestors.ts'
-import { frontTest } from '../../../core/research.ts'
+import { frontTest, readingFor } from '../../../core/research.ts'
 import { canEdit, canModify } from '../../../core/sharing.ts'
 import MissingTree from '../components/MissingTree.vue'
 import NextActItem from '../components/NextActItem.vue'
 import PersonLink from '../components/PersonLink.vue'
+import ReadingEditor from '../components/ReadingEditor.vue'
+import ResearchTabs from '../components/ResearchTabs.vue'
+import { todayText, useJournal, type ReadingTarget } from '../journal.ts'
 import { useResearch, wantedText } from '../research.ts'
 import { useTreeData } from '../tree-data.ts'
 import { formatNumber, plural, useTrees } from '../trees.ts'
@@ -25,6 +28,8 @@ const treeId = Number(route.params.treeId)
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
 const { error, reload } = useTreeData(() => treeId)
 const { tree, front, setDropped } = useResearch(() => treeId)
+const { isMine } = useJournal(() => treeId)
+const target = ref<ReadingTarget>()
 
 // Les filtres sont dans l'adresse : ils survivent à un aller-retour vers une fiche.
 const query = ref(String(route.query.q ?? ''))
@@ -47,6 +52,7 @@ const rows = computed(() => {
 <template>
   <MissingTree v-if="!summary" />
   <UContainer v-else as="main" class="flex-1 space-y-6 py-8 sm:py-10">
+    <ResearchTabs :tree-id="treeId" />
     <div>
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Prochains actes à trouver</h1>
       <p class="mt-1 max-w-prose text-muted">Tes ancêtres directs dont un parent est inconnu, et l’acte qui a le plus de chances de le nommer. Le premier proposé est celui dont la date et le lieu sont les mieux connus.</p>
@@ -65,7 +71,8 @@ const rows = computed(() => {
       <ul v-else class="divide-y divide-default rounded-xl p-5 ring ring-default" aria-label="Prochains actes à trouver">
         <NextActItem
           v-for="row in rows.slice(0, shown)" :key="row.id" :tree="tree" :row="row" is-full
-          :can-enter="canModify(summary.access)" :can-drop="canEdit(summary.access)" @drop="setDropped(row.id, row.wanted, true)"
+          :can-enter="canModify(summary.access)" :can-drop="canEdit(summary.access)" :can-note="isMine"
+          @drop="setDropped(row.id, row.wanted, true)" @note="target = { reading: readingFor($event, row.id, todayText()) }"
         />
       </ul>
       <div v-if="rows.length > shown" class="text-center">
@@ -82,6 +89,7 @@ const rows = computed(() => {
           </li>
         </ul>
       </section>
+      <ReadingEditor v-if="isMine" v-model:target="target" :tree="tree" />
     </template>
     <p v-else class="appear-late py-8 text-center text-muted" role="status">{{ summary.import ? 'Chargement de l’arbre…' : 'Cet arbre est vide.' }}</p>
   </UContainer>

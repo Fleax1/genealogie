@@ -3,6 +3,7 @@ import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable,
 import type { DateKind } from '../../core/dates.ts'
 import { EXPORT_FORMATS } from '../../core/gedcom/export.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
+import { READING_RESULTS, type ReadingKind } from '../../core/journal.ts'
 import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
 import { PROPOSAL_ORIGINS, PROPOSAL_STATES, type Proposal } from '../../core/proposals.ts'
 import { SHARE_ROLES } from '../../core/sharing.ts'
@@ -393,6 +394,44 @@ export const placePositions = sqliteTable(
     primaryKey({ columns: [table.treeId, table.place] }),
     check('place_positions_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
     check('place_positions_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
+/**
+ * Journal de recherche : un registre lu, même sans résultat. Privé : aucune route d'invité, aucun export et aucune réponse à
+ * Claude ne le lit. Les personnes cherchées n'ont pas de lien vers `individuals` : il survit ainsi à un réimport.
+ */
+export const readings = sqliteTable(
+  'readings',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    treeId: treeId(),
+    kinds: text({ mode: 'json' }).$type<ReadingKind[]>().notNull(),
+    place: text().notNull(),
+    /** Années du registre, bornes comprises. */
+    from: integer('year_from'),
+    to: integer('year_to'),
+    repository: text().notNull(),
+    callNumber: text('call_number').notNull(),
+    register: text().notNull(),
+    views: text().notNull(),
+    link: text().notNull(),
+    result: text({ enum: READING_RESULTS }).notNull(),
+    note: text().notNull(),
+    /** Vide : tout l'arbre. */
+    personIds: text('person_ids', { mode: 'json' }).$type<number[]>().notNull(),
+    /** Jour de la lecture, « 2026-12-23 ». */
+    readOn: text('read_on').notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    index('readings_tree').on(table.treeId, table.readOn),
+    check('readings_result', sql`${table.result} in ('nothing', 'found', 'partial', 'unavailable')`),
+    check('readings_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('readings_status', sql`${table.status} in ('official', 'draft')`),
   ],
 )
 

@@ -1,26 +1,23 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { branchOf, formatSosa } from '../../../core/ancestors.ts'
-import type { FrontRow } from '../../../core/research.ts'
+import type { FrontRow, NextAct } from '../../../core/research.ts'
 import { useBranchColors } from '../branch-colors.ts'
-import { wantedText } from '../research.ts'
+import { entryOf, wantedText } from '../research.ts'
 import type { LoadedTree } from '../tree-data.ts'
-import PeriodClues from './PeriodClues.vue'
+import ActToFind from './ActToFind.vue'
 import PersonLink from './PersonLink.vue'
 
 /** Un ancêtre dont un parent manque, et l'acte à chercher d'abord. */
-const props = defineProps<{ tree: LoadedTree; row: FrontRow; canEnter: boolean; canDrop: boolean; /** Montre aussi les actes à essayer ensuite. */ isFull?: boolean }>()
-defineEmits<{ drop: [] }>()
+const props = defineProps<{ tree: LoadedTree; row: FrontRow; canEnter: boolean; canDrop: boolean; /** Le journal est à lui. */ canNote: boolean; /** Montre aussi les actes à essayer ensuite. */ isFull?: boolean }>()
+defineEmits<{ drop: []; note: [act: NextAct] }>()
 const { colorOf } = useBranchColors()
 
 const person = computed(() => props.tree.personOf.get(props.row.id))
 const act = computed(() => props.row.acts[0])
-const others = computed(() => props.row.acts.slice(1).map(({ label, when }) => [label.charAt(0).toLowerCase() + label.slice(1), when].filter(Boolean).join(', ')))
+const brief = (list: readonly NextAct[]) => list.map(({ label, when, where }) => [label.charAt(0).toLowerCase() + label.slice(1), when, where].filter(Boolean).join(', ')).join(' ; ')
+const others = computed(() => props.row.acts.slice(1).map((one) => ({ ...one, where: '' })))
 const color = computed(() => colorOf(branchOf(props.row.sosa[0]!)))
-const entry = computed(() => ({
-  name: 'act-entry', params: { treeId: props.tree.treeId },
-  query: { personne: props.row.id, ...(act.value && { sorte: act.value.tag }), ...(act.value?.partnerId !== undefined && { conjoint: act.value.partnerId }) },
-}))
 </script>
 
 <template>
@@ -34,35 +31,18 @@ const entry = computed(() => ({
         <p class="text-sm text-default">{{ wantedText(row.wanted) }}</p>
       </div>
       <div class="min-w-0 text-sm">
-        <template v-if="act">
-          <p class="font-semibold text-highlighted">
-            {{ act.label }}<template v-if="act.partnerId !== undefined"> avec <PersonLink :tree="tree" :person-id="act.partnerId" /></template>
-          </p>
-          <p v-if="act.when" class="mt-0.5 flex items-start gap-1.5 text-default">
-            <UIcon name="i-lucide-calendar" class="mt-0.5 size-4 shrink-0 text-muted" />
-            <UPopover v-if="act.period" :content="{ align: 'start' }">
-              <button type="button" class="cursor-pointer rounded-sm text-left underline decoration-dotted underline-offset-4 focus-visible:outline-2 focus-visible:outline-primary" :aria-label="`${act.when} : pourquoi cette période ?`">{{ act.when }}</button>
-              <template #content><div class="w-72 p-4" role="group" aria-label="Période probable"><PeriodClues :tree="tree" :period="act.period" /></div></template>
-            </UPopover>
-            <template v-else>{{ act.when }}</template>
-          </p>
-          <p v-if="act.where || act.hint" class="mt-0.5 flex items-start gap-1.5 text-default">
-            <UIcon name="i-lucide-map-pin" class="mt-0.5 size-4 shrink-0 text-muted" />
-            <span v-if="act.where" class="min-w-0 break-words">{{ act.where }}</span>
-            <span v-else class="min-w-0 break-words">
-              Lieu inconnu. Commence par {{ act.hint!.place }}
-              <span class="text-muted">({{ act.hint!.label }}<template v-for="id in act.hint!.personIds" :key="id">{{ ' ' }}<PersonLink :tree="tree" :person-id="id" /></template>)</span>
-            </span>
-          </p>
-          <p v-if="!act.when && !act.where && !act.hint" class="mt-0.5 text-muted">Ni date ni lieu connus pour l’instant.</p>
-          <p v-if="act.isRecent" class="mt-1 text-muted">Moins de 75 ans : en France, cet acte se demande à la mairie.</p>
-          <p v-if="isFull && others.length > 0" class="mt-1 text-muted">Ensuite : {{ others.join(' ; ') }}.</p>
-        </template>
+        <ActToFind v-if="act" :tree="tree" :act="act" />
+        <p v-else-if="row.stuck === 'searched'" class="text-muted">Tu as déjà tout cherché là où ses actes devraient être. Essaie les communes voisines, ses frères et sœurs, ou les tables décennales.</p>
         <p v-else-if="row.stuck === 'read'" class="text-muted">Ses actes connus ont déjà une source. Cherche du côté des frères et sœurs, des témoins ou d’un contrat de mariage.</p>
         <p v-else class="text-muted">Tu as choisi d’ignorer les actes qui restent.</p>
+        <template v-if="isFull">
+          <p v-if="others.length > 0" class="mt-1 text-muted">Ensuite : {{ brief(others) }}.</p>
+          <p v-if="row.searched" class="mt-1 text-muted">Déjà cherché sans succès : {{ brief(row.searched) }}.</p>
+        </template>
       </div>
       <div class="flex items-start gap-1 sm:justify-end">
-        <UButton v-if="canEnter" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="entry">Saisir l’acte</UButton>
+        <UButton v-if="canEnter" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="entryOf(tree.treeId, row.id, act)">Saisir l’acte</UButton>
+        <UButton v-if="canNote && act" color="neutral" variant="ghost" icon="i-lucide-notebook-pen" aria-label="Noter un registre lu" title="Noter un registre lu" @click="$emit('note', act)" />
         <UButton v-if="canDrop" color="neutral" variant="ghost" icon="i-lucide-bell-off" aria-label="Ne plus chercher ses parents" title="Ne plus chercher ses parents" @click="$emit('drop')" />
       </div>
     </div>

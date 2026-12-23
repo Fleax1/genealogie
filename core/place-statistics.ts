@@ -13,15 +13,17 @@ import { searchKey } from './text.ts'
 export const DISTANCES = ['commune', 'region', 'far', 'abroad'] as const
 export type Distance = (typeof DISTANCES)[number]
 
+/** Commune, vide si le lieu n'en nomme pas, puis ce qui la situe. En clés de recherche. */
+export function readPlace(place: string): { commune: string; country: string | undefined; regions: string[] } {
+  const commune = searchKey(communeOf(place))
+  const parts = place.replace(/\([^)]*\)/g, ' ').split(',').filter((part) => /\p{L}/u.test(part)).map(searchKey)
+  const country = parts.findLast(isCountry)
+  return { commune: isCountry(commune) ? '' : commune, country, regions: parts.filter((part) => part !== commune && part !== country) }
+}
+
 /** Compare deux lieux. undefined si l'un des deux n'en dit pas assez. */
 export function distanceBetween(one: string, other: string): Distance | undefined {
-  const read = (place: string) => {
-    const commune = searchKey(communeOf(place))
-    const parts = place.replace(/\([^)]*\)/g, ' ').split(',').filter((part) => /\p{L}/u.test(part)).map(searchKey)
-    const country = parts.findLast(isCountry)
-    return { commune: isCountry(commune) ? '' : commune, country, regions: parts.filter((part) => part !== commune && part !== country) }
-  }
-  const [a, b] = [read(one), read(other)]
+  const [a, b] = [readPlace(one), readPlace(other)]
   if (a.country && b.country && a.country !== b.country) return 'abroad'
   if (!a.commune || !b.commune) return undefined
   if (a.commune === b.commune) return 'commune'

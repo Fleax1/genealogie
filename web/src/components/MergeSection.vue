@@ -49,7 +49,7 @@ const noteOf = (item: MergeItem) =>
   : item.isGone ? (item.kind === 'conflict' ? 'Union modifiée dans l’appli, et absente du fichier.' : 'Union absente du fichier.')
   : (item.relation ?? '')
 const badgesOf = (item: MergeItem) => [
-  item.isRoot && 'Racine de l’arbre', item.isEdited && 'Modifié dans l’appli', item.hasPhotos && 'Photos ajoutées', item.isMarked && 'Informations ignorées',
+  item.isRoot && 'Racine de l’arbre', item.isEdited && 'Modifié dans l’appli', item.hasPhotos && 'Photos ajoutées', item.isMarked && 'Informations ignorées', item.isSought && 'Citée dans ton journal',
 ].filter((one): one is string => typeof one === 'string')
 
 const sideOf = (item: MergeItem): Side => choices.value[item.key] ?? choices.value[item.kind] ?? item.default

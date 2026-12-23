@@ -105,6 +105,8 @@ export interface ImportQuestion {
   isRoot: boolean
   /** Vrai si une information y est ignorée. */
   isMarked: boolean
+  /** Vrai si le journal de recherche la cite. */
+  isSought: boolean
   /** Vrai si des photos ou un portrait y ont été ajoutés. */
   hasPhotos: boolean
   /** Vrai si sa fiche a été ajoutée ou modifiée dans l'application. */
@@ -144,6 +146,7 @@ export interface MergeItem {
   hasPhotos?: boolean
   isRoot?: boolean
   isMarked?: boolean
+  isSought?: boolean
 }
 /** Choix de l'utilisateur, par point, ou par sorte pour tous les points sans choix propre. Le reste suit le choix par défaut. */
 export type ImportChoices = Record<string, 'mine' | 'file'>

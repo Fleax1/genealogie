@@ -1,9 +1,10 @@
 import type { ActTag } from './acts.ts'
 import { keepsNumber, type AncestorFilter, type Ancestors } from './ancestors.ts'
-import { gregorianToJdn } from './calendars.ts'
+import { gregorianToJdn, jdnToGregorian } from './calendars.ts'
 import type { CompactEvent, CompactFamily, TreeIndex } from './compact.ts'
 import { formatDate } from './date-format.ts'
 import { parseDate, shiftYears } from './dates.ts'
+import { blankReading, type JournalCheck, type Reading, type ReadingInput, type Verdict, type Years } from './journal.ts'
 import { eventLabel } from './labels.ts'
 import { ADOPTIVE_ONLY, isSought, marriagesOf, weakestUnion, YEAR, type Statuses } from './missing.ts'
 import { displayName, UNNAMED } from './names.ts'
@@ -31,8 +32,9 @@ export interface NextAct {
   label: string
   /** Sorte d'acte à choisir dans la saisie. */
   tag: ActTag
-  /** Conjoint, pour un mariage. */
+  /** Conjoint et union, pour un mariage. */
   partnerId?: number
+  familyId?: number
   /** Date du fichier, ou période probable. */
   when?: string
   /** Lieu écrit dans le fichier. */
@@ -42,16 +44,32 @@ export interface NextAct {
   period?: Period
   /** En France, une naissance ou un mariage de moins de 75 ans n'est pas encore public. */
   isRecent?: true
+  /** Années entre lesquelles chercher. Absent si rien ne les borne. */
+  years?: Years
+  /** Lectures du journal faites ici pour ces personnes : rien d'utile, ou une partie seulement. */
+  readings?: readonly Reading[]
+  /** Le même registre, déjà lu en cherchant quelqu'un d'autre. */
+  otherReadings?: readonly Reading[]
+  /** Années qui restent à lire, quand le journal en couvre une partie. */
+  remaining?: string
+  /** Lieux proposés plus tôt, et lus depuis sans succès. */
+  triedPlaces?: readonly string[]
 }
 
-export interface FrontRow {
+/** Actes d'une personne. */
+export interface PersonActs {
+  /** À chercher. Le premier est celui à chercher d'abord. */
+  acts: NextAct[]
+  /** Déjà cherchés sans succès là où ils devraient être, d'après le journal. */
+  searched?: NextAct[]
+  /** Pourquoi aucun acte n'est proposé : ils sont tous cités, déjà cherchés, ou l'utilisateur les ignore. */
+  stuck?: 'read' | 'searched' | 'ignored'
+}
+
+export interface FrontRow extends PersonActs {
   id: number
   sosa: readonly bigint[]
   wanted: ParentField[]
-  /** Le premier est celui à chercher d'abord. */
-  acts: NextAct[]
-  /** Pourquoi aucun acte n'est proposé : ils sont tous cités, ou l'utilisateur les ignore. */
-  stuck?: 'read' | 'ignored'
 }
 export interface ResearchFront {
   rows: FrontRow[]
@@ -59,13 +77,18 @@ export interface ResearchFront {
   dropped: { id: number; sosa: readonly bigint[]; fields: ParentField[] }[]
 }
 
-export interface ResearchSource {
+/** Ce qu'il faut pour savoir quels actes d'une personne sont à chercher. */
+export interface ActSource {
   tree: TreeIndex
-  ancestors: Ancestors
   statusesOf: (id: number) => Statuses
   periodsOf: (id: number) => Periods
   /** Jour julien. */
   today: number
+  /** Journal de recherche, pour qui peut le lire. */
+  checkJournal?: JournalCheck | undefined
+}
+export interface ResearchSource extends ActSource {
+  ancestors: Ancestors
 }
 
 /** Ancêtres montrés sur l'accueil d'un arbre. */
@@ -131,6 +154,10 @@ export function researchFront(source: ResearchSource, filter: AncestorFilter = {
   return front
 }
 
+/** Lignes de l'accueil : d'abord les ancêtres pour qui il reste un acte à chercher. */
+export const previewRows = ({ rows }: ResearchFront): FrontRow[] =>
+  [...rows.filter(({ acts }) => acts.length > 0), ...rows.filter(({ acts }) => acts.length === 0)].slice(0, FRONT_PREVIEW)
+
 /** Vrai si chaque mot commence un mot du nom, ou du lieu où chercher d'abord. */
 export function frontTest({ personOf }: Pick<TreeIndex, 'personOf'>, text: string): (row: FrontRow) => boolean {
   const words = searchKey(text).split(' ').filter(Boolean)
@@ -140,8 +167,8 @@ export function frontTest({ personOf }: Pick<TreeIndex, 'personOf'>, text: strin
   }
 }
 
-/** Actes qui peuvent nommer les parents d'une personne, le plus facile à trouver d'abord. */
-function actsFor(source: ResearchSource, id: number, statuses: Statuses): Pick<FrontRow, 'acts' | 'stuck'> {
+/** Actes d'une personne qui restent à trouver, le plus facile d'abord. Ils peuvent nommer ses parents. */
+export function actsFor(source: ActSource, id: number, statuses: Statuses): PersonActs {
   const { tree, periodsOf, today } = source
   if (statuses.record.state === 'ignored') return { acts: [], stuck: 'ignored' }
   const person = tree.personOf.get(id)!
@@ -157,27 +184,61 @@ function actsFor(source: ResearchSource, id: number, statuses: Statuses): Pick<F
   ]
   const isAnyIgnored = (['birth', 'marriage', 'death'] as const).some((field) => statuses[field].state === 'ignored')
 
-  const acts = candidates.filter(({ event }) => !isRead(event)).map(({ field, event, family, period }) => {
+  const found = candidates.filter(({ event }) => !isRead(event)).map(({ field, event, family, period }) => {
     const parsed = event?.date ? parseDate(event.date) : null
     const span: Span = { min: period?.from?.day ?? parsed?.min ?? undefined, max: period?.to?.day ?? parsed?.max ?? undefined }
+    const years: Years = { ...(span.min !== undefined && { from: jdnToGregorian(span.min).year }), ...(span.max !== undefined && { to: jdnToGregorian(span.max).year }) }
     const where = event?.place === undefined ? undefined : tree.places[event.place]
     const when = period?.text ?? (event?.date ? formatDate(event.date) : event?.phrase)
-    const hint = where ? undefined : hintFor(tree, id, field, family)
+    const check = (place: string) => source.checkJournal?.({ personIds: family?.partners ?? [id], field, place, years })
+    const triedPlaces: string[] = []
+    let lead: { hint: PlaceHint; verdict: Verdict | undefined } | undefined
+    // La première piste que le journal n'a pas fermée. Les suivantes ne sont pas calculées.
+    for (const hint of where ? [] : hintsFor(tree, id, field, family)) {
+      const verdict = check(hint.place)
+      if (!verdict?.isDone) {
+        lead = { hint, verdict }
+        break
+      }
+      triedPlaces.push(hint.place)
+    }
+    const verdict = where ? check(where) : lead?.verdict
     const partnerId = family?.partners.find((one) => one !== id)
     const act: NextAct = {
       field, ...actKind(field, span, event?.tag),
-      ...(partnerId !== undefined && { partnerId }), ...(when && { when }), ...(where && { where }), ...(hint && { hint }), ...(period && { period }),
+      ...(partnerId !== undefined && { partnerId }), ...(family && { familyId: family.id }),
+      ...(when && { when }), ...(where && { where }), ...(lead && { hint: lead.hint }), ...(period && { period }),
+      ...(Object.keys(years).length > 0 && { years }), ...journalPart(verdict), ...(triedPlaces.length > 0 && { triedPlaces }),
       ...(field !== 'death' && span.min !== undefined && (span.max ?? span.min) > shiftYears(today, -PUBLIC_AFTER_YEARS) && { isRecent: true as const }),
     }
-    return { act, effort: effort(span, where !== undefined) }
+    const isSpent = triedPlaces.length > 0 && !lead
+    return { act, isSearched: where !== undefined && verdict?.isDone === true, effort: isSpent ? Infinity : effort(span, where !== undefined) }
   })
-  // Le tri est stable.
-  acts.sort((a, b) => a.effort - b.effort)
-  return { acts: acts.map(({ act }) => act), ...(acts.length === 0 && { stuck: isAnyIgnored ? 'ignored' as const : 'read' as const }) }
+  const searched = found.filter(({ isSearched }) => isSearched).map(({ act }) => act)
+  // Le tri est stable. Deux actes sans piste gardent leur ordre.
+  const acts = found.filter(({ isSearched }) => !isSearched).sort((a, b) => (a.effort === b.effort ? 0 : a.effort - b.effort)).map(({ act }) => act)
+  return {
+    acts, ...(searched.length > 0 && { searched }),
+    ...(acts.length === 0 && { stuck: searched.length > 0 ? 'searched' as const : isAnyIgnored ? 'ignored' as const : 'read' as const }),
+  }
 }
 
-/** Où commencer quand le fichier ne donne pas de lieu : l'événement le plus proche dans la vie de la personne. */
-function hintFor(tree: TreeIndex, id: number, field: PeriodField, family: CompactFamily | undefined): PlaceHint | undefined {
+const journalPart = (verdict: Verdict | undefined): Pick<NextAct, 'readings' | 'otherReadings' | 'remaining'> => (verdict ? {
+  ...(verdict.own.length > 0 && { readings: verdict.own }), ...(verdict.others.length > 0 && { otherReadings: verdict.others }), ...(verdict.remaining && { remaining: verdict.remaining }),
+} : {})
+
+/** Lecture à noter après avoir cherché cet acte. Des années trop larges pour un registre restent à remplir. */
+export function readingFor({ field, where, hint, years, partnerId }: NextAct, personId: number, readOn: string): ReadingInput {
+  const isShort = years?.from !== undefined && years.to !== undefined && years.to - years.from <= LONGEST_REGISTER
+  return {
+    ...blankReading(readOn), kinds: [field], place: where ?? hint?.place ?? '', personIds: [personId, ...(partnerId === undefined ? [] : [partnerId])],
+    ...(isShort && { from: years.from!, to: years.to! }),
+  }
+}
+const LONGEST_REGISTER = 10
+
+/** Où chercher quand le fichier ne donne pas de lieu : l'événement le plus proche dans la vie de la personne, puis les suivants. */
+function* hintsFor(tree: TreeIndex, id: number, field: PeriodField, family: CompactFamily | undefined): Generator<PlaceHint> {
   const { personOf, places } = tree
   const person = personOf.get(id)!
   const unions = tree.unions.get(id) ?? []
@@ -211,7 +272,14 @@ function hintFor(tree: TreeIndex, id: number, field: PeriodField, family: Compac
     return partner === undefined ? undefined : at(personOf.get(partner)?.birth?.place, 'naissance de', [partner])
   }
 
-  if (field === 'birth') return wed() ?? childAt(0) ?? lived() ?? died()
-  if (field === 'marriage') return (family && childAt(0, [family])) ?? partnerBorn() ?? born() ?? lived() ?? died()
-  return lived() ?? childAt(-1) ?? wed() ?? born()
+  const hints = field === 'birth' ? [wed, () => childAt(0), lived, died]
+    : field === 'marriage' ? [() => family && childAt(0, [family]), partnerBorn, born, lived, died]
+      : [lived, () => childAt(-1), wed, born]
+  const seen = new Set<string>()
+  for (const find of hints) {
+    const hint = find()
+    if (!hint || seen.has(hint.place)) continue
+    seen.add(hint.place)
+    yield hint
+  }
 }

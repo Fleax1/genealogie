@@ -14,7 +14,9 @@ import FamilyPage from './pages/FamilyPage.vue'
 import HistoryPage from './pages/HistoryPage.vue'
 import HomePage from './pages/HomePage.vue'
 import ImportPage from './pages/ImportPage.vue'
+import JournalPage from './pages/JournalPage.vue'
 import LinkPage from './pages/LinkPage.vue'
+import MissingActsPage from './pages/MissingActsPage.vue'
 import MissingPage from './pages/MissingPage.vue'
 import PeoplePage from './pages/PeoplePage.vue'
 import PersonPage from './pages/PersonPage.vue'
@@ -54,6 +56,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/personnes', name: 'people', component: PeoplePage },
     { path: '/arbres/:treeId(\\d+)/personnes/:personId(\\d+)', name: 'person', component: PersonPage },
     { path: '/arbres/:treeId(\\d+)/prochains-actes', name: 'research', component: ResearchPage },
+    { path: '/arbres/:treeId(\\d+)/actes-manquants', name: 'missing-acts', component: MissingActsPage },
+    { path: '/arbres/:treeId(\\d+)/journal', name: 'journal', component: JournalPage },
     { path: '/arbres/:treeId(\\d+)/actes', name: 'acts', component: ActsPage },
     { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage },
     { path: '/arbres/:treeId(\\d+)/actes/:actId(\\d+)', name: 'act', component: ActPage },

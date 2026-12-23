@@ -8,6 +8,7 @@ import type { RecordEdit } from '../../core/edit.ts'
 import type { Position } from '../../core/gazetteer.ts'
 import type { ClaudeLink, ClaudeLinkInput, ClaudeTreeAccess, NewClaudeLink } from '../../core/claude-link.ts'
 import type { ExportFormat } from '../../core/gedcom/export.ts'
+import type { Journal, ReadingInput } from '../../core/journal.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
@@ -106,6 +107,10 @@ export const api = {
   /** Ignore une information pour ces personnes, ou la signale de nouveau. */
   markField: (treeId: number, personIds: readonly number[], field: MissingField, isMarked: boolean) =>
     call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
+  /** Journal de recherche, réservé au propriétaire. Chaque écriture le rend entier. */
+  readJournal: (treeId: number) => call<Journal>('GET', `/trees/${treeId}/readings`),
+  saveReading: (treeId: number, reading: ReadingInput, id?: number) => call<Journal>(id === undefined ? 'POST' : 'PUT', `/trees/${treeId}/readings${id === undefined ? '' : `/${id}`}`, reading),
+  deleteReading: (treeId: number, id: number) => call<Journal>('DELETE', `/trees/${treeId}/readings/${id}`),
   /** Position d'un lieu, choisie sur la carte. null rend la position automatique. */
   placeOnMap: (treeId: number, place: string, position: Position | null, isApproximate?: boolean) => call<void>('PUT', `/trees/${treeId}/places`, { place, position, isApproximate }),
   editRecord: (treeId: number, recordId: number, revision: string, edit: RecordEdit) =>

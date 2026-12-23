@@ -49,6 +49,7 @@ function describeQuestions(db: AppDatabase, scope: TreeScope, { source }: Curren
       person: readPerson(db, scope, personId)!,
       isRoot: personId === source.rootId,
       isMarked: source.marked.has(personId),
+      isSought: source.sought.has(personId),
       hasPhotos: source.pictured.has(personId),
       isEdited: edited.has(personId),
       candidates: candidates.map((candidate) => {

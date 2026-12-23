@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { canEdit } from '../../../core/sharing.ts'
+import { canEdit, isOwner } from '../../../core/sharing.ts'
 import { AGE_MEASURES, selectPeople, type AgeMeasure, type JobAxis } from '../../../core/statistics.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
 import AgeCard from '../components/AgeCard.vue'
+import FoundActsCard from '../components/FoundActsCard.vue'
 import ComparisonCard from '../components/ComparisonCard.vue'
 import JobLineage from '../components/JobLineage.vue'
 import MissingTree from '../components/MissingTree.vue'
@@ -131,6 +132,7 @@ const close = () => router.replace({ query: {} })
             <StatView v-else :id="card.view" :source="source" @open="open(prefix, $event)" @choose="axis = $event as JobAxis" />
           </div>
         </template>
+        <FoundActsCard v-if="settings.theme === 'research' && isOwner(summary.access)" :tree-id="treeId" />
         <template v-if="settings.theme === 'jobs'">
           <JobLineage v-if="summary.root" :tree="tree" :root-id="summary.root.id" />
           <p v-else-if="canEdit(summary.access)" class="rounded-xl bg-default p-5 text-sm text-muted ring ring-default">Choisis un individu racine, dans l’onglet Accueil, pour suivre les métiers le long de sa lignée.</p>

@@ -8,6 +8,7 @@ import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, projectTree, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { Position } from '../../core/gazetteer.ts'
+import { readingProblem, type ReadingInput } from '../../core/journal.ts'
 import type { MissingField } from '../../core/missing.ts'
 import {
   addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, setCaption, setPortrait, type Crop, type PhotoEdit,
@@ -37,6 +38,7 @@ import {
   placePositions,
   proposals,
   proposalSessions,
+  readings,
   records,
   sessions,
   settings,
@@ -481,6 +483,28 @@ export function placeOnMap(db: AppDatabase, { treeId, userId }: TreeScope, place
     { behavior: 'immediate' },
   )
 }
+
+/** Ajoute une lecture au journal, ou corrige celle qui porte ce numéro. Faux si elle n'est plus dans cet arbre. */
+export function saveReading(db: AppDatabase, scope: TreeScope, reading: ReadingInput, id?: number): boolean {
+  const problem = readingProblem(reading)
+  if (problem) throw new EditError(problem)
+  const { treeId, userId } = scope
+  return db.transaction(
+    (tx) => {
+      const isIt = and(eq(readings.treeId, treeId), eq(readings.id, id ?? 0))
+      const before = id === undefined ? undefined : tx.select({ personIds: readings.personIds }).from(readings).where(isIt).get()
+      if (id !== undefined && !before) return false
+      // Une personne supprimée depuis reste citée : elle peut revenir.
+      if (!reading.personIds.every((one) => before?.personIds.includes(one) || hasIndividual(tx, scope, one))) throw new EditError('Une des personnes cherchées n’est plus dans l’arbre.')
+      if (before) tx.update(readings).set({ ...reading }).where(isIt).run()
+      else tx.insert(readings).values({ ...reading, treeId, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() }).run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+export const deleteReading = (db: AppDatabase, { treeId }: TreeScope, id: number): boolean =>
+  db.delete(readings).where(and(eq(readings.treeId, treeId), eq(readings.id, id))).run().changes > 0
 
 /** Ligne de la table `events` pour un événement lu dans une fiche. */
 const eventRow = (event: PersonEvent) => ({

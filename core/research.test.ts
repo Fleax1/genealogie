@@ -2,20 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { ancestorsOf, type AncestorFilter } from './ancestors.ts'
 import { gregorianToJdn } from './calendars.ts'
 import { indexTree, type CompactFamily, type CompactPerson, type Marks } from './compact.ts'
+import { blankReading, checkJournal, type Reading } from './journal.ts'
 import { assess } from './missing.ts'
 import { searchPeriods } from './periods.ts'
-import { frontTest, researchFront } from './research.ts'
+import { frontTest, previewRows, readingFor, researchFront, type NextAct } from './research.ts'
 
 const TODAY = gregorianToJdn(2026, 12, 23)
 const PLACES = ['Villefictive', 'Testigny', 'Bourg-Modèle']
 type Someone = Partial<CompactPerson> & { id: number }
-interface Options { marks?: Marks; filter?: AncestorFilter; rootId?: number }
+interface Options { marks?: Marks; filter?: AncestorFilter; rootId?: number; readings?: Partial<Reading>[] }
 
-function frontOf(list: Someone[], families: CompactFamily[] = [], { marks = {}, filter, rootId = 1 }: Options = {}) {
+function frontOf(list: Someone[], families: CompactFamily[] = [], { marks = {}, filter, rootId = 1, readings = [] }: Options = {}) {
   const tree = indexTree({ importedAt: 1, people: list.map((one) => ({ given: `P${one.id}`, surname: 'Fictif', ...one })), families, places: PLACES, marks })
   const statusesOf = assess(tree, TODAY)
   const periods = searchPeriods(tree, TODAY)
-  return researchFront({ tree, ancestors: ancestorsOf(tree, rootId), statusesOf, periodsOf: (id) => periods(id, statusesOf(id)), today: TODAY }, filter)
+  return researchFront({ tree, ancestors: ancestorsOf(tree, rootId), statusesOf, periodsOf: (id) => periods(id, statusesOf(id)), today: TODAY, checkJournal: checkJournal(readings.map((one, id) => ({ ...blankReading('2026-12-01'), id, ...one }))) }, filter)
 }
 const family = (id: number, partners: number[], children: number[], more: Partial<CompactFamily> = {}): CompactFamily => ({ id, partners, children, ...more })
 const ids = (front: ReturnType<typeof frontOf>) => front.rows.map(({ id }) => id)
@@ -151,6 +152,60 @@ describe('où et quand chercher', () => {
   it('ne suggère rien quand aucun proche n’a de lieu', () => {
     const front = frontOf([{ id: 1 }])
     expect(front.rows[0]!.acts[0]).toEqual({ field: 'birth', label: 'Acte de naissance ou de baptême', tag: 'BIRT' })
+  })
+})
+
+describe('registres déjà lus', () => {
+  const wed = { date: '1800', place: 1 }
+  const read = (more: Partial<Reading> = {}): Partial<Reading> => ({ kinds: ['marriage'], place: 'Testigny', from: 1799, to: 1801, personIds: [2], ...more })
+  const rowWith = (...readings: Partial<Reading>[]) => couple({ birth: { date: '1770' } }, {}, { marriage: wed }, { readings }).rows
+  const wedding = (acts: readonly { field: string }[]) => acts.find(({ field }) => field === 'marriage')
+
+  it('écartent l’acte cherché là où il devrait être, sans le perdre', () => {
+    expect(rowWith()[0]!.acts[0]!.field).toBe('marriage')
+    const [father, mother] = rowWith(read())
+    expect(wedding(father!.acts)).toBeUndefined()
+    expect(father!.searched).toMatchObject([{ field: 'marriage', where: 'Testigny', readings: [{ from: 1799 }] }])
+    // Chercher le mariage de l'un, c'est chercher celui de l'autre.
+    expect(mother!.searched).toHaveLength(1)
+  })
+
+  it('gardent l’acte quand il reste des années, et les donnent', () => {
+    expect(wedding(rowWith(read({ from: 1700, to: 1799 }), read({ from: 1801, to: 1801 }))[0]!.acts)).toBeDefined()
+    // L'enfant est né en 1804 : 1805 n'est plus à chercher.
+    const row = couple({}, {}, { marriage: { date: 'BET 1800 AND 1805', place: 1 } }, { readings: [read({ from: 1801, to: 1803 })] }).rows[0]!
+    expect(wedding(row.acts)).toMatchObject({ remaining: '1800, 1804' })
+  })
+
+  it('font passer au lieu suivant quand le premier n’était qu’une piste', () => {
+    const at = (...readings: Partial<Reading>[]) => frontOf(
+      [{ id: 1, birth: { date: '1804', place: 0 } }, { id: 2, sex: 'M', birth: { date: '1770' }, death: { date: '1840', place: 2 } }], [family(90, [2], [1])], { readings },
+    ).rows.find(({ id }) => id === 2)!.acts.find(({ field }) => field === 'birth')!
+    const sought = (place: string) => ({ kinds: ['birth' as const], place, from: 1770, to: 1770, personIds: [2] })
+    expect(at().hint?.place).toBe('Villefictive')
+    expect(at(sought('Villefictive'))).toMatchObject({ hint: { place: 'Bourg-Modèle' }, triedPlaces: ['Villefictive'] })
+    const spent = at(sought('Villefictive'), sought('Bourg-Modèle'))
+    expect(spent.hint).toBeUndefined()
+    expect(spent.triedPlaces).toEqual(['Villefictive', 'Bourg-Modèle'])
+  })
+
+  it('montrent une autre personne cherchée dans le même registre, sans rien écarter', () => {
+    expect(wedding(rowWith(read({ personIds: [1] }))[0]!.acts)).toMatchObject({ otherReadings: [{ personIds: [1] }] })
+  })
+
+  it('se notent depuis l’acte cherché, sans inventer les années d’un registre', () => {
+    const row = rowWith()[0]!
+    expect(readingFor(wedding(row.acts)! as NextAct, 2, '2026-12-23')).toEqual({ ...blankReading('2026-12-23'), kinds: ['marriage'], place: 'Testigny', from: 1800, to: 1800, personIds: [2, 3] })
+    const death = row.acts.find(({ field }) => field === 'death')!
+    expect(readingFor(death, 2, '2026-12-23')).toMatchObject({ kinds: ['death'], from: null, to: null, personIds: [2] })
+  })
+
+  it('laissent passer devant, sur l’accueil, un ancêtre pour qui il reste un acte', () => {
+    const lost = { birth: { date: '1770', place: 0 }, death: { date: '1840', place: 0 } }
+    const all = { kinds: ['birth', 'marriage', 'death'] as Reading['kinds'], from: 1700, to: 1900 }
+    const front = couple(lost, {}, { marriage: wed }, { readings: [{ ...all, place: 'Villefictive', personIds: [2] }, { ...all, place: 'Testigny', personIds: [2] }] })
+    expect(front.rows[0]).toMatchObject({ id: 2, acts: [], stuck: 'searched' })
+    expect(previewRows(front).map(({ id }) => id)).toEqual([3, 2])
   })
 })
 

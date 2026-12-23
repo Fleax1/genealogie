@@ -1,12 +1,13 @@
-import { and, asc, count, desc, eq, gt, inArray } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, ne } from 'drizzle-orm'
 import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact } from '../../core/account.ts'
 import type { ClaudeLink, ClaudeTreeAccess } from '../../core/claude-link.ts'
+import type { Journal } from '../../core/journal.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, changes, claudeTokens, claudeTokenTrees, downloads, events, exemptions, imports, individuals, names, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
+import { accounts, changes, claudeTokens, claudeTokenTrees, downloads, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
@@ -113,6 +114,21 @@ export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): O
 
 export const readRootId = (db: AppDatabase, { treeId }: TreeScope): number | null =>
   db.select({ rootId: trees.rootId }).from(trees).where(eq(trees.id, treeId)).get()?.rootId ?? null
+
+/** Journal de recherche. Il est privé : seule la route du propriétaire le donne. */
+export function readJournal(db: AppDatabase, { treeId }: TreeScope): Journal {
+  const rows = db.select({
+    id: readings.id, kinds: readings.kinds, place: readings.place, from: readings.from, to: readings.to, repository: readings.repository, callNumber: readings.callNumber, register: readings.register,
+    views: readings.views, link: readings.link, result: readings.result, note: readings.note, personIds: readings.personIds, readOn: readings.readOn,
+  }).from(readings).where(eq(readings.treeId, treeId)).orderBy(desc(readings.readOn), desc(readings.id)).all()
+  const acts = db.select({ at: records.createdAt }).from(records)
+    .where(and(eq(records.treeId, treeId), eq(records.kind, 'SOUR'), eq(records.status, 'official'), ne(records.origin, 'import'))).orderBy(asc(records.createdAt)).all()
+  return { readings: rows, foundAt: acts.map(({ at }) => at) }
+}
+
+/** Personnes citées par le journal de recherche. */
+export const readSoughtIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>
+  db.select({ ids: readings.personIds }).from(readings).where(eq(readings.treeId, treeId)).all().flatMap(({ ids }) => ids)
 
 /** Personnes dont une information est ignorée. */
 export const readMarkedIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>

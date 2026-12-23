@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Client } from '@modelcontextprotocol/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { blankAct } from '../../core/acts.ts'
+import { blankReading } from '../../core/journal.ts'
 import type { ProposalList } from '../../core/proposals.ts'
 import { actEntry } from '../../tests/support/acts.ts'
 import { connectClaude } from '../../tests/support/claude.ts'
@@ -33,6 +34,7 @@ describe('étanchéité', () => {
     await server.call('PATCH', `/trees/${b}`, { rootId: (await server.people(b))[0]!.id })
     await server.mark(b, (await server.people(b))[0]!.id, 'job')
     expect((await server.locate(b, (await server.compact(b)).places![0]!, [49, 1])).status).toBe(204)
+    expect((await server.call('POST', `/trees/${b}/readings`, { ...blankReading('2026-12-01'), kinds: ['birth'], place: 'Testigny', personIds: [(await server.people(b))[0]!.id] })).status).toBe(201)
     const before = snapshot(server, b)
     const isIntact = () => expect(snapshot(server, b)).toEqual(before)
 
@@ -90,6 +92,10 @@ describe('étanchéité', () => {
     }
     await server.edit(id, (await server.people(id, 'jean'))[0]!.id, { kind: 'delete-event', at: 1 })
     await server.locate(id, 'Villefictive', [49, 1])
+    const reading = { ...blankReading('2026-12-01'), kinds: ['birth'], place: 'Testigny' }
+    const { id: readingId } = (await server.call('POST', `/trees/${id}/readings`, reading)).body.readings[0]
+    expect((await server.call('PUT', `/trees/${id}/readings/${readingId}`, reading)).status).toBe(200)
+    expect((await server.call('DELETE', `/trees/${id}/readings/${readingId}`)).status).toBe(200)
     const [change] = (await server.history(id)).changes
     expect((await server.undo(id, change!.id)).status).toBe(200)
     const [anne, rose] = [(await server.people(id, 'anne'))[0]!.id, (await server.people(id, 'rose'))[0]!.id]

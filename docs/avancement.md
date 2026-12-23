@@ -14,7 +14,7 @@ Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le proprié
 
 Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Tous les lots sont faits. Lots 23 à 27 à tester.**
 
-Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lot 28 à tester.**
+Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 et 29 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -51,7 +51,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 26. PDF : arbres dessinés, de l'A4 à l'affiche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 27. PDF : lien de parenté, statistiques et lacunes | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 28. Front de recherche : prochains actes à trouver | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 29. Actes manquants et journal de recherche | À faire |
+| 29. Actes manquants et journal de recherche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 30. Dossiers d'énigme | À faire |
 | 31. Feuille de route par dépôt d'archives | À faire |
 | 32. Contrôles de cohérence | À faire |
@@ -802,10 +802,35 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 
 ## Lot 29. Actes manquants et journal de recherche
 
-- Tous les actes manquants, pour tout l'arbre : par personne, branche, commune et période.
-- Journal : registres dépouillés, vues parcourues, résultats négatifs compris. Les prochains actes en tiennent compte.
-- Statistique « actes trouvés par mois », reportée du lot 11.
+**Contenu**
+- « Actes manquants », depuis l'accueil ou « Prochains actes » : chaque naissance, mariage et décès sans acte, pour tout l'arbre, frères et sœurs compris. Filtres par nom ou commune, sorte d'acte, branche et années. Classement par personne, par commune ou par période de dix ans.
+- « Journal » : les registres lus, avec la commune, les années, les vues, la cote, le dépôt, le lien, le résultat, les personnes cherchées et une note. Recherche, filtre par résultat, modification, suppression annulable.
+- Le carnet à côté d'un acte à trouver ouvre une saisie déjà remplie : sorte, commune, personnes, et années quand elles sont assez précises.
+- Un registre lu sans rien trouver ferme la recherche : les prochains actes passent au lieu ou à l'acte suivant. S'il ne couvre qu'une partie des années possibles, l'appli dit lesquelles restent à lire.
+- Un registre déjà lu pour quelqu'un d'autre est rappelé, sans être compté comme lu pour cette personne.
+- Statistiques, thème « Recherche » : « Actes trouvés par mois », sur douze mois.
 - Le journal est privé : ni un invité, ni son fichier téléchargé (`guestCopy`) ne le reçoivent.
+
+**Critères de fin**
+- Chaque règle a ses tests : années couvertes en partie, commune homonyme, registre absent, à finir, trouvé, toute la famille, lieu suggéré.
+- Un invité n'a ni onglet, ni bouton, ni page, et son navigateur ne demande rien au serveur. Un test vérifie que son fichier ne contient rien du journal.
+- Un réimport ou un retour en arrière garde le journal.
+- Sur 50 000 individus, en local : liste ouverte en moins de 3 s, filtre sous 1 s.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Le journal n'appartient qu'au propriétaire de l'arbre. Un proche avec le droit de modification ne le voit pas non plus.
+- Seuls « Rien trouvé » et « Absent ou illisible » ferment une recherche, et seulement avec des années. « Absent ou illisible » vaut pour toutes les personnes.
+- Sans personne citée, une lecture vaut pour toute la famille.
+- Les actes ignorés dans les lacunes, les personnes sans nom et les enfants vivants de moins de 15 ans ne sont pas réclamés.
+- Un acte sans lieu connu est rangé dans la commune à essayer d'abord, avec la mention « Lieu inconnu ».
+- « Actes trouvés » compte les actes saisis ou validés dans l'appli, pas ceux d'un fichier importé, qui n'ont pas de date de découverte. Ce cadre n'est pas dans le PDF.
+- Le journal n'est pas dans l'export GEDCOM. Il est dans les sauvegardes. Claude ne le lit pas.
+
+**À vérifier par toi**
+- Dans « Prochains actes à trouver », touche le carnet à côté d'un acte et enregistre « Rien trouvé » : l'appli ne propose plus ce registre.
+- Dans « Journal », supprime cette lecture, puis « Annuler ».
+- Dans « Actes manquants », classe par commune : est-ce la liste que tu emporterais aux archives ?
+- Avec le compte d'un invité : aucun journal nulle part.
 
 ## Lot 30. Dossiers d'énigme
 
@@ -1043,7 +1068,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - un invité ne reçoit pas ce que l'appli ne lui montre pas : auteur du fichier d'origine, téléphones et e-mails, lignes propres à un autre logiciel. Le propriétaire garde tout dans son export ;
   - le propriétaire n'est pas noté dans la liste des téléchargements. L'invité est prévenu qu'il l'est ;
   - la même limite que dans l'appli : un texte ou une photo qui parle de quelqu'un sans le nommer n'est pas reconnu.
-- L'appli n'a pas encore de notes privées ni de pistes. Quand elles existeront (phase 6), `guestCopy` devra les retirer.
+- Le journal de recherche (lot 29) n'est jamais écrit dans un GEDCOM : `guestCopy` n'a rien à retirer. Si un lot suivant exporte des notes privées ou des pistes, `guestCopy` devra les retirer.
 
 - **Propositions d'un proche** (lot 24) : `core/contribution.ts` traduit les formulaires de la fiche en propositions du lot 20. Montrer, valider, périmer et dessiner suivent donc les mêmes règles que pour Claude. `canPropose`, dans `core/sharing.ts`, est la seule règle du droit.
 - **Origine d'une proposition** (lot 24) : migration 0015. `proposal_sessions` porte l'origine, Claude ou un proche, et son auteur. Le serveur filtre par là ce que chacun lit et retire. Une séance d'un proche dure un jour, puis une autre s'ouvre.
@@ -1151,6 +1176,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - écarter un ancêtre ignore son père et sa mère, comme dans « Lacunes » ;
   - une naissance ou un mariage de moins de 75 ans est signalé comme à demander à la mairie ;
   - cinq ancêtres sur l'accueil. La fiche de la racine y reste, en dessous.
+- **Journal de recherche** (lot 29) : table `readings`, règle unique dans `core/journal.ts`, actes manquants dans `core/missing-acts.ts`. Les personnes cherchées sont une liste d'identifiants sans clé étrangère, pour survivre à un réimport. Les routes `/readings` sont absentes de `GUEST_ROUTES`. Pour le lot 33 : une fusion de deux fiches devra remplacer l'identifiant dans `personIds`.
 
 ## Constats sur les fichiers du propriétaire
 
@@ -1169,6 +1195,8 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 
 ## Idées hors lot
 
+- Imprimer ou exporter le journal de recherche et la liste des actes manquants (lot 29, proche du lot 31).
+- Donner à Claude le journal de recherche, pour qu'il ne propose pas un registre déjà lu (lot 29).
 - Donner à Claude la liste des prochains actes à trouver, par un outil de lecture (lot 28).
 - Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).
 - PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).

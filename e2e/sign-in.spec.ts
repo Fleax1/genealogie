@@ -202,7 +202,9 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await living.click()
   await expect(living).not.toBeChecked()
   const received: string[] = []
+  const asked: string[] = []
   guest.on('response', async (response) => {
+    asked.push(response.url())
     if (response.url().includes('/api/')) received.push(await response.text().catch(() => ''))
   })
   await guest.goto(treeUrl)
@@ -264,6 +266,16 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
     await expect(guest.getByRole('main')).toContainText('2 personnes')
     await expect(guest.getByRole('main')).not.toContainText('Personne vivante')
   }
+  // Le journal de recherche est privé : ni cadre, ni onglet, ni page, ni demande au serveur.
+  await expect(guest.getByRole('region', { name: 'Actes trouvés par mois' })).toHaveCount(0)
+  await guest.goto(`${treeUrl}/actes-manquants`)
+  await expect(guest.getByRole('link', { name: 'Prochains actes' })).toBeVisible()
+  await expect(guest.getByRole('link', { name: 'Journal' })).toHaveCount(0)
+  await expect(guest.getByRole('button', { name: 'Noter un registre lu' })).toHaveCount(0)
+  await checkBothSizes(guest, 'invite-actes-manquants')
+  await guest.goto(`${treeUrl}/journal`)
+  await expect(guest.getByRole('heading', { name: 'Cet arbre n’existe pas' })).toBeVisible()
+  expect(asked.filter((url) => url.includes('/readings'))).toEqual([])
   expect(received.join('\n')).toContain('Paul')
   expect(received.join('\n')).not.toMatch(REVEALING)
 

@@ -22,7 +22,7 @@ function merge(base: string[], mine: string[], next: string[], { answers, choice
   }))
   const idOf = (xref: string) => xrefs.indexOf(`@${xref}@`) + 1
   const merged = mergeTree({
-    records, file: projectTree({ records: read(next) }), rootId: null, marked: new Set(), pictured: new Set(), photos: new Set(), isLiving: () => false, ...more,
+    records, file: projectTree({ records: read(next) }), rootId: null, marked: new Set(), sought: new Set(), pictured: new Set(), photos: new Set(), isLiving: () => false, ...more,
   }, answers, choices)
   const structures = merged.records.map(({ structure }) => structure)
   return { ...merged, idOf, lines: toLines(structures), items: merged.items, keys: merged.items.map(({ key }) => key), structures }
@@ -271,7 +271,7 @@ it('deux passages de suite ne changent plus rien', () => {
   const mine = [...replace(family, '2 DATE 1770', '2 DATE 1771'), '1 CHIL @N1@', ...person('N1', 'Zoé /Témoin/', '1805')]
   const next = [...replace(family, '2 DATE 1770', '2 DATE 1772'), '1 CHIL @I4@', ...person('I4', 'Luc /Témoin/', '1809')]
   const first = merge(family, mine, next)
-  const source = { file: projectTree({ records: read(next) }), rootId: null, marked: new Set<number>(), pictured: new Set<number>(), photos: new Set<number>(), isLiving: () => false }
+  const source = { file: projectTree({ records: read(next) }), rootId: null, marked: new Set<number>(), sought: new Set<number>(), pictured: new Set<number>(), photos: new Set<number>(), isLiving: () => false }
   const records = first.records.map(({ structure, base }, rank): PlacedRecord => ({ id: rank + 1, mine: structure, base: base === undefined ? structure : base }))
   const second = mergeTree({ ...source, records })
   expect(second.items).toEqual([])

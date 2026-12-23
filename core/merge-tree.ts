@@ -28,6 +28,8 @@ export interface MergeSource {
   rootId: number | null
   /** Personnes dont une information est ignorée. */
   marked: ReadonlySet<number>
+  /** Personnes que cite le journal de recherche. */
+  sought: ReadonlySet<number>
   /** Personnes qui ont une photo ajoutée ou un portrait. */
   pictured: ReadonlySet<number>
   /** Photos ajoutées dans l'application. */
@@ -123,12 +125,12 @@ function toMatchable(records: readonly { key: string; structure: GedcomStructure
 }
 
 /** Retrouve les fiches de l'arbre dans le nouveau fichier. Une fiche corrigée ici se cherche telle que le fichier l'avait écrite. */
-function matchAll({ records, file, rootId, marked, pictured }: MergeSource, answers: ImportAnswers) {
+function matchAll({ records, file, rootId, marked, sought, pictured }: MergeSource, answers: ImportAnswers) {
   const old = projectTree({ records: records.map(({ base, mine }) => (base ?? mine)!) })
   const idOf = new Map(old.records.map(({ key }, rank) => [key, records[rank]!]))
   const anchored = new Set<string>()
   for (const [key, { id, base, mine }] of idOf) {
-    if (mine?.tag === 'INDI' && (id === rootId || marked.has(id) || pictured.has(id) || !base || !isSame(base, mine))) anchored.add(key)
+    if (mine?.tag === 'INDI' && (id === rootId || marked.has(id) || sought.has(id) || pictured.has(id) || !base || !isSame(base, mine))) anchored.add(key)
   }
   const { matches, doubts, lost } = matchIndividuals(old, file, anchored)
   const questions: MergeQuestion[] = []
@@ -293,7 +295,7 @@ export function mergeTree(source: MergeSource, answers: ImportAnswers = {}, choi
       }
       const isEdited = edited.has(id!)
       const hasPhotos = source.pictured.has(id!)
-      const reasons = { ...(isEdited && { isEdited }), ...(hasPhotos && { hasPhotos }), ...(id === source.rootId && { isRoot: true }), ...(source.marked.has(id!) && { isMarked: true }) }
+      const reasons = { ...(isEdited && { isEdited }), ...(hasPhotos && { hasPhotos }), ...(id === source.rootId && { isRoot: true }), ...(source.marked.has(id!) && { isMarked: true }), ...(source.sought.has(id!) && { isSought: true }) }
       if (show('removed', `-${entry.name}`, entry, [], { default: isEdited || hasPhotos ? 'mine' : 'file', ...reasons }) === 'mine') entry.next = mine
     } else if (file) {
       if (!base) {

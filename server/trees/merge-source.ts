@@ -9,7 +9,7 @@ import type { AppDatabase } from '../db/database.ts'
 import { changeRecords, changes, importBases, mediaFiles, records } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { readFullTree } from './person-queries.ts'
-import { readMarkedIds, readRootId } from './queries.ts'
+import { readMarkedIds, readRootId, readSoughtIds } from './queries.ts'
 import { today } from './shields.ts'
 import { readRecordPages } from './snapshots.ts'
 
@@ -74,6 +74,7 @@ export function readCurrentTree(db: AppDatabase, scope: TreeScope, importId: num
       records: placed,
       rootId: readRootId(db, scope),
       marked: new Set(readMarkedIds(db, scope)),
+      sought: new Set(readSoughtIds(db, scope)),
       pictured: new Set(people.filter(({ structure }) => structure.children.some(isAdded)).map(({ id }) => id)),
       photos: new Set(photoNames.keys()),
       isLiving(id) {

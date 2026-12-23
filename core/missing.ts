@@ -39,7 +39,11 @@ interface Proof {
   label: string
   isKnown: boolean
 }
-export type Statuses = Readonly<Record<MissingField, FieldStatus>> & { readonly proofs?: readonly Proof[] }
+export type Statuses = Readonly<Record<MissingField, FieldStatus>> & {
+  readonly proofs?: readonly Proof[]
+  /** Enfant vivant : aucun acte n'est à chercher pour lui. */
+  readonly isYoung?: true
+}
 
 /** Événements acceptés, le premier étant celui attendu. */
 export const BIRTH_TAGS = ['BIRT', 'CHR', 'BAPM']
@@ -259,6 +263,7 @@ export function assessFacts(tree: TreeIndex, today: number): StatusesOf {
       // L'acte d'un enfant vivant n'est pas à chercher.
       record: youth && !death && !proofs.some(({ isKnown }) => isKnown) ? { state: 'none', note: youth } : recordStatus(proofs),
       proofs,
+      ...(youth && !death && { isYoung: true as const }),
     }
   }
 
