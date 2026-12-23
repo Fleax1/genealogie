@@ -181,7 +181,7 @@ class SheetWriter {
 }
 
 /** Fiche individuelle ou familiale. */
-export function prepareSheet(input: PrintInput, subject: Exclude<PrintSubject, { kind: 'ancestors' }>, read: ReadDetails): PrintedDocument {
+export function prepareSheet(input: PrintInput, subject: Extract<PrintSubject, { kind: 'person' | 'family' }>, read: ReadDetails): PrintedDocument {
   const { tree } = input
   const title = printTitle(tree, subject)
   if (title === undefined) throw new PrintError(subject.kind === 'family' ? 'Cette union n’est plus dans l’arbre.' : 'Cette personne n’est plus dans l’arbre.')

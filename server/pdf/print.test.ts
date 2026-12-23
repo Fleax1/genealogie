@@ -90,6 +90,31 @@ describe('impression', () => {
     expect((await open(await server.print(id, subject, { contents: [] }))).text).not.toContain('Photos')
   })
 
+  it('dessine un arbre du A4 à l’affiche, en vrai texte et dans les trois styles', async () => {
+    const id = await load(...witnesses)
+    const jean = await idOf(id, 'jean')
+    const pierre = await idOf(id, 'pierre')
+    const kinds = [['ascent', jean, 'Ascendance de Jean Témoin', 'Arbre d’ascendance Jean Témoin.pdf'], ['wheel', jean, 'Ascendance de Jean Témoin', 'Roue d’ascendance Jean Témoin.pdf'], ['descent', pierre, 'Descendance de Pierre Témoin', 'Arbre de descendance Pierre Témoin.pdf']] as const
+    for (const [kind, personId, title, name] of kinds) {
+      for (const [paper, theme, side] of [['a4', 'sober', 210], ['a3', 'ink', 297], ['a0', 'decorative', 841]] as const) {
+        const response = await server.print(id, { kind, personId }, { paper, theme })
+        expect(decodeURIComponent(response.headers.get('content-disposition')!)).toContain(name)
+        const [body = 0, small = 0] = response.headers.get('x-text-points')!.split(' ').map(Number)
+        const { pages, text, smallest, isInside } = await open(response)
+        expect(pages).toHaveLength(1)
+        expect(Math.min(pages[0]!.width, pages[0]!.height)).toBe(side)
+        for (const word of [title, 'Pierre', 'Jean', 'Famille : Témoin', 'Page 1 sur 1']) expect(text).toContain(word)
+        expect(isInside).toBe(true)
+        expect(small).toBeGreaterThanOrEqual(MIN_POINTS)
+        expect(body).toBeGreaterThan(small)
+        expect(smallest).toBeGreaterThanOrEqual(MIN_POINTS)
+      }
+    }
+    // Une fiche garde le papier de la maison, mais suit le style choisi.
+    expect((await server.print(id, { kind: 'person', personId: jean }, { paper: 'a0' })).status).toBe(400)
+    expect((await open(await server.print(id, { kind: 'person', personId: jean }, { theme: 'decorative' }))).isInside).toBe(true)
+  })
+
   it('refuse clairement une demande impossible, sans rien laisser derrière elle', async () => {
     const id = await load(...witnesses)
     const refuse = async (subject: unknown, more = {}) => {
@@ -144,14 +169,15 @@ describe('impression par un invité', () => {
     await owner.request('PATCH', `/api/trees/${id}`, { rootId: tomas })
     const familyId = (server.db.$client.prepare("SELECT id FROM records WHERE tree_id = ? AND kind = 'FAM' ORDER BY position").all(id) as { id: number }[])[0]!.id
     const guest = await invite({ seesLiving: false })
-    const subjects = [{ kind: 'person', personId: paul }, { kind: 'family', familyId }, { kind: 'ancestors', personId: tomas }]
+    const subjects = [{ kind: 'person', personId: paul }, { kind: 'family', familyId }, { kind: 'ancestors', personId: tomas },
+      { kind: 'ascent', personId: tomas }, { kind: 'wheel', personId: tomas }, { kind: 'descent', personId: paul }]
     for (const subject of subjects) {
       // Le même contrôle trouve bien ces mots dans le document du propriétaire.
       expect((await open(await print(owner, subject))).text).toMatch(REVEALING)
       const { text, info } = await open(await print(guest, subject))
       expect(REVEALING.exec(text + info)).toBeNull()
-      expect(text).toContain('Paul Témoin')
-      expect(text).toContain('Personne vivante')
+      expect(text.replace(/\s+/g, ' ')).toContain('Paul Témoin')
+      expect(text.replace(/\s+/g, ' ')).toContain('Personne vivante')
     }
     const refused = await print(guest, { kind: 'person', personId: lea })
     expect(refused.status).toBe(400)

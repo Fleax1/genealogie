@@ -14,9 +14,10 @@ const facts = (page: Page) => page.getByTestId('facts')
 const firstPage = (page: Page) => page.getByRole('img', { name: 'Page 1', exact: true })
 const expectNoOverflow = async (page: Page) =>
   expect(await page.evaluate('document.documentElement.scrollWidth - innerWidth')).toBeLessThanOrEqual(0)
-/** Vrai si la page dessinée contient autre chose que du blanc. */
+/** Vrai si la page dessinée contient autre chose que du blanc. Une page loin de l'écran n'est pas dessinée. */
 const isDrawn = (page: Page) => page.evaluate(`(() => {
   const canvas = document.querySelector('canvas[data-page="1"]')
+  canvas?.scrollIntoView()
   if (!canvas?.dataset.drawn) return false
   return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data.some((value, at) => at % 4 !== 3 && value < 100)
 })()`)
@@ -97,5 +98,55 @@ test('imprimer une fiche, une famille et une liste d’ascendance', async ({ pag
   // À la taille réelle, une page A3 fait 42 cm : seul l'aperçu défile.
   await page.getByRole('button', { name: 'Taille réelle' }).click()
   await expect.poll(async () => Math.round((await firstPage(page).boundingBox())!.width / 10)).toBe(159)
+  await expectNoOverflow(page)
+})
+
+test('imprimer un arbre dessiné, de la page à l’affiche', async ({ page }) => {
+  await createTree(page, treeName('Affiche'))
+  await chooseFile(page, tree)
+  await expect(counter(page, 'Individus')).toHaveText('8')
+  await page.getByRole('link', { name: 'Imprimer' }).click()
+  await page.getByLabel('Chercher une personne').fill('paul')
+  await page.getByRole('button', { name: /Paul Témoin/ }).click()
+
+  await page.getByRole('radio', { name: /Arbre d’ascendance/ }).click()
+  await expect(page).toHaveURL(/document=arbre-ascendance/)
+  await expect(facts(page)).toContainText('1 page A4')
+  await expect.poll(() => isDrawn(page)).toBe(true)
+  await shot(page, 'arbre')
+  await expectNoOverflow(page)
+  const ascent = await download(page)
+  expect(ascent.name).toBe('Arbre d’ascendance Paul Témoin.pdf')
+  for (const word of ['Ascendance de Paul Témoin', 'Louis Témoin', 'Père du père', 'Arrière-grands-parents']) expect(ascent.text).toContain(word)
+
+  // Le format, le style et les couleurs se changent, et l'aperçu suit.
+  await page.getByRole('combobox', { name: 'Papier' }).click()
+  await page.getByRole('option', { name: /A0/ }).click()
+  await page.getByRole('combobox', { name: 'Style' }).click()
+  await page.getByRole('option', { name: 'Décoratif' }).click()
+  await expect(facts(page)).toContainText('1 page A0')
+  await expect.poll(async () => Math.max(...(await download(page)).pages.flatMap(({ width, height }) => [width, height]))).toBe(1189)
+  await expect.poll(() => isDrawn(page)).toBe(true)
+  await shot(page, 'affiche')
+  await page.getByRole('combobox', { name: 'Style' }).click()
+  await page.getByRole('option', { name: /Noir et blanc/ }).click()
+  await expect(page.getByRole('checkbox', { name: 'Couleurs des branches' })).toBeHidden()
+
+  await page.getByRole('combobox', { name: 'Style' }).click()
+  await page.getByRole('option', { name: 'Sobre' }).click()
+  await page.getByRole('radio', { name: /Roue d’ascendance/ }).click()
+  await expect.poll(async () => (await download(page)).name).toBe('Roue d’ascendance Paul Témoin.pdf')
+  await expect.poll(() => isDrawn(page)).toBe(true)
+  await shot(page, 'roue')
+  await page.getByRole('combobox', { name: 'Jusqu’à la' }).click()
+  await page.getByRole('option', { name: 'Génération 2' }).click()
+  await expect.poll(async () => (await download(page)).text).not.toContain('Anne')
+
+  await page.getByRole('radio', { name: /Arbre de descendance/ }).click()
+  await expect.poll(async () => (await download(page)).text).toContain('Descendance de Paul Témoin')
+
+  // Une affiche n'existe pas pour une fiche : le papier revient à la maison.
+  await page.getByRole('radio', { name: /Fiche individuelle/ }).click()
+  await expect(facts(page)).toContainText('1 page A4')
   await expectNoOverflow(page)
 })

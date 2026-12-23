@@ -1,7 +1,7 @@
 import { branchOf, type Ancestors } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
 import { isDraftLink } from './drafts.ts'
-import type { Descendant, Descent } from './descendants.ts'
+import { shownPlaces, type Descendant, type Descent } from './descendants.ts'
 import { addUnions, Block, finish, type DrawnUnion, type FamilyLayout } from './family-block.ts'
 import { descendantLabel, descendantPartnerLabel, partnerLabel } from './kinship.ts'
 
@@ -18,8 +18,9 @@ export interface DescentOptions {
 }
 
 /** Descendance de haut en bas, avec les conjoints, dans la même disposition que la vue famille. */
-export function layoutDescent(tree: TreeIndex, { places, root }: Descent, { generations, kept, ancestors }: DescentOptions): FamilyLayout {
+export function layoutDescent(tree: TreeIndex, descent: Descent, { generations, kept, ancestors }: DescentOptions): FamilyLayout {
   const { personOf } = tree
+  const { root } = descent
   const last = Math.min(generations, MAX_DESCENT)
   const isKept = (id: number) => personOf.has(id) && (!kept || kept.has(id))
   const sexOf = (id: number) => personOf.get(id)?.sex
@@ -29,13 +30,7 @@ export function layoutDescent(tree: TreeIndex, { places, root }: Descent, { gene
     return sosa === undefined ? undefined : branchOf(sosa)
   }
 
-  // Des plus jeunes vers la personne de départ : une place reste si elle est gardée ou mène à une place gardée.
-  const shown = new Set<Descendant>([root])
-  for (const place of places.toReversed()) {
-    if (!shown.has(place) && !isKept(place.id)) continue
-    shown.add(place)
-    if (place.parent) shown.add(place.parent)
-  }
+  const shown = shownPlaces(descent, isKept)
 
   function draw(place: Descendant): Block {
     const { id, generation, number, filiation, firstNumber } = place

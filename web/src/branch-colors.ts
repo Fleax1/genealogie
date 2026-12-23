@@ -13,13 +13,6 @@ const isBranchColors = (value: unknown): value is BranchColors =>
 
 const settings = stored<BranchColors>('couleurs-de-branche', { isOn: true, hidden: [] }, isBranchColors)
 
-export const BRANCH_LABELS: Record<Branch, string> = {
-  'father-father': 'Père du père',
-  'father-mother': 'Mère du père',
-  'mother-father': 'Père de la mère',
-  'mother-mother': 'Mère de la mère',
-}
-
 /** Couleurs de branche, communes à la vue famille et à l'ascendance. */
 export function useBranchColors() {
   const isShown = (branch: Branch) => settings.value.isOn && !settings.value.hidden.includes(branch)

@@ -2,8 +2,9 @@
 import { computed, onUnmounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ancestorsOf, generationOf, type Side } from '../../../core/ancestors.ts'
+import { descendantsOf } from '../../../core/descendants.ts'
 import { displayName } from '../../../core/names.ts'
-import { PAPERS, PRINT_CONTENTS, TEXT_SIZES, type Paper, type PrintContent, type PrintRequest, type PrintSubject, type TextSize } from '../../../core/print.ts'
+import { contentsOf, HOME_PAPERS, PAPERS, PRINT_CONTENTS, TEXT_SIZES, THEMES, type Paper, type PrintContent, type PrintRequest, type PrintSubject, type TextSize, type Theme } from '../../../core/print.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
 import { ApiError, printDocument, type PrintedFile } from '../api.ts'
 import MissingTree from '../components/MissingTree.vue'
@@ -16,7 +17,7 @@ import { formatSize, messageOf, plural, useTrees } from '../trees.ts'
 
 type Kind = PrintSubject['kind']
 /** Nom de chaque document dans l'adresse de la page. */
-const NAMES: Record<Kind, string> = { person: 'fiche', family: 'famille', ancestors: 'ascendance' }
+const NAMES: Record<Kind, string> = { person: 'fiche', family: 'famille', ancestors: 'ascendance', ascent: 'arbre-ascendance', descent: 'arbre-descendance', wheel: 'roue' }
 
 const { trees } = useTrees()
 const route = useRoute()
@@ -44,6 +45,9 @@ const kinds = computed((): { value: Kind; label: string; description: string; di
   { value: 'person', label: 'Fiche individuelle', description: 'Sa vie, sa famille, ses notes et ses sources.' },
   { value: 'family', label: 'Fiche familiale', description: unions.value.length > 0 || !person.value ? 'Un couple, ses parents et ses enfants.' : 'Aucune union connue pour cette personne.', disabled: person.value !== undefined && unions.value.length === 0 },
   { value: 'ancestors', label: 'Liste d’ascendance', description: 'Ses ancêtres, génération par génération.' },
+  { value: 'ascent', label: 'Arbre d’ascendance', description: 'Ses ancêtres, dessinés de gauche à droite.' },
+  { value: 'descent', label: 'Arbre de descendance', description: 'Ses descendants et leurs conjoints.' },
+  { value: 'wheel', label: 'Roue d’ascendance', description: 'Ses ancêtres en cercle, autour de son nom.' },
 ])
 // La fiche familiale d'une personne sans union n'existe pas.
 watch([kind, person, unions], () => {
@@ -55,9 +59,16 @@ const { settings: filter, isOn } = useAncestorFilter(() => treeId)
 const side = ref<Side | 'both'>((isOn.value && filter.value.side) || 'both')
 const from = ref(isOn.value ? (filter.value.from ?? 1) : 1)
 const to = ref(isOn.value ? (filter.value.to ?? Infinity) : Infinity)
+/** Documents qui remontent vers les ancêtres. */
+const hasSides = computed(() => ['ancestors', 'ascent', 'wheel'].includes(kind.value))
+const isDrawing = computed(() => ['ascent', 'descent', 'wheel'].includes(kind.value))
+/** Descendance réduite aux ancêtres directs de l'individu racine. */
+const isDirect = ref(isOn.value)
 const highest = computed(() => {
   let last = 1
-  if (kind.value === 'ancestors' && tree.value && person.value) for (const numbers of ancestorsOf(tree.value, person.value.id).numbers.values()) last = Math.max(last, generationOf(numbers.at(-1)!))
+  if (!tree.value || !person.value) return last
+  if (kind.value === 'descent') return descendantsOf(tree.value, person.value.id)?.generations ?? last
+  if (hasSides.value) for (const numbers of ancestorsOf(tree.value, person.value.id).numbers.values()) last = Math.max(last, generationOf(numbers.at(-1)!))
   return last
 })
 const lastShown = computed(() => Math.min(to.value, highest.value))
@@ -73,16 +84,22 @@ const chooseTo = (value: number) => {
   if (value < from.value) from.value = value
 }
 
-interface Layout { paper: Paper; textSize: TextSize; contents: PrintContent[] }
+interface Layout { paper: Paper; theme: Theme; textSize: TextSize; contents: PrintContent[] }
 /** Gardé dans ce navigateur, d'un document à l'autre. */
-const layout = stored<Layout>('impression', { paper: 'a4', textSize: 'normal', contents: [...PRINT_CONTENTS] }, (value): value is Layout =>
-  isRecord(value) && PAPERS.includes(value.paper as Paper) && typeof value.textSize === 'string' && value.textSize in TEXT_SIZES && Array.isArray(value.contents) && value.contents.every((one) => PRINT_CONTENTS.includes(one)))
-const papers = [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3, à l’horizontale' }]
+const layout = stored<Layout>('impression', { paper: 'a4', theme: 'sober', textSize: 'normal', contents: [...PRINT_CONTENTS] }, (value): value is Layout =>
+  isRecord(value) && PAPERS.includes(value.paper as Paper) && THEMES.includes(value.theme as Theme) && typeof value.textSize === 'string' && value.textSize in TEXT_SIZES && Array.isArray(value.contents) && value.contents.every((one) => PRINT_CONTENTS.includes(one)))
+/** Une affiche n'a de sens que pour un arbre dessiné : les autres documents gardent le papier de la maison. */
+const paper = computed((): Paper => (isDrawing.value || HOME_PAPERS.some((one) => one === layout.value.paper) ? layout.value.paper : 'a4'))
+const papers = computed(() => (isDrawing.value
+  ? [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3' }, { value: 'a2', label: 'Affiche A2, 42 × 59 cm' }, { value: 'a1', label: 'Affiche A1, 59 × 84 cm' }, { value: 'a0', label: 'Affiche A0, 84 × 119 cm' }]
+  : [{ value: 'a4', label: 'A4' }, { value: 'a3', label: 'A3, à l’horizontale' }]))
+const themes = [{ value: 'sober', label: 'Sobre' }, { value: 'decorative', label: 'Décoratif' }, { value: 'ink', label: 'Noir et blanc, économe en encre' }]
 const textSizes = [{ value: 'normal', label: `Normal, ${TEXT_SIZES.normal.body} points` }, { value: 'large', label: `Grand, ${TEXT_SIZES.large.body} points` }]
-const CONTENT_LABELS: Record<PrintContent, string> = { dates: 'Dates', places: 'Lieux', jobs: 'Métiers', photos: 'Photos', sosa: 'Numéros Sosa', notes: 'Notes', sources: 'Sources' }
-const contentItems = computed(() => PRINT_CONTENTS
-  // La liste est rangée par numéro, et ne donne ni notes ni sources.
-  .filter((one) => kind.value !== 'ancestors' || !['sosa', 'notes', 'sources'].includes(one)).map((value) => ({ value, label: CONTENT_LABELS[value] })))
+const CONTENT_LABELS: Record<PrintContent, string> = { dates: 'Dates', places: 'Lieux', jobs: 'Métiers', photos: 'Photos', sosa: 'Numéros Sosa', notes: 'Notes', sources: 'Sources', colors: 'Couleurs des branches' }
+const contentItems = computed(() => contentsOf(kind.value)
+  // Le noir et blanc n'a pas de couleur à montrer.
+  .filter((one) => one !== 'colors' || layout.value.theme !== 'ink')
+  .map((value) => ({ value, label: value === 'sosa' && isDrawing.value ? 'Numéros' : CONTENT_LABELS[value] })))
 const toggle = (content: PrintContent, isKept: boolean) => {
   layout.value = { ...layout.value, contents: PRINT_CONTENTS.filter((one) => (one === content ? isKept : layout.value.contents.includes(one))) }
 }
@@ -91,12 +108,15 @@ const subject = computed((): PrintSubject | undefined => {
   if (!person.value) return undefined
   if (kind.value === 'family') return familyId.value === undefined ? undefined : { kind: 'family', familyId: familyId.value }
   if (kind.value === 'person') return { kind: 'person', personId: person.value.id }
+  const until = lastShown.value < highest.value && { to: lastShown.value }
+  if (kind.value === 'descent') return { kind: 'descent', personId: person.value.id, ...until, ...(isDirect.value && { isDirect: true }) }
+  if (kind.value !== 'ancestors') return { kind: kind.value, personId: person.value.id, ...(side.value !== 'both' && { side: side.value }), ...until }
   return {
     kind: 'ancestors', personId: person.value.id, ...(side.value !== 'both' && { side: side.value }),
-    ...(firstShown.value > 1 && { from: firstShown.value }), ...(lastShown.value < highest.value && { to: lastShown.value }),
+    ...(firstShown.value > 1 && { from: firstShown.value }), ...until,
   }
 })
-const request = computed((): PrintRequest | undefined => subject.value && { subject: subject.value, ...layout.value })
+const request = computed((): PrintRequest | undefined => subject.value && { ...layout.value, subject: subject.value, paper: paper.value })
 /** Change aussi quand une fiche est modifiée ailleurs. */
 const wanted = computed(() => (request.value && summary.value?.access.canDownload ? JSON.stringify([request.value, tree.value?.version]) : undefined))
 
@@ -159,9 +179,9 @@ watch([kind, personId], () => {
 
 const facts = computed(() => {
   if (!printed.value || pages.value === 0) return ''
-  const { body, small } = TEXT_SIZES[layout.value.textSize]
-  const size = (value: number) => value.toLocaleString('fr-FR')
-  return `${plural(pages.value, 'page')} ${layout.value.paper.toUpperCase()}, ${formatSize(printed.value.content.byteLength)}. Texte de ${size(body)} points sur le papier, jamais moins de ${size(small)}.`
+  const { body, small } = printed.value.points
+  const size = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 1 })
+  return `${plural(pages.value, 'page')} ${paper.value.toUpperCase()}, ${formatSize(printed.value.content.byteLength)}. Texte de ${size(body)} points sur le papier, jamais moins de ${size(small)}.`
 })
 const legend = 'mb-2 text-lg font-semibold text-highlighted'
 </script>
@@ -200,12 +220,14 @@ const legend = 'mb-2 text-lg font-semibold text-highlighted'
         <UFormField v-if="kind === 'family' && unions.length > 1" label="Quelle union ?">
           <USelect v-model="familyId" :items="unions" size="lg" class="w-full" />
         </UFormField>
-        <div v-if="kind === 'ancestors'" class="space-y-4">
-          <UFormField label="Côté"><USelect v-model="side" :items="sides" size="lg" class="w-full" /></UFormField>
-          <div class="grid grid-cols-2 gap-3">
+        <div v-if="hasSides || kind === 'descent'" class="space-y-4">
+          <UFormField v-if="hasSides" label="Côté"><USelect v-model="side" :items="sides" size="lg" class="w-full" /></UFormField>
+          <div v-if="kind === 'ancestors'" class="grid grid-cols-2 gap-3">
             <UFormField label="De la"><USelect :model-value="firstShown" :items="generations" size="lg" class="w-full" @update:model-value="chooseFrom(Number($event))" /></UFormField>
             <UFormField label="À la"><USelect :model-value="lastShown" :items="generations" size="lg" class="w-full" @update:model-value="chooseTo(Number($event))" /></UFormField>
           </div>
+          <UFormField v-else label="Jusqu’à la"><USelect :model-value="lastShown" :items="generations" size="lg" class="w-full" @update:model-value="chooseTo(Number($event))" /></UFormField>
+          <UCheckbox v-if="kind === 'descent' && summary.root" v-model="isDirect" size="lg" label="Ancêtres directs seulement" :description="`Seulement la lignée qui mène à ${summary.root.name}.`" />
         </div>
 
         <fieldset>
@@ -216,8 +238,9 @@ const legend = 'mb-2 text-lg font-semibold text-highlighted'
         </fieldset>
 
         <div class="space-y-4">
-          <UFormField label="Papier"><USelect :model-value="layout.paper" :items="papers" size="lg" class="w-full" @update:model-value="layout = { ...layout, paper: $event as Paper }" /></UFormField>
-          <UFormField label="Taille du texte"><USelect :model-value="layout.textSize" :items="textSizes" size="lg" class="w-full" @update:model-value="layout = { ...layout, textSize: $event as TextSize }" /></UFormField>
+          <UFormField label="Papier"><USelect :model-value="paper" :items="papers" size="lg" class="w-full" @update:model-value="layout = { ...layout, paper: $event as Paper }" /></UFormField>
+          <UFormField label="Style"><USelect :model-value="layout.theme" :items="themes" size="lg" class="w-full" @update:model-value="layout = { ...layout, theme: $event as Theme }" /></UFormField>
+          <UFormField label="Taille du texte" :help="isDrawing ? 'Un petit arbre grandit pour remplir sa feuille.' : undefined"><USelect :model-value="layout.textSize" :items="textSizes" size="lg" class="w-full" @update:model-value="layout = { ...layout, textSize: $event as TextSize }" /></UFormField>
         </div>
       </form>
 

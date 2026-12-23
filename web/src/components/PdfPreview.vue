@@ -32,6 +32,7 @@ async function draw(canvas: HTMLCanvasElement, number: number, mine: number) {
   const base = page.getViewport({ scale: 1 })
   const wanted = (canvas.clientWidth / base.width) * devicePixelRatio
   const viewport = page.getViewport({ scale: Math.min(wanted, Math.sqrt(MAX_PIXELS / (base.width * base.height))) })
+  delete canvas.dataset.drawn
   canvas.width = Math.round(viewport.width)
   canvas.height = Math.round(viewport.height)
   tasks.get(number)?.cancel()
@@ -92,10 +93,10 @@ onUnmounted(() => {
 <template>
   <div ref="frame" class="space-y-6 overflow-x-auto p-1">
     <figure v-for="(page, index) in pages" :key="index" class="space-y-2" :class="isRealSize && 'w-max min-w-full'">
-      <canvas
-        :data-page="index + 1" role="img" :aria-label="`Page ${index + 1}`" class="mx-auto block bg-white shadow-md ring ring-default"
-        :style="{ width: isRealSize ? `${page.width * REAL_SCALE}px` : '100%', aspectRatio: `${page.width} / ${page.height}` }"
-      />
+      <!-- Une page qui se dessine est noire tant qu'elle n'est pas finie : elle ne se montre qu'ensuite. -->
+      <div class="mx-auto bg-white shadow-md ring ring-default" :style="{ width: isRealSize ? `${page.width * REAL_SCALE}px` : '100%', aspectRatio: `${page.width} / ${page.height}` }">
+        <canvas :data-page="index + 1" role="img" :aria-label="`Page ${index + 1}`" class="block size-full not-data-drawn:opacity-0" />
+      </div>
       <figcaption v-if="pages.length > 1" class="text-center text-sm text-muted tabular-nums">{{ index + 1 }} sur {{ pages.length }}</figcaption>
     </figure>
   </div>

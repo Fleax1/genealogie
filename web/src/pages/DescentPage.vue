@@ -150,6 +150,7 @@ watchEffect(() => {
           </UButton>
           <span class="pr-1 text-sm max-sm:hidden whitespace-nowrap text-muted tabular-nums" data-testid="descendant-count">{{ plural(descent.people.size, 'descendant') }}</span>
           <USelect v-if="descent.generations > LOWEST" :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
+          <UButton v-if="summary.access.canDownload && !isDraftId(centerId)" color="neutral" variant="ghost" size="lg" icon="i-lucide-printer" aria-label="Imprimer" title="Imprimer" :to="{ name: 'print', params: { treeId }, query: { document: 'arbre-descendance', personne: centerId } }" />
         </div>
         <BranchLegend v-if="ancestors" />
         <GapToggle />

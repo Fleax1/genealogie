@@ -101,6 +101,18 @@ export function descendantsOf(tree: TreeIndex, centerId: number): Descent | unde
   return { root, places, generations: places.at(-1)!.generation, people, numbers }
 }
 
+/** Places à dessiner : celles que le filtre garde, et celles qui y mènent. La personne de départ reste toujours. */
+export function shownPlaces({ places, root }: Descent, isKept: (id: number) => boolean): ReadonlySet<Descendant> {
+  const shown = new Set<Descendant>([root])
+  // Des plus jeunes vers la personne de départ.
+  for (const place of places.toReversed()) {
+    if (!shown.has(place) && !isKept(place.id)) continue
+    shown.add(place)
+    if (place.parent) shown.add(place.parent)
+  }
+  return shown
+}
+
 /** Plus lointain ancêtre en remontant de père en père, ou par la mère quand le père est inconnu. */
 export function firstForebear(tree: TreeIndex, id: number): number {
   const seen = new Set<number>()

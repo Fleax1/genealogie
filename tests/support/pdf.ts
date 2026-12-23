@@ -14,9 +14,12 @@ export async function readPdf(content: Uint8Array) {
     const words = items.filter((one) => 'str' in one)
     for (const { transform, str, width: length } of words) {
       if (str.trim() === '') continue
-      const [, , c, d, x, y] = transform as number[]
+      const [a, b, c, d, x, y] = transform as number[]
       smallest = Math.min(smallest, Math.hypot(c!, d!))
-      if (x! < 0 || y! < 0 || x! + length > width || y! > height) isInside = false
+      // Le texte d'une roue est penché : sa fin compte autant que son début.
+      const size = Math.hypot(a!, b!) || 1
+      const [endX, endY] = [x! + (a! / size) * length, y! + (b! / size) * length]
+      if (Math.min(x!, endX) < 0 || Math.min(y!, endY) < 0 || Math.max(x!, endX) > width || Math.max(y!, endY) > height) isInside = false
     }
     const millimetres = (points: number) => Math.round((points / 72) * 25.4)
     pages.push({ text: words.map(({ str, hasEOL }) => str + (hasEOL ? '\n' : '')).join('').replaceAll('\u200B', ''), width: millimetres(width), height: millimetres(height) })

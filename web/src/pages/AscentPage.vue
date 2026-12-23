@@ -119,7 +119,7 @@ watch(() => ancestors.value?.rootId, () => {
         <div class="tree-float flex items-center gap-1 p-1">
           <USelect :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
           <UButton v-if="canEdit(summary.access)" color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" aria-label="Changer de racine" title="Changer de racine" @click="isPickingRoot = true"><span class="max-2xl:hidden">Changer de racine</span></UButton>
-          <UButton v-if="summary.access.canDownload && summary.root" color="neutral" variant="ghost" size="lg" icon="i-lucide-printer" aria-label="Imprimer la liste d’ascendance" title="Imprimer la liste d’ascendance" :to="{ name: 'print', params: { treeId }, query: { document: 'ascendance', personne: summary.root.id } }" />
+          <UButton v-if="summary.access.canDownload && summary.root" color="neutral" variant="ghost" size="lg" icon="i-lucide-printer" aria-label="Imprimer" title="Imprimer" :to="{ name: 'print', params: { treeId }, query: { document: isWheel ? 'roue' : 'arbre-ascendance', personne: summary.root.id } }" />
         </div>
         <RootButton v-if="summary.root" :name="summary.root.name" @show="canvas?.center()" />
       </div>

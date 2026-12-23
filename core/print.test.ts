@@ -21,11 +21,15 @@ const details = (id: number, more: Partial<PersonDetails> = {}): PersonDetails =
 describe('demande d’impression', () => {
   const valid = { subject: { kind: 'person', personId: 4 }, paper: 'a4', textSize: 'normal', contents: ['sources', 'dates'] }
   it('garde l’ordre du contenu et refuse ce qui n’est pas prévu', () => {
-    expect(readPrintRequest(valid)).toEqual({ ...valid, contents: ['dates', 'sources'] })
+    expect(readPrintRequest(valid)).toEqual({ ...valid, theme: 'sober', contents: ['dates', 'sources'] })
+    expect(readPrintRequest({ ...valid, theme: 'ink' })?.theme).toBe('ink')
+    expect(readPrintRequest({ ...valid, paper: 'a0', subject: { kind: 'wheel', personId: 4, side: 'maternal', to: 6, from: 2 } }))
+      .toMatchObject({ paper: 'a0', subject: { kind: 'wheel', personId: 4, side: 'maternal', to: 6 } })
+    expect(readPrintRequest({ ...valid, subject: { kind: 'descent', personId: 4, isDirect: true, side: 'maternal' } })?.subject).toEqual({ kind: 'descent', personId: 4, isDirect: true })
     expect(readPrintRequest({ ...valid, subject: { kind: 'ancestors', personId: 4, side: 'paternal', from: 2, to: 5, extra: 1 } })?.subject)
       .toEqual({ kind: 'ancestors', personId: 4, side: 'paternal', from: 2, to: 5 })
     for (const wrong of [
-      null, {}, { ...valid, paper: 'a5' }, { ...valid, textSize: 'tiny' }, { ...valid, contents: ['secrets'] }, { ...valid, contents: 'dates' },
+      null, {}, { ...valid, paper: 'a5' }, { ...valid, paper: 'a0' }, { ...valid, theme: 'neon' }, { ...valid, textSize: 'tiny' }, { ...valid, contents: ['secrets'] }, { ...valid, contents: 'dates' },
       { ...valid, subject: { kind: 'person', personId: '4' } }, { ...valid, subject: { kind: 'family', personId: 4 } },
       { ...valid, subject: { kind: 'ancestors', personId: 4, from: 5, to: 2 } }, { ...valid, subject: { kind: 'ancestors', personId: 4, from: 0 } },
     ]) expect(readPrintRequest(wrong)).toBeUndefined()

@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { NodeCompiler, type NodeTypstDocument } from '@myriaddreamin/typst-ts-node-compiler'
-import { TEXT_SIZES, type Paper, type PrintedDocument, type TextSize } from '../../core/print.ts'
+import { TEXT_SIZES, type Paper, type PrintedDocument, type TextSize, type Theme } from '../../core/print.ts'
 
 export interface Typesetting {
   document: PrintedDocument
   paper: Paper
+  theme: Theme
   textSize: TextSize
   /** Nom de l'arbre et jour d'impression, en bas de page. */
   tree: string
@@ -13,13 +14,15 @@ export interface Typesetting {
   images: ReadonlyMap<string, Uint8Array>
 }
 
-const TEMPLATE = join(import.meta.dirname, 'document.typ')
+/** Les arbres dessinés arrivent déjà mis en page : leur modèle ne fait que poser chaque élément. */
+const templateOf = ({ kind }: PrintedDocument) => join(import.meta.dirname, kind === 'drawing' ? 'drawing.typ' : 'document.typ')
+const THEME = 'theme.typ'
 const FONTS = join(import.meta.dirname, 'fonts')
 /** Dossier vide aux yeux de Typst : il ne lit que ce qui lui est donné, aucun fichier du serveur. */
 const WORKSPACE = join(import.meta.dirname, 'espace')
 
 /** Met en page avec Typst. À appeler dans un processus à part : voir printer.ts. Les images illisibles sont laissées de côté. */
-export function typeset({ document, paper, textSize, tree, day, images }: Typesetting): { pdf: Buffer; pages: number; unreadable: number } {
+export function typeset({ document, paper, theme, textSize, tree, day, images }: Typesetting): { pdf: Buffer; pages: number; unreadable: number } {
   const compiler = NodeCompiler.create({ workspace: WORKSPACE, fontArgs: [{ fontPaths: [FONTS] }] })
   const compile = (mainFileContent: string): NodeTypstDocument | undefined => {
     const outcome = compiler.compile({ mainFileContent })
@@ -31,8 +34,9 @@ export function typeset({ document, paper, textSize, tree, day, images }: Typese
     // Une seule image abîmée ferait échouer tout le document.
     if (compile(`#image(read(${JSON.stringify(key)}, encoding: none), width: 1cm)`)) usable[key] = key
   }
-  compiler.mapShadow(join(WORKSPACE, 'data.json'), Buffer.from(JSON.stringify({ document, images: usable, sizes: TEXT_SIZES[textSize], paper, tree, day })))
-  const outcome = compiler.compile({ mainFileContent: readFileSync(TEMPLATE, 'utf8') })
+  compiler.mapShadow(join(WORKSPACE, 'data.json'), Buffer.from(JSON.stringify({ document, images: usable, sizes: TEXT_SIZES[textSize], paper, theme, tree, day })))
+  compiler.mapShadow(join(WORKSPACE, THEME), readFileSync(join(import.meta.dirname, THEME)))
+  const outcome = compiler.compile({ mainFileContent: readFileSync(templateOf(document), 'utf8') })
   if (outcome.hasError() || !outcome.result) {
     const [first] = compiler.fetchDiagnostics(outcome.takeError()!) as { message?: string }[]
     throw new Error(`Typst : ${first?.message ?? 'erreur inconnue'}`)

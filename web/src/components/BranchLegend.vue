@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { BRANCHES } from '../../../core/ancestors.ts'
-import { BRANCH_LABELS, useBranchColors } from '../branch-colors.ts'
+import { BRANCH_LABELS, BRANCHES } from '../../../core/ancestors.ts'
+import { useBranchColors } from '../branch-colors.ts'
 
 /** Légende des quatre branches. Chaque couleur s'éteint et se rallume d'un clic. */
 const { isOn, isShown, toggle } = useBranchColors()

@@ -163,6 +163,8 @@ export const api = {
 export interface PrintedFile {
   content: ArrayBuffer
   fileName: string
+  /** Tailles du texte sur le papier, en points. */
+  points: { body: number; small: number }
   /** Images qui n'ont pas pu entrer dans le document. */
   leftOut: number
 }
@@ -175,7 +177,8 @@ export async function printDocument(treeId: number, request: PrintRequest, signa
   if (response.status === 401) location.reload()
   if (!response.ok) throw readError(await response.text(), response.status)
   const [, name = ''] = /filename\*=UTF-8''(.+)$/.exec(response.headers.get('content-disposition') ?? '') ?? []
-  return { content: await response.arrayBuffer(), fileName: decodeURIComponent(name) || 'Document.pdf', leftOut: Number(response.headers.get('x-images-left-out')) || 0 }
+  const [body = 0, small = 0] = (response.headers.get('x-text-points') ?? '').split(' ').map(Number)
+  return { content: await response.arrayBuffer(), fileName: decodeURIComponent(name) || 'Document.pdf', points: { body, small }, leftOut: Number(response.headers.get('x-images-left-out')) || 0 }
 }
 
 export const exportUrl = (treeId: number, id: string) => `/api/trees/${treeId}/export/${id}`

@@ -2,14 +2,16 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { indexTree } from '../../core/compact.ts'
 import { prepareAncestors } from '../../core/print-ancestors.ts'
+import { prepareDrawing } from '../../core/print-lineage.ts'
 import { prepareSheet } from '../../core/print-sheet.ts'
-import { PrintError, printFileName, printTitle, type PrintImage, type PrintRequest } from '../../core/print.ts'
+import { isDrawn, PrintError, printFileName, printTitle, TEXT_SIZES, type PrintImage, type PrintRequest } from '../../core/print.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { dataPaths, MEDIA_FOLDER } from '../files.ts'
 import { openTree, type TreeScope } from '../trees/access.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from '../trees/person-queries.ts'
 import { readTree } from '../trees/queries.ts'
 import { Shields } from '../trees/shields.ts'
+import { rulerOf } from './metrics.ts'
 import { typeset } from './typeset.ts'
 
 export interface PrintJob {
@@ -24,6 +26,8 @@ export interface PrintResult {
   pdf: Uint8Array
   fileName: string
   pages: number
+  /** Tailles du texte sur le papier, en points. */
+  points: { body: number; small: number }
   /** Images qui n'ont pas pu entrer dans le document. */
   leftOut: number
 }
@@ -58,7 +62,9 @@ function readImages(db: AppDatabase, scope: TreeScope, dataDir: string, shields:
 export function runPrint(db: AppDatabase, { dataDir, treeId, userId, seesLiving, request }: PrintJob, now = new Date()): PrintResult {
   const scope = openTree(db, userId, treeId)
   if (!scope?.canDownload || scope.seesLiving !== seesLiving) throw new PrintError('Ton accès à cet arbre a changé. Recommence.')
-  const { subject, paper, textSize, contents } = request
+  const { subject, paper, theme, textSize, contents } = request
+  // Le jour en France, pas celui du serveur.
+  const day = now.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' })
   // Une seule lecture de la base : un changement fait au même moment est dans le document en entier, ou pas du tout.
   const { name, title, document, images } = db.$client.transaction(() => {
     const shields = new Shields()
@@ -66,11 +72,14 @@ export function runPrint(db: AppDatabase, { dataDir, treeId, userId, seesLiving,
     if (!compact) throw new PrintError('Cet arbre est encore vide.')
     const { name, root } = readTree(db, scope, shields)
     const input = { tree: indexTree(compact), rootId: root?.id ?? null, contents }
-    const document = subject.kind === 'ancestors' ? prepareAncestors(input, subject) : prepareSheet(input, subject, (id) => readPersonDetails(db, scope, id, shields))
+    const document = isDrawn(subject)
+      ? prepareDrawing(input, subject, { paper, theme, textSize, ruler: rulerOf(theme), tree: name, day })
+      : subject.kind === 'ancestors' ? prepareAncestors(input, subject) : prepareSheet(input, subject, (id) => readPersonDetails(db, scope, id, shields))
     return { name, title: printTitle(input.tree, subject)!, document, images: readImages(db, scope, dataDir, shields, document.images) }
   })()
-  // Le jour en France, pas celui du serveur.
-  const day = now.toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris', day: 'numeric', month: 'long', year: 'numeric' })
-  const { pdf, pages, unreadable } = typeset({ document, paper, textSize, tree: name, day, images })
-  return { pdf, pages, fileName: printFileName(subject.kind, title), leftOut: document.images.length - images.size + unreadable }
+  const { pdf, pages, unreadable } = typeset({ document, paper, theme, textSize, tree: name, day, images })
+  return {
+    pdf, pages, points: document.kind === 'drawing' ? document.drawing.points : TEXT_SIZES[textSize],
+    fileName: printFileName(subject.kind, title), leftOut: document.images.length - images.size + unreadable,
+  }
 }

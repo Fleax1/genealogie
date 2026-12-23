@@ -12,7 +12,7 @@ Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, ab
 
 Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 19 à 22 à tester.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
 
-Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Lots 23 à 25 à tester.**
+Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Lots 23 à 26 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -45,7 +45,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 23. Téléchargement de l'arbre par les invités | Fait le 23 décembre 2026, à vérifier en ligne |
 | 24. Proches qui contribuent | Fait le 23 décembre 2026, à vérifier en ligne |
 | 25. PDF : socle, fiche et liste d'ascendance | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 26. PDF : arbres dessinés, de l'A4 à l'affiche | À faire |
+| 26. PDF : arbres dessinés, de l'A4 à l'affiche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 27. PDF : lien de parenté, statistiques et lacunes | À faire |
 
 ## Règles Git
@@ -696,9 +696,30 @@ Le droit « Contribution », entre lecture et modification. Les changements d'un
 - Essaie la fiche familiale, puis la liste d'ascendance en A3.
 - Imprime une page sans mise à l'échelle et compare-la à « Taille réelle ».
 
-## Lots 26 et 27. Suite de la phase 5
+## Lot 26. PDF : arbres dessinés, de l'A4 à l'affiche
 
-- **26. PDF, arbres dessinés** : ascendance, descendance et roue, découpées en pages avec renvois et sommaire, et formats A2 à A0. Thèmes décoratif et noir et blanc.
+**Contenu**
+- Trois documents de plus dans la page « Imprimer » : arbre d'ascendance, arbre de descendance et roue. Les écrans « Ascendance », « Roue » et « Descendance » y mènent, avec le même dessin.
+- A4 et A3 à la maison, A2, A1 et A0 pour une affiche.
+- Un arbre qui ne tient pas passe sur plusieurs pages : cinq générations au plus par page en A4 et A3, « Suite page 7 » et « Suite de la page 2 » que l'on peut toucher, sommaire en tête.
+- Un petit arbre grandit pour remplir sa feuille. La page donne la taille obtenue.
+- Trois styles, pour les fiches aussi : sobre, décoratif, noir et blanc économe en encre.
+- Couleurs des quatre branches, avec légende, à cocher ou non. Côté, générations, contenu, et ancêtres directs seulement pour une descendance.
+
+**Critères de fin**
+- Aucun texte sous 8 points, aucun nom coupé, aucune case qui en touche une autre, rien hors de la page.
+- Chaque renvoi mène à la bonne page, et personne ne manque.
+- Le texte d'une roue penche mais reste d'un seul tenant : on peut le chercher et le copier.
+- Le PDF d'un invité ne dit rien d'une personne masquée, dans les trois dessins.
+
+**À vérifier par toi**
+- Depuis « Ascendance », touche l'imprimante : ton arbre apparaît. Passe du A4 au A0.
+- Essaie « Décoratif », puis « Noir et blanc ».
+- Dans un arbre de plusieurs pages, touche « Suite page… » dans le PDF ouvert.
+- Imprime une page A4 sans mise à l'échelle : tout se lit sans effort.
+
+## Lot 27. Suite de la phase 5
+
 - **27. PDF, le reste** : lien de parenté (annoncé au lot 8), statistiques et informations manquantes (annoncées au lot 6).
 
 Le livre de branche et le partage d'une seule branche restent en phase 7.
@@ -986,6 +1007,20 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - la transcription d'un acte n'est pas imprimée, sa source si ;
   - 15 Mo par image et 40 Mo par document. Les images en trop sont laissées de côté, et la page le dit.
 
+- **Arbres imprimés** (lot 26) : `core/print-tree.ts` et `core/print-wheel.ts` mesurent, découpent et placent tout, en millimètres. `server/pdf/drawing.typ` ne fait que poser chaque élément. Le découpage se teste donc sans PDF.
+- **Mesure du texte** (lot 26) : `server/pdf/metrics.ts` lit la largeur des lettres dans la police elle-même. Un test la compare à celle de Typst.
+- **Choix de la page** (lot 26) : quatre largeurs de case et les deux sens de la feuille sont essayés. Le moins de pages l'emporte, puis le plus grand texte.
+- **Styles** (lot 26) : `server/pdf/theme.typ`. Le décoratif emploie la police Lora (licence libre OFL), rangée à côté d'Inter.
+- **Limite** (lot 26) : 2 500 cases par arbre, `MAX_DRAWN`. Mesuré : 2 261 descendants en 268 pages A4, 1,7 seconde et 553 Mo au plus. 2 047 ancêtres en roue, 453 Mo en A4 et 606 Mo après un A0 de plus.
+- `core/ascent-view.ts`, `core/wheel-view.ts` et `core/tree-drawing.ts` servent maintenant au serveur : les modifier demande la série complète.
+- Choix par défaut du lot 26, à confirmer par le propriétaire :
+  - la descendance se lit de gauche à droite, comme l'ascendance, et chaque conjoint est écrit dans la case de son époux : l'arbre prend bien moins de papier que celui de l'écran ;
+  - une case ne donne que la commune, et les signes ° naissance, × mariage, † décès ;
+  - l'ascendance n'imprime pas de case pour un parent inconnu. La roue garde son secteur vide ;
+  - la roue donne les années de vie, sans lieux ni métiers, et la seule photo du centre ;
+  - le sens de la feuille est choisi tout seul ;
+  - une descendance s'imprime entière, sauf si le filtre « Ancêtres directs » est allumé.
+
 ## Constats sur les fichiers du propriétaire
 
 - Deux GDZ essayés le 21 décembre 2026 : un export Filae et un fichier d'une autre origine. Les deux sont en GEDCOM 7.0 et UTF-8, sans tag inconnu, date non comprise, lien cassé ni image absente.
@@ -1003,6 +1038,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 
 ## Idées hors lot
 
+- Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).
 - PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).
 - Laisser un proche proposer une photo ou l'image d'un acte : la file ne contient que du texte (lot 24).
 - Ajouter un parent depuis « Père inconnu » dans l'ascendance et la roue, comme dans la vue famille.

@@ -62,6 +62,12 @@ export type Side = 'paternal' | 'maternal'
 /** Branche de l'un des quatre grands-parents : « father-mother » est la mère du père. */
 export const BRANCHES = ['father-father', 'father-mother', 'mother-father', 'mother-mother'] as const
 export type Branch = (typeof BRANCHES)[number]
+export const BRANCH_LABELS: Record<Branch, string> = {
+  'father-father': 'Père du père',
+  'father-mother': 'Mère du père',
+  'mother-father': 'Père de la mère',
+  'mother-mother': 'Mère de la mère',
+}
 
 /** La racine est la génération 1. */
 export const generationOf = (sosa: bigint) => sosa.toString(2).length

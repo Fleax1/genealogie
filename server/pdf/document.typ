@@ -4,8 +4,7 @@
 #let doc = data.document
 #let images = data.images
 
-// Thème sobre. Les lots suivants ajouteront les leurs.
-#let theme = (ink: rgb("#18181b"), soft: rgb("#52525b"), line: rgb("#d4d4d8"), tint: rgb("#f0fdfa"), accent: rgb("#0f766e"))
+#import "theme.typ": theme, backdrop
 #let body-size = data.sizes.body * 1pt
 #let small-size = data.sizes.small * 1pt
 #let is-wide = data.paper == "a3"
@@ -17,6 +16,7 @@
   // Une fiche familiale garde le couple côte à côte : elle occupe toute la largeur.
   columns: if is-wide and doc.kind != "family" { 2 } else { 1 },
   margin: (x: 18mm, top: 18mm, bottom: 20mm),
+  ..backdrop,
   footer-descent: 35%,
   footer: context {
     set text(size: small-size, fill: theme.soft)
@@ -30,7 +30,7 @@
   },
 )
 #set columns(gutter: 12mm)
-#set text(font: "Inter", size: body-size, fill: theme.ink, lang: "fr", hyphenate: false, number-type: "lining")
+#set text(font: theme.fonts, size: body-size, fill: theme.ink, lang: "fr", hyphenate: false, number-type: "lining")
 #set par(leading: 0.6em, spacing: 0.8em, justify: false)
 #show heading: set text(weight: 600)
 #show heading.where(level: 1): set text(size: 2.2 * body-size)

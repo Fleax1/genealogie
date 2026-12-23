@@ -719,7 +719,7 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups 
   api.post('/trees/:treeId/print', async (c) => {
     const [scope, request] = [c.get('scope'), readPrintRequest(await readJson(c))]
     if (!request) return c.json({ error: 'Cette demande n’est pas valide.' }, 400)
-    const { pdf, pages, fileName, leftOut } = await printer.print(scope, request, c.req.raw.signal)
+    const { pdf, pages, points, fileName, leftOut } = await printer.print(scope, request, c.req.raw.signal)
     if (!isOwner(scope)) {
       // Chaque réglage refait le document : une même fiche ne compte qu'une fois par jour.
       const { subject } = request
@@ -731,6 +731,7 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups 
     c.header('X-Content-Type-Options', 'nosniff')
     c.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeFileName(fileName)}`)
     c.header('X-Pages', String(pages))
+    c.header('X-Text-Points', `${points.body} ${points.small}`)
     c.header('X-Images-Left-Out', String(leftOut))
     return c.body(pdf as Uint8Array<ArrayBuffer>)
   })
