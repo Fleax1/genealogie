@@ -9,6 +9,7 @@ import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { READING_RESULTS, type ReadingKind } from '../../core/journal.ts'
 import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
 import { PROPOSAL_ORIGINS, PROPOSAL_STATES, type Proposal } from '../../core/proposals.ts'
+import { LINK_STATES } from '../../core/same-person.ts'
 import { SHARE_ROLES } from '../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/trees.ts'
 
@@ -519,6 +520,34 @@ export const duplicateExceptions = sqliteTable(
     check('duplicate_exceptions_order', sql`${table.firstId} < ${table.secondId}`),
     check('duplicate_exceptions_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
     check('duplicate_exceptions_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
+/**
+ * Même personne dans deux arbres d'un même propriétaire, ou deux personnes qu'il sait différentes. Chaque lien est écrit deux
+ * fois, une par arbre : aucun arbre ne se lit sans son identifiant, et supprimer l'un des deux efface les deux lignes.
+ * `individuals` n'est pas visé, et une fusion ne change rien ici : server/trees/person-links.ts retrouve la fiche qui reste.
+ */
+export const personLinks = sqliteTable(
+  'person_links',
+  {
+    treeId: treeId(),
+    personId: integer('person_id').notNull(),
+    otherTreeId: integer('other_tree_id').notNull().references(() => trees.id, { onDelete: 'cascade' }),
+    otherId: integer('other_id').notNull(),
+    state: text({ enum: LINK_STATES }).notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.personId, table.otherTreeId, table.otherId] }),
+    index('person_links_other').on(table.otherTreeId),
+    check('person_links_trees', sql`${table.treeId} <> ${table.otherTreeId}`),
+    check('person_links_state', sql`${table.state} in ('same', 'different')`),
+    check('person_links_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('person_links_status', sql`${table.status} in ('official', 'draft')`),
   ],
 )
 

@@ -24,6 +24,7 @@ import { readBranch, readShareBranch } from '../core/branch.ts'
 import { isWholeTree, PrintError, readPrintRequest, type PrintSubject } from '../core/print.ts'
 import { isExportFormat } from '../core/gedcom/export.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
+import { readLinkChange } from '../core/same-person.ts'
 import { canEdit, canModify, canPropose, isOwner, isShareRole, readEmail, seesActs, seesProposals, type ShareInput, type TreeAccess } from '../core/sharing.ts'
 import {
   isTreeColor,
@@ -52,6 +53,7 @@ import { checkActFile, keepPhotos, MAX_ACT_SIZE, MAX_PHOTO_SIZE, PhotoError } fr
 import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
 import { readMergePreview } from './trees/merges.ts'
+import { readLinks } from './trees/person-links.ts'
 import { countPending, readDrafts, readProposalFile, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
 import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readCases, readChecks, readCitations, readClaudeLinks, readContact, readDistinct, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
@@ -78,6 +80,7 @@ import {
   editRecord,
   editRelatives,
   inviteGuest,
+  linkPeople,
   markCheck,
   markDistinct,
   markField,
@@ -134,6 +137,8 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['GET', /^\/people\/\d+$/, () => true],
   ['GET', /^\/media\/\d+\/\d+$/, () => true],
   ['GET', /^\/people\/\d+\/portrait$/, () => true],
+  // Seulement les liens entre deux fiches que l'invité voit : server/trees/person-links.ts.
+  ['GET', /^\/links$/, () => true],
   ['GET', /^\/export(\/[\w-]+)?$/, ({ canDownload }) => canDownload],
   ['POST', /^\/export$/, ({ canDownload }) => canDownload],
   ['POST', /^\/print$/, ({ canDownload }) => canDownload],
@@ -665,6 +670,17 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
     const { version } = body
     const outcome = await whenFree(() => mergeRecords(db, c.get('scope'), version, edit))
     return answerEdit(c, outcome, 'L’arbre a changé entre-temps. Relis les deux fiches, puis recommence.')
+  })
+
+  // Même personne dans deux arbres. Seul le propriétaire des deux arbres relie ; une fiche ou un arbre fermé répond comme s'il n'existait pas.
+  api.get('/trees/:treeId/links', compress(), (c) => c.json(readLinks(db, c.get('scope'), shields)))
+  api.post('/trees/:treeId/links', async (c) => {
+    const [scope, change] = [c.get('scope'), readLinkChange(await readJson(c))]
+    if (!change || change.otherTreeId === scope.treeId) return c.json({ error: 'Cette demande n’est pas valide.' }, 400)
+    const other = openTree(db, scope.userId, change.otherTreeId)
+    if (!other || !isOwner(other)) return c.json({ error: 'Cet arbre n’existe pas.' }, 404)
+    const isDone = await whenFree(() => linkPeople(db, scope, change.personId, other, change.otherId, change.state))
+    return isDone ? c.json(readLinks(db, scope, shields)) : c.json({ error: 'Une de ces personnes n’est plus dans son arbre.' }, 404)
   })
 
   // Journal de recherche : privé, donc absent de GUEST_ROUTES. Chaque écriture rend le journal entier.

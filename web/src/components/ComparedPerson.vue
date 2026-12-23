@@ -2,12 +2,14 @@
 import { computed } from 'vue'
 import { relativesOf, type CompactPerson } from '../../../core/compact.ts'
 import { displayName } from '../../../core/names.ts'
+import type { TreeSummary } from '../../../core/trees.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import PersonDisc from './PersonDisc.vue'
 import PersonLink from './PersonLink.vue'
+import TreeDot from './TreeDot.vue'
 
 /** Une des deux fiches à comparer : qui, et de quelle famille. Les mêmes lignes des deux côtés, même vides. */
-const props = defineProps<{ tree: LoadedTree; person: CompactPerson; sosa: string }>()
+const props = defineProps<{ tree: LoadedTree; person: CompactPerson; sosa: string; /** Son arbre, quand les deux fiches n'en ont pas le même. */ origin?: TreeSummary | undefined }>()
 const lines = computed(() => {
   const { parents, unions } = relativesOf(props.tree, props.person.id)
   const nameOf = (people: readonly CompactPerson[]) => people.map(displayName).join(', ')
@@ -21,6 +23,7 @@ const lines = computed(() => {
 
 <template>
   <section class="rounded-xl p-4 ring ring-default" :aria-label="`Fiche ${person.id}`">
+    <p v-if="origin" class="mb-3 flex items-center gap-2 text-sm font-medium text-default"><TreeDot :color="origin.color" /><span class="min-w-0 truncate">{{ origin.name }}</span></p>
     <div class="flex items-center gap-3">
       <svg class="size-12 shrink-0" viewBox="0 0 56 56" aria-hidden="true"><PersonDisc :person="person" :sex="person.sex" :cx="28" :cy="28" :r="28" /></svg>
       <div class="min-w-0">

@@ -10,12 +10,14 @@ import { displayName } from '../../../core/names.ts'
 import { canEdit, canModify, canPropose, isOwner } from '../../../core/sharing.ts'
 import DeletePerson from '../components/DeletePerson.vue'
 import MissingTree from '../components/MissingTree.vue'
+import OtherTreePicker from '../components/OtherTreePicker.vue'
 import PersonDisc from '../components/PersonDisc.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import RootLink from '../components/RootLink.vue'
 import { UNCERTAIN_FILIATION, useAncestorFilter } from '../ancestor-filter.ts'
 import { useRoot } from '../root.ts'
+import { matchKey, useLinks } from '../same-person.ts'
 import { useTreeData } from '../tree-data.ts'
 import { useTrees } from '../trees.ts'
 
@@ -39,6 +41,12 @@ function compare(other: { id: number }) {
   const [keptId, otherId] = orderPair(tree.value!, pairOf(personId.value, other.id), summary.value?.root?.id)
   void router.push({ name: 'merge', params: { treeId, keptId, otherId } })
 }
+const isLinking = ref(false)
+const { others } = useLinks(() => treeId)
+function compareAcross(otherId: number) {
+  isLinking.value = false
+  void router.push({ name: 'same-person', params: { treeId }, query: { paire: matchKey(personId.value, otherId) } })
+}
 const mayModify = computed(() => summary.value && canModify(summary.value.access))
 const mayPropose = computed(() => summary.value && canPropose(summary.value.access))
 const hasPlaces = computed(() => tree.value && lifePath(tree.value, personId.value).length > 0)
@@ -50,7 +58,12 @@ const previous = computed(() => {
   const back: unknown = route.fullPath && window.history.state?.back
   if (typeof back !== 'string') return undefined
   const { name, params } = router.resolve(back)
-  if (Number(params.treeId) !== treeId) return undefined
+  if (name === 'same-person') return 'Retour à la comparaison'
+  if (Number(params.treeId) !== treeId) {
+    // Une fiche reliée à celle-ci, dans un autre arbre.
+    const from = name === 'person' ? trees.value.find(({ id }) => id === Number(params.treeId)) : undefined
+    return from && `Retour à l’arbre « ${from.name} »`
+  }
   if (name === 'people') return 'Retour à la liste'
   if (name === 'missing') return 'Retour aux informations manquantes'
   if (name === 'checks') return 'Retour aux incohérences'
@@ -116,6 +129,7 @@ watchEffect(() => {
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
           <UButton v-if="mayModify && tree.people.length > 1 && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-merge" @click="isMerging = true">Fusionner avec…</UButton>
+          <UButton v-if="others.length > 0 && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-link-2" @click="isLinking = true">Relier à un autre arbre…</UButton>
           <UButton v-if="mayModify" color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer la fiche</UButton>
         </div>
         <UAlert v-if="kept && !kept.has(personId)" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-list-filter" description="Cette personne est hors du filtre « Ancêtres directs ». Sa fiche reste consultable." />
@@ -123,6 +137,9 @@ watchEffect(() => {
       <PersonSheet ref="sheet" :tree="tree" :person-id="personId" />
       <UModal v-if="mayModify" v-model:open="isMerging" title="Fusionner avec une autre fiche" description="Choisis la fiche qui parle de la même personne. Tu les compares avant de confirmer.">
         <template #body><PersonPicker :tree-id="treeId" :except="personId" @choose="compare" /></template>
+      </UModal>
+      <UModal v-if="others.length > 0" v-model:open="isLinking" title="Relier à un autre arbre" description="Choisis la fiche qui parle de la même personne. Tu les compares avant de confirmer.">
+        <template #body><OtherTreePicker :person="person" :others="others" @choose="compareAcross" /></template>
       </UModal>
       <DeletePerson v-if="mayModify" v-model:open="isDeleting" :tree="tree" :person-id="personId" :is-root="isRoot" />
     </template>

@@ -21,6 +21,7 @@ import type { DraftTree } from '../../core/drafts.ts'
 import type { Proposal, ProposalFile, ProposalList, SentProposal } from '../../core/proposals.ts'
 import type { CitedPerson } from '../../core/recurring.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
+import type { LinkChange, TreeLinks } from '../../core/same-person.ts'
 import type { Download, Share, ShareInput } from '../../core/sharing.ts'
 import type { EditAnswer, ExportJob, GlobalSearchResults, ImportAnswers, ImportChoices, ImportReport, MergeKind, MergePage, TreeInput, TreeSummary } from '../../core/trees.ts'
 
@@ -113,6 +114,8 @@ export const api = {
   markField: (treeId: number, personIds: readonly number[], field: MissingField, isMarked: boolean) =>
     call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
   /** Seuils et exceptions des contrôles de cohérence. Chaque écriture les rend tous. */
+  readLinks: (treeId: number) => call<TreeLinks>('GET', `/trees/${treeId}/links`),
+  linkPeople: (treeId: number, change: LinkChange) => call<TreeLinks>('POST', `/trees/${treeId}/links`, change),
   readDuplicates: (treeId: number) => call<{ distinct: Pair[] }>('GET', `/trees/${treeId}/duplicates`),
   markDistinct: (treeId: number, personIds: Pair, isDistinct: boolean) => call<{ distinct: Pair[] }>('POST', `/trees/${treeId}/duplicates`, { personIds, isDistinct }),
   readMerge: (treeId: number, keptId: number, otherId: number) => call<MergePreview>('GET', `/trees/${treeId}/merges/${keptId}/${otherId}`),

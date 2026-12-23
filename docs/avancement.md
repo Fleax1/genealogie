@@ -16,7 +16,7 @@ Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absen
 
 Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 33 à tester.**
 
-Phase 7 « Compléter », la dernière, commencée le 23 décembre 2026 : le propriétaire a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 34 à 37). La carte animée, prévue ici, est déjà faite. **Lots 34 et 35 à tester. Lots 36 et 37 pas commencés.**
+Phase 7 « Compléter », la dernière, commencée le 23 décembre 2026 : le propriétaire a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 34 à 37). La carte animée, prévue ici, est déjà faite. **Lots 34 à 36 à tester. Lot 37 pas commencé.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -60,7 +60,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 33. Doublons et fusion | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 34. Livre de branche | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 35. Partage d'une seule branche | Fait le 23 décembre 2026, à vérifier en ligne |
-| 36. Lien « même personne » entre arbres | À faire |
+| 36. Lien « même personne » entre arbres | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 37. Copie d'une fiche ou d'une branche vers un autre arbre | À faire |
 
 ## Règles Git
@@ -1067,6 +1067,33 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 - Ouvre quelques fiches avec ce compte : manque-t-il trop de notes ou de photos ?
 - Reviens sur « Partager », « Changer », et remets tout l'arbre.
 
+## Lot 36. Lien « même personne » entre arbres
+
+**Contenu**
+- Accueil d'un arbre, « Tes autres arbres », ou menu « Autres arbres » : l'appli compare tes arbres et montre une paire de fiches à la fois. « Même personne » relie, « Deux personnes » écarte. Les deux s'annulent.
+- Sur une fiche, « Relier à un autre arbre… » permet de choisir soi-même, même si l'appli ne proposait rien.
+- Une fiche reliée affiche « Dans d'autres arbres » : un geste pour passer de l'une à l'autre, un autre pour délier.
+- Relier ne copie rien : chaque fiche garde ses données.
+
+**Critères de fin**
+- Un invité ne voit un lien que si les deux arbres lui sont ouverts et si les deux fiches lui sont visibles. Sinon, rien ne lui dit que l'autre arbre existe. Il ne voit jamais les paires écartées.
+- Le lien suit une fusion, son annulation et un réimport. Il part avec un arbre supprimé définitivement.
+- Seul le propriétaire des deux arbres relie. Rien ne passe d'un compte Google à un autre.
+- La base est copiée avant la migration.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Une personne a une seule fiche reliée par arbre. Deux fiches du même arbre pour une même personne sont un doublon, à fusionner d'abord.
+- Relier A à B, puis B à C, relie aussi A à C.
+- La règle est celle des doublons : le même nom seul ne suffit jamais, il faut une date précise ou un proche en commun. Des proches déjà reliés renforcent une paire. Le filtre « Ancêtres directs » s'applique.
+- Les arbres archivés sont comparés aussi.
+- Les liens ne sont ni dans l'export GEDCOM, ni dans l'historique, ni donnés à Claude. Ils sont dans les sauvegardes.
+
+**À vérifier par toi**
+- Accueil d'un arbre, « Tes autres arbres », « Comparer mes arbres » : les premières paires sont-elles justes ?
+- Relie une paire, ouvre la fiche, et passe à l'autre arbre par « Dans d'autres arbres ».
+- Écarte une paire, puis retrouve-la sous « Différentes ».
+- Sur une fiche, « Relier à un autre arbre… » : choisis une personne à la main.
+
 ## Choix techniques
 
 - **Node 26**, LTS active, partout : Mac, GitHub Actions et Docker. La version est fixée par `.nvmrc`, et un test vérifie que les autres fichiers suivent. Node exécute directement le TypeScript du serveur, sans étape de compilation.
@@ -1414,6 +1441,11 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
   - le calcul se fait dans le navigateur, par tranches (`web/src/idle.ts`, partagé avec les incohérences). Sur 50 000 individus fictifs, il prend environ 3 s en arrière-plan, par pas de 5 ms au plus.
 
 - **Partage d'une branche** (lot 35) : `shares.branch_kind` et `branch_person_id`, migration 0020. `core/branch.ts` donne les personnes, `core/shield.ts` traite celles du dehors comme des personnes masquées, puis `guestTree` de `core/privacy.ts` les enlève. `viewOf` de `server/trees/access.ts` sépare les calculs et les fichiers préparés de chaque vue. Un accès à une branche est ramené au droit de lecture dès son ouverture, quoi que dise la base.
+- **Lien « même personne »** (lot 36) : `core/same-person.ts` propose les paires avec les étapes de `core/duplicates.ts`, `server/trees/person-links.ts` lit les liens selon les droits, `linkPeople` du service d'écriture les pose. Migration 0021, table `person_links`. Précisions :
+  - un lien est écrit deux fois, une ligne par arbre : aucune requête sans identifiant d'arbre, et chaque arbre supprimé emporte les deux lignes ;
+  - les lignes gardent l'identifiant d'origine. À la lecture, une fiche fusionnée est suivie jusqu'à celle qui reste : annuler une fusion rend donc le lien sans rien réécrire. La table n'a pas à entrer dans `findRefs` ni dans `applyRefs` ;
+  - les autres arbres ne sont chargés qu'à l'ouverture de la comparaison. Deux arbres fictifs de 50 000 individus sont comparés en 4 s environ, par pas de moins de 20 ms ;
+  - le lot 37 posera ses liens avec `linkPeople`.
 - **Livre de branche** (lot 34) : `core/print-book.ts` choisit et range, `core/print-story.ts` écrit les phrases, `server/pdf/book.typ` met en page. Aucune migration. Précisions :
   - Typst décode en entier, et garde en mémoire, chaque image qu'il pose : 25 pages de registre prenaient 750 Mo. Un JPEG est donc glissé dans un SVG (`server/pdf/pictures.ts`) : il est recopié tel quel dans le PDF, sans perte. Le sens de prise de vue (Exif) y est appliqué à la main ;
   - les autres formats passent encore par Typst, qui les vérifie, dans la limite de 60 millions de points en tout (`MAX_DECODED`) ;
@@ -1452,6 +1484,7 @@ Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchai
 
 ## Idées hors lot
 
+- Autres arbres : relier d'un coup toutes les paires probables, montrer les liens dans l'historique, les donner à Claude (lot 36).
 - Livre : les pages des actes en PDF, un titre et un mot gardés sur le serveur, une couverture avec une photo choisie, et les fonds perdus d'un imprimeur (lot 34).
 - Construire l'index de recherche par tranches, avec `web/src/idle.ts` : sur 50 000 individus, il fige l'écran environ 0,3 s peu après le chargement, et fait parfois échouer la mesure de vitesse des fiches (constaté au lot 33).
 - Donner à Claude les doublons probables d'un arbre (lot 33).

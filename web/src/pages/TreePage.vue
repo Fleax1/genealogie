@@ -9,6 +9,7 @@ import CheckSummary from '../components/CheckSummary.vue'
 import DuplicateSummary from '../components/DuplicateSummary.vue'
 import ImportReport from '../components/ImportReport.vue'
 import JobProgress from '../components/JobProgress.vue'
+import LinkSummary from '../components/LinkSummary.vue'
 import MissingTree from '../components/MissingTree.vue'
 import NextActs from '../components/NextActs.vue'
 import PersonPicker from '../components/PersonPicker.vue'
@@ -166,6 +167,8 @@ async function removeTree() {
       <CheckSummary :tree-id="treeId" />
 
       <DuplicateSummary :tree-id="treeId" />
+
+      <LinkSummary :tree-id="treeId" />
 
       <section v-if="seesActs(tree.access)" aria-labelledby="acts-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default">
         <div class="min-w-0 flex-1 basis-64">

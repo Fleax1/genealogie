@@ -86,16 +86,27 @@ const yearsOf = (a: Range | undefined) => {
 }
 
 /** Toutes les paires d'un arbre, sans ordre particulier. */
-export function findDuplicates(tree: TreeIndex): Duplicate[] {
-  const steps = stepDuplicates(tree)
+export const findDuplicates = (tree: TreeIndex): Duplicate[] => runSteps(stepDuplicates(tree))
+/** Mène un calcul jusqu'au bout, d'une traite. */
+export function runSteps<Result>(steps: Iterator<unknown, Result>): Result {
   for (;;) {
     const { done, value } = steps.next()
     if (done) return value
   }
 }
-/** Le même calcul, par petits pas : sur un grand arbre, l'écran reste libre entre deux. */
-export function* stepDuplicates(tree: TreeIndex): Generator<undefined, Duplicate[]> {
+/** Pour comparer deux arbres mis côte à côte : voir core/same-person.ts. */
+export interface Across {
+  /** Le premier des deux arbres. */
+  isOwn: (id: number) => boolean
+  /** Fiches déjà reliées : de l'autre arbre vers le premier. Elles comptent pour une seule personne. */
+  same: ReadonlyMap<number, number>
+}
+/** Le même calcul, par petits pas : sur un grand arbre, l'écran reste libre entre deux. Avec `across`, seulement d'un arbre à l'autre. */
+export function* stepDuplicates(tree: TreeIndex, across?: Across): Generator<undefined, Duplicate[]> {
   const { personOf, parentFamilies, unions } = tree
+  const linked = new Set(across ? [...across.same].flat() : [])
+  /** Une personne reliée est la même des deux côtés. */
+  const meet = (ids: readonly number[]) => [...new Set(across ? ids.map((id) => across.same.get(id) ?? id) : ids)]
   const sounds = new Map<string, string>()
   const soundOf = (word: string) => {
     let sound = sounds.get(word)
@@ -124,9 +135,9 @@ export function* stepDuplicates(tree: TreeIndex): Generator<undefined, Duplicate
     const [asChild, asPartner] = [parentFamilies.get(id) ?? [], unions.get(id) ?? []]
     profiles.set(id, {
       person, name: nameOf(person), birth: rangeOf(person.birth), death: rangeOf(person.death),
-      parents: [...new Set(asChild.flatMap(({ partners }) => partners))],
-      partners: [...new Set(asPartner.flatMap(({ partners }) => partners))].filter((one) => one !== id),
-      children: [...new Set(asPartner.flatMap(({ children }) => children))],
+      parents: meet(asChild.flatMap(({ partners }) => partners)),
+      partners: meet(asPartner.flatMap(({ partners }) => partners.filter((one) => one !== id))),
+      children: meet(asPartner.flatMap(({ children }) => children)),
     })
   }
 
@@ -144,6 +155,7 @@ export function* stepDuplicates(tree: TreeIndex): Generator<undefined, Duplicate
   /** Seules les paires possibles sont retenues : une liste de toutes les autres figerait l'écran d'un très grand arbre. */
   const candidates = new Map<string, Pair>()
   const offer = (one: number, other: number) => {
+    if (across && (across.isOwn(one) === across.isOwn(other) || linked.has(one) || linked.has(other))) return
     const [a, b] = [profiles.get(one), profiles.get(other)]
     if (one === other || !a || !b || isExcluded(a, b)) return
     const pair = pairOf(one, other)
@@ -204,6 +216,11 @@ export function* stepDuplicates(tree: TreeIndex): Generator<undefined, Duplicate
     if (parents.length > 1) offerAll(parents)
     if (partners.length > 1) offerAll(partners)
     if (children.length > 1) offerAll(children)
+  }
+  for (const [theirs, mine] of across?.same ?? []) {
+    yield
+    const [a, b] = [profiles.get(mine), profiles.get(theirs)]
+    if (a && b) for (const kind of ['parents', 'partners', 'children'] as const) offerAll([...a[kind], ...b[kind]])
   }
 
   // 2. Comparaison.

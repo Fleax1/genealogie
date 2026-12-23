@@ -4,11 +4,11 @@ import { displayName } from '../../../core/names.ts'
 import { searchPeople, type SearchablePerson } from '../../../core/search.ts'
 import { useTreeData } from '../tree-data.ts'
 
-const props = defineProps<{ treeId: number; /** Personne à ne pas proposer. */ except?: number | undefined }>()
+const props = defineProps<{ treeId: number; /** Personne à ne pas proposer. */ except?: number | undefined; /** Recherche de départ. */ start?: string }>()
 const emit = defineEmits<{ choose: [person: SearchablePerson] }>()
 
 const RESULT_LIMIT = 20
-const search = ref('')
+const search = ref(props.start ?? '')
 const { tree, error } = useTreeData(() => props.treeId)
 const results = computed(() => tree.value && searchPeople(tree.value.searchIndex(), search.value, RESULT_LIMIT).results.filter(({ person }) => person.id !== props.except))
 </script>

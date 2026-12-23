@@ -29,6 +29,7 @@ import PrivacyPage from './pages/PrivacyPage.vue'
 import ProposalsPage from './pages/ProposalsPage.vue'
 import ResearchPage from './pages/ResearchPage.vue'
 import RoadmapPage from './pages/RoadmapPage.vue'
+import SamePersonPage from './pages/SamePersonPage.vue'
 import SharePage from './pages/SharePage.vue'
 import SignInPage from './pages/SignInPage.vue'
 import TreePage from './pages/TreePage.vue'
@@ -50,6 +51,7 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/propositions', name: 'proposals', component: ProposalsPage, meta: { isCanvas: true, isTask: true } },
     { path: '/arbres/:treeId(\\d+)/incoherences', name: 'checks', component: ChecksPage, meta: { isCanvas: true, isTask: true } },
     { path: '/arbres/:treeId(\\d+)/doublons', name: 'duplicates', component: DuplicatesPage, meta: { isCanvas: true, isTask: true } },
+    { path: '/arbres/:treeId(\\d+)/meme-personne', name: 'same-person', component: SamePersonPage, meta: { isCanvas: true, isTask: true } },
     { path: '/arbres/:treeId(\\d+)/fusion/:keptId(\\d+)/:otherId(\\d+)', name: 'merge', component: MergePage, meta: { isCanvas: true, isTask: true } },
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.
     { path: '/arbres/:treeId(\\d+)/famille/:personId(\\d+)?', name: 'family', component: FamilyPage, meta: { isCanvas: true } },

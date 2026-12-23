@@ -63,6 +63,8 @@ export function useTreeScreens(treeId: () => number) {
       screen('Statistiques', 'i-lucide-chart-column', 'statistics'),
     ]
   })
+  /** Un second arbre à soi, à comparer avec celui-ci. */
+  const hasOthers = computed(() => trees.value.some((one) => one.id !== treeId() && isOwner(one.access) && (one.import?.individuals ?? 0) > 0))
   /** Les écrans pour enquêter. */
   const groups = computed((): ScreenGroup[] => {
     const rights = access.value
@@ -75,6 +77,7 @@ export function useTreeScreens(treeId: () => number) {
           ...(seesProposals(rights) ? [{ ...screen('Propositions', 'i-lucide-list-checks', 'proposals'), count: waiting.value }] : []),
           screen('Lacunes', 'i-lucide-clipboard-list', 'missing'),
           ...(canModify(rights) ? [screen('Incohérences', 'i-lucide-scan-search', 'checks'), screen('Doublons', 'i-lucide-merge', 'duplicates', ['merge'])] : []),
+          ...(owns && hasOthers.value ? [screen('Autres arbres', 'i-lucide-link-2', 'same-person')] : []),
         ],
       },
       {

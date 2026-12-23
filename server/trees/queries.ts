@@ -12,7 +12,7 @@ import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { Shield } from '../../core/shield.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, cases, checkExceptions, checkLimits, changes, claudeTokens, claudeTokenTrees, downloads, duplicateExceptions, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
+import { accounts, cases, checkExceptions, checkLimits, changes, claudeTokens, claudeTokenTrees, downloads, duplicateExceptions, events, exemptions, imports, individuals, names, personLinks, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
 import { branchIn, type TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
@@ -36,6 +36,7 @@ export const SETTINGS = {
 }
 
 const DOWNLOADS_SHOWN = 100
+const PEOPLE_PAGE = 500
 
 export function readCounts(db: AppDatabase, { treeId }: TreeScope): ImportPreview['before'] {
   const rows = db
@@ -48,8 +49,11 @@ export function readCounts(db: AppDatabase, { treeId }: TreeScope): ImportPrevie
   return { individuals: of('INDI'), families: of('FAM'), sources: of('SOUR'), media: of('OBJE') }
 }
 
-function readPeople(db: AppDatabase, { treeId }: TreeScope, ids: readonly number[]): PersonSummary[] {
+/** Noms et années de ces personnes, sans masquage : c'est à l'appelant de n'en demander que de visibles. */
+export function readPeople(db: Reader, scope: TreeScope, ids: readonly number[]): PersonSummary[] {
+  const { treeId } = scope
   if (ids.length === 0) return []
+  if (ids.length > PEOPLE_PAGE) return [...readPeople(db, scope, ids.slice(0, PEOPLE_PAGE)), ...readPeople(db, scope, ids.slice(PEOPLE_PAGE))]
   const known = db
     .select({ id: names.individualId, given: names.given, surname: names.surname })
     .from(names)
@@ -163,12 +167,13 @@ export const readDistinct = (db: Pick<AppDatabase, 'select'>, { treeId }: TreeSc
   db.select({ firstId: duplicateExceptions.firstId, secondId: duplicateExceptions.secondId }).from(duplicateExceptions)
     .where(eq(duplicateExceptions.treeId, treeId)).orderBy(asc(duplicateExceptions.firstId), asc(duplicateExceptions.secondId)).all().map(({ firstId, secondId }) => [firstId, secondId])
 
-/** Personnes citées par le journal de recherche, un dossier d'énigme, une incohérence jugée normale ou une paire jugée différente. */
+/** Personnes citées par le journal de recherche, un dossier d'énigme, une incohérence jugée normale, une paire jugée différente ou un lien avec un autre arbre. */
 export const readSoughtIds = (db: AppDatabase, scope: TreeScope): number[] => [
   ...db.select({ ids: readings.personIds }).from(readings).where(eq(readings.treeId, scope.treeId)).all().flatMap(({ ids }) => ids),
   ...readCases(db, scope).flatMap(peopleOfCase),
   ...readChecks(db, scope).exceptions.flatMap(({ personIds }) => personIds),
   ...readDistinct(db, scope).flat(),
+  ...db.selectDistinct({ id: personLinks.personId }).from(personLinks).where(eq(personLinks.treeId, scope.treeId)).all().map(({ id }) => id),
 ]
 
 /** Témoins, parrains et voisins de tous les actes d'un arbre. Rien n'y est masqué : réservé au propriétaire. */
