@@ -16,14 +16,14 @@ import { copyText } from '../copy-text.ts'
 import { useEditing } from '../editing.ts'
 import { useLinks } from '../same-person.ts'
 import { pinTree, useTreeData } from '../tree-data.ts'
-import { formatSize, messageOf, plural, useTrees } from '../trees.ts'
+import { formatSize, messageOf, plural, summaryOf, useTrees } from '../trees.ts'
 
 /** Copier une fiche ou une branche dans un autre arbre : choisir, reconnaître qui y est déjà, voir ce qui sera copié, confirmer. */
 const { trees, refresh } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const [treeId, personId] = [Number(route.params.treeId), Number(route.params.personId)]
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const owns = computed(() => summary.value !== undefined && isOwner(summary.value.access))
 pinTree(treeId)
 const { tree } = useTreeData(() => treeId)

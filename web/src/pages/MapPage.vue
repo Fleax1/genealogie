@@ -28,13 +28,12 @@ import { useJourney } from '../journey.ts'
 import { baseLabels, doubtOf, formatKm, KIND_LOOKS, shownKinds } from '../map.ts'
 import { usePlaces } from '../places.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatNumber, plural, useTrees } from '../trees.ts'
+import { formatNumber, plural, summaryOf } from '../trees.ts'
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error, reload } = useTreeData(() => treeId)
 const { ancestors, isKept, isOn, settings } = useAncestorFilter(() => treeId)
 const { isOn: hasColors, isShown } = useBranchColors()

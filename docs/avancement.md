@@ -1331,6 +1331,7 @@ Demandé par le propriétaire le 23 décembre 2026.
 
 ## Choix techniques
 
+- **Données lues à part** (revue du code, 23 décembre 2026) : `web/src/tree-cache.ts` est le seul mécanisme pour garder une donnée d'arbre tant que l'arbre ne change pas (incohérences, doublons, journal, liens entre arbres, actes, témoins). Une réponse en retard n'y remplace jamais une donnée plus récente. `summaryOf` et `may`, dans `web/src/trees.ts`, donnent un arbre de la liste et un droit. Les messages d'erreur et d'annulation viennent de `web/src/notices.ts`.
 - **Index de recherche par tranches** (lot 42) : `searchIndexSteps` rend la main à l'écran. Construit d'un bloc, il figeait environ 0,4 s la première fiche ouverte dans un arbre de 50 000 personnes.
 - **Fond et cadres** (lot 42) : `--page-ground` et `.page-card`, dans `web/src/main.css`. La taille des boutons sur téléphone est réglée une seule fois, dans `vite.config.ts`.
 - **Avancée des ancêtres** (lot 41) : `core/progress.ts` compte, par génération, les ancêtres connus et les places attendues. `lettersOf`, dans `core/search.ts`, donne les lettres de la liste.

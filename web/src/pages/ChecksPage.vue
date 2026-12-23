@@ -14,15 +14,15 @@ import MissingTree from '../components/MissingTree.vue'
 import RecordEditor from '../components/RecordEditor.vue'
 import type { EditTarget } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { messageOf, useTrees } from '../trees.ts'
+import { errorNotice } from '../notices.ts'
+import { summaryOf } from '../trees.ts'
 
 /** Incohérences d'un arbre, une à la fois : corriger une date, juger le cas normal, ou passer au suivant. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { error: treeError, reload } = useTreeData(() => treeId)
 const { tree, isAllowed, split, limits, error, retry, setNormal, saveLimits } = useChecks(() => treeId)
 const { ancestors, isOn } = useAncestorFilter(() => treeId)
@@ -100,7 +100,7 @@ async function edit({ at }: CheckFact) {
     if (record && event) target.value = { kind: 'event', record, at: event.at, input: event.input }
     else await router.push({ name: 'person', params: { treeId, personId: at.personId } })
   } catch (cause) {
-    toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+    toast.add(errorNotice(cause))
   } finally {
     isBusy.value = false
   }

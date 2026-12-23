@@ -22,6 +22,9 @@ export interface ActFields {
   link: string
   transcription: string
 }
+/** Images envoyées avec un acte, en une fois. */
+export const MAX_ACT_IMAGES = 6
+
 export const REGISTER_TAG = '_REGISTER'
 export const VIEW_TAG = '_VIEW'
 export const LINK_TAG = '_LINK'

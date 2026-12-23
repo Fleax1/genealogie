@@ -29,7 +29,7 @@ import { isPhone } from '../screen.ts'
 import { isRecord, stored } from '../stored.ts'
 import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
-import { plural, useTrees } from '../trees.ts'
+import { plural, summaryOf } from '../trees.ts'
 
 const MAX_UP = 5
 const MAX_DOWN = 4
@@ -42,11 +42,10 @@ const hasUncles = stored<boolean>('vue-famille.oncles', !isPhone.value, (value) 
 /** Fratries dépliées une à une. */
 const unfolded = ref(new Set<number>())
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, official, error, reload, count, draft, waiting } = useDrawnTree(() => treeId)
 const { ancestors, isKept } = useAncestorFilter(() => treeId, tree)
 const { colorOf } = useBranchColors()

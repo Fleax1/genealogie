@@ -2,7 +2,7 @@ import { computed, type ComputedRef, type Ref } from 'vue'
 import { ancestorsOf, directAncestors, generationOf, type AncestorFilter, type Ancestors } from '../../core/ancestors.ts'
 import { isRecord, stored } from './stored.ts'
 import { useTreeData, type LoadedTree } from './tree-data.ts'
-import { useTrees } from './trees.ts'
+import { summaryOf } from './trees.ts'
 
 export type FilterSettings = AncestorFilter & { isOn: boolean }
 
@@ -34,8 +34,7 @@ export function ancestorsIn(tree: LoadedTree, rootId: number): Ancestors {
 
 /** Filtre « Ancêtres directs » d'un arbre. La règle est dans core/ancestors.ts. `tree` : l'arbre dessiné, s'il porte des brouillons. */
 export function useAncestorFilter(treeId: () => number | undefined, tree: ComputedRef<LoadedTree | undefined> = useTreeData(treeId).tree) {
-  const { trees } = useTrees()
-  const rootId = computed(() => trees.value.find(({ id }) => id === treeId())?.root?.id)
+  const rootId = computed(() => summaryOf(treeId())?.root?.id)
   const current = computed((): FilterSettings => (treeId() ? settingsOf(treeId()!).value : { isOn: false }))
   const isOn = computed(() => current.value.isOn && rootId.value !== undefined)
   const ancestors = computed(() => (tree.value && rootId.value !== undefined ? ancestorsIn(tree.value, rootId.value) : undefined))

@@ -4,7 +4,7 @@ import { seesProposals } from '../../core/sharing.ts'
 import { api } from './api.ts'
 import { stored } from './stored.ts'
 import { useTreeData, type LoadedTree } from './tree-data.ts'
-import { useTrees } from './trees.ts'
+import { summaryOf, useTrees } from './trees.ts'
 
 /** Un seul réglage pour tous les écrans : les propositions se montrent, ou pas. */
 export const areDraftsShown = stored<boolean>('propositions.visibles', true, (value) => typeof value === 'boolean')
@@ -30,9 +30,9 @@ function mergedOf(tree: LoadedTree, draft: DraftTree): LoadedTree {
 
 /** L'arbre à dessiner : celui de tout le monde, plus ce qui est proposé si l'utilisateur peut en décider, ou l'a proposé, et ne l'a pas masqué. */
 export function useDrawnTree(treeId: () => number) {
-  const { trees, refresh } = useTrees()
+  const { refresh } = useTrees()
   const { tree: official, error, reload } = useTreeData(treeId)
-  const summary = computed(() => trees.value.find(({ id }) => id === treeId()))
+  const summary = computed(() => summaryOf(treeId()))
   /** Propositions en attente. 0 pour qui ne peut pas les lire. */
   const count = computed(() => (summary.value && seesProposals(summary.value.access) ? summary.value.proposals : 0))
   const isShown = computed(() => areDraftsShown.value && count.value > 0)

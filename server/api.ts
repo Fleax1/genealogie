@@ -6,6 +6,7 @@ import type { ReadableStream } from 'node:stream/web'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { compress } from 'hono/compress'
+import { MAX_ACT_IMAGES } from '../core/acts.ts'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
 import { readAuthorization } from '../core/claude-authorization.ts'
 import { MAX_CLAUDE_LINKS, readClaudeTrees, readLinkName, type NewClaudeLink } from '../core/claude-link.ts'
@@ -50,7 +51,7 @@ import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { PrinterBusy, type Printer } from './pdf/printer.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
-import { checkActFile, keepCopies, keepPhotos, MAX_ACT_SIZE, MAX_PHOTO_SIZE, PhotoError } from './photo-files.ts'
+import { ACT_TOO_HEAVY, checkActFile, keepCopies, keepPhotos, MAX_ACT_SIZE, MAX_PHOTO_SIZE, PhotoError } from './photo-files.ts'
 import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
 import { readCopy } from './trees/copies.ts'
@@ -128,8 +129,6 @@ const PROXY_HEADERS = ['forwarded', 'x-forwarded-for', 'x-forwarded-host', 'x-re
 
 const FILE_NAME_MAX = 200
 const QUERY_MAX = 200
-/** Images envoyées avec un acte, en une fois. */
-const MAX_ACT_IMAGES = 6
 /** Une demande de jeton ou d'enregistrement tient largement dans cette taille. */
 const MAX_OAUTH_BODY = 16 * 1024
 
@@ -310,7 +309,7 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
   const claudeDoor = createClaudeDoor(db, shields, claudeFiles, login.mode === 'google' ? login.publicUrl : undefined)
   api.all('/mcp', (c) => claudeDoor(c.req.raw))
   // Claude envoie ici un fichier de son espace de travail. L'adresse elle-même est la clé : elle ne sert qu'à un fichier.
-  api.put('/claude-files/:token', bodyLimit({ maxSize: MAX_ACT_SIZE, onError: (c) => c.json({ error: 'Ce fichier est trop lourd : 20 Mo au plus.' }, 413) }), async (c) => {
+  api.put('/claude-files/:token', bodyLimit({ maxSize: MAX_ACT_SIZE, onError: (c) => c.json({ error: ACT_TOO_HEAVY }, 413) }), async (c) => {
     const { status, body } = await claudeFiles.receive(c.req.param('token') ?? '', new Uint8Array(await c.req.arrayBuffer()))
     return c.json(body, status)
   })
@@ -841,7 +840,7 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
     if (name === undefined) return c.json({ error: 'Ce fichier n’est plus joint à cette proposition.' }, 404)
     return sendFile(c, join(dataPaths(dataDir).photos(scope.treeId), name), `"${name}"`, `acte.${typeOfFile(name)}`)
   })
-  const proofLimit = bodyLimit({ maxSize: MAX_ACT_SIZE + 64 * 1024, onError: (c) => c.json({ error: 'Ce fichier est trop lourd : 20 Mo au plus.' }, 413) })
+  const proofLimit = bodyLimit({ maxSize: MAX_ACT_SIZE + 64 * 1024, onError: (c) => c.json({ error: ACT_TOO_HEAVY }, 413) })
   api.post('/trees/:treeId/proposals/:proposalId/files', proofLimit, async (c) => {
     const [scope, id, { photo }] = [c.get('scope'), readId(c.req.param('proposalId') ?? ''), await readForm(c)]
     if (!photo || id === undefined) return c.json({ error: 'Cette image n’est pas valide.' }, 400)

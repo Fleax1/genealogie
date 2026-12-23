@@ -12,11 +12,10 @@ import MissingTable from '../components/MissingTable.vue'
 import MissingTree from '../components/MissingTree.vue'
 import { emptyFilter, filterOf, missingSort as sort, savedFilters, shownFields, useMissing, type SavedFilter } from '../missing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { plural, useTrees } from '../trees.ts'
+import { plural, summaryOf } from '../trees.ts'
 
-const { trees } = useTrees()
 const treeId = Number(useRoute().params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { error, reload } = useTreeData(() => treeId)
 const { tree, statusesOf, periodsOf, mark } = useMissing(() => treeId)
 const { ancestors, isKept, isOn, hasRoot, settings, update } = useAncestorFilter(() => treeId)

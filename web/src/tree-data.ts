@@ -5,7 +5,7 @@ import type { PersonDetails } from '../../core/person-details.ts'
 import { buildSearchIndex, searchIndexSteps, type SearchIndex } from '../../core/search.ts'
 import { api } from './api.ts'
 import { runInSlices } from './idle.ts'
-import { messageOf, useTrees } from './trees.ts'
+import { messageOf, summaryOf } from './trees.ts'
 
 /** Arbre chargé dans le navigateur. Les écrans calculent dessus, sans aller-retour avec le serveur. */
 export interface LoadedTree extends TreeIndex {
@@ -82,8 +82,7 @@ export function replacePosition(treeId: number, place: number, mark: PlaceMark |
 
 /** Charge l'arbre demandé et le recharge après chaque import ou modification. L'ancienne version reste affichée en attendant. */
 export function useTreeData(treeId: () => number | undefined) {
-  const { trees } = useTrees()
-  const version = computed(() => trees.value.find(({ id }) => id === treeId())?.version)
+  const version = computed(() => summaryOf(treeId())?.version)
   const reload = () => {
     const id = treeId()
     return id !== undefined && version.value ? load(id, version.value) : undefined

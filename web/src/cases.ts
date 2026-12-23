@@ -5,7 +5,8 @@ import type { CitedPerson } from '../../core/recurring.ts'
 import { isOwner } from '../../core/sharing.ts'
 import { api, ApiError } from './api.ts'
 import type { LoadedTree } from './tree-data.ts'
-import { messageOf, useTrees } from './trees.ts'
+import { treeCache } from './tree-cache.ts'
+import { may, messageOf, summaryOf } from './trees.ts'
 
 const known = shallowReactive(new Map<number, Case[]>())
 
@@ -22,8 +23,7 @@ export const hypothesisName = (tree: LoadedTree, { text, personId }: Hypothesis)
 
 /** Dossiers d'énigme d'un arbre, relus à chaque ouverture d'une page. Seul son propriétaire en a : pour un invité, rien n'est demandé au serveur. */
 export function useCases(treeId: () => number) {
-  const { trees } = useTrees()
-  const isMine = computed(() => trees.value.some(({ id, access }) => id === treeId() && isOwner(access)))
+  const isMine = computed(() => may(treeId(), isOwner))
   const error = shallowRef('')
   async function read() {
     const id = treeId()
@@ -59,23 +59,9 @@ export function useCases(treeId: () => number) {
   return { isMine, cases: computed(() => (isMine.value ? known.get(treeId()) : undefined)), error, retry: read, open, save, remove }
 }
 
-const citations = shallowReactive(new Map<number, { version: string; list: CitedPerson[] }>())
+const citations = treeCache<CitedPerson[]>(api.readCitations)
 /** Témoins et parrains de tous les actes d'un arbre. Relus quand il change. */
 export function useCitations(treeId: () => number) {
-  const { trees } = useTrees()
-  const version = computed(() => trees.value.find(({ id }) => id === treeId())?.version)
-  const error = shallowRef('')
-  async function read() {
-    const [id, wanted] = [treeId(), version.value]
-    if (!wanted || citations.get(id)?.version === wanted) return
-    error.value = ''
-    try {
-      const list = await api.readCitations(id)
-      if (wanted === version.value) citations.set(id, { version: wanted, list })
-    } catch (cause) {
-      error.value = messageOf(cause)
-    }
-  }
-  watch([treeId, version], read, { immediate: true })
-  return { citations: computed(() => citations.get(treeId())?.list), error, retry: read }
+  const { value, error, retry } = citations.use(treeId, () => summaryOf(treeId())?.version || undefined)
+  return { citations: value, error, retry }
 }

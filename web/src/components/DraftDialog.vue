@@ -8,7 +8,8 @@ import { isReady, lineageOf, readyAmong, type ProposalView } from '../../../core
 import { api } from '../api.ts'
 import { useEditing, type ContributionTarget } from '../editing.ts'
 import type { LoadedTree } from '../tree-data.ts'
-import { messageOf, useTrees } from '../trees.ts'
+import { errorNotice } from '../notices.ts'
+import { may, messageOf } from '../trees.ts'
 import ContributionEditor from './ContributionEditor.vue'
 import ProposalCard from './ProposalCard.vue'
 import ProposalEditor from './ProposalEditor.vue'
@@ -20,9 +21,8 @@ const props = defineProps<{ tree: LoadedTree; drawn: LoadedTree; draft: DraftTre
 const personId = defineModel<number | undefined>('personId', { required: true })
 const { accept } = useEditing(() => props.tree.treeId)
 const toast = useToast()
-const { trees } = useTrees()
 /** Un proche ne lit ici que ce qu'il a proposé : il le reprend ou le retire. */
-const isMine = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && canPropose(access)))
+const isMine = computed(() => may(props.tree.treeId, canPropose))
 
 const all = shallowRef<ProposalView[]>()
 const error = ref('')
@@ -76,7 +76,7 @@ async function validate(one: ProposalView, list: readonly { id: number; revision
     await accept(list)
     leave(list.map(({ id }) => id))
   } catch (cause) {
-    toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+    toast.add(errorNotice(cause))
     await read()
   } finally {
     busy.value = undefined

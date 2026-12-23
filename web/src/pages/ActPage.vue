@@ -19,15 +19,14 @@ import NoteText from '../components/NoteText.vue'
 import PersonLink from '../components/PersonLink.vue'
 import { useEditing, type ContributionTarget } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { messageOf, plural, useTrees } from '../trees.ts'
+import { messageOf, plural, summaryOf } from '../trees.ts'
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
 /** Garde le dernier acte pendant que la page change. */
 const actId = computed<number>((previous) => (route.name === 'act' ? Number(route.params.actId) : (previous ?? 0)))
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const mayModify = computed(() => summary.value !== undefined && canModify(summary.value.access))
 const mayPropose = computed(() => summary.value !== undefined && canPropose(summary.value.access))
 const contribution = ref<ContributionTarget>()

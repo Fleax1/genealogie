@@ -9,6 +9,8 @@ import { dataPaths } from './files.ts'
 export const MAX_PHOTO_SIZE = 8 * 1024 ** 2
 /** Un acte joint par Claude garde sa taille : le serveur ne sait pas réduire une image. */
 export const MAX_ACT_SIZE = 20 * 1024 ** 2
+export const ACT_SIZE_LIMIT = `${MAX_ACT_SIZE / 1024 ** 2} Mo au plus`
+export const ACT_TOO_HEAVY = `Ce fichier est trop lourd : ${ACT_SIZE_LIMIT}.`
 /** Photos d'un arbre, celles qu'on peut encore rétablir comprises. */
 export const MAX_ALBUM_SIZE = 500 * 1024 ** 2
 /** Place laissée libre sur le disque, que d'autres sites partagent. */
@@ -44,7 +46,7 @@ export function checkPhoto(content: Uint8Array): void {
 /** Refuse un acte que l'application ne sait pas montrer, ou trop lourd. */
 export function checkActFile(content: Uint8Array): void {
   if (sniffType(content) === undefined) throw new PhotoError('Ce fichier n’est ni une image JPEG, PNG ou WebP, ni un PDF.')
-  if (content.length > MAX_ACT_SIZE) throw new PhotoError(`Ce fichier est trop lourd : ${MAX_ACT_SIZE / 1024 ** 2} Mo au plus.`)
+  if (content.length > MAX_ACT_SIZE) throw new PhotoError(ACT_TOO_HEAVY)
 }
 
 /** Fichiers présents dans le dossier des photos d'un arbre. */

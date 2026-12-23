@@ -4,14 +4,13 @@ import { previewRows, readingFor } from '../../../core/research.ts'
 import { canEdit, canModify } from '../../../core/sharing.ts'
 import { todayText, useJournal, type ReadingTarget } from '../journal.ts'
 import { useResearch } from '../research.ts'
-import { useTrees } from '../trees.ts'
+import { summaryOf } from '../trees.ts'
 import NextActItem from './NextActItem.vue'
 import ReadingEditor from './ReadingEditor.vue'
 
 /** Sur l'accueil d'un arbre : l'acte par où continuer. Toute la liste a sa page. */
 const props = defineProps<{ treeId: number }>()
-const { trees } = useTrees()
-const access = computed(() => trees.value.find(({ id }) => id === props.treeId)?.access)
+const access = computed(() => summaryOf(props.treeId)?.access)
 const { tree, front, setDropped } = useResearch(() => props.treeId)
 const { isMine } = useJournal(() => props.treeId)
 const target = ref<ReadingTarget>()

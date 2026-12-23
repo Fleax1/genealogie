@@ -9,14 +9,13 @@ import ReadingItem from '../components/ReadingItem.vue'
 import ResearchTabs from '../components/ResearchTabs.vue'
 import { todayText, useJournal, type ReadingTarget } from '../journal.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatNumber, useTrees } from '../trees.ts'
+import { formatNumber, summaryOf } from '../trees.ts'
 
 /** Journal de recherche : les registres déjà lus. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error: treeError, reload } = useTreeData(() => treeId)
 const { isMine, journal, error, retry, remove } = useJournal(() => treeId)
 const target = ref<ReadingTarget>()

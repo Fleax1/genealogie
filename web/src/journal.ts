@@ -1,30 +1,15 @@
 import { useToast } from '@nuxt/ui/composables'
-import { computed, shallowReactive, watch } from 'vue'
+import { computed } from 'vue'
 import { checkJournal, type Journal, type JournalCheck, type Reading, type ReadingInput } from '../../core/journal.ts'
 import { isOwner } from '../../core/sharing.ts'
 import { api } from './api.ts'
-import { messageOf, useTrees } from './trees.ts'
+import { errorNotice, undoableNotice } from './notices.ts'
+import { treeCache } from './tree-cache.ts'
+import { may, summaryOf } from './trees.ts'
 
-interface Loaded { version: string; journal: Journal; check: JournalCheck }
-const loaded = shallowReactive(new Map<number, Loaded>())
-const errors = shallowReactive(new Map<number, string>())
-const pending = new Map<string, Promise<void>>()
-
-const keep = (treeId: number, version: string, journal: Journal) => {
-  loaded.set(treeId, { version, journal, check: checkJournal(journal.readings) })
-  errors.delete(treeId)
-}
-async function read(treeId: number, version: string): Promise<void> {
-  const key = `${treeId}.${version}`
-  let request = pending.get(key)
-  if (!request) {
-    request = api.readJournal(treeId)
-      .then((journal) => keep(treeId, version, journal), (cause: unknown) => void errors.set(treeId, messageOf(cause)))
-      .finally(() => pending.delete(key))
-    pending.set(key, request)
-  }
-  await request
-}
+interface Loaded { journal: Journal; check: JournalCheck }
+const checked = (journal: Journal): Loaded => ({ journal, check: checkJournal(journal.readings) })
+const saved = treeCache(async (treeId): Promise<Loaded> => checked(await api.readJournal(treeId)))
 
 /** Aujourd'hui, « 2026-12-23 », à l'heure de cet appareil. */
 export function todayText(): string {
@@ -40,28 +25,24 @@ export interface ReadingTarget { reading: ReadingInput; id?: number }
 
 /** Journal de recherche d'un arbre. Seul son propriétaire l'a : pour un invité, rien n'est demandé au serveur. */
 export function useJournal(treeId: () => number) {
-  const { trees } = useTrees()
   const toast = useToast()
-  const summary = computed(() => trees.value.find(({ id }) => id === treeId()))
-  const isMine = computed(() => summary.value !== undefined && isOwner(summary.value.access))
-  const version = computed(() => summary.value?.version ?? '')
-  const load = () => {
-    if (isMine.value && loaded.get(treeId())?.version !== version.value) return read(treeId(), version.value)
-  }
-  watch([treeId, isMine, version], load, { immediate: true })
-  const current = computed(() => (isMine.value ? loaded.get(treeId()) : undefined))
-  const error = computed(() => (isMine.value ? errors.get(treeId()) : undefined))
+  const isMine = computed(() => may(treeId(), isOwner))
+  const version = () => summaryOf(treeId())?.version
+  const { value, error: problem, retry } = saved.use(treeId, version, () => isMine.value)
+  const current = computed(() => (isMine.value ? value.value : undefined))
+  const error = computed(() => (isMine.value ? problem.value : undefined))
+  const keep = (journal: Journal) => saved.keep(treeId(), version() ?? '', checked(journal))
 
   async function save(reading: ReadingInput, id?: number): Promise<void> {
-    keep(treeId(), version.value, await api.saveReading(treeId(), reading, id))
+    keep(await api.saveReading(treeId(), reading, id))
   }
   async function remove({ id, ...reading }: Reading): Promise<void> {
     try {
-      keep(treeId(), version.value, await api.deleteReading(treeId(), id))
-      const again = () => save(reading).catch((cause: unknown) => toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' }))
-      toast.add({ title: 'Lecture supprimée du journal', color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{ label: 'Annuler', color: 'neutral', variant: 'outline', onClick: () => void again() }] })
+      keep(await api.deleteReading(treeId(), id))
+      const again = () => save(reading).catch((cause: unknown) => toast.add(errorNotice(cause)))
+      toast.add(undoableNotice('Lecture supprimée du journal', again))
     } catch (cause) {
-      toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+      toast.add(errorNotice(cause))
     }
   }
   return {
@@ -71,6 +52,6 @@ export function useJournal(treeId: () => number) {
     check: computed(() => current.value?.check),
     /** Pas encore lu, sans erreur : un calcul qui en dépend attend, pour ne pas changer sous les yeux. */
     isPending: computed(() => isMine.value && !current.value && !error.value),
-    error, retry: load, save, remove,
+    error, retry, save, remove,
   }
 }

@@ -16,18 +16,17 @@ import TreeDot from '../components/TreeDot.vue'
 import { usePrintedWhole } from '../print-whole.ts'
 import { isRecord, stored } from '../stored.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatSize, messageOf, plural, useTrees } from '../trees.ts'
+import { formatSize, messageOf, plural, summaryOf } from '../trees.ts'
 
 type Kind = PrintSubject['kind']
 type Way = BookSubject['way']
 /** Nom de chaque document dans l'adresse de la page. */
 const NAMES: Record<Kind, string> = { book: 'livre', person: 'fiche', family: 'famille', ancestors: 'ascendance', ascent: 'arbre-ascendance', descent: 'arbre-descendance', wheel: 'roue', link: 'lien', statistics: 'statistiques', missing: 'lacunes' }
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error: treeError, reload } = useTreeData(() => treeId)
 
 const kind = ref<Kind>((Object.keys(NAMES) as Kind[]).find((one) => NAMES[one] === route.query.document) ?? 'person')

@@ -17,17 +17,17 @@ import ReadingItem from '../components/ReadingItem.vue'
 import { useCases, type CaseTarget } from '../cases.ts'
 import { todayText, useJournal, type ReadingTarget } from '../journal.ts'
 import { useTreeData } from '../tree-data.ts'
-import { messageOf, useTrees } from '../trees.ts'
+import { errorNotice } from '../notices.ts'
+import { summaryOf } from '../trees.ts'
 
 /** Un dossier d'énigme. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const treeId = Number(route.params.treeId)
 /** Garde le dernier dossier pendant que la page change. */
 const caseId = computed<number>((previous) => (route.name === 'case' ? Number(route.params.caseId) : (previous ?? 0)))
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error: treeError, reload } = useTreeData(() => treeId)
 const { isMine, cases, error, retry, save, remove } = useCases(() => treeId)
 const { journal, remove: removeReading } = useJournal(() => treeId)
@@ -50,7 +50,7 @@ let last = Promise.resolve()
 function run(change: () => Promise<void>) {
   isWorking.value = true
   const own = last.then(change).catch((cause: unknown) => {
-    toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+    toast.add(errorNotice(cause))
   }).finally(() => {
     if (last === own) isWorking.value = false
   })

@@ -3,7 +3,7 @@ import { useRoute, type RouteLocationRaw } from 'vue-router'
 import { hasChildren } from '../../core/compact.ts'
 import { canModify, isOwner, seesActs, seesProposals } from '../../core/sharing.ts'
 import { useTreeData } from './tree-data.ts'
-import { useTrees } from './trees.ts'
+import { summaryOf, useTrees } from './trees.ts'
 
 /** Dernière personne au centre de la vue famille et de la descendance, par arbre : l'onglet y revient. */
 const lastCenters = { family: new Map<number, string>(), descent: new Map<number, string>() }
@@ -28,8 +28,8 @@ export function useTreeScreens(treeId: () => number) {
   const route = useRoute()
   const { trees } = useTrees()
   const { tree } = useTreeData(treeId)
-  const access = computed(() => trees.value.find(({ id }) => id === treeId())?.access)
-  const waiting = computed(() => (access.value && seesProposals(access.value) ? trees.value.find(({ id }) => id === treeId())!.proposals : 0))
+  const access = computed(() => summaryOf(treeId())?.access)
+  const waiting = computed(() => (access.value && seesProposals(access.value) ? summaryOf(treeId())!.proposals : 0))
 
   watch(() => route.fullPath, () => {
     const { name, params } = route

@@ -13,13 +13,13 @@ import MissingTree from '../components/MissingTree.vue'
 import type { ContributionTarget } from '../editing.ts'
 import { shrinkAct, UnreadableImage } from '../photo-image.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatNumber, messageOf, plural, useTrees } from '../trees.ts'
+import { formatNumber, messageOf, plural, summaryOf, useTrees } from '../trees.ts'
 
-const { trees, put } = useTrees()
+const { put } = useTrees()
 const route = useRoute()
 const toast = useToast()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const maySee = computed(() => summary.value !== undefined && seesActs(summary.value.access))
 const mayModify = computed(() => summary.value !== undefined && canModify(summary.value.access))
 const mayPropose = computed(() => summary.value !== undefined && canPropose(summary.value.access))

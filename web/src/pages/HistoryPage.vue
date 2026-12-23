@@ -10,12 +10,11 @@ import MissingTree from '../components/MissingTree.vue'
 import { copyText } from '../copy-text.ts'
 import { useEditing } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { messageOf, useTrees } from '../trees.ts'
+import { messageOf, summaryOf } from '../trees.ts'
 
-const { trees } = useTrees()
 const route = useRoute()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const mayRead = computed(() => summary.value !== undefined && canModify(summary.value.access))
 const { tree } = useTreeData(() => treeId)
 /** Garde la dernière personne pendant que la page change. */

@@ -9,7 +9,8 @@ import { isSettings } from './ancestor-filter.ts'
 import { api } from './api.ts'
 import { isRecord, stored } from './stored.ts'
 import { replaceMarks, useTreeData, type LoadedTree } from './tree-data.ts'
-import { messageOf, plural } from './trees.ts'
+import { errorNotice, undoAction } from './notices.ts'
+import { plural } from './trees.ts'
 
 export const STATE_LOOKS: Record<FieldState, { icon: string; color: string }> = {
   missing: { icon: 'i-lucide-circle-x', color: 'text-error' },
@@ -83,7 +84,7 @@ export function useMissing(treeId: () => number) {
     try {
       await api.markField(id, ids, field, isMarked)
     } catch (cause) {
-      toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+      toast.add(errorNotice(cause))
       return false
     }
     replaceMarks(id, (marks) => {
@@ -98,7 +99,7 @@ export function useMissing(treeId: () => number) {
       if (lastToast !== undefined) toast.remove(lastToast)
       lastToast = toast.add({
         title: isMarked ? 'Information ignorée' : 'Information de nouveau signalée', description: `${FIELD_LABELS[field]}, ${plural(ids.length, 'personne')}`,
-        color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [{ label: 'Annuler', color: 'neutral', variant: 'outline', onClick: () => void mark(ids, field, !isMarked) }],
+        color: 'success', icon: 'i-lucide-check', duration: 10_000, actions: [undoAction(() => mark(ids, field, !isMarked))],
       }).id
     }
     return true

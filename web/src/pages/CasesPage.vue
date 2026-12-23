@@ -10,14 +10,13 @@ import PersonLink from '../components/PersonLink.vue'
 import ResearchTabs from '../components/ResearchTabs.vue'
 import { useCases, type CaseTarget } from '../cases.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatDate, formatNumber, plural, useTrees } from '../trees.ts'
+import { formatDate, formatNumber, plural, summaryOf } from '../trees.ts'
 
 /** Dossiers d'énigme d'un arbre. `?personne=` : ceux d'une personne, ou un nouveau si elle n'en a pas. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error: treeError, reload } = useTreeData(() => treeId)
 const { isMine, cases, error, retry } = useCases(() => treeId)
 const target = ref<CaseTarget>()

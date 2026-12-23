@@ -24,14 +24,13 @@ import { todayText, useJournal, type ReadingTarget } from '../journal.ts'
 import { today, useMissing } from '../missing.ts'
 import { entryOf } from '../research.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatNumber, plural, useTrees } from '../trees.ts'
+import { formatNumber, plural, summaryOf } from '../trees.ts'
 
 /** Tous les actes qui manquent dans l'arbre, collatéraux compris. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { error, reload } = useTreeData(() => treeId)
 const { tree, statusesOf, periodsOf } = useMissing(() => treeId)
 const { ancestors, isKept, isOn } = useAncestorFilter(() => treeId)

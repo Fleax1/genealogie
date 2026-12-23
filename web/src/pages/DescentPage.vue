@@ -25,17 +25,16 @@ import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
 import { rootOf } from '../root.ts'
 import { stored } from '../stored.ts'
-import { plural, useTrees } from '../trees.ts'
+import { plural, summaryOf } from '../trees.ts'
 
 const LOWEST = 2
 /** Réglage gardé d'une descendance à l'autre, même s'il dépasse ce que celle-ci contient. */
 const wanted = stored<number>('descendance.generations', 4, (value): value is number => Number.isInteger(value) && Number(value) >= LOWEST)
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, official, error, reload, count, draft, waiting } = useDrawnTree(() => treeId)
 const { ancestors, kept } = useAncestorFilter(() => treeId, tree)
 const { colorOf } = useBranchColors()

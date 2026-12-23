@@ -32,7 +32,7 @@ import { isPhone } from '../screen.ts'
 import { stored } from '../stored.ts'
 import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
-import { formatNumber, plural, useTrees } from '../trees.ts'
+import { formatNumber, plural, summaryOf } from '../trees.ts'
 
 const LOWEST = 2
 /** Hauteur prise en haut par « Arbre » et « Roue ». */
@@ -43,12 +43,11 @@ const ofTree = isPhone.value ? stored<number>('ascendance.generations.telephone'
 const ofWheel = stored<number>('roue.generations', 5, isCount)
 const hasSosa = stored<boolean>('ascendance.sosa', false, (value) => typeof value === 'boolean')
 
-const { trees } = useTrees()
 const route = useRoute()
 const treeId = Number(route.params.treeId)
 /** Arbre ou roue. Garde le dernier dessin pendant que la page change. */
 const isWheel = computed<boolean>((previous) => (route.name === 'wheel' ? true : route.name === 'ascent' ? false : (previous ?? false)))
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, official, error, reload, count, draft, waiting } = useDrawnTree(() => treeId)
 const { ancestors, kept, generations } = useAncestorFilter(() => treeId, tree)
 const { colorOf } = useBranchColors()

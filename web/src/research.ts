@@ -1,3 +1,4 @@
+import { undoAction } from './notices.ts'
 import { useToast } from '@nuxt/ui/composables'
 import { computed } from 'vue'
 import { researchFront, type NextAct, type ParentField, type ResearchFront } from '../../core/research.ts'
@@ -27,7 +28,7 @@ export function useResearch(treeId: () => number) {
     if (lastToast !== undefined) toast.remove(lastToast)
     lastToast = toast.add({
       title: isDropped ? 'Ancêtre écarté des recherches' : 'Ancêtre de nouveau à chercher', color: 'success', icon: 'i-lucide-check', duration: 10_000,
-      actions: [{ label: 'Annuler', color: 'neutral', variant: 'outline', onClick: () => void setDropped(id, fields, !isDropped) }],
+      actions: [undoAction(() => setDropped(id, fields, !isDropped))],
     }).id
   }
 

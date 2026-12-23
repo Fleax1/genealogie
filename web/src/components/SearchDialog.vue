@@ -7,7 +7,7 @@ import type { GlobalSearchResults, TreeSummary } from '../../../core/trees.ts'
 import { api } from '../api.ts'
 import { useAncestorFilter } from '../ancestor-filter.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatNumber, messageOf, plural, useTrees } from '../trees.ts'
+import { formatNumber, messageOf, plural, summaryOf, useTrees } from '../trees.ts'
 import TreeDot from './TreeDot.vue'
 
 const props = defineProps<{ active: TreeSummary | undefined }>()
@@ -72,7 +72,6 @@ watch([query, isAll, open], () => {
 const found = computed(() => (isAll.value ? remote.value : local.value))
 const results = computed(() => found.value?.results ?? [])
 const error = computed(() => (isAll.value ? remoteError.value : treeError.value))
-const treeOf = (id: number) => trees.value.find((one) => one.id === id)
 
 watch(results, () => {
   selected.value = 0
@@ -149,7 +148,7 @@ function choose(result = results.value[selected.value]) {
             <span class="font-medium text-highlighted">{{ result.name }}</span>
             <span v-if="result.isClose" class="ml-2 text-xs text-muted">orthographe voisine</span>
             <span v-if="isAll" class="flex items-center gap-1.5 text-xs text-muted">
-              <TreeDot v-if="treeOf(result.treeId)" :color="treeOf(result.treeId)!.color" class="size-2!" /> {{ treeOf(result.treeId)?.name }}
+              <TreeDot v-if="summaryOf(result.treeId)" :color="summaryOf(result.treeId)!.color" class="size-2!" /> {{ summaryOf(result.treeId)?.name }}
             </span>
           </span>
           <span class="shrink-0 text-sm text-muted tabular-nums">{{ result.life }}</span>

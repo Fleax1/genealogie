@@ -21,7 +21,7 @@ import { UNCERTAIN_FILIATION, useAncestorFilter } from '../ancestor-filter.ts'
 import { useRoot } from '../root.ts'
 import { matchKey, useLinks } from '../same-person.ts'
 import { useTreeData } from '../tree-data.ts'
-import { useTrees } from '../trees.ts'
+import { summaryOf, useTrees } from '../trees.ts'
 
 const { trees } = useTrees()
 const route = useRoute()
@@ -29,7 +29,7 @@ const router = useRouter()
 const treeId = Number(route.params.treeId)
 /** Garde la dernière fiche pendant que la page change. */
 const personId = computed<number>((previous) => (route.name === 'person' ? Number(route.params.personId) : (previous ?? 0)))
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error, reload } = useTreeData(() => treeId)
 const person = computed(() => tree.value?.personOf.get(personId.value))
 const { ancestors, kept } = useAncestorFilter(() => treeId)
@@ -106,7 +106,7 @@ const previous = computed(() => {
   if (name === 'same-person') return 'Retour à la comparaison'
   if (Number(params.treeId) !== treeId) {
     // Une fiche reliée à celle-ci, dans un autre arbre.
-    const from = name === 'person' ? trees.value.find(({ id }) => id === Number(params.treeId)) : undefined
+    const from = name === 'person' ? summaryOf(Number(params.treeId)) : undefined
     return from && `Retour à l’arbre « ${from.name} »`
   }
   if (name === 'copy') return 'Retour à la copie'

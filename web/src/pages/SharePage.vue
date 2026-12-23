@@ -11,13 +11,12 @@ import MissingTree from '../components/MissingTree.vue'
 import TreeDot from '../components/TreeDot.vue'
 import { useSession } from '../session.ts'
 import { useTreeData } from '../tree-data.ts'
-import { ACCESS_LABELS, FORMAT_LABELS, formatDate, messageOf, SHARE_BRANCH_LABELS, useTrees } from '../trees.ts'
+import { ACCESS_LABELS, FORMAT_LABELS, formatDate, messageOf, SHARE_BRANCH_LABELS, summaryOf } from '../trees.ts'
 
-const { trees } = useTrees()
 const { hasAccount } = useSession()
 const toast = useToast()
 const treeId = Number(useRoute().params.treeId)
-const tree = computed(() => trees.value.find(({ id }) => id === treeId))
+const tree = computed(() => summaryOf(treeId))
 
 const ROLE_HELP: Record<ShareRole, string> = {
   reader: 'Consulter les arbres dessinés, les fiches, les photos et la recherche, sans rien changer.',

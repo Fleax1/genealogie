@@ -18,14 +18,13 @@ import ResearchTabs from '../components/ResearchTabs.vue'
 import { todayText, useJournal, type ReadingTarget } from '../journal.ts'
 import { useResearch, wantedText } from '../research.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatNumber, plural, useTrees } from '../trees.ts'
+import { formatNumber, plural, summaryOf } from '../trees.ts'
 
 /** Tous les ancêtres directs dont un parent manque, avec l'acte à chercher. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { error, reload } = useTreeData(() => treeId)
 const { tree, front, setDropped } = useResearch(() => treeId)
 const { isMine } = useJournal(() => treeId)

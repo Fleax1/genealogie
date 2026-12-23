@@ -22,18 +22,17 @@ import QualitySelect from '../components/QualitySelect.vue'
 import WhoField from '../components/WhoField.vue'
 import { useEditing } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { messageOf, useTrees } from '../trees.ts'
+import { messageOf, summaryOf } from '../trees.ts'
 
 /** Saisie d'un acte sur un seul écran : où il est, ce qu'il dit, et toutes les personnes qu'il cite. */
 type Who = Exclude<CitedPerson['who'], { name: string }>
 interface Principal { who: Who | undefined; search: string; job: string }
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const toast = useToast()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error: treeError, reload } = useTreeData(() => treeId)
 const { saveAct } = useEditing(() => treeId)
 const { list } = useActs(() => treeId)

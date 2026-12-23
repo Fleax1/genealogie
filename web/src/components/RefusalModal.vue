@@ -3,7 +3,8 @@ import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { lineageOf, REFUSAL_MAX, type ProposalView } from '../../../core/proposals.ts'
 import { api } from '../api.ts'
-import { messageOf, useTrees } from '../trees.ts'
+import { errorNotice } from '../notices.ts'
+import { useTrees } from '../trees.ts'
 
 /** Refuse une proposition, avec un motif facultatif que Claude ou le proche relira. */
 const props = defineProps<{ treeId: number; /** Toutes celles en attente. */ all: readonly ProposalView[] }>()
@@ -33,7 +34,7 @@ async function refuse() {
     toast.add({ title: ids.length > 1 ? `${ids.length} propositions refusées` : 'Proposition refusée', icon: 'i-lucide-x' })
     emit('done', ids)
   } catch (cause) {
-    toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+    toast.add(errorNotice(cause))
     emit('failed')
   } finally {
     isWorking.value = false

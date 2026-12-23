@@ -8,7 +8,7 @@ import { isOwner as ownsTree } from '../../../core/sharing.ts'
 import { api } from '../api.ts'
 import ClaudeTreePicker from '../components/ClaudeTreePicker.vue'
 import { useSession } from '../session.ts'
-import { formatDate, messageOf, useTrees } from '../trees.ts'
+import { formatDate, messageOf, summaryOf, useTrees } from '../trees.ts'
 
 const { trees } = useTrees()
 const { isOwner, hasAccount } = useSession()
@@ -82,7 +82,7 @@ async function cut({ id }: ClaudeLink) {
 }
 
 const treesOf = ({ trees: list }: ClaudeLink) =>
-  list.map(({ treeId, seesLiving }) => `${trees.value.find(({ id }) => id === treeId)?.name ?? 'Arbre'}${seesLiving ? ', personnes vivantes visibles' : ''}`)
+  list.map(({ treeId, seesLiving }) => `${summaryOf(treeId)?.name ?? 'Arbre'}${seesLiving ? ', personnes vivantes visibles' : ''}`)
 </script>
 
 <template>

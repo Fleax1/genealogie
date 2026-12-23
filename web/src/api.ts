@@ -36,6 +36,9 @@ export class ApiError extends Error {
   }
 }
 
+export const messageOf = (error: unknown) =>
+  error instanceof ApiError ? error.message : 'Une erreur inattendue est survenue.'
+
 const UNREACHABLE = 'Le serveur ne répond pas. Vérifie que l’application est lancée.'
 
 function readError(text: string, status: number): ApiError {
@@ -114,7 +117,6 @@ export const api = {
   /** Ignore une information pour ces personnes, ou la signale de nouveau. */
   markField: (treeId: number, personIds: readonly number[], field: MissingField, isMarked: boolean) =>
     call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
-  /** Seuils et exceptions des contrôles de cohérence. Chaque écriture les rend tous. */
   readLinks: (treeId: number) => call<TreeLinks>('GET', `/trees/${treeId}/links`),
   linkPeople: (treeId: number, change: LinkChange) => call<TreeLinks>('POST', `/trees/${treeId}/links`, change),
   readDuplicates: (treeId: number) => call<{ distinct: Pair[] }>('GET', `/trees/${treeId}/duplicates`),
@@ -124,6 +126,7 @@ export const api = {
   /** `treeId` : l'arbre d'où l'on copie. La réponse d'une copie parle de l'autre. */
   previewCopy: (treeId: number, input: CopyInput) => call<CopyPreview>('POST', `/trees/${treeId}/copies/preview`, input),
   copyPeople: (treeId: number, input: CopyInput) => call<EditAnswer>('POST', `/trees/${treeId}/copies`, input),
+  /** Seuils et exceptions des contrôles de cohérence. Chaque écriture les rend tous. */
   readChecks: (treeId: number) => call<Checks>('GET', `/trees/${treeId}/checks`),
   markCheck: (treeId: number, { rule, personIds, print }: CheckException, isNormal: boolean) => call<Checks>('POST', `/trees/${treeId}/checks`, { rule, personIds, print, isNormal }),
   saveCheckLimits: (treeId: number, limits: Limits) => call<Checks>('PUT', `/trees/${treeId}/checks/limits`, limits),
@@ -168,8 +171,8 @@ export const api = {
   },
   undoChange: (treeId: number, changeId: number) => call<EditAnswer>('POST', `/trees/${treeId}/changes/${changeId}/undo`),
   readProposals: (treeId: number, view: 'pending' | 'decided') => call<ProposalList>('GET', `/trees/${treeId}/proposals?view=${view}`),
-  /** Toutes ou aucune. `correction` : la dernière de la liste, telle que l'utilisateur l'a corrigée. */
   readDrafts: (treeId: number) => call<DraftTree>('GET', `/trees/${treeId}/drafts`),
+  /** Toutes ou aucune. `correction` : la dernière de la liste, telle que l'utilisateur l'a corrigée. */
   acceptProposals: (treeId: number, list: readonly { id: number; revision: string }[], correction?: Proposal) =>
     call<EditAnswer>('POST', `/trees/${treeId}/proposals/accept`, { proposals: list.map(({ id, revision }) => ({ id, revision })), correction }),
   refuseProposals: (treeId: number, ids: readonly number[], reason: string) => call<TreeSummary>('POST', `/trees/${treeId}/proposals/refuse`, { ids, reason }),

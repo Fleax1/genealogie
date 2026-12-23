@@ -10,7 +10,8 @@ import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { EditAnswer } from '../../core/trees.ts'
 import { api, ApiError } from './api.ts'
 import type { LoadedTree } from './tree-data.ts'
-import { messageOf, useTrees } from './trees.ts'
+import { errorNotice, undoAction } from './notices.ts'
+import { useTrees } from './trees.ts'
 
 /** Ce que le formulaire modifie. Un événement sans `input`, « n'a pas eu lieu », peut seulement être supprimé. */
 export type EditTarget =
@@ -45,7 +46,7 @@ export function useEditing(treeId: () => number) {
       toast.add({ title: 'Changement annulé', icon: 'i-lucide-undo-2' })
       return true
     } catch (error) {
-      toast.add({ title: messageOf(error), color: 'error', icon: 'i-lucide-triangle-alert' })
+      toast.add(errorNotice(error))
       return false
     }
   }
@@ -68,7 +69,7 @@ export function useEditing(treeId: () => number) {
         title,
         icon: 'i-lucide-check',
         color: 'success',
-        actions: [{ label: 'Annuler', color: 'neutral', variant: 'outline', onClick: () => void undo(changeId) }],
+        actions: [undoAction(() => undo(changeId))],
       }).id
     }
     return answer
@@ -106,7 +107,7 @@ export function useEditing(treeId: () => number) {
       toast.add({ title: ids.length > 1 ? 'Propositions retirées' : 'Proposition retirée', icon: 'i-lucide-undo-2' })
       return true
     } catch (error) {
-      toast.add({ title: messageOf(error), color: 'error', icon: 'i-lucide-triangle-alert' })
+      toast.add(errorNotice(error))
       return false
     }
   }

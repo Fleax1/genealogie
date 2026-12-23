@@ -20,15 +20,14 @@ import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
 import { useDrawnTree } from '../drafts.ts'
-import { plural, useTrees } from '../trees.ts'
+import { plural, summaryOf } from '../trees.ts'
 
 type Slot = 'personId' | 'otherId'
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, official, error, reload, count, draft, waiting } = useDrawnTree(() => treeId)
 const { ancestors, isOn: isFilterOn } = useAncestorFilter(() => treeId)
 

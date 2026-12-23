@@ -11,15 +11,13 @@ import MissingTree from '../components/MissingTree.vue'
 import OtherTree from '../components/OtherTree.vue'
 import { lastRanks, useLinks, useMatches, type FoundMatches, type Match } from '../same-person.ts'
 import { pinTree, useTreeData } from '../tree-data.ts'
-import { useTrees } from '../trees.ts'
+import { summaryOf } from '../trees.ts'
 
 /** Personnes de cet arbre qui sont peut-être aussi dans un autre, une à la fois : les relier, dire que ce sont deux personnes, ou passer. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
-const summaryOf = (id: number) => trees.value.find((one) => one.id === id)
+const summary = computed(() => summaryOf(treeId))
 pinTree(treeId)
 const { tree, error: treeError, reload } = useTreeData(() => treeId)
 const { links } = useLinks(() => treeId)

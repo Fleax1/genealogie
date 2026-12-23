@@ -1,11 +1,11 @@
 <script setup lang="ts">
+import { errorNotice } from '../notices.ts'
 import { useToast } from '@nuxt/ui/composables'
 import { computed, ref, watch } from 'vue'
 import { countryLabel, countryNeeded, findTowns, isVaguePlace, type Position } from '../../../core/gazetteer.ts'
 import { api } from '../api.ts'
 import { readCountry, usePlaces } from '../places.ts'
 import { replacePosition, type LoadedTree } from '../tree-data.ts'
-import { messageOf } from '../trees.ts'
 
 /** Placer un lieu à la main : chercher une commune, ou toucher la carte. Le texte du fichier ne change pas. */
 const props = defineProps<{ tree: LoadedTree; place: number }>()
@@ -38,7 +38,7 @@ watch(country, async (code) => {
     await readCountry(code)
     ready.value++
   } catch (error) {
-    toast.add({ title: messageOf(error), color: 'error', icon: 'i-lucide-triangle-alert' })
+    toast.add(errorNotice(error))
   }
 }, { immediate: true })
 
@@ -62,7 +62,7 @@ async function save(position: Position | null) {
     toast.add({ title: position ? 'Lieu placé' : 'Position automatique rétablie', icon: 'i-lucide-map-pin' })
     emit('close')
   } catch (error) {
-    toast.add({ title: messageOf(error), color: 'error', icon: 'i-lucide-triangle-alert' })
+    toast.add(errorNotice(error))
   } finally {
     isSaving.value = false
   }

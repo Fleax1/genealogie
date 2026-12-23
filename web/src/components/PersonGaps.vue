@@ -5,16 +5,15 @@ import { PERIOD_FIELDS, type PeriodField } from '../../../core/periods.ts'
 import { canEdit } from '../../../core/sharing.ts'
 import { shownFields, STATE_LOOKS, useMissing } from '../missing.ts'
 import type { LoadedTree } from '../tree-data.ts'
-import { useTrees } from '../trees.ts'
+import { summaryOf } from '../trees.ts'
 import GapDetail from './GapDetail.vue'
 
 /** Ce qui reste à chercher sur une personne. Chaque information peut être ignorée ici, comme dans l'onglet Lacunes. */
 const props = defineProps<{ tree: LoadedTree; personId: number }>()
-const { trees } = useTrees()
 const { statusesOf, periodsOf, mark } = useMissing(() => props.tree.treeId)
 
 const canMark = computed(() => {
-  const summary = trees.value.find(({ id }) => id === props.tree.treeId)
+  const summary = summaryOf(props.tree.treeId)
   return summary !== undefined && canEdit(summary.access)
 })
 const statuses = computed(() => statusesOf.value?.(props.personId))

@@ -17,7 +17,7 @@ import LandingPage from './pages/LandingPage.vue'
 import PrivacyPage from './pages/PrivacyPage.vue'
 import SignInPage from './pages/SignInPage.vue'
 import { useSession } from './session.ts'
-import { useTrees } from './trees.ts'
+import { summaryOf, useTrees } from './trees.ts'
 
 const { trees, lastTreeId, refresh, remember } = useTrees()
 const { isLoaded, load, mustSignIn, hasAccount, isOwner } = useSession()
@@ -32,7 +32,7 @@ defineShortcuts({
 })
 
 const routeTreeId = computed(() => Number(route.params.treeId) || 0)
-const active = computed(() => trees.value.find(({ id }) => id === (routeTreeId.value || lastTreeId.value)))
+const active = computed(() => summaryOf(routeTreeId.value || lastTreeId.value))
 
 watch(routeTreeId, (id) => {
   if (id) remember(id)
@@ -50,7 +50,7 @@ onMounted(async () => {
 /** Arbre dont les écrans sont proposés. « Chercher en ligne » réunit tous les arbres, mais garde le menu de celui d'où l'on vient. */
 const menuTreeId = computed(() => {
   const id = routeTreeId.value || (route.name === 'roadmap' ? Number(route.query.depuis) || 0 : 0)
-  return trees.value.some((tree) => tree.id === id && tree.import) ? id : 0
+  return summaryOf(id)?.import ? id : 0
 })
 // Un écran fait pour une seule tâche, trancher ou saisir, garde le bas du téléphone pour elle.
 const hasBar = computed(() => menuTreeId.value > 0 && !route.meta.isTask)

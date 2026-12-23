@@ -8,14 +8,13 @@ import ComparedPerson from '../components/ComparedPerson.vue'
 import MissingTree from '../components/MissingTree.vue'
 import { lastRanks, useDuplicates } from '../duplicates.ts'
 import { useTreeData } from '../tree-data.ts'
-import { useTrees } from '../trees.ts'
+import { summaryOf } from '../trees.ts'
 
 /** Doublons probables d'un arbre, un à la fois : les comparer pour les réunir, dire que ce sont deux personnes, ou passer. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { error: treeError, reload } = useTreeData(() => treeId)
 const { tree, isAllowed, split, all, error, retry, setDistinct } = useDuplicates(() => treeId)
 const { ancestors, isOn } = useAncestorFilter(() => treeId)

@@ -2,7 +2,8 @@ import { useToast } from '@nuxt/ui/composables'
 import type { TreeIndex } from '../../core/compact.ts'
 import type { TreeSummary } from '../../core/trees.ts'
 import { api } from './api.ts'
-import { messageOf, useTrees } from './trees.ts'
+import { errorNotice } from './notices.ts'
+import { useTrees } from './trees.ts'
 
 /** L'individu racine, avec le prénom seul pour « Revenir à Clara ». */
 export function rootOf(tree: TreeIndex, summary: TreeSummary | undefined): { name: string; given: string } | undefined {
@@ -21,7 +22,7 @@ export function useRoot(treeId: number) {
         put(await api.updateTree(treeId, { rootId: id }))
         return true
       } catch (error) {
-        toast.add({ title: messageOf(error), color: 'error', icon: 'i-lucide-triangle-alert' })
+        toast.add(errorNotice(error))
         return false
       }
     },

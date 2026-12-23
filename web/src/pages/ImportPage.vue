@@ -11,13 +11,13 @@ import MissingTree from '../components/MissingTree.vue'
 import ReturnToPrevious from '../components/ReturnToPrevious.vue'
 import StartTree from '../components/StartTree.vue'
 import TreeDot from '../components/TreeDot.vue'
-import { formatNumber, messageOf, plural, useTrees } from '../trees.ts'
+import { formatNumber, messageOf, plural, summaryOf, useTrees } from '../trees.ts'
 
-const { trees, put, refresh } = useTrees()
+const { put, refresh } = useTrees()
 const router = useRouter()
 const toast = useToast()
 const treeId = Number(useRoute().params.treeId)
-const tree = computed(() => trees.value.find(({ id }) => id === treeId))
+const tree = computed(() => summaryOf(treeId))
 const job = computed(() => tree.value?.job)
 
 const file = ref<File | null>(null)

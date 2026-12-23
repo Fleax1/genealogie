@@ -24,13 +24,14 @@ import ToDoList from '../components/ToDoList.vue'
 import TreeForm from '../components/TreeForm.vue'
 import { useRoot } from '../root.ts'
 import { useTreeData } from '../tree-data.ts'
-import { ACCESS_LABELS, formatDate, formatNumber, messageOf, STATUS_LABELS, useTrees } from '../trees.ts'
+import { errorNotice } from '../notices.ts'
+import { ACCESS_LABELS, formatDate, formatNumber, STATUS_LABELS, summaryOf, useTrees } from '../trees.ts'
 
-const { trees, put, remove } = useTrees()
+const { put, remove } = useTrees()
 const router = useRouter()
 const toast = useToast()
 const treeId = Number(useRoute().params.treeId)
-const tree = computed(() => trees.value.find(({ id }) => id === treeId))
+const tree = computed(() => summaryOf(treeId))
 const mayEdit = computed(() => tree.value !== undefined && canEdit(tree.value.access))
 const owns = computed(() => tree.value !== undefined && isOwner(tree.value.access))
 
@@ -46,7 +47,7 @@ const isDeleting = ref(false)
 const isRemoving = ref(false)
 const isPickingRoot = ref(false)
 
-const fail = (error: unknown) => toast.add({ title: messageOf(error), color: 'error', icon: 'i-lucide-triangle-alert' })
+const fail = (error: unknown) => toast.add(errorNotice(error))
 
 watch(() => tree.value?.import?.importedAt, async (importedAt) => {
   if (importedAt === undefined || !owns.value) return

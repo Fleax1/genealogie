@@ -11,14 +11,13 @@ import ComparedPerson from '../components/ComparedPerson.vue'
 import MissingTree from '../components/MissingTree.vue'
 import { useEditing } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { messageOf, plural, useTrees } from '../trees.ts'
+import { messageOf, plural, summaryOf } from '../trees.ts'
 
 /** Réunir deux fiches : choisir là où elles se contredisent, voir ce qui est gardé, puis confirmer. */
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const [treeId, keptId, otherId] = [Number(route.params.treeId), Number(route.params.keptId), Number(route.params.otherId)]
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const isAllowed = computed(() => summary.value !== undefined && canModify(summary.value.access))
 const { tree } = useTreeData(() => treeId)
 const { ancestors } = useAncestorFilter(() => treeId)

@@ -15,14 +15,15 @@ import RefusalModal from '../components/RefusalModal.vue'
 import WithdrawModal from '../components/WithdrawModal.vue'
 import { useEditing, type ContributionTarget } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatDate, messageOf, useTrees } from '../trees.ts'
+import { errorNotice } from '../notices.ts'
+import { formatDate, messageOf, summaryOf, useTrees } from '../trees.ts'
 
 /** Ce que Claude et les proches proposent pour un arbre. Rien n'y entre sans une décision prise ici. Un proche n'y lit que les siennes. */
-const { trees, put, refresh } = useTrees()
+const { put, refresh } = useTrees()
 const toast = useToast()
 const route = useRoute()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const mayRead = computed(() => summary.value !== undefined && seesProposals(summary.value.access))
 const isMine = computed(() => summary.value !== undefined && canPropose(summary.value.access))
 const { tree } = useTreeData(() => treeId)
@@ -138,7 +139,7 @@ const validating = shallowRef<ProposalSession>()
 const isWorking = ref(false)
 const isOpen = computed(() => isListOpen.value || correcting.value !== undefined || refusing.value !== undefined || validating.value !== undefined)
 
-const fail = (cause: unknown) => toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+const fail = (cause: unknown) => toast.add(errorNotice(cause))
 const rankOf = ({ id }: ProposalView) => all.value.findIndex((one) => one.id === id)
 
 async function validate(one: ProposalView) {

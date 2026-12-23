@@ -7,6 +7,7 @@ import { mediaUrl } from '../api.ts'
 import { useEditing, type PortraitTarget } from '../editing.ts'
 import { GALLERY, mediaKey } from '../media-viewer.ts'
 import type { LoadedTree } from '../tree-data.ts'
+import { errorNotice } from '../notices.ts'
 import { messageOf } from '../trees.ts'
 import PhotoAdder from './PhotoAdder.vue'
 import PortraitEditor from './PortraitEditor.vue'
@@ -73,7 +74,7 @@ async function removePortrait() {
   try {
     await editPhotos(props.record, { kind: 'no-portrait' })
   } catch (cause) {
-    toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+    toast.add(errorNotice(cause))
   }
 }
 

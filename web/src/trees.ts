@@ -3,7 +3,7 @@ import { formatNumber, plural } from '../../core/numbers.ts'
 import type { ShareBranchKind } from '../../core/branch.ts'
 import type { DownloadFormat, TreeAccess } from '../../core/sharing.ts'
 import { TREE_STATUSES, type TreeStatus, type TreeSummary } from '../../core/trees.ts'
-import { api, ApiError } from './api.ts'
+import { api, messageOf } from './api.ts'
 
 const POLL_DELAY = 400
 const LAST_TREE = 'genealogie.dernier-arbre'
@@ -69,9 +69,15 @@ function remember(treeId: number) {
 
 export const useTrees = () => ({ trees: sorted, isLoaded, loadError, lastTreeId, refresh, put, remove, remember })
 
-export { formatNumber, plural }
-export const messageOf = (error: unknown) =>
-  error instanceof ApiError ? error.message : 'Une erreur inattendue est survenue.'
+/** Un arbre de la liste. À lire dans un calcul : la réponse suit chaque changement. */
+export const summaryOf = (treeId: number | undefined): TreeSummary | undefined => all.value.find(({ id }) => id === treeId)
+/** Vrai si l'utilisateur a ce droit dans cet arbre : `may(treeId, canModify)`. */
+export function may(treeId: number, right: (access: TreeAccess) => boolean): boolean {
+  const access = summaryOf(treeId)?.access
+  return access !== undefined && right(access)
+}
+
+export { formatNumber, messageOf, plural }
 
 export const ACCESS_LABELS: Record<TreeAccess['role'], string> = { owner: 'Propriétaire', editor: 'Modification', contributor: 'Contribution', reader: 'Lecture' }
 export const SHARE_BRANCH_LABELS: Record<ShareBranchKind, string> = { both: 'Ses ancêtres et ses descendants', ancestors: 'Ses ancêtres', descendants: 'Ses descendants' }

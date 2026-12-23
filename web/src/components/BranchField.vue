@@ -3,14 +3,13 @@ import { computed, ref } from 'vue'
 import { branchOf, SHARE_BRANCH_KINDS, type ShareBranch, type ShareBranchKind } from '../../../core/branch.ts'
 import { displayName } from '../../../core/names.ts'
 import { useTreeData } from '../tree-data.ts'
-import { plural, SHARE_BRANCH_LABELS, useTrees } from '../trees.ts'
+import { plural, SHARE_BRANCH_LABELS, summaryOf } from '../trees.ts'
 import PersonPicker from './PersonPicker.vue'
 
 /** Ce qu'un invité voit : tout l'arbre (null), ou une branche. undefined tant que personne n'est choisi. */
 const branch = defineModel<ShareBranch | null | undefined>({ required: true })
 const props = defineProps<{ treeId: number }>()
 
-const { trees } = useTrees()
 const { tree } = useTreeData(() => props.treeId)
 const extents = [
   { value: 'all', label: 'Tout l’arbre' },
@@ -20,7 +19,7 @@ const kinds = SHARE_BRANCH_KINDS.map((value) => ({ value, label: SHARE_BRANCH_LA
 
 const isBranch = ref(branch.value !== null)
 const kind = ref<ShareBranchKind>(branch.value?.kind ?? 'both')
-const personId = ref(branch.value?.personId ?? trees.value.find(({ id }) => id === props.treeId)?.root?.id)
+const personId = ref(branch.value?.personId ?? summaryOf(props.treeId)?.root?.id)
 const isPicking = ref(false)
 const person = computed(() => (personId.value === undefined ? undefined : tree.value?.personOf.get(personId.value)))
 const size = computed(() => (tree.value && personId.value !== undefined ? branchOf(tree.value, { kind: kind.value, personId: personId.value })?.people.size : undefined))

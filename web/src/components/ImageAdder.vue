@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, useTemplateRef } from 'vue'
-import { MAX_IMAGES, type DraftImage } from '../acts.ts'
+import { MAX_ACT_IMAGES } from '../../../core/acts.ts'
+import type { DraftImage } from '../acts.ts'
 import { shrinkAct, UnreadableImage } from '../photo-image.ts'
 import { messageOf } from '../trees.ts'
 
@@ -19,8 +20,8 @@ async function prepare(event: Event) {
   problems.value = []
   isPreparing.value = files.length > 0
   for (const file of files) {
-    if (drafts.value.length >= MAX_IMAGES) {
-      problems.value.push(`Un envoi contient ${MAX_IMAGES} images au plus. Tu pourras ajouter les autres ensuite, avec « Modifier ».`)
+    if (drafts.value.length >= MAX_ACT_IMAGES) {
+      problems.value.push(`Un envoi contient ${MAX_ACT_IMAGES} images au plus. Tu pourras ajouter les autres ensuite, avec « Modifier ».`)
       break
     }
     try {

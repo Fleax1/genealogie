@@ -21,7 +21,8 @@ import { useDrawnTree } from '../drafts.ts'
 import { useEditing, type ContributionTarget, type EditTarget } from '../editing.ts'
 import { relativesOf } from '../../../core/compact.ts'
 import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
-import { messageOf, useTrees } from '../trees.ts'
+import { errorNotice } from '../notices.ts'
+import { may } from '../trees.ts'
 import AttachmentList from './AttachmentList.vue'
 import ChildBirth from './ChildBirth.vue'
 import CitationsEditor, { type CitationsTarget } from './CitationsEditor.vue'
@@ -50,10 +51,9 @@ const waiting = computed(() => (draft.value ? proposalsAbout(draft.value, props.
 const reviewing = ref<number>()
 const { details, error, retry } = usePersonDetails(() => props.tree, () => props.personId)
 
-const { trees } = useTrees()
-const mayModify = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && canModify(access)))
+const mayModify = computed(() => may(props.tree.treeId, canModify))
 /** Un proche propose, avec les mêmes boutons : rien n'est écrit dans la fiche. */
-const mayPropose = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && canPropose(access)))
+const mayPropose = computed(() => may(props.tree.treeId, canPropose))
 
 const { periodsOf, statusesOf } = useMissing(() => props.tree.treeId)
 const periods = computed(() => {
@@ -71,7 +71,7 @@ const toDo = computed(() => {
   return gaps + (checks.value?.open.filter((one) => concerns(one, isThisOne)).length ?? 0) + (duplicates.value?.open.filter((one) => concernsPair(one, isThisOne)).length ?? 0)
 })
 
-const isBranch = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && access.branch !== undefined))
+const isBranch = computed(() => may(props.tree.treeId, ({ branch }) => branch !== undefined))
 
 const partnersOf = (familyId: number | undefined) =>
   (props.tree.unions.get(props.personId) ?? []).find(({ id }) => id === familyId)?.partners.filter((id) => id !== props.personId) ?? []
@@ -82,7 +82,7 @@ const names = computed(
 )
 const steps = computed(() => (details.value ? lifeLine(props.tree, props.personId, details.value.events) : []))
 /** Sans les personnes vivantes, ou dans une seule branche, la page d'un acte est fermée. */
-const maySeeActs = computed(() => trees.value.some(({ id, access }) => id === props.tree.treeId && seesActs(access)))
+const maySeeActs = computed(() => may(props.tree.treeId, seesActs))
 const acts = computed(() => (details.value ? citedActs(details.value) : []))
 /** Ceux de la fiche entière sont déjà montrés avec ses notes. */
 const eventActs = computed(() => acts.value.filter(({ uses }) => uses.some((use) => use !== 'Fiche entière')))
@@ -167,7 +167,7 @@ async function prefer({ familyId, at }: PersonDetails['events'][number]) {
   try {
     await save(record, { kind: 'prefer-event', at })
   } catch (cause) {
-    toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+    toast.add(errorNotice(cause))
   }
 }
 const gallery = useTemplateRef('gallery')

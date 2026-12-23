@@ -13,7 +13,7 @@ import {
 import { PEDIGREE_CHOICES } from '../../core/relatives.ts'
 import { whenFree, type AppDatabase } from '../db/database.ts'
 import type { TreeScope } from '../trees/access.ts'
-import { PhotoError } from '../photo-files.ts'
+import { ACT_SIZE_LIMIT, PhotoError } from '../photo-files.ts'
 import { plainMessage, readSessionStatuses } from '../trees/proposals.ts'
 import { readClaudeLinkName } from '../trees/queries.ts'
 import { findRecord, openRecordStore } from '../trees/record-store.ts'
@@ -61,7 +61,7 @@ const proof = {
   }).optional().describe('Source qui le prouve. Sans elle, la proposition est marquée comme hypothèse'),
   replaces: z.number().int().optional().describe('Une de tes propositions encore en attente dans cette séance, à remplacer par celle-ci'),
 }
-const imageUrl = z.string().max(2000).describe('Adresse directe d’une image JPEG, PNG ou WebP, ou d’un PDF, 20 Mo au plus')
+const imageUrl = z.string().max(2000).describe(`Adresse directe d’une image JPEG, PNG ou WebP, ou d’un PDF, ${ACT_SIZE_LIMIT}`)
 const eventNames = (tags: readonly string[]) => tags.map((tag) => `${tag} = ${eventLabel(tag)}`).join(', ')
 
 interface Context {
@@ -359,7 +359,7 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
   }, ({ treeId: id, proposalId }) => write(() => {
     const url = `${origin}/api/claude-files/${files.open(linkId, open(id).scope, proposalId)}`
     return {
-      proposalId, url, command: `curl --fail-with-body -T CHEMIN_DU_FICHIER '${url}'`, validForMinutes: UPLOAD_MINUTES, accepts: 'JPEG, PNG, WebP ou PDF, 20 Mo au plus',
+      proposalId, url, command: `curl --fail-with-body -T CHEMIN_DU_FICHIER '${url}'`, validForMinutes: UPLOAD_MINUTES, accepts: `JPEG, PNG, WebP ou PDF, ${ACT_SIZE_LIMIT}`,
       ifBlocked: `Si ton espace de travail n’a pas accès à ${new URL(origin).hostname}, l’utilisateur peut l’autoriser dans Claude : Paramètres, Capacités, « Domaines autorisés supplémentaires », puis une nouvelle conversation. Sinon, il ajoute l’image sur la page « Propositions ».`,
     }
   }))

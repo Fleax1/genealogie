@@ -19,13 +19,12 @@ import { LONGEVITY, secondSource, siblingSelection, THEME_LABELS, THEMES, type L
 import { comparisonOf, factsIn, includesVague, jobAxis as axis, settingsOf } from '../statistics.ts'
 import { usePlaces } from '../places.ts'
 import { useTreeData } from '../tree-data.ts'
-import { plural, useTrees } from '../trees.ts'
+import { plural, summaryOf } from '../trees.ts'
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error, reload } = useTreeData(() => treeId)
 const { statusesOf } = useMissing(() => treeId)
 const { ancestors, isKept, isOn, settings: ancestorSettings } = useAncestorFilter(() => treeId)

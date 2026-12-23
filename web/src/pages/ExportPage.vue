@@ -11,11 +11,10 @@ import MissingTree from '../components/MissingTree.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import TreeDot from '../components/TreeDot.vue'
 import { useTreeData } from '../tree-data.ts'
-import { formatNumber, formatSize, messageOf, plural, useTrees } from '../trees.ts'
+import { formatNumber, formatSize, messageOf, plural, summaryOf } from '../trees.ts'
 
-const { trees } = useTrees()
 const treeId = Number(useRoute().params.treeId)
-const tree = computed(() => trees.value.find(({ id }) => id === treeId))
+const tree = computed(() => summaryOf(treeId))
 const owns = computed(() => tree.value !== undefined && isOwner(tree.value.access))
 const { tree: treeData } = useTreeData(() => treeId)
 

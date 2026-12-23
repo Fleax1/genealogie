@@ -16,13 +16,12 @@ import MissingTree from '../components/MissingTree.vue'
 import PersonCard from '../components/PersonCard.vue'
 import { useAncestorFilter } from '../ancestor-filter.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatNumber, plural, useTrees } from '../trees.ts'
+import { formatNumber, plural, summaryOf } from '../trees.ts'
 
-const { trees } = useTrees()
 const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
-const summary = computed(() => trees.value.find(({ id }) => id === treeId))
+const summary = computed(() => summaryOf(treeId))
 const { tree, error, reload } = useTreeData(() => treeId)
 
 const { ancestors, isKept } = useAncestorFilter(() => treeId)

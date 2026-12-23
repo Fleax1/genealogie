@@ -6,16 +6,16 @@ import { useAncestorFilter } from './ancestor-filter.ts'
 import { api } from './api.ts'
 import { runInSlices } from './idle.ts'
 import { today } from './missing.ts'
+import { errorNotice, undoableNotice } from './notices.ts'
+import { treeCache } from './tree-cache.ts'
 import { useTreeData, type LoadedTree } from './tree-data.ts'
-import { messageOf, useTrees } from './trees.ts'
+import { may, summaryOf } from './trees.ts'
 
 interface Found { personOf: LoadedTree['personOf']; limits: string; issues: readonly Issue[] }
-const saved = shallowReactive(new Map<number, { version: string; checks: Checks }>())
-const errors = shallowReactive(new Map<number, string>())
+const saved = treeCache<Checks>(api.readChecks)
 const found = shallowReactive(new Map<number, Found>())
 /** Dernier calcul demandé pour chaque arbre : un plus ancien s'arrête. */
 const running = new Map<number, Pick<Found, 'personOf' | 'limits'>>()
-const pending = new Map<string, Promise<void>>()
 
 const same = (a: Pick<Found, 'personOf' | 'limits'> | undefined, b: Pick<Found, 'personOf' | 'limits'>) => a?.personOf === b.personOf && a.limits === b.limits
 function search(tree: LoadedTree, limits: Limits) {
@@ -29,37 +29,17 @@ function search(tree: LoadedTree, limits: Limits) {
   })
 }
 
-async function read(treeId: number, version: string): Promise<void> {
-  const key = `${treeId}.${version}`
-  let request = pending.get(key)
-  if (!request) {
-    request = api.readChecks(treeId)
-      .then((checks) => {
-        saved.set(treeId, { version, checks })
-        errors.delete(treeId)
-      }, (cause: unknown) => void errors.set(treeId, messageOf(cause)))
-      .finally(() => pending.delete(key))
-    pending.set(key, request)
-  }
-  await request
-}
-
 let lastToast: string | number | undefined
 
 /** Incohérences d'un arbre, pour qui peut les corriger. Suit le filtre « Ancêtres directs » quand il est allumé. */
 export function useChecks(treeId: () => number) {
-  const { trees } = useTrees()
   const { tree } = useTreeData(treeId)
   const { ancestors, isKept } = useAncestorFilter(treeId)
   const toast = useToast()
-  const summary = computed(() => trees.value.find(({ id }) => id === treeId()))
-  const isAllowed = computed(() => summary.value !== undefined && canModify(summary.value.access))
-  const version = computed(() => summary.value?.version ?? '')
-  const load = () => {
-    if (isAllowed.value && version.value && saved.get(treeId())?.version !== version.value) return read(treeId(), version.value)
-  }
-  watch([treeId, isAllowed, version], load, { immediate: true })
-  const checks = computed(() => (isAllowed.value ? saved.get(treeId())?.checks : undefined))
+  const isAllowed = computed(() => may(treeId(), canModify))
+  const version = computed(() => summaryOf(treeId())?.version || undefined)
+  const { value, error, retry } = saved.use(treeId, () => version.value, () => isAllowed.value)
+  const checks = computed(() => (isAllowed.value ? value.value : undefined))
   watch([tree, checks], () => {
     if (tree.value && checks.value) search(tree.value, checks.value.limits)
   }, { immediate: true })
@@ -70,21 +50,17 @@ export function useChecks(treeId: () => number) {
   })
   const split = computed(() => sorted.value && checks.value && splitIssues(isKept.value ? sorted.value.filter((one) => concerns(one, isKept.value!)) : sorted.value, checks.value.exceptions))
 
-  const keep = (next: Checks) => saved.set(treeId(), { version: version.value, checks: next })
-  const fail = (cause: unknown) => toast.add({ title: messageOf(cause), color: 'error', icon: 'i-lucide-triangle-alert' })
+  const keep = (next: Checks) => saved.keep(treeId(), version.value ?? '', next)
   /** Juge un point normal, ou le signale de nouveau. Le message permet d'annuler. */
   async function setNormal(one: CheckException, isNormal: boolean, isUndo = false): Promise<void> {
     try {
       keep(await api.markCheck(treeId(), one, isNormal))
     } catch (cause) {
-      return void fail(cause)
+      return void toast.add(errorNotice(cause))
     }
     if (lastToast !== undefined) toast.remove(lastToast)
     if (isUndo) return
-    lastToast = toast.add({
-      title: isNormal ? 'Jugé normal' : 'De nouveau à vérifier', color: 'success', icon: 'i-lucide-check', duration: 10_000,
-      actions: [{ label: 'Annuler', color: 'neutral', variant: 'outline', onClick: () => void setNormal(one, !isNormal, true) }],
-    }).id
+    lastToast = toast.add(undoableNotice(isNormal ? 'Jugé normal' : 'De nouveau à vérifier', () => setNormal(one, !isNormal, true))).id
   }
   return {
     tree,
@@ -92,8 +68,8 @@ export function useChecks(treeId: () => number) {
     /** À vérifier, et jugé normal. undefined tant que le calcul n'est pas fini. */
     split,
     limits: computed(() => checks.value?.limits),
-    error: computed(() => (isAllowed.value ? errors.get(treeId()) : undefined)),
-    retry: load,
+    error: computed(() => (isAllowed.value ? error.value : undefined)),
+    retry,
     setNormal,
     saveLimits: async (limits: Limits) => void keep(await api.saveCheckLimits(treeId(), limits)),
   }
