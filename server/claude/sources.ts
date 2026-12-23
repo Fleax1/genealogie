@@ -1,9 +1,10 @@
 import { openForClaude, type ClaudeSource } from '../../core/claude.ts'
+import { checkJournal } from '../../core/journal.ts'
 import type { Shield } from '../../core/shield.ts'
 import type { AppDatabase } from '../db/database.ts'
 import type { TreeScope } from '../trees/access.ts'
 import { readCompactTree } from '../trees/person-queries.ts'
-import { readMarksPrint, readRootId, readVersion } from '../trees/queries.ts'
+import { readJournal, readMarksPrint, readRootId, readVersion } from '../trees/queries.ts'
 import { today, type Shields } from '../trees/shields.ts'
 
 const IDLE = 10 * 60_000
@@ -23,8 +24,14 @@ export class ClaudeSources {
     this.#shields = shields
   }
 
-  /** undefined si l'arbre est vide. */
+  /** undefined si l'arbre est vide. Une connexion de Claude n'ouvre que les arbres de son propriétaire : leur journal est le sien. */
   of(scope: TreeScope): ClaudeSource | undefined {
+    const source = this.#tree(scope)
+    // Relu à chaque question : une lecture notée à l'instant compte aussitôt.
+    return source && { ...source, checkJournal: checkJournal(readJournal(this.#db, scope).readings) }
+  }
+
+  #tree(scope: TreeScope): ClaudeSource | undefined {
     const [db, day] = [this.#db, today()]
     const [version, rootId, shield] = [readVersion(db, scope), readRootId(db, scope), this.#shields.of(db, scope)]
     if (version === undefined) return undefined

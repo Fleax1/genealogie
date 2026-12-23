@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { gregorianToJdn } from './calendars.ts'
 import {
-  ancestorList, cutText, findPeople, gapList, MAX_ROWS, openForClaude, personSheet, relationshipReport, statisticsReport, TEXT_MAX, type PeopleQuery,
+  ancestorList, cutText, findPeople, gapList, MAX_ROWS, nextActs, openForClaude, personSheet, relationshipReport, statisticsReport, TEXT_MAX, type PeopleQuery,
 } from './claude.ts'
+import { blankReading, checkJournal } from './journal.ts'
 import type { CompactPerson, CompactTree } from './compact.ts'
 import type { PersonDetails } from './person-details.ts'
 
@@ -103,6 +104,42 @@ describe('fiche', () => {
     expect(personSheet(source, details, true).notes![0]!.text).toBe(long)
     expect(cutText('court')).toBe('court')
   })
+})
+
+describe('prochains actes à trouver', () => {
+  it('donne, par numéro Sosa, l’acte à chercher d’abord et ce qui le situe', () => {
+    const list = nextActs(source)!
+    expect(list).toMatchObject({ total: 3, ignoredAncestors: 0 })
+    expect(list.people.map(({ id, sosa, missingParents }) => ({ id, sosa, missingParents }))).toEqual([
+      { id: 3, sosa: ['3'], missingParents: ['père', 'mère'] }, { id: 4, sosa: ['4'], missingParents: ['père', 'mère'] }, { id: 5, sosa: ['5'], missingParents: ['père', 'mère'] },
+    ])
+    expect(list.people[0]!.acts[0]).toMatchObject({ act: 'Acte de mariage', with: [{ id: 2, name: 'Jean Témoin' }], place: 'Testigny, France' })
+    expect(list.people[2]!.acts.find(({ act }) => act === 'Acte de mariage')).toMatchObject({
+      startWith: { place: 'Villefictive, France', because: 'naissance de son enfant Jean Témoin' }, notAfter: expect.stringContaining('Jean Témoin'),
+    })
+  })
+  it('se filtre par nom, commune ou côté, et se lit page par page', () => {
+    const ids = (query: Parameters<typeof nextActs>[1]) => nextActs(source, query)!.people.map(({ id }) => id)
+    expect(ids({ search: 'temoin' })).toEqual([4])
+    expect(ids({ search: 'testigny' })).toEqual([3])
+    expect(ids({ side: 'paternal' })).toEqual([4, 5])
+    expect(nextActs(source, { limit: 1 })).toMatchObject({ total: 3, nextOffset: 1 })
+  })
+  it('ne réclame rien de ce qui est ignoré, ni d’une personne masquée', () => {
+    const marked = nextActs(openForClaude({ ...compact, marks: { 3: ['father', 'mother'], 4: ['birth'], 5: ['record'] } }, 1, today))!
+    expect(marked.people.map(({ id }) => id)).toEqual([4, 5])
+    expect(marked.ignoredAncestors).toBe(1)
+    expect(marked.people[0]!.acts.map(({ act }) => act)).not.toContain('Acte de baptême')
+    // Une personne masquée peut être la racine : elle n'est pas dans la liste pour autant.
+    expect(nextActs(source)!.people.map(({ id }) => id)).not.toContain(1)
+  })
+  it('saute un registre déjà lu', () => {
+    const read = (from: number, to: number) => nextActs({ ...source, checkJournal: checkJournal([{ ...blankReading('2026-12-01'), id: 1, kinds: ['marriage'], place: 'Testigny, France', from, to }]) })!.people[0]!
+    expect(read(1700, 1900).acts.map(({ act }) => act)).not.toContain('Acte de mariage')
+    // Le registre d'une autre époque ne change rien.
+    expect(read(1500, 1510).acts[0]).toMatchObject({ act: 'Acte de mariage' })
+  })
+  it('demande une racine', () => expect(nextActs(openForClaude(compact, null, today))).toBeUndefined())
 })
 
 describe('informations manquantes', () => {

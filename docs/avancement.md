@@ -800,6 +800,13 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 - Écarte un ancêtre avec la cloche barrée : il passe en bas de la page. Remets-le.
 - Touche « Saisir l'acte » sur un mariage : les deux époux sont déjà choisis.
 
+### Suite : la même liste pour Claude
+
+Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` donne à Claude la liste de la page, avec la même règle (`core/research.ts`), les droits de sa connexion et les personnes vivantes masquées. Il ne fait que lire. Les consignes du connecteur lui disent d'en partir pour choisir quoi chercher.
+
+**À vérifier par toi**
+- Dans une nouvelle conversation, demande à Claude « quels sont les prochains actes à trouver dans mon arbre ? » : il doit donner les mêmes ancêtres que la page.
+
 ## Lot 29. Actes manquants et journal de recherche
 
 **Contenu**
@@ -824,7 +831,8 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 - Les actes ignorés dans les lacunes, les personnes sans nom et les enfants vivants de moins de 15 ans ne sont pas réclamés.
 - Un acte sans lieu connu est rangé dans la commune à essayer d'abord, avec la mention « Lieu inconnu ».
 - « Actes trouvés » compte les actes saisis ou validés dans l'appli, pas ceux d'un fichier importé, qui n'ont pas de date de découverte. Ce cadre n'est pas dans le PDF.
-- Le journal n'est pas dans l'export GEDCOM. Il est dans les sauvegardes. Claude ne le lit pas.
+- Le journal n'est pas dans l'export GEDCOM. Il est dans les sauvegardes.
+- Claude, connecté par le propriétaire, ne lit pas le journal. Sa liste des prochains actes en tient compte, comme la page : il sait quels lieux sont déjà cherchés et quelles années restent à lire, sans les notes ni les cotes.
 
 **À vérifier par toi**
 - Dans « Prochains actes à trouver », touche le carnet à côté d'un acte et enregistre « Rien trouvé » : l'appli ne propose plus ce registre.
@@ -1196,8 +1204,7 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 ## Idées hors lot
 
 - Imprimer ou exporter le journal de recherche et la liste des actes manquants (lot 29, proche du lot 31).
-- Donner à Claude le journal de recherche, pour qu'il ne propose pas un registre déjà lu (lot 29).
-- Donner à Claude la liste des prochains actes à trouver, par un outil de lecture (lot 28).
+- Donner à Claude le journal entier, ou lui laisser proposer une lecture à y noter (lot 29).
 - Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).
 - PDF : écritures que la police Inter ne couvre pas, comme l'arabe ou le chinois, et transcriptions des actes en annexe (lot 25).
 - Laisser un proche proposer une photo ou l'image d'un acte : la file ne contient que du texte (lot 24).

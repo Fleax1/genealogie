@@ -14,6 +14,8 @@ import type { Associate, Attachments, Citation, EventDetails, PersonDetails } fr
 import { birthplaces } from './place-statistics.ts'
 import { formatCanonical, formatCivil, relationshipBetween, relationshipSentence } from './relationship.ts'
 import { buildSearchIndex, listByName, searchPeople, type SearchIndex } from './search.ts'
+import { frontTest, researchFront, type NextAct } from './research.ts'
+import type { JournalCheck } from './journal.ts'
 import { AGE_MEASURES, ageStatistics, groupJobs, readFacts, selectPeople, summarize, summarizeValues, type AgeMeasure, type JobGroup } from './statistics.ts'
 
 /**
@@ -42,6 +44,10 @@ export interface ClaudeSource {
   direct: ReadonlySet<number>
   statusesOf: (id: number) => Statuses
   periodsOf: (id: number, statuses: Statuses) => Periods
+  /** Jour julien. */
+  today: number
+  /** Ce que le journal de recherche a déjà fermé. */
+  checkJournal?: JournalCheck | undefined
 }
 
 /** `today` est un jour julien. */
@@ -51,7 +57,7 @@ export function openForClaude(compact: CompactTree, rootId: number | null, today
   return {
     tree, index: buildSearchIndex(compact.people), rootId, ancestors,
     direct: ancestors ? directAncestors(ancestors) : new Set(),
-    statusesOf: assess(tree, today), periodsOf: searchPeriods(tree, today),
+    statusesOf: assess(tree, today), periodsOf: searchPeriods(tree, today), today,
   }
 }
 
@@ -194,6 +200,42 @@ export function gapList(source: ClaudeSource, { fields = MISSING_FIELDS, state, 
   return {
     counts: MISSING_FIELDS.map((field) => ({ field, label: FIELD_LABELS[field], missing: counts[field].missing, vague: counts[field].vague, ignored: counts[field].ignored })),
     ...pageOf(ids.filter(isAsked), page, (id) => ({ ...rowOf(source, id), gaps: gapsIn(source, id, fields) })),
+  }
+}
+
+// Prochains actes à trouver
+
+const PARENT_WORDS = { father: 'père', mother: 'mère' }
+const STUCK_NOTES = {
+  read: 'Ses actes connus ont déjà une source. Reste à chercher du côté des frères et sœurs, des témoins ou d’un contrat de mariage.',
+  searched: 'Le propriétaire a déjà cherché ses actes là où ils devraient être, sans succès. Reste à essayer les communes voisines, les frères et sœurs ou les tables décennales.',
+  ignored: 'Le propriétaire a choisi d’ignorer les actes qui restent : ne les cherche pas.',
+}
+
+export interface NextActsQuery extends PageQuery {
+  /** Nom de l'ancêtre, ou lieu du premier acte. */
+  search?: string | undefined
+  side?: Side | undefined
+}
+
+/** La liste « Prochains actes à trouver » de l'application. undefined si l'arbre n'a pas de racine. */
+export function nextActs(source: ClaudeSource, { search = '', side, ...page }: NextActsQuery = {}) {
+  const { tree, ancestors, statusesOf, periodsOf, today, checkJournal } = source
+  if (!ancestors) return undefined
+  const { rows, dropped } = researchFront({ tree, ancestors, statusesOf, periodsOf: (id) => periodsOf(id, statusesOf(id)), today, checkJournal }, { side })
+  const describe = ({ label, partnerId, when, where, hint, period, isRecent, triedPlaces, remaining }: NextAct) => ({
+    act: label,
+    ...(partnerId !== undefined && { with: refsIn(source, [partnerId]) }), ...(when && { when }), ...(where && { place: where }),
+    ...(hint && { startWith: { place: hint.place, because: [hint.label, refsIn(source, hint.personIds).map(({ name }) => name).join(' et ')].filter(Boolean).join(' ') } }),
+    ...(period?.from && { notBefore: clueText(tree, period.from) }), ...(period?.to && { notAfter: clueText(tree, period.to) }),
+    ...(triedPlaces && { alreadySearched: triedPlaces }), ...(remaining && { yearsLeftToRead: remaining }),
+    ...(isRecent && { note: 'Moins de 75 ans : en France, cet acte se demande à la mairie. Il n’est pas en ligne.' }),
+  })
+  return {
+    ignoredAncestors: dropped.length,
+    ...pageOf(rows.filter(frontTest(tree, search)), page, ({ id, wanted, acts, stuck }) => ({
+      ...rowOf(source, id), missingParents: wanted.map((field) => PARENT_WORDS[field]), acts: acts.map(describe), ...(stuck && { note: STUCK_NOTES[stuck] }),
+    })),
   }
 }
 

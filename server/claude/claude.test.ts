@@ -44,7 +44,7 @@ describe('sans connexion Google', () => {
     const { client, ask } = await connect(token)
 
     const { tools } = await client.listTools()
-    const reading = ['get_ancestors', 'get_person', 'get_relationship', 'get_statistics', 'list_gaps', 'list_proposals', 'list_trees', 'search_people']
+    const reading = ['get_ancestors', 'get_person', 'get_relationship', 'get_statistics', 'list_gaps', 'list_next_acts', 'list_proposals', 'list_trees', 'search_people']
     const proposing = ['attach_image', 'create_upload_link', 'propose_event', 'propose_link', 'propose_name', 'propose_note', 'propose_person', 'propose_source', 'start_session', 'summarize_session', 'withdraw_proposal']
     expect(tools.map(({ name }) => name).toSorted()).toEqual([...reading, ...proposing].toSorted())
     expect(tools.filter(({ annotations }) => annotations?.readOnlyHint === true).map(({ name }) => name).toSorted()).toEqual(reading)
@@ -60,6 +60,9 @@ describe('sans connexion Google', () => {
     expect((await ask('get_ancestors', { treeId: id })).value).toMatchObject({ total: 3 })
     expect((await ask('get_relationship', { treeId: id, firstPersonId: pierre, secondPersonId: jean })).value.sentence).toBe('Pierre Témoin est le parent de Jean Témoin.')
     expect((await ask('list_gaps', { treeId: id, fields: ['death'] })).value).toMatchObject({ total: 3 })
+    expect((await ask('list_next_acts', { treeId: id })).value).toMatchObject({
+      total: 2, people: [{ id: pierre, missingParents: ['père', 'mère'], acts: expect.arrayContaining([expect.objectContaining({ act: 'Acte de mariage', place: 'Testigny' })]) }, { name: 'Anne Fictif' }],
+    })
     expect((await ask('get_statistics', { treeId: id })).value).toMatchObject({ people: 3 })
     expect(snapshot(server, id)).toEqual(before)
   })
@@ -74,8 +77,14 @@ describe('sans connexion Google', () => {
     await server.mark(id, jean, 'death')
     expect(await gaps()).toBe(2)
     expect((await ask('get_ancestors', { treeId: id })).text).toContain('individu racine')
+    expect((await ask('list_next_acts', { treeId: id })).text).toContain('individu racine')
     await server.call('PATCH', `/trees/${id}`, { rootId: jean })
     expect((await ask('get_ancestors', { treeId: id })).value.total).toBe(3)
+    const pierre = await idOf(id, 'pierre')
+    const wanted = async () => (await ask('list_next_acts', { treeId: id })).value.people.map(({ name }: { name: string }) => name)
+    expect(await wanted()).toEqual(['Pierre Témoin', 'Anne Fictif'])
+    for (const field of ['father', 'mother']) await server.mark(id, pierre, field)
+    expect(await wanted()).toEqual(['Anne Fictif'])
     await server.edit(id, jean, { kind: 'delete-event', at: 1 })
     expect((await ask('search_people', { treeId: id, name: 'jean' })).value.people[0]).not.toHaveProperty('birth')
   })
@@ -101,7 +110,7 @@ describe('sans connexion Google', () => {
     const everything = async () => {
       const answers = [
         await ask('list_trees'), await ask('search_people', { treeId: id }), await ask('search_people', { treeId: id, name: 'léa' }), await ask('list_gaps', { treeId: id }),
-        await ask('get_ancestors', { treeId: id }), await ask('get_statistics', { treeId: id }),
+        await ask('get_ancestors', { treeId: id }), await ask('list_next_acts', { treeId: id }), await ask('get_statistics', { treeId: id }),
       ]
       for (const { id: personId } of everyone) {
         answers.push(await ask('get_person', { treeId: id, personId, fullTexts: true }), await ask('get_relationship', { treeId: id, firstPersonId: paul, secondPersonId: personId }))

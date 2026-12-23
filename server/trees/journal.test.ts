@@ -107,11 +107,19 @@ describe('après un réimport', () => {
 describe('un journal privé', () => {
   const SECRET = 'CARNET-PRIVE'
 
-  it('Claude n’en lit rien', async () => {
-    await add({ personIds: [jean], register: SECRET, note: SECRET })
+  it('Claude ne le lit pas, mais ne renvoie plus à un registre déjà lu', async () => {
+    id = await server.createTree()
+    await server.importFile(id, file(...family, '1 MARR', '2 DATE 1800', '2 PLAC Testigny'))
+    jean = (await server.people(id, 'jean'))[0]!.id
+    await server.call('PATCH', `/trees/${id}`, { rootId: jean })
     const { token } = (await server.call('POST', '/claude', { name: 'Essai', trees: [{ treeId: id, seesLiving: true }] })).body
     const { ask } = await connectClaude(server, clients, token)
-    const answers = [await ask('list_trees', {}), await ask('get_person', { treeId: id, personId: jean }), await ask('list_gaps', { treeId: id }), await ask('get_statistics', { treeId: id })]
+    const wedding = expect.objectContaining({ act: 'Acte de mariage', place: 'Testigny' })
+    expect((await ask('list_next_acts', { treeId: id })).value.people[0].acts).toContainEqual(wedding)
+    await add({ kinds: ['marriage'], from: 1700, to: 1900, register: SECRET, note: SECRET, callNumber: SECRET, link: `https://example.org/${SECRET}` })
+    const next = await ask('list_next_acts', { treeId: id })
+    expect(next.value.people[0].acts).not.toContainEqual(wedding)
+    const answers = [next, await ask('list_trees', {}), await ask('get_person', { treeId: id, personId: jean }), await ask('list_gaps', { treeId: id }), await ask('get_statistics', { treeId: id })]
     expect(JSON.stringify(answers)).toContain('Jean Témoin')
     expect(JSON.stringify(answers)).not.toContain(SECRET)
   })
