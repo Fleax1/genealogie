@@ -85,7 +85,7 @@ export interface PersonRow extends PersonRef {
 }
 
 const refOf = ({ id, isHidden, ...name }: CompactPerson): PersonRef => ({ id, name: displayName(name), ...(isHidden && { isHidden }) })
-const refsIn = ({ tree }: ClaudeSource, ids: readonly number[]) => ids.flatMap((id) => {
+export const refsIn = ({ tree }: ClaudeSource, ids: readonly number[]) => ids.flatMap((id) => {
   const person = tree.personOf.get(id)
   return person ? [refOf(person)] : []
 })
@@ -98,7 +98,7 @@ function eventText({ places }: TreeIndex, event: CompactEvent | undefined): stri
 const numbersIn = (ancestors: Ancestors | undefined, id: number, isKept: (sosa: bigint) => boolean = () => true) =>
   (ancestors?.numbers.get(id) ?? []).filter(isKept).slice(0, MAX_NUMBERS).map(String)
 
-function rowOf({ tree, ancestors }: Pick<ClaudeSource, 'tree' | 'ancestors'>, id: number): PersonRow {
+export function rowOf({ tree, ancestors }: Pick<ClaudeSource, 'tree' | 'ancestors'>, id: number): PersonRow {
   const person = tree.personOf.get(id)!
   const [birth, death, sosa] = [eventText(tree, person.birth), eventText(tree, person.death), numbersIn(ancestors, id)]
   const job = jobsOf(person).map(({ text }) => text).join(', ')
@@ -117,7 +117,7 @@ interface Page {
   /** Présent s'il reste des personnes. */
   nextOffset?: number
 }
-function pageOf<T, R>(list: readonly T[], { offset = 0, limit = DEFAULT_ROWS }: PageQuery, read: (one: T) => R): Page & { people: R[] } {
+export function pageOf<T, R>(list: readonly T[], { offset = 0, limit = DEFAULT_ROWS }: PageQuery, read: (one: T) => R): Page & { people: R[] } {
   const end = offset + Math.min(limit, MAX_ROWS)
   return { total: list.length, offset, ...(end < list.length && { nextOffset: end }), people: list.slice(offset, end).map(read) }
 }

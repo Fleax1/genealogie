@@ -44,7 +44,7 @@ describe('sans connexion Google', () => {
     const { client, ask } = await connect(token)
 
     const { tools } = await client.listTools()
-    const reading = ['get_ancestors', 'get_person', 'get_relationship', 'get_statistics', 'list_acts_by_site', 'list_cases', 'list_gaps', 'list_next_acts', 'list_proposals', 'list_trees', 'search_people']
+    const reading = ['get_ancestors', 'get_person', 'get_relationship', 'get_statistics', 'list_acts_by_site', 'list_cases', 'list_duplicates', 'list_gaps', 'list_issues', 'list_next_acts', 'list_proposals', 'list_recurring_witnesses', 'list_trees', 'search_people']
     const proposing = ['attach_image', 'create_upload_link', 'propose_clue', 'propose_event', 'propose_hypothesis', 'propose_link', 'propose_name', 'propose_note', 'propose_person', 'propose_source', 'start_session', 'summarize_session', 'withdraw_proposal']
     expect(tools.map(({ name }) => name).toSorted()).toEqual([...reading, ...proposing].toSorted())
     expect(tools.filter(({ annotations }) => annotations?.readOnlyHint === true).map(({ name }) => name).toSorted()).toEqual(reading)

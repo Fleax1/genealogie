@@ -8,8 +8,8 @@ import type { Journal } from '../../core/journal.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
 import { citationsIn, type CitedPerson } from '../../core/recurring.ts'
-import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { Shield } from '../../core/shield.ts'
+import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { accounts, cases, checkExceptions, checkLimits, changes, claudeTokens, claudeTokenTrees, downloads, duplicateExceptions, events, exemptions, imports, individuals, names, personLinks, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
@@ -176,12 +176,12 @@ export const readSoughtIds = (db: AppDatabase, scope: TreeScope): number[] => [
   ...db.selectDistinct({ id: personLinks.personId }).from(personLinks).where(eq(personLinks.treeId, scope.treeId)).all().map(({ id }) => id),
 ]
 
-/** Témoins, parrains et voisins de tous les actes d'un arbre. Rien n'y est masqué : réservé au propriétaire. */
-export function readCitations(db: AppDatabase, { treeId }: TreeScope): CitedPerson[] {
+/** Témoins, parrains et voisins de tous les actes d'un arbre. Sans `shield`, rien n'y est masqué : réservé au propriétaire. */
+export function readCitations(db: AppDatabase, { treeId }: TreeScope, shield?: Shield): CitedPerson[] {
   const ids = new Map(db.select({ id: records.id, xref: records.xref }).from(records).where(and(eq(records.treeId, treeId), eq(records.kind, 'INDI'))).all().map(({ id, xref }) => [xref, id]))
   return db.select({ id: records.id, structure: records.structure }).from(records)
     .where(and(eq(records.treeId, treeId), inArray(records.kind, ['INDI', 'FAM']), like(records.structure, '%"ASSO"%'))).orderBy(asc(records.position)).all()
-    .flatMap(({ id, structure }) => citationsIn(structure, id, (xref) => ids.get(xref)))
+    .flatMap(({ id, structure }) => (shield?.hidden.has(id) || shield?.hiddenFamilies.has(id) ? [] : citationsIn(shield?.clean(structure, id) ?? structure, id, (xref) => ids.get(xref))))
 }
 
 /** Personnes dont une information est ignorée. */

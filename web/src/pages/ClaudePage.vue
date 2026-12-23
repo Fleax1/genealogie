@@ -90,7 +90,7 @@ const treesOf = ({ trees: list }: ClaudeLink) =>
     <div class="space-y-3">
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Connecter Claude</h1>
       <p class="max-w-prose text-default">
-        Claude peut lire tes arbres et répondre à tes questions : qui manque, où chercher, quel lien entre deux personnes.
+        Claude peut lire tes arbres et répondre à tes questions : qui manque, où chercher, quelles dates se contredisent, quel lien entre deux personnes.
         Il peut aussi te proposer des changements. Rien n’entre dans un arbre sans ton accord : tu valides, corriges ou refuses chaque proposition ici.
       </p>
     </div>

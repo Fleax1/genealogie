@@ -67,6 +67,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 40. Nouveau design : fiche d'une personne | Fait le 23 décembre 2026, à vérifier |
 | 41. Nouveau design : accueil d'un arbre et personnes | Fait le 23 décembre 2026, à vérifier |
 | 42. Nouveau design : autres écrans et ordinateur | Fait le 23 décembre 2026, à vérifier |
+| 43. Plus de contexte pour Claude | Fait le 23 décembre 2026, à vérifier avec le vrai Claude |
 
 ## Règles Git
 
@@ -1247,6 +1248,32 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 - Sur iPhone, les boutons se touchent sans viser.
 - Repasse en mode sombre.
 
+## Lot 43. Plus de contexte pour Claude
+
+Demandé par le propriétaire le 23 décembre 2026.
+
+**Contenu**
+- Claude lit trois listes de plus : les incohérences (`list_issues`), les doublons probables (`list_duplicates`), et les témoins et parrains qui reviennent (`list_recurring_witnesses`), autour d'une personne ou dans tout l'arbre.
+- Quand il ouvre une fiche, il voit aussi ce qui est à vérifier sur elle : dates qui se contredisent, fiche en double.
+- Ses consignes lui demandent d'en tenir compte avant de proposer, et de ne jamais prendre une paire ou un témoin pour une preuve.
+
+**Critères de fin**
+- Les règles sont celles des pages « Incohérences », « Doublons » et « Énigmes », avec les seuils de l'arbre. Ce qui a été jugé normal ou différent n'est pas donné, seulement compté.
+- Claude ne fait que lire : aucun outil ne fusionne ni ne corrige.
+- Rien ne sort d'une personne vivante masquée, même citée comme témoin, par sa fiche ou par son nom. Un test le vérifie.
+- Un changement dans l'arbre, un seuil ou un point jugé normal compte dès la question suivante.
+- Sur 50 000 individus, en local, la première question prend quelques secondes, puis le résultat est gardé.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Un point sur une personne masquée n'est pas donné : ses dates manquent à Claude, la contradiction ne voudrait rien dire.
+- Un point déjà jugé normal, mais dont les dates ont changé, est donné avec un rappel : Claude demande avant d'y revenir.
+- Claude ne propose pas de fusion : il renvoie à la page « Doublons ».
+
+**À vérifier par toi**
+- Dans une nouvelle conversation, demande à Claude « quelles incohérences et quels doublons vois-tu dans mon arbre ? » : il doit donner les mêmes que les pages.
+- Demande-lui « quels témoins reviennent autour de » suivi du nom d'un ancêtre bloqué.
+- S'il dit ne pas avoir ces outils, déconnecte puis reconnecte l'appli dans les réglages de claude.ai.
+
 ## Choix techniques
 
 - **Index de recherche par tranches** (lot 42) : `searchIndexSteps` rend la main à l'écran. Construit d'un bloc, il figeait environ 0,4 s la première fiche ouverte dans un arbre de 50 000 personnes.
@@ -1652,9 +1679,7 @@ Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchai
 - Autres arbres : relier d'un coup toutes les paires probables, montrer les liens dans l'historique, les donner à Claude (lot 36).
 - Livre : les pages des actes en PDF, un titre et un mot gardés sur le serveur, une couverture avec une photo choisie, et les fonds perdus d'un imprimeur (lot 34).
 - Construire l'index de recherche par tranches, avec `web/src/idle.ts` : sur 50 000 individus, il fige l'écran environ 0,3 s peu après le chargement, et fait parfois échouer la mesure de vitesse des fiches (constaté au lot 33).
-- Donner à Claude les doublons probables d'un arbre (lot 33).
-- Donner à Claude les incohérences d'un arbre, et signaler en option un enfant né avant le mariage (lot 32).
-- Donner à Claude les témoins et parrains qui reviennent (lot 30).
+- Incohérences : signaler en option un enfant né avant le mariage (lot 32).
 - Énigmes : repérer les homonymes de la même commune, exporter ou imprimer un dossier (lot 30).
 - Imprimer ou exporter le journal de recherche (lot 29).
 - Chercher en ligne : sites des grandes villes, lien direct vers la recherche d'une commune, années couvertes par chaque site, contrôle régulier des adresses (lot 31).

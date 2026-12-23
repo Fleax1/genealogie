@@ -68,16 +68,17 @@ export interface Recurring {
 /** Un acte d'ici, et au moins un autre, ici ou ailleurs dans l'arbre. */
 const MIN_ACTS = 2
 
-export function recurringPeople(tree: TreeIndex, citations: readonly CitedPerson[], about: readonly number[]): Recurring[] {
+/** Sans `about`, dans tout l'arbre : chaque acte compte comme proche. */
+export function recurringPeople(tree: TreeIndex, citations: readonly CitedPerson[], about?: readonly number[]): Recurring[] {
   const kin = new Set<number>()
   const hosts = new Set(about)
-  for (const id of about) {
+  for (const id of about ?? []) {
     const { parents, unions, siblings, halfSiblings } = relativesOf(tree, id)
     for (const one of [...parents.flatMap(({ people }) => people), ...unions.flatMap(({ partners, children }) => [...partners, ...children]), ...siblings, ...halfSiblings]) kin.add(one.id)
     for (const { familyId } of [...parents, ...unions]) hosts.add(familyId)
   }
   for (const id of kin) hosts.add(id)
-  const surnames = new Set(about.map((id) => searchKey(tree.personOf.get(id)?.surname ?? '')).filter(Boolean))
+  const surnames = new Set(about?.map((id) => searchKey(tree.personOf.get(id)?.surname ?? '')).filter(Boolean))
 
   // Un nom écrit en toutes lettres rejoint la fiche du même nom, si une seule la porte.
   const written = new Set(citations.flatMap(({ name }) => (name === undefined ? [] : [searchKey(name)])))
@@ -97,7 +98,7 @@ export function recurringPeople(tree: TreeIndex, citations: readonly CitedPerson
   const groups = new Map<string, { found: Recurring; acts: Set<string>; others: Set<string> }>()
   for (const one of citations) {
     const personId = personFor(one)
-    if (personId !== undefined && (about.includes(personId) || personId === one.hostId || !tree.personOf.has(personId) || tree.personOf.get(personId)!.isHidden)) continue
+    if (personId !== undefined && (about?.includes(personId) || personId === one.hostId || !tree.personOf.has(personId) || tree.personOf.get(personId)!.isHidden)) continue
     const key = personId === undefined ? searchKey(one.name!) : String(personId)
     let group = groups.get(key)
     if (!group) {
@@ -110,7 +111,7 @@ export function recurringPeople(tree: TreeIndex, citations: readonly CitedPerson
       groups.set(key, group)
     }
     const act = `${one.hostId}.${one.at}`
-    if (!hosts.has(one.hostId)) group.others.add(act)
+    if (about && !hosts.has(one.hostId)) group.others.add(act)
     else if (!group.acts.has(act)) {
       group.acts.add(act)
       group.found.near.push(one)
