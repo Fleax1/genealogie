@@ -1,16 +1,19 @@
 import { randomUUID } from 'node:crypto'
-import { and, asc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, notExists, notInArray, sql } from 'drizzle-orm'
+import { isDeepStrictEqual } from 'node:util'
+import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, lte, max, ne, notExists, notInArray, sql } from 'drizzle-orm'
 import type { Contact } from '../../core/account.ts'
 import { CLAUDE_ACCESS_MS, CLAUDE_LINK_DAYS, CLAUDE_REPLACED_DAYS, CLAUDE_REPLAY_MS, MAX_CLAUDE_LINKS, type ClaudeLinkInput, type ClaudeTreeAccess } from '../../core/claude-link.ts'
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
 import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
 import { caseProblem, type CaseInput } from '../../core/cases.ts'
 import type { CheckException, Limits as CheckLimits } from '../../core/checks.ts'
+import type { Pair } from '../../core/duplicates.ts'
 import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, projectTree, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
 import type { Position } from '../../core/gazetteer.ts'
 import { readingProblem, type ReadingInput } from '../../core/journal.ts'
+import type { MergeEdit } from '../../core/merge-people.ts'
 import type { MissingField } from '../../core/missing.ts'
 import {
   addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, setCaption, setPortrait, type Crop, type PhotoEdit,
@@ -32,6 +35,7 @@ import {
   claudeTokens,
   claudeTokenTrees,
   downloads,
+  duplicateExceptions,
   events,
   exemptions,
   familyMembers,
@@ -54,10 +58,12 @@ import {
   users,
   verifications,
   type KeptRecord,
+  type MergedRefs,
 } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { findChange, isUndoable, revisionOf } from './history.ts'
 import type { RecordSource } from './merge-source.ts'
+import { findRefs, prepareMerge, reverseRefs } from './merges.ts'
 import { findPhoto } from './photos.ts'
 import { countPending, findOpenSession, findSession, openProposals } from './proposals.ts'
 import { findCase, hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, readVersion, SETTINGS } from './queries.ts'
@@ -528,6 +534,22 @@ export function markCheck(db: AppDatabase, scope: TreeScope, { rule, personIds, 
     { behavior: 'immediate' },
   )
 }
+/** Retient que deux fiches sont deux personnes, ou l'oublie. Faux si l'une d'elles n'est plus dans cet arbre. */
+export function markDistinct(db: AppDatabase, scope: TreeScope, [firstId, secondId]: Pair, isDistinct: boolean): boolean {
+  const { treeId, userId } = scope
+  return db.transaction(
+    (tx) => {
+      if (![firstId, secondId].every((id) => hasIndividual(tx, scope, id))) return false
+      if (isDistinct) {
+        tx.insert(duplicateExceptions).values({ treeId, firstId, secondId, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() }).onConflictDoNothing().run()
+      } else {
+        tx.delete(duplicateExceptions).where(and(eq(duplicateExceptions.treeId, treeId), eq(duplicateExceptions.firstId, firstId), eq(duplicateExceptions.secondId, secondId))).run()
+      }
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
 export function saveCheckLimits(db: AppDatabase, { treeId, userId }: TreeScope, limits: CheckLimits): void {
   const row = { limits, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now() } as const
   db.insert(checkLimits).values({ treeId, ...row }).onConflictDoUpdate({ target: checkLimits.treeId, set: row }).run()
@@ -718,11 +740,11 @@ function checkRoot(tx: Writer, { treeId }: TreeScope): void {
 }
 
 /** Applique un changement et le garde dans l'historique. Renvoie son numéro. */
-function saveChange(tx: Writer, scope: TreeScope, importId: number, list: readonly RecordChange[], { undoes = null, origin = 'manual', proposedBy = null }: { undoes?: number | null; origin?: 'manual' | 'claude'; proposedBy?: string | null } = {}): number {
+function saveChange(tx: Writer, scope: TreeScope, importId: number, list: readonly RecordChange[], { undoes = null, origin = 'manual', proposedBy = null, merged = null }: { undoes?: number | null; origin?: 'manual' | 'claude'; proposedBy?: string | null; merged?: MergedRefs | null } = {}): number {
   const { treeId, userId } = scope
   const now = Date.now()
   const { id } = tx.insert(changes)
-    .values({ treeId, importId, undoes, authorId: userId, proposedBy, origin, status: 'official', createdAt: now })
+    .values({ treeId, importId, undoes, merged, authorId: userId, proposedBy, origin, status: 'official', createdAt: now })
     .returning({ id: changes.id }).get()
 
   const members = new Map([...touchedFamilies(tx, scope, list)].map((familyId) => [familyId, clearMembers(tx, scope, familyId)]))
@@ -866,6 +888,66 @@ export function editPhotos(db: AppDatabase, scope: TreeScope, personId: number, 
   )
 }
 
+/** Remplace une personne par une autre partout où elle est citée hors des fiches. Ce qui a changé depuis reste comme il est. */
+function applyRefs(tx: Writer, { treeId, userId }: TreeScope, refs: MergedRefs): void {
+  const authorOf = authorReader(tx, userId)
+  for (const { id, before, after } of refs.readings) {
+    tx.update(readings).set({ personIds: after }).where(and(eq(readings.treeId, treeId), eq(readings.id, id), eq(readings.personIds, before))).run()
+  }
+  for (const { id, people, hypotheses } of refs.cases) {
+    const isIt = and(eq(cases.treeId, treeId), eq(cases.id, id))
+    const known = tx.select({ personIds: cases.personIds, hypotheses: cases.hypotheses }).from(cases).where(isIt).get()
+    if (!known) continue
+    const next = known.hypotheses.map((one) => {
+      const move = hypotheses.find((other) => other.id === one.id && other.before === one.personId)
+      return move ? { ...one, personId: move.after } : one
+    })
+    const personIds = people && isDeepStrictEqual(known.personIds, people.before) ? people.after : known.personIds
+    // La nouvelle révision empêche un écran resté ouvert de remettre l'ancienne personne.
+    tx.update(cases).set({ personIds, hypotheses: next, revision: sql`${cases.revision} + 1` }).where(isIt).run()
+  }
+  for (const { id, before, after } of refs.proposals) {
+    const isIt = and(eq(proposals.treeId, treeId), eq(proposals.id, id))
+    if (isDeepStrictEqual(tx.select({ content: proposals.content }).from(proposals).where(isIt).get()?.content, before)) tx.update(proposals).set({ content: after }).where(isIt).run()
+  }
+  for (const { id, before, after } of refs.made) tx.update(proposals).set({ madeId: after }).where(and(eq(proposals.treeId, treeId), eq(proposals.id, id), eq(proposals.madeId, before))).run()
+
+  for (const { rule, personIds, print } of refs.checks.removed) {
+    tx.delete(checkExceptions).where(and(eq(checkExceptions.treeId, treeId), eq(checkExceptions.rule, rule), eq(checkExceptions.personIds, personIds), eq(checkExceptions.print, print))).run()
+  }
+  for (const row of refs.checks.added) tx.insert(checkExceptions).values({ ...row, treeId, authorId: authorOf(row.authorId) }).onConflictDoNothing().run()
+  for (const { firstId, secondId } of refs.distinct.removed) {
+    tx.delete(duplicateExceptions).where(and(eq(duplicateExceptions.treeId, treeId), eq(duplicateExceptions.firstId, firstId), eq(duplicateExceptions.secondId, secondId))).run()
+  }
+  for (const row of refs.distinct.added) tx.insert(duplicateExceptions).values({ ...row, treeId, authorId: authorOf(row.authorId) }).onConflictDoNothing().run()
+  for (const { individualId, field } of refs.marks.removed) {
+    tx.delete(exemptions).where(and(eq(exemptions.treeId, treeId), eq(exemptions.individualId, individualId), eq(exemptions.field, field))).run()
+  }
+  for (const row of refs.marks.added) tx.insert(exemptions).values({ ...row, treeId, authorId: authorOf(row.authorId) }).onConflictDoNothing().run()
+}
+
+/**
+ * Réunit deux fiches de la même personne. Tout ce qui citait la seconde cite la première. « stale » si l'arbre a changé depuis
+ * `version`. Lève une EditError si un choix manque, ou si ces deux personnes ne peuvent pas être la même.
+ */
+export function mergeRecords(db: AppDatabase, scope: TreeScope, version: string, edit: MergeEdit): EditOutcome {
+  return db.transaction(
+    (tx) => {
+      const importId = readCurrentImport(tx, scope)?.id
+      if (importId === undefined) return { state: 'missing' }
+      if (readVersion(tx, scope) !== version) return { state: 'stale' }
+      const { records: list, pending } = prepareMerge(tx, scope, edit)
+      if (pending.length > 0) throw new EditError('Choisis d’abord ce que tu gardes, là où les deux fiches ne disent pas la même chose.')
+      const { keptId, otherId } = edit
+      const merged = findRefs(tx, scope, otherId, keptId)
+      const changeId = saveChange(tx, scope, importId, list, { merged })
+      applyRefs(tx, scope, merged)
+      return { state: 'done', changeId, personId: keptId }
+    },
+    { behavior: 'immediate' },
+  )
+}
+
 /** Identifiants que cite une fiche, à tout niveau. */
 const pointersOf = (structure: GedcomStructure | null): string[] => (structure?.children ?? []).flatMap((child) => [...(child.pointer === undefined ? [] : [child.pointer]), ...pointersOf(child)])
 
@@ -917,7 +999,9 @@ export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number):
       if (!change || importId === undefined) return { state: 'missing' }
       if (!isUndoable(tx, scope, change, importId)) return { state: 'stale' }
       const list = change.records.map(({ recordId, before, after, kept }) => ({ recordId, before: after, after: before, kept }))
-      const undoneBy = saveChange(tx, scope, importId, checkUndo(tx, scope, list), { undoes: changeId })
+      const merged = change.merged && reverseRefs(change.merged)
+      const undoneBy = saveChange(tx, scope, importId, checkUndo(tx, scope, list), { undoes: changeId, merged })
+      if (merged) applyRefs(tx, scope, merged)
       followUndo(tx, scope, change)
       return { state: 'done', changeId: undoneBy }
     },
@@ -1379,6 +1463,10 @@ export function restoreTree(db: AppDatabase, scope: TreeScope, photos: ReadonlyS
       }
       for (const { recordId, structure } of state.bases) tx.insert(importBases).values({ treeId, recordId, structure }).run()
       for (const { line, text } of state.unreadable) tx.insert(unreadableLines).values({ treeId, line, text }).run()
+      // Une fusion faite depuis est défaite, dans l'ordre inverse. Les informations ignorées viennent de l'état repris.
+      const merges = tx.select({ merged: changes.merged }).from(changes)
+        .where(and(eq(changes.treeId, treeId), gt(changes.importId, importId), isNotNull(changes.merged))).orderBy(desc(changes.id)).all()
+      for (const { merged } of merges) if (merged) applyRefs(tx, scope, { ...reverseRefs(merged), marks: { removed: [], added: [] } })
       const forgotten = tx.select({ id: changes.id }).from(changes).where(and(eq(changes.treeId, treeId), gt(changes.importId, importId)))
       // Leur validation est effacée avec elles.
       const isForgotten = and(eq(proposals.treeId, treeId), inArray(proposals.changeId, forgotten))

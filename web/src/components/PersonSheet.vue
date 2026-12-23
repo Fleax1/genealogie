@@ -23,6 +23,7 @@ import PeriodClues from './PeriodClues.vue'
 import DraftDialog from './DraftDialog.vue'
 import DraftNotice from './DraftNotice.vue'
 import PersonChecks from './PersonChecks.vue'
+import PersonDuplicates from './PersonDuplicates.vue'
 import PersonFamily from './PersonFamily.vue'
 import PersonGaps from './PersonGaps.vue'
 import PersonPhotos from './PersonPhotos.vue'
@@ -157,6 +158,7 @@ watch(() => props.personId, () => {
     <PersonFamily :tree="tree" :drawn="drawn" :person-id="personId" :can-modify="mayModify" :can-propose="mayPropose" @review="reviewing = $event" />
     <DraftDialog v-if="count > 0" v-model:person-id="reviewing" :tree="tree" :drawn="drawn" :draft="draft" />
 
+    <PersonDuplicates :tree="tree" :person-id="personId" />
     <PersonChecks :tree="tree" :person-id="personId" />
     <PersonGaps :tree="tree" :person-id="personId" />
 

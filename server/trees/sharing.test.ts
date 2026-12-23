@@ -194,7 +194,7 @@ describe('droits d’un invité', () => {
   /** Ce qu'un invité peut demander. Toute autre route d'arbre lui est refusée, même ajoutée plus tard. */
   const READ = ['GET /trees/:treeId', 'GET /trees/:treeId/compact', 'GET /trees/:treeId/people/:personId', 'GET /trees/:treeId/people/:personId/portrait', 'GET /trees/:treeId/media/:recordId/:position']
   const ACTS = ['GET /trees/:treeId/acts', 'GET /trees/:treeId/acts/:actId']
-  const MODIFY = [...ACTS, 'POST /trees/:treeId/acts', 'POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/checks', 'POST /trees/:treeId/checks', 'PUT /trees/:treeId/checks/limits', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits', 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals/accept', 'POST /trees/:treeId/proposals/refuse', 'POST /trees/:treeId/proposals/:proposalId/reopen', 'GET /trees/:treeId/proposals/:proposalId/files/:rank', 'POST /trees/:treeId/proposals/:proposalId/files']
+  const MODIFY = [...ACTS, 'POST /trees/:treeId/acts', 'POST /trees/:treeId/records/:recordId/edits', 'GET /trees/:treeId/checks', 'POST /trees/:treeId/checks', 'PUT /trees/:treeId/checks/limits', 'GET /trees/:treeId/duplicates', 'POST /trees/:treeId/duplicates', 'GET /trees/:treeId/merges/:keptId/:otherId', 'POST /trees/:treeId/merges', 'GET /trees/:treeId/changes', 'POST /trees/:treeId/changes/:changeId/undo', 'POST /trees/:treeId/relatives', 'POST /trees/:treeId/people/:personId/photos', 'POST /trees/:treeId/people/:personId/portrait', 'POST /trees/:treeId/people/:personId/photo-edits', 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals/accept', 'POST /trees/:treeId/proposals/refuse', 'POST /trees/:treeId/proposals/:proposalId/reopen', 'GET /trees/:treeId/proposals/:proposalId/files/:rank', 'POST /trees/:treeId/proposals/:proposalId/files']
   const EDIT = [...READ, 'PATCH /trees/:treeId', 'PUT /trees/:treeId/people/:personId/exemptions/:field', 'DELETE /trees/:treeId/people/:personId/exemptions/:field', 'POST /trees/:treeId/exemptions', 'PUT /trees/:treeId/places']
 
   const PROPOSE = [...ACTS, 'GET /trees/:treeId/proposals', 'GET /trees/:treeId/drafts', 'POST /trees/:treeId/proposals', 'POST /trees/:treeId/proposals/withdraw', 'GET /trees/:treeId/proposals/:proposalId/files/:rank']
@@ -221,9 +221,9 @@ describe('droits d’un invité', () => {
     expect(dumpTree(server.db, id)).toEqual(before)
     for (const route of open) {
       const [method = '', path = ''] = route.split(' ')
-      // Celles-là demandent une vraie saisie, un portrait ou un fichier joint : elles ont leur test dans history.test.ts, relatives.test.ts, photos.test.ts, proposals.test.ts, contributors.test.ts et guest-export.test.ts.
+      // Celles-là demandent une vraie saisie, deux fiches, un portrait ou un fichier joint : elles ont leur test dans history.test.ts, relatives.test.ts, photos.test.ts, proposals.test.ts, contributors.test.ts, guest-export.test.ts et merges.test.ts.
       // Ici, elles ne sont pas interdites.
-      if (method === 'POST' || path.endsWith('/portrait') || path.endsWith('/files/:rank') || path.endsWith('/:exportId')) {
+      if (method === 'POST' || path.endsWith('/portrait') || path.endsWith('/files/:rank') || path.endsWith('/:exportId') || path.endsWith('/:otherId')) {
         expect([route, await statusOf(guest, method, path.replace(':treeId', String(id)).replace(':personId', String(personId)).replace(/:\w+/g, '1'), method === 'POST' ? {} : undefined)]).toEqual([route, expect.toBeOneOf([400, 404, 409])])
         continue
       }

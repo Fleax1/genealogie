@@ -83,6 +83,7 @@ export class LoopError extends EditError {
 type Role = 'partner' | 'child'
 const PARTNER_TAGS = ['HUSB', 'WIFE']
 const MEMBER_TAGS = [...PARTNER_TAGS, 'CHIL']
+const FAMILY_LINKS = new Set([...MEMBER_TAGS, 'FAMC', 'FAMS'])
 const isRole = ({ tag, pointer }: GedcomStructure, role: Role) => pointer !== undefined && pointer !== VOID_POINTER && (role === 'child' ? tag === 'CHIL' : PARTNER_TAGS.includes(tag))
 /** Ce qu'une famille peut perdre sans que l'on perde une information. */
 const EMPTY_FAMILY_TAGS = new Set([...MEMBER_TAGS, 'CHAN', 'CREA', 'UID', 'REFN', 'EXID'])
@@ -157,6 +158,30 @@ function forget(parent: GedcomStructure, xref: string, name: string): GedcomStru
     return [citeByName(next, name)]
   })
   return isChanged ? { ...parent, children } : parent
+}
+
+function repoint(one: GedcomStructure, from: string, to: string): GedcomStructure {
+  const children = one.children.map((child) => repoint(child, from, to))
+  if (one.pointer !== from && children.every((child, rank) => child === one.children[rank])) return one
+  return { ...one, ...(one.pointer === from && { pointer: to }), children }
+}
+/** Deux fois le même lien de famille, une fois deux fiches réunies. */
+function withoutTwins(record: GedcomStructure): GedcomStructure {
+  const kept = new Map<string, GedcomStructure>()
+  for (const child of record.children) {
+    if (!FAMILY_LINKS.has(child.tag) || child.pointer === undefined || child.pointer === VOID_POINTER) continue
+    const key = `${child.tag} ${child.pointer}`
+    if (child.children.length > (kept.get(key)?.children.length ?? -1)) kept.set(key, child)
+  }
+  const seen = new Set<string>()
+  const children = record.children.flatMap((child) => {
+    const key = `${child.tag} ${child.pointer}`
+    if (!kept.has(key)) return [child]
+    if (seen.has(key)) return []
+    seen.add(key)
+    return [kept.get(key)!]
+  })
+  return children.length === record.children.length ? record : { ...record, children }
 }
 
 const GONE: Record<RecordKind, string> = {
@@ -292,7 +317,7 @@ export class Draft {
   }
 
   /** Vrai si `id` est l'une de ces personnes, ou l'un de leurs ascendants. */
-  #isAbove(id: number, people: readonly number[]): boolean {
+  isAbove(id: number, people: readonly number[]): boolean {
     const [seen, next] = [new Set(people), [...people]]
     for (let one = next.pop(); one !== undefined; one = next.pop()) {
       if (one === id) return true
@@ -306,7 +331,7 @@ export class Draft {
   }
 
   #refuseLoop(parents: readonly number[], children: readonly number[]) {
-    const child = children.find((one) => this.#isAbove(one, parents))
+    const child = children.find((one) => this.isAbove(one, parents))
     if (child !== undefined) throw new LoopError(`Impossible : ${nameOf(this.get(child, 'INDI'))} serait son propre ancêtre.`)
   }
 
@@ -344,6 +369,25 @@ export class Draft {
     }
     this.set(from, without(this.get(from, 'FAM'), ({ tag }) => tag === 'CHIL'))
     this.tidy(from)
+  }
+
+  /** Tout ce qui cite `from` cite `to`. Un lien de famille ne s'écrit qu'une fois : le plus détaillé reste. */
+  redirect(from: string, to: string) {
+    const drafted = [...this.#records].flatMap(([id, { after }]) => (after ? [id] : []))
+    for (const id of new Set([...this.#store.citing(from), ...drafted])) {
+      const record = this.record(id)
+      const next = record && withoutTwins(repoint(record, from, to))
+      if (next && next !== record) this.set(id, next)
+    }
+  }
+
+  /** Fait entrer une famille dans une autre, dont les conjoints sont déjà les siens. Ses informations y sont déjà. */
+  absorb(from: number, to: number) {
+    const known = new Set(this.members(to, 'child'))
+    for (const child of this.members(from, 'child')) if (!known.has(child)) this.#write(to, child, 'child')
+    const [old, xref] = [this.xref(from, 'FAM'), this.xref(to, 'FAM')]
+    this.set(from, null)
+    this.redirect(old, xref)
   }
 
   /** Donne un parent à une famille. Si les deux parents forment déjà un couple dans l'arbre, ses enfants rejoignent cette union. */

@@ -12,9 +12,11 @@ import { MAX_CLAUDE_LINKS, readClaudeTrees, readLinkName, type NewClaudeLink } f
 import { readActEdit } from '../core/act-entry.ts'
 import { readCase } from '../core/cases.ts'
 import { readException, readLimits } from '../core/checks.ts'
+import { readPair } from '../core/duplicates.ts'
 import { EditError, isFields, isRank, readEdit, readLine, readText } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
 import { readReading } from '../core/journal.ts'
+import { readMerge } from '../core/merge-people.ts'
 import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit, typeOfFile } from '../core/photos.ts'
 import { MAX_PENDING, readProposal, REFUSAL_MAX, type SentProposal } from '../core/proposals.ts'
@@ -49,9 +51,10 @@ import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.t
 import { checkActFile, keepPhotos, MAX_ACT_SIZE, MAX_PHOTO_SIZE, PhotoError } from './photo-files.ts'
 import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
+import { readMergePreview } from './trees/merges.ts'
 import { countPending, readDrafts, readProposalFile, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
-import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readCases, readChecks, readCitations, readClaudeLinks, readContact, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readCases, readChecks, readCitations, readClaudeLinks, readContact, readDistinct, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
@@ -76,7 +79,9 @@ import {
   editRelatives,
   inviteGuest,
   markCheck,
+  markDistinct,
   markField,
+  mergeRecords,
   openCase,
   placeOnMap,
   recordDownload,
@@ -146,6 +151,10 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['GET', /^\/checks$/, canModify],
   ['POST', /^\/checks$/, canModify],
   ['PUT', /^\/checks\/limits$/, canModify],
+  ['GET', /^\/duplicates$/, canModify],
+  ['POST', /^\/duplicates$/, canModify],
+  ['GET', /^\/merges\/\d+\/\d+$/, canModify],
+  ['POST', /^\/merges$/, canModify],
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
   ['GET', /^\/proposals$/, seesProposals],
@@ -636,6 +645,25 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
     if (!limits) return c.json({ error: 'Un de ces seuils n’est pas valide.' }, 400)
     await whenFree(() => saveCheckLimits(db, c.get('scope'), limits))
     return c.json(readChecks(db, c.get('scope')))
+  })
+
+  // Doublons : le navigateur les cherche, le serveur garde les paires jugées différentes et réunit les fiches.
+  api.get('/trees/:treeId/duplicates', (c) => c.json({ distinct: readDistinct(db, c.get('scope')) }))
+  api.post('/trees/:treeId/duplicates', async (c) => {
+    const { personIds, isDistinct } = await readJson(c)
+    const pair = readPair(personIds)
+    if (!pair || typeof isDistinct !== 'boolean') return c.json({ error: 'Cette demande n’est pas valide.' }, 400)
+    const isDone = await whenFree(() => markDistinct(db, c.get('scope'), pair, isDistinct))
+    return isDone ? c.json({ distinct: readDistinct(db, c.get('scope')) }) : c.json({ error: 'Une de ces personnes n’est plus dans l’arbre.' }, 404)
+  })
+  api.get('/trees/:treeId/merges/:keptId/:otherId', (c) => c.json(readMergePreview(db, c.get('scope'), Number(c.req.param('keptId')), Number(c.req.param('otherId')))))
+  api.post('/trees/:treeId/merges', refuseDuringImport, async (c) => {
+    const body = await readJson(c)
+    const edit = readMerge(body)
+    if (!edit || typeof body.version !== 'string') return c.json({ error: 'Cette fusion n’est pas valide.' }, 400)
+    const { version } = body
+    const outcome = await whenFree(() => mergeRecords(db, c.get('scope'), version, edit))
+    return answerEdit(c, outcome, 'L’arbre a changé entre-temps. Relis les deux fiches, puis recommence.')
   })
 
   // Journal de recherche : privé, donc absent de GUEST_ROUTES. Chaque écriture rend le journal entier.

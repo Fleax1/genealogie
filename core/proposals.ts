@@ -221,6 +221,19 @@ export function peopleOf(content: ProposalContent): Ref[] {
   if (content.kind === 'link') return [content.person, ...refsIn(content.relation)]
   return [content.person, ...(content.kind === 'event' && content.spouse ? [content.spouse] : [])]
 }
+/** La même demande, où une personne en remplace une autre : leurs deux fiches viennent d'être réunies. Rend la même si elle n'en parle pas. */
+export function replacePerson(proposal: Proposal, from: number, to: number): Proposal {
+  const { content } = proposal
+  if (!peopleOf(content).some((ref) => 'id' in ref && ref.id === from)) return proposal
+  const move = <T extends Ref | null>(ref: T): T => (ref && 'id' in ref && ref.id === from ? { ...ref, id: to } : ref)
+  const next = {
+    ...content,
+    ...('person' in content && content.kind !== 'person' && { person: move(content.person) }),
+    ...('relation' in content && content.relation && { relation: { ...content.relation, of: move(content.relation.of), with: move(content.relation.with) } }),
+    ...(content.kind === 'event' && { spouse: move(content.spouse) }),
+  } as ProposalContent
+  return { ...proposal, content: next }
+}
 /** Propositions à valider avant celle-ci. */
 export const needsOf = ({ content, source }: Proposal): number[] =>
   [...new Set([...peopleOf(content), ...(content.kind === 'clue' ? content.weights.map(({ hypothesis }) => hypothesis) : []), ...(source ? [source] : [])].flatMap((ref) => ('proposal' in ref ? [ref.proposal] : [])))]

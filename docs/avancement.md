@@ -14,7 +14,7 @@ Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le proprié
 
 Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Tous les lots sont faits. Lots 23 à 27 à tester.**
 
-Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 32 à tester.**
+Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 33 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -55,7 +55,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 30. Dossiers d'énigme | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 31. Chercher en ligne, site d'archives par site | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 32. Contrôles de cohérence | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 33. Doublons et fusion | À faire |
+| 33. Doublons et fusion | Fait le 23 décembre 2026, à vérifier à l'écran |
 
 ## Règles Git
 
@@ -967,7 +967,35 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 
 ## Lot 33. Doublons et fusion
 
-- Détection en arrière-plan, puis fusion guidée champ par champ, annulable.
+**Contenu**
+- « Doublons », sur l'accueil d'un arbre : le nombre de paires de fiches qui parlent peut-être de la même personne, puis « Comparer un par un ». Une seule paire à la fois, sans défiler, avec les parents, les conjoints, les enfants, ce qui les rapproche et ce qui les sépare.
+- « Comparer et fusionner » : là où les deux fiches se contredisent, rien n'est choisi d'avance, et le bouton reste fermé tant qu'un choix manque. Le reste est gardé et montré.
+- « Deux personnes » écarte une paire pour de bon, avec « Annuler ». Elle reste dans « Personnes différentes ».
+- « Fusionner avec… », sur une fiche, compare avec n'importe quelle autre fiche de l'arbre. « En double ? » y signale un doublon probable.
+- Une fusion est un seul changement : « Annuler » juste après, ou depuis l'historique, qui dit quelle fiche a rejoint laquelle.
+
+**Critères de fin**
+- Un nom commun ne suffit jamais à rapprocher deux fiches : il faut une date précise ou un proche en commun, et rien d'incompatible.
+- Rien ne fusionne sans confirmation, ni entre deux arbres. Un couple, ou une personne et son ancêtre, ne se réunissent pas.
+- Notes, sources, photos, témoins et tags inconnus des deux fiches restent.
+- Tout ce qui citait la fiche retirée cite l'autre : actes, journal, énigmes et leurs hypothèses, propositions, incohérences jugées normales, paires écartées, informations ignorées. Annuler remet tout, sauf ce que l'utilisateur a corrigé entre-temps.
+- Réimporter le même fichier ne recrée pas la fiche retirée. Revenir à l'état d'avant un réimport défait aussi les fusions faites depuis.
+- Une copie de la base est faite avant la migration `0019_doublons`.
+- Un invité qui ne peut pas modifier n'a rien de tout cela.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Les doublons probables d'abord, puis les ancêtres les plus proches de la racine. Les parents passent avant leurs enfants. Le filtre « Ancêtres directs » s'applique.
+- La fiche qui reste est celle de la racine, sinon celle qui a le plus de proches, sinon la plus ancienne. Cela ne change rien à ce qui est gardé.
+- Deux personnes sans aucune date ni proche en commun ne sont pas proposées, même si elles portent le même nom.
+- Une fusion s'annule tant que les fiches qu'elle a touchées n'ont pas été modifiées depuis. Sinon, il faut d'abord annuler ces modifications.
+- Un proche avec le droit de modification, qui voit les personnes vivantes, peut aussi fusionner.
+- Un point jugé normal dans « Incohérences » peut revenir une fois après une fusion, car il citait l'ancienne fiche.
+- Les paires écartées ne sont pas dans l'export GEDCOM. Elles sont dans les sauvegardes.
+
+**À vérifier par toi**
+- Accueil d'un arbre, « Doublons » : les paires proposées sont-elles de vrais doublons ? En manque-t-il ?
+- Fusionne deux fiches, ouvre la fiche réunie, puis annule depuis l'historique : les deux fiches reviennent.
+- Touche « Deux personnes », puis « Annuler ».
 
 ## Choix techniques
 
@@ -1310,6 +1338,10 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
   - tables `check_exceptions` et `check_limits`. Une exception garde la règle, les personnes et une empreinte des dates comparées, sans clé étrangère, pour survivre à un réimport ;
   - le serveur n'ajoute au navigateur que les dates en double qui se contredisent (`clashes`, `clash`). Le navigateur calcule le reste, par tranches de 12 ms ;
   - pour le lot 33, une fusion de deux fiches devra remplacer l'identifiant dans `check_exceptions.personIds`.
+- **Doublons et fusion** (lot 33) : `core/duplicates.ts` trouve les paires, `core/merge-people.ts` prépare les fiches réunies, `server/trees/merges.ts` liste ce qui les cite ailleurs. Les paires écartées sont dans `duplicate_exceptions`. Précisions :
+  - `changes.merged` garde ce qu'une fusion a changé hors des fiches, avant et après, pour l'annuler. Il est privé et ne sort pas avec l'historique ;
+  - toute nouvelle table qui cite une personne sans clé étrangère doit entrer dans `findRefs` et dans `applyRefs` ;
+  - le calcul se fait dans le navigateur, par tranches (`web/src/idle.ts`, partagé avec les incohérences). Sur 50 000 individus fictifs, il prend environ 10 s en arrière-plan.
 
 ## Constats sur les fichiers du propriétaire
 

@@ -85,8 +85,10 @@ describe('structure de la base', () => {
   })
 })
 
-/** Annule la migration des contrôles de cohérence. */
-const BEFORE_CHECKS = 'DROP TABLE check_exceptions; DROP TABLE check_limits;'
+/** Annule la migration des doublons. */
+const BEFORE_DUPLICATES = 'DROP TABLE duplicate_exceptions; ALTER TABLE changes DROP COLUMN merged;'
+/** Annule aussi celle des contrôles de cohérence. */
+const BEFORE_CHECKS = `${BEFORE_DUPLICATES} DROP TABLE check_exceptions; DROP TABLE check_limits;`
 /** Annule aussi celle des dossiers d'énigme. */
 const BEFORE_CASES = `${BEFORE_CHECKS} DROP TABLE cases;`
 /** Annule aussi celle du journal de recherche. */
@@ -130,7 +132,7 @@ describe('migration de la connexion', () => {
     const before = dumpTree(server.db, id)
     // Retour à la base du lot 6.
     server.db.$client.exec(`${BEFORE_SIGN_IN}
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 16)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 17)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(dumpTree(updated, id)).toEqual(before)
@@ -149,7 +151,7 @@ describe('migration du partage', () => {
     // Retour à la base en ligne avant le partage.
     server.db.$client.exec(`${BEFORE_HISTORY} DROP TABLE shares; DROP TABLE settings; DROP INDEX accounts_guest; ALTER TABLE accounts DROP COLUMN email;
       CREATE UNIQUE INDEX accounts_user ON accounts (user_id, provider_id); UPDATE sessions SET ip_address = '203.0.113.7';
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 15)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 16)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     ensureOwners(updated, [ownerProfile.email])
@@ -192,7 +194,7 @@ describe('migration des informations manquantes', () => {
     expect(new Set(imported.map(({ has_proof }) => has_proof))).toEqual(new Set([0, 1]))
     // Retour à la base du lot 5.
     server.db.$client.exec(`${BEFORE_SIGN_IN} DROP TABLE exemptions; DELETE FROM events WHERE tag = 'NO'; ALTER TABLE events DROP COLUMN has_proof;
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 17)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 18)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(read(updated.$client)).toEqual(imported)
@@ -207,7 +209,7 @@ describe('migration de l’historique', () => {
     const id = await server.createTree('A')
     await server.importFile(id, file(...witnesses))
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_HISTORY} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 14)`)
+    server.db.$client.exec(`${BEFORE_HISTORY} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 15)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(dumpTree(updated, id)).toEqual(before)
@@ -226,7 +228,7 @@ describe('migration des liens de famille', () => {
     const { body } = await server.edit(id, jean, { kind: 'delete-event', at: 1 })
     const before = dumpTree(server.db, id)
     server.db.$client.exec(`${BEFORE_PORTRAITS} ALTER TABLE change_records DROP COLUMN kept;
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 13)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 14)`)
     server.db.$client.close()
     const updated = await startTestServer({ dataDir: folder })
     expect(dumpTree(updated.db, id)).toEqual(before)
@@ -244,7 +246,7 @@ describe('migration des portraits', () => {
     const jean = (await server.people(id, 'jean'))[0]!.id
     await server.edit(id, jean, { kind: 'delete-event', at: 1 })
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_PORTRAITS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 12)`)
+    server.db.$client.exec(`${BEFORE_PORTRAITS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 13)`)
     server.db.$client.close()
     const updated = await startTestServer({ dataDir: folder })
     expect(dumpTree(updated.db, id)).toEqual(before)
@@ -263,7 +265,7 @@ describe('migration de la carte', () => {
     const before = [a, b].map((id) => dumpTree(server.db, id))
     const read = () => server.db.$client.prepare('SELECT latitude, longitude FROM events WHERE latitude IS NOT NULL ORDER BY record_id, position').all()
     expect(read()).toEqual([{ latitude: 49.44, longitude: 1.1 }, { latitude: -20.88, longitude: -55.45 }])
-    server.db.$client.exec(`${BEFORE_MAP} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 11)`)
+    server.db.$client.exec(`${BEFORE_MAP} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 12)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect([a, b].map((id) => dumpTree(updated, id))).toEqual(before)
@@ -311,7 +313,7 @@ describe('migration des positions approximatives', () => {
     await server.locate(id, 'Testigny, France', [10, 20])
     const before = dumpTree(server.db, id)
     server.db.$client.exec(`${BEFORE_COMPARISON} ALTER TABLE place_positions DROP COLUMN is_approximate;
-      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 10)`)
+      DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 11)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(dumpTree(updated, id)).toEqual(before)
@@ -329,7 +331,7 @@ describe('migration de la comparaison des imports', () => {
     const [person] = await server.people(id)
     await server.edit(id, person!.id, { kind: 'delete-event', at: 1 })
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_COMPARISON} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 9)`)
+    server.db.$client.exec(`${BEFORE_COMPARISON} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 10)`)
     server.db.$client.close()
     const updated = await startTestServer({ dataDir: folder })
     expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
@@ -345,7 +347,7 @@ describe('migration des connexions de Claude', () => {
     const id = await server.createTree('A')
     await server.importFile(id, file(...witnesses))
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_CLAUDE} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 8)`)
+    server.db.$client.exec(`${BEFORE_CLAUDE} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 9)`)
     server.db.$client.close()
     const updated = await startTestServer({ dataDir: folder })
     expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
@@ -363,7 +365,7 @@ describe('migration des propositions de Claude', () => {
     await server.edit(id, (await server.people(id, 'jean'))[0]!.id, { kind: 'delete-event', at: 1 })
     const { links } = (await server.call('POST', '/claude', { name: 'Essai', trees: [{ treeId: id }] })).body
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_PROPOSALS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 7)`)
+    server.db.$client.exec(`${BEFORE_PROPOSALS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 8)`)
     server.db.$client.close()
     const updated = await startTestServer({ dataDir: folder })
     expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
@@ -381,7 +383,7 @@ describe('migration de claude.ai', () => {
     await server.importFile(id, file(...witnesses))
     const { token, links } = (await server.call('POST', '/claude', { name: 'Essai', trees: [{ treeId: id }] })).body
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_CLAUDE_AI} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 6)`)
+    server.db.$client.exec(`${BEFORE_CLAUDE_AI} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 7)`)
     server.db.$client.close()
     const updated = await startTestServer({ dataDir: folder })
     expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
@@ -400,7 +402,7 @@ describe('migration des téléchargements', () => {
     await server.importFile(id, file(...witnesses))
     inviteGuest(server.db, openTree(server.db, OWNER_ID, id)!, 'cousine@example.com', { role: 'editor', seesLiving: false, canDownload: false })
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_DOWNLOADS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 5)`)
+    server.db.$client.exec(`${BEFORE_DOWNLOADS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 6)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
@@ -423,7 +425,7 @@ describe('migration des proches qui contribuent', () => {
     const [first] = readProposals(server.db, scope).sessions[0]!.proposals
     acceptProposals(server.db, scope, [first!])
     const before = dumpTree(server.db, id)
-    server.db.$client.exec(`${BEFORE_CONTRIBUTORS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 4)`)
+    server.db.$client.exec(`${BEFORE_CONTRIBUTORS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 5)`)
     server.db.$client.close()
     const updated = openDatabase(folder)
     expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
@@ -439,7 +441,7 @@ describe('migration du journal de recherche', () => {
     const id = await server.createTree()
     await server.importFile(id, file(...family))
     const before = await server.compact(id)
-    server.db.$client.exec(`${BEFORE_JOURNAL} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 3)`)
+    server.db.$client.exec(`${BEFORE_JOURNAL} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 4)`)
     server.db.$client.close()
 
     const updated = await startTestServer({ dataDir: folder })
@@ -458,7 +460,7 @@ describe('migration des dossiers d’énigme', () => {
     await server.call('POST', `/trees/${id}/readings`, { ...blankReading('2026-12-01'), kinds: ['birth'], place: 'Testigny' })
     const read = async (one: typeof server) => [await one.compact(id), (await one.call('GET', `/trees/${id}/readings`)).body]
     const before = await read(server)
-    server.db.$client.exec(`${BEFORE_CASES} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 2)`)
+    server.db.$client.exec(`${BEFORE_CASES} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 3)`)
     server.db.$client.close()
 
     const updated = await startTestServer({ dataDir: folder })
@@ -475,13 +477,34 @@ describe('migration des contrôles de cohérence', () => {
     const id = await server.createTree()
     await server.importFile(id, file(...family))
     const before = await server.compact(id)
-    server.db.$client.exec(`${BEFORE_CHECKS} DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.exec(`${BEFORE_CHECKS} DELETE FROM __drizzle_migrations WHERE created_at IN (SELECT created_at FROM __drizzle_migrations ORDER BY created_at DESC LIMIT 2)`)
     server.db.$client.close()
 
     const updated = await startTestServer({ dataDir: folder })
     expect((await updated.call('GET', `/trees/${id}/checks`)).body).toEqual({ limits: DEFAULT_LIMITS, exceptions: [] })
     expect(await updated.compact(id)).toEqual(before)
     expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
+    updated.db.$client.close()
+  })
+})
+
+describe('migration des doublons', () => {
+  it('part sans paire écartée, après une copie, et garde l’historique annulable', async () => {
+    const server = await startTestServer({ dataDir: folder })
+    const id = await server.createTree()
+    await server.importFile(id, file(...family))
+    const jean = (await server.people(id, 'jean'))[0]!.id
+    const { body } = await server.relate(id, { kind: 'delete', personId: jean })
+    const before = [await server.compact(id), await server.history(id)]
+    server.db.$client.exec(`${BEFORE_DUPLICATES} DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)`)
+    server.db.$client.close()
+
+    const updated = await startTestServer({ dataDir: folder })
+    expect((await updated.call('GET', `/trees/${id}/duplicates`)).body).toEqual({ distinct: [] })
+    expect([await updated.compact(id), await updated.history(id)]).toEqual(before)
+    expect(backups()).toEqual([expect.stringMatching(/avant-migration\.sqlite$/)])
+    expect((await updated.undo(id, body.changeId)).status).toBe(200)
+    expect((await updated.people(id, 'jean'))[0]!.id).toBe(jean)
     updated.db.$client.close()
   })
 })

@@ -5,11 +5,13 @@ import { formatSosa } from '../../../core/ancestors.ts'
 import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
 import { lifePath } from '../../../core/map-events.ts'
+import { orderPair, pairOf } from '../../../core/duplicates.ts'
 import { displayName } from '../../../core/names.ts'
 import { canEdit, canModify, canPropose, isOwner } from '../../../core/sharing.ts'
 import DeletePerson from '../components/DeletePerson.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonDisc from '../components/PersonDisc.vue'
+import PersonPicker from '../components/PersonPicker.vue'
 import PersonSheet from '../components/PersonSheet.vue'
 import RootLink from '../components/RootLink.vue'
 import { UNCERTAIN_FILIATION, useAncestorFilter } from '../ancestor-filter.ts'
@@ -31,6 +33,12 @@ const sosa = computed(() => formatSosa(ancestors.value?.numbers.get(personId.val
 const { chooseRoot } = useRoot(treeId)
 const sheet = useTemplateRef('sheet')
 const isDeleting = ref(false)
+const isMerging = ref(false)
+function compare(other: { id: number }) {
+  isMerging.value = false
+  const [keptId, otherId] = orderPair(tree.value!, pairOf(personId.value, other.id), summary.value?.root?.id)
+  void router.push({ name: 'merge', params: { treeId, keptId, otherId } })
+}
 const mayModify = computed(() => summary.value && canModify(summary.value.access))
 const mayPropose = computed(() => summary.value && canPropose(summary.value.access))
 const hasPlaces = computed(() => tree.value && lifePath(tree.value, personId.value).length > 0)
@@ -46,6 +54,8 @@ const previous = computed(() => {
   if (name === 'people') return 'Retour à la liste'
   if (name === 'missing') return 'Retour aux informations manquantes'
   if (name === 'checks') return 'Retour aux incohérences'
+  if (name === 'duplicates') return 'Retour aux doublons'
+  if (name === 'merge') return 'Retour à la comparaison'
   if (name === 'statistics') return 'Retour aux statistiques'
   if (name === 'family') return 'Retour à la vue famille'
   if (name === 'ascent') return 'Retour à l’ascendance'
@@ -105,11 +115,15 @@ watchEffect(() => {
           <UButton v-if="isOwner(summary.access)" color="neutral" variant="subtle" icon="i-lucide-puzzle" :to="{ name: 'cases', params: { treeId }, query: { personne: personId } }">Énigme</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
+          <UButton v-if="mayModify && tree.people.length > 1 && !person.isHidden" color="neutral" variant="subtle" icon="i-lucide-merge" @click="isMerging = true">Fusionner avec…</UButton>
           <UButton v-if="mayModify" color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer la fiche</UButton>
         </div>
         <UAlert v-if="kept && !kept.has(personId)" class="mt-4" color="neutral" variant="subtle" icon="i-lucide-list-filter" description="Cette personne est hors du filtre « Ancêtres directs ». Sa fiche reste consultable." />
       </header>
       <PersonSheet ref="sheet" :tree="tree" :person-id="personId" />
+      <UModal v-if="mayModify" v-model:open="isMerging" title="Fusionner avec une autre fiche" description="Choisis la fiche qui parle de la même personne. Tu les compares avant de confirmer.">
+        <template #body><PersonPicker :tree-id="treeId" :except="personId" @choose="compare" /></template>
+      </UModal>
       <DeletePerson v-if="mayModify" v-model:open="isDeleting" :tree="tree" :person-id="personId" :is-root="isRoot" />
     </template>
     <div v-else-if="tree || !summary.import" class="py-8 text-center">

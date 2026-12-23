@@ -11,6 +11,7 @@ import CasePage from './pages/CasePage.vue'
 import CasesPage from './pages/CasesPage.vue'
 import ChecksPage from './pages/ChecksPage.vue'
 import DescentPage from './pages/DescentPage.vue'
+import DuplicatesPage from './pages/DuplicatesPage.vue'
 import EmergencyPage from './pages/EmergencyPage.vue'
 import ExportPage from './pages/ExportPage.vue'
 import FamilyPage from './pages/FamilyPage.vue'
@@ -20,6 +21,7 @@ import ImportPage from './pages/ImportPage.vue'
 import JournalPage from './pages/JournalPage.vue'
 import LinkPage from './pages/LinkPage.vue'
 import MissingActsPage from './pages/MissingActsPage.vue'
+import MergePage from './pages/MergePage.vue'
 import MissingPage from './pages/MissingPage.vue'
 import PeoplePage from './pages/PeoplePage.vue'
 import PersonPage from './pages/PersonPage.vue'
@@ -46,6 +48,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/historique', name: 'history', component: HistoryPage },
     { path: '/arbres/:treeId(\\d+)/propositions', name: 'proposals', component: ProposalsPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/incoherences', name: 'checks', component: ChecksPage, meta: { isCanvas: true } },
+    { path: '/arbres/:treeId(\\d+)/doublons', name: 'duplicates', component: DuplicatesPage, meta: { isCanvas: true } },
+    { path: '/arbres/:treeId(\\d+)/fusion/:keptId(\\d+)/:otherId(\\d+)', name: 'merge', component: MergePage, meta: { isCanvas: true } },
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.
     { path: '/arbres/:treeId(\\d+)/famille/:personId(\\d+)?', name: 'family', component: FamilyPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/ascendance', name: 'ascent', component: AscentPage, meta: { isCanvas: true } },

@@ -3,6 +3,7 @@ import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact 
 import { peopleOfCase, type Case } from '../../core/cases.ts'
 import { DEFAULT_LIMITS, type Checks } from '../../core/checks.ts'
 import type { ClaudeLink, ClaudeTreeAccess } from '../../core/claude-link.ts'
+import type { Pair } from '../../core/duplicates.ts'
 import type { Journal } from '../../core/journal.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
@@ -10,7 +11,7 @@ import { citationsIn, type CitedPerson } from '../../core/recurring.ts'
 import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, cases, checkExceptions, checkLimits, changes, claudeTokens, claudeTokenTrees, downloads, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
+import { accounts, cases, checkExceptions, checkLimits, changes, claudeTokens, claudeTokenTrees, downloads, duplicateExceptions, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
 
@@ -117,7 +118,7 @@ export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): O
   }
 }
 
-export const readRootId = (db: AppDatabase, { treeId }: TreeScope): number | null =>
+export const readRootId = (db: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): number | null =>
   db.select({ rootId: trees.rootId }).from(trees).where(eq(trees.id, treeId)).get()?.rootId ?? null
 
 /** Journal de recherche. Il est privé : seule la route du propriétaire le donne. */
@@ -148,11 +149,17 @@ export function readChecks(db: Pick<AppDatabase, 'select'>, { treeId }: TreeScop
   return { limits: { ...DEFAULT_LIMITS, ...own?.limits }, exceptions }
 }
 
-/** Personnes citées par le journal de recherche, par un dossier d'énigme ou par une incohérence jugée normale. */
+/** Paires que l'utilisateur a jugées différentes. */
+export const readDistinct = (db: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): Pair[] =>
+  db.select({ firstId: duplicateExceptions.firstId, secondId: duplicateExceptions.secondId }).from(duplicateExceptions)
+    .where(eq(duplicateExceptions.treeId, treeId)).orderBy(asc(duplicateExceptions.firstId), asc(duplicateExceptions.secondId)).all().map(({ firstId, secondId }) => [firstId, secondId])
+
+/** Personnes citées par le journal de recherche, un dossier d'énigme, une incohérence jugée normale ou une paire jugée différente. */
 export const readSoughtIds = (db: AppDatabase, scope: TreeScope): number[] => [
   ...db.select({ ids: readings.personIds }).from(readings).where(eq(readings.treeId, scope.treeId)).all().flatMap(({ ids }) => ids),
   ...readCases(db, scope).flatMap(peopleOfCase),
   ...readChecks(db, scope).exceptions.flatMap(({ personIds }) => personIds),
+  ...readDistinct(db, scope).flat(),
 ]
 
 /** Témoins, parrains et voisins de tous les actes d'un arbre. Rien n'y est masqué : réservé au propriétaire. */

@@ -493,6 +493,30 @@ export const checkExceptions = sqliteTable(
   ],
 )
 
+/**
+ * Deux fiches que l'utilisateur sait être deux personnes : elles ne sont plus proposées comme doublon. `individuals` n'est pas
+ * visé : elles survivent ainsi à un réimport.
+ */
+export const duplicateExceptions = sqliteTable(
+  'duplicate_exceptions',
+  {
+    treeId: treeId(),
+    /** Le plus petit des deux numéros. */
+    firstId: integer('first_id').notNull(),
+    secondId: integer('second_id').notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.treeId, table.firstId, table.secondId] }),
+    check('duplicate_exceptions_order', sql`${table.firstId} < ${table.secondId}`),
+    check('duplicate_exceptions_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('duplicate_exceptions_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
 /** Seuils de ces contrôles, pour un arbre où ils ont été changés. */
 export const checkLimits = sqliteTable(
   'check_limits',
@@ -510,6 +534,26 @@ export const checkLimits = sqliteTable(
   ],
 )
 
+/** Rangs qu'un changement a retirés et ajoutés, dans une table où une personne fait partie de la clé. */
+export interface RowSwap<Row> { removed: Row[]; added: Row[] }
+/**
+ * Ce que la fusion de deux fiches a changé hors des fiches : tout ce qui citait `from` cite `to`. Une annulation remet chaque
+ * valeur, sauf si l'utilisateur l'a changée depuis. Privé : le journal et les énigmes n'en sortent pas avec l'historique.
+ */
+export interface MergedRefs {
+  from: number
+  to: number
+  readings: { id: number; before: number[]; after: number[] }[]
+  cases: { id: number; people: { before: number[]; after: number[] } | null; hypotheses: { id: number; before: number; after: number }[] }[]
+  proposals: { id: number; before: Proposal; after: Proposal }[]
+  /** Propositions qui avaient ajouté cette personne. */
+  made: { id: number; before: number; after: number }[]
+  checks: RowSwap<typeof checkExceptions.$inferSelect>
+  distinct: RowSwap<typeof duplicateExceptions.$inferSelect>
+  /** Informations ignorées de la fiche qui disparaît, passées à celle qui reste. */
+  marks: RowSwap<typeof exemptions.$inferSelect>
+}
+
 /** Historique : un changement fait dans l'application. L'import n'en est pas un, il est dans `imports`. */
 export const changes = sqliteTable(
   'changes',
@@ -522,6 +566,8 @@ export const changes = sqliteTable(
     importId: integer('import_id').notNull(),
     /** Changement que celui-ci annule. */
     undoes: integer(),
+    /** Pour une fusion, ou son annulation. */
+    merged: text({ mode: 'json' }).$type<MergedRefs>(),
     authorId: text('author_id').notNull().references(() => users.id),
     origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
     status: text({ enum: ['official', 'draft'] }).notNull(),

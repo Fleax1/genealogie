@@ -4,17 +4,10 @@ import { concerns, sortIssues, splitIssues, stepIssues, type CheckException, typ
 import { canModify } from '../../core/sharing.ts'
 import { useAncestorFilter } from './ancestor-filter.ts'
 import { api } from './api.ts'
+import { runInSlices } from './idle.ts'
 import { today } from './missing.ts'
 import { useTreeData, type LoadedTree } from './tree-data.ts'
 import { messageOf, useTrees } from './trees.ts'
-
-/** Temps de calcul avant de rendre la main à l'écran, en millisecondes. Un arbre ordinaire tient dans le premier. */
-const SLICE = 12
-/** La suite attend que l'écran n'ait rien à faire, sinon ouvrir une fiche d'un grand arbre ralentit. Safari n'a pas toujours cette fonction. */
-const whenIdle = (run: (end: number) => void) => {
-  if (typeof requestIdleCallback === 'function') requestIdleCallback((idle) => run(performance.now() + (idle.didTimeout ? SLICE : Math.min(SLICE, idle.timeRemaining()))), { timeout: 500 })
-  else setTimeout(() => run(performance.now() + SLICE))
-}
 
 interface Found { personOf: LoadedTree['personOf']; limits: string; issues: readonly Issue[] }
 const saved = shallowReactive(new Map<number, { version: string; checks: Checks }>())
@@ -30,19 +23,10 @@ function search(tree: LoadedTree, limits: Limits) {
   const job = { personOf, limits: JSON.stringify(limits) }
   if (same(found.get(treeId), job) || same(running.get(treeId), job)) return
   running.set(treeId, job)
-  const steps = stepIssues(tree, today(), limits)
-  const run = (end: number) => {
-    if (running.get(treeId) !== job) return
-    while (performance.now() < end) {
-      const { done, value } = steps.next()
-      if (!done) continue
-      found.set(treeId, { ...job, issues: value })
-      running.delete(treeId)
-      return
-    }
-    whenIdle(run)
-  }
-  run(performance.now() + SLICE)
+  runInSlices(stepIssues(tree, today(), limits), () => running.get(treeId) === job, (issues) => {
+    found.set(treeId, { ...job, issues })
+    running.delete(treeId)
+  })
 }
 
 async function read(treeId: number, version: string): Promise<void> {

@@ -26,8 +26,10 @@ export interface ChangedRecord {
   lines: ChangeLine[]
   /** Titre de l'acte, quand la fiche touchée est un acte et non une personne. */
   act?: string
-  /** Fiche d'une personne ou d'un acte ajoutée ou supprimée par ce changement. */
-  fate?: 'added' | 'removed'
+  /** Fiche d'une personne ou d'un acte ajoutée ou supprimée par ce changement, ou réunie avec une autre. */
+  fate?: 'added' | 'removed' | 'merged'
+  /** Fiche qui l'a remplacée, quand elles ont été réunies. */
+  into?: number
   /** Noms de ces personnes au moment du changement, pour celles qui ne sont plus dans l'arbre. */
   names: Record<number, string>
 }
@@ -68,7 +70,8 @@ function dateText(structure: GedcomStructure): string {
   return date?.payload ? formatDate(date.payload) : date ? textOf(date, 'PHRASE') : ''
 }
 
-function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
+/** Une ligne d'une fiche, en français. */
+export function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
   const { tag, payload = '', pointer } = structure
   if (tag in MEMBERS) return (pointer && nameFor(pointer)) ?? 'personne absente de l’arbre'
   if (tag === 'FAMC') return pedigreeLabel(pedigreeOf(structure)) ?? 'de naissance'
@@ -90,7 +93,8 @@ function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
   return parts.filter(Boolean).join(', ') || 'sans date ni lieu'
 }
 
-function nameOf(structure: GedcomStructure): string {
+/** « Naissance », « Nom », « Source »… */
+export function nameOf(structure: GedcomStructure): string {
   if (structure.tag === 'NAME') return 'Nom'
   if (structure.tag === 'SEX') return 'Sexe'
   if (structure.tag === 'NOTE') return 'Note'

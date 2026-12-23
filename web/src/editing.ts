@@ -1,6 +1,7 @@
 import { useToast } from '@nuxt/ui/composables'
 import type { ActEdit } from '../../core/act-entry.ts'
 import type { EditableRecord, EventInput, RecordEdit } from '../../core/edit.ts'
+import type { MergeEdit } from '../../core/merge-people.ts'
 import type { Media } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import { isLead, type Decided, type Proposal, type ProposalContent, type ProposalView } from '../../core/proposals.ts'
@@ -76,6 +77,8 @@ export function useEditing(treeId: () => number) {
     send(() => api.editRecord(treeId(), recordId, revision, edit), edit.kind === 'delete-event' ? 'Événement supprimé' : edit.kind === 'prefer-event' ? 'Version préférée changée' : 'Modification enregistrée')
   /** Ajoute, relie, détache ou supprime, à partir de l'arbre affiché. */
   const relate = ({ version }: LoadedTree, edit: RelativeEdit, title: string) => send(() => api.editRelatives(treeId(), version, edit), title)
+  /** `version` : l'arbre dont viennent les deux fiches comparées. */
+  const merge = (version: string, edit: MergeEdit, title: string) => send(() => api.mergePeople(treeId(), version, edit), title)
   const saveAct = ({ version }: LoadedTree, edit: ActEdit, images: readonly Blob[], title: string) => send(() => api.saveAct(treeId(), version, edit, images), title)
   const start = (person: NewPerson) => send(() => api.startTree(treeId(), person), 'Arbre commencé')
   const addPhoto = (personId: number, photo: Blob, caption: string) => send(() => api.addPhoto(treeId(), personId, photo, caption), 'Photo ajoutée')
@@ -117,5 +120,5 @@ export function useEditing(treeId: () => number) {
       ...(replaces === undefined && { actions: [{ label: 'Retirer', color: 'neutral' as const, variant: 'outline' as const, onClick: () => void withdraw([id]) }] }),
     }).id
   }
-  return { accept, propose, withdraw, save, relate, saveAct, start, undo, addPhoto, choosePortrait, editPhotos }
+  return { accept, propose, withdraw, save, relate, merge, saveAct, start, undo, addPhoto, choosePortrait, editPhotos }
 }

@@ -8,6 +8,8 @@ import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import type { Position } from '../../core/gazetteer.ts'
 import type { ClaudeLink, ClaudeLinkInput, ClaudeTreeAccess, NewClaudeLink } from '../../core/claude-link.ts'
+import type { Pair } from '../../core/duplicates.ts'
+import type { MergeEdit, MergePreview } from '../../core/merge-people.ts'
 import type { CheckException, Checks, Limits } from '../../core/checks.ts'
 import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { Journal, ReadingInput } from '../../core/journal.ts'
@@ -111,6 +113,10 @@ export const api = {
   markField: (treeId: number, personIds: readonly number[], field: MissingField, isMarked: boolean) =>
     call<void>('POST', `/trees/${treeId}/exemptions`, { personIds, field, isMarked }),
   /** Seuils et exceptions des contrôles de cohérence. Chaque écriture les rend tous. */
+  readDuplicates: (treeId: number) => call<{ distinct: Pair[] }>('GET', `/trees/${treeId}/duplicates`),
+  markDistinct: (treeId: number, personIds: Pair, isDistinct: boolean) => call<{ distinct: Pair[] }>('POST', `/trees/${treeId}/duplicates`, { personIds, isDistinct }),
+  readMerge: (treeId: number, keptId: number, otherId: number) => call<MergePreview>('GET', `/trees/${treeId}/merges/${keptId}/${otherId}`),
+  mergePeople: (treeId: number, version: string, edit: MergeEdit) => call<EditAnswer>('POST', `/trees/${treeId}/merges`, { version, ...edit }),
   readChecks: (treeId: number) => call<Checks>('GET', `/trees/${treeId}/checks`),
   markCheck: (treeId: number, { rule, personIds, print }: CheckException, isNormal: boolean) => call<Checks>('POST', `/trees/${treeId}/checks`, { rule, personIds, print, isNormal }),
   saveCheckLimits: (treeId: number, limits: Limits) => call<Checks>('PUT', `/trees/${treeId}/checks/limits`, limits),

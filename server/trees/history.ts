@@ -89,7 +89,7 @@ function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly Pick<
 }
 
 /** Une fiche touchée, en français. Rien si seul le lien vers une famille y a changé : la famille le dit déjà. */
-function describeRecord({ changeId, recordId, before, after }: StoredChange['records'][number], people: ReadonlyMap<number, ReadonlyMap<string, Cited>>): ChangedRecord[] {
+function describeRecord({ changeId, recordId, before, after }: StoredChange['records'][number], people: ReadonlyMap<number, ReadonlyMap<string, Cited>>, merged: StoredChange['merged'] = null): ChangedRecord[] {
   const record = (after ?? before)!
   // La fiche qui les cite dit déjà quelle photo ou quel dépôt est ajouté ou retiré.
   if (record.tag === 'OBJE' || record.tag === 'REPO') return []
@@ -100,6 +100,10 @@ function describeRecord({ changeId, recordId, before, after }: StoredChange['rec
     return [{ ...act, lines: describeActChange(before, after, (pointer) => known.get(pointer)?.name), ...(!before && { fate: 'added' as const }) }]
   }
   const isPerson = record.tag === 'INDI'
+  if (!after && merged?.from === recordId) {
+    const into = [...known.values()].find(({ id }) => id === merged.to)
+    return [{ recordId, lines: [], personIds: [recordId], fate: 'merged', into: merged.to, names: { [recordId]: nameOf(record), ...(into && { [into.id]: into.name }) } }]
+  }
   const fate = isPerson && !before ? 'added' : isPerson && !after ? 'removed' : undefined
   const lines = fate === 'removed' ? [] : describeChange(before, after, (pointer) => known.get(pointer)?.name)
   if (!fate && lines.length === 0) return []
@@ -162,7 +166,7 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
           author,
           // Un invité n'a pas à connaître l'adresse des autres.
           ...(author === 'guest' && email && isOwner(scope) && { email }),
-          records: change.records.flatMap((record) => describeRecord(record, people)),
+          records: change.records.flatMap((record) => describeRecord(record, people, change.merged)),
           isUndo: change.undoes !== null,
           ...(change.origin === 'claude' && { isFromClaude: true as const }),
           ...(change.proposedBy !== null && { proposedBy: { ...(change.proposedBy === scope.userId && { isMine: true as const }), ...(guest && { email: guest }) } }),
