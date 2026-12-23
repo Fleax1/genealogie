@@ -23,6 +23,13 @@
   --ui-warning: var(--ui-color-warning-400);
 }
 
+/* Un champ qui prend le clavier ne reste pas caché sous le menu du téléphone. */
+@media (width < 48rem) {
+  html {
+    scroll-padding-bottom: 4.5rem;
+  }
+}
+
 /* Un chargement bref ne fait pas clignoter l'écran. */
 .appear-late {
   animation: appear 200ms 250ms both;

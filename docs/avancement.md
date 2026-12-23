@@ -1322,7 +1322,7 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchaient sur téléphone, sous deux rangées d'en-tête.
 
 - Téléphone (moins de 768 px) : une seule rangée en haut, et une barre en bas avec Accueil, Famille, Ascendance, Personnes et Menu. « Menu » ouvre les autres écrans, rangés en trois groupes : Explorer, À compléter, Chercher.
-- Propositions et Incohérences n'ont pas la barre : leurs boutons de décision prennent sa place, et la flèche ramène à l'arbre. Une page de ce genre se déclare avec `isTask` dans `web/src/router.ts`.
+- Propositions et Incohérences n'ont pas la barre : leurs boutons de décision prennent sa place, et la flèche ramène à l'arbre. La saisie d'un acte non plus, car l'image de l'acte occupe déjà la moitié de l'écran. Une page de ce genre se déclare avec `isTask` dans `web/src/router.ts`.
 - Ordinateur et tablette : sept onglets, puis « Enquêter », qui réunit les écrans de recherche. Lacunes y est rangé.
 - Le nombre de propositions à valider se voit dans le menu.
 - Le bouton « Ancêtres directs » est dans la rangée du haut, à la même place partout.

@@ -67,7 +67,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/enigmes', name: 'cases', component: CasesPage },
     { path: '/arbres/:treeId(\\d+)/enigmes/:caseId(\\d+)', name: 'case', component: CasePage },
     { path: '/arbres/:treeId(\\d+)/actes', name: 'acts', component: ActsPage },
-    { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage },
+    // La saisie partage déjà l'écran du téléphone avec l'image de l'acte : pas de menu en bas non plus.
+    { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage, meta: { isTask: true } },
     { path: '/arbres/:treeId(\\d+)/actes/:actId(\\d+)', name: 'act', component: ActPage },
     // Tous les arbres à la fois : elle n'est sous aucun d'eux.
     { path: '/archives-en-ligne', name: 'roadmap', component: RoadmapPage },

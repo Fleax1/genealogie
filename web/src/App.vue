@@ -52,7 +52,7 @@ const menuTreeId = computed(() => {
   const id = routeTreeId.value || (route.name === 'roadmap' ? Number(route.query.depuis) || 0 : 0)
   return trees.value.some((tree) => tree.id === id && tree.import) ? id : 0
 })
-// Un écran où l'on tranche point par point a ses boutons en bas : ils prennent la place du menu.
+// Un écran fait pour une seule tâche, trancher ou saisir, garde le bas du téléphone pour elle.
 const hasBar = computed(() => menuTreeId.value > 0 && !route.meta.isTask)
 // Un message ne doit couvrir ni ces boutons, ni le menu du téléphone.
 const toaster = computed(() => ({ position: 'bottom-center' as const, ...(route.meta.isTask ? { ui: { viewport: 'bottom-32 sm:bottom-20' } } : hasBar.value && { ui: { viewport: 'max-md:bottom-18' } }) }))
