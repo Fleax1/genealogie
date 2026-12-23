@@ -6,11 +6,14 @@ import { hasChildren } from '../../../core/compact.ts'
 import { descendantsOf, firstForebear } from '../../../core/descendants.ts'
 import { layoutDescent, MAX_DESCENT } from '../../../core/descent-view.ts'
 import { FAMILY_CARD, type FamilyNode } from '../../../core/family-block.ts'
+import { isDraftId } from '../../../core/drafts.ts'
 import { displayName } from '../../../core/names.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
 import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
 import { useBranchColors } from '../branch-colors.ts'
 import BranchLegend from '../components/BranchLegend.vue'
+import DraftDialog from '../components/DraftDialog.vue'
+import DraftToggle from '../components/DraftToggle.vue'
 import FamilyCard from '../components/FamilyCard.vue'
 import GapToggle from '../components/GapToggle.vue'
 import LinkPrompt from '../components/LinkPrompt.vue'
@@ -19,10 +22,10 @@ import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import RootButton from '../components/RootButton.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
+import { useDrawnTree } from '../drafts.ts'
 import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
 import { stored } from '../stored.ts'
-import { useTreeData } from '../tree-data.ts'
 import { plural, useTrees } from '../trees.ts'
 
 const LOWEST = 2
@@ -34,8 +37,8 @@ const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
-const { tree, error, reload } = useTreeData(() => treeId)
-const { ancestors, kept } = useAncestorFilter(() => treeId)
+const { tree, official, error, reload, count, draft, waiting } = useDrawnTree(() => treeId)
+const { ancestors, kept } = useAncestorFilter(() => treeId, tree)
 const { colorOf } = useBranchColors()
 const { gapLabels, isSpotlit } = useMissing(() => treeId)
 
@@ -44,7 +47,7 @@ const centerId = computed<number | undefined>((previous) => {
   if (route.name !== 'descent') return previous
   if (route.params.personId) return Number(route.params.personId)
   const rootId = summary.value?.root?.id
-  return rootId !== undefined && tree.value ? firstForebear(tree.value, rootId) : undefined
+  return rootId !== undefined && official.value ? firstForebear(official.value, rootId) : undefined
 })
 const center = computed(() => tree.value?.personOf.get(centerId.value ?? 0))
 const descent = computed(() => (tree.value && centerId.value !== undefined ? descendantsOf(tree.value, centerId.value) : undefined))
@@ -61,6 +64,8 @@ const focus = computed(() => boxOf(layout.value!.nodes.find(({ isCenter }) => is
 const name = computed(() =>
   ['descendance', treeId, tree.value?.importedAt, centerId.value, shown.value, kept.value ? layout.value?.nodes.map(({ key }) => key).join() : ''].join('.'))
 
+/** Personne dont on lit les propositions. */
+const reviewing = ref<number>()
 const chosen = ref<string>()
 const chosenNode = computed(() => layout.value?.nodes.find(({ key }) => key === chosen.value))
 const chosenPerson = computed(() => tree.value?.personOf.get(chosenNode.value?.id ?? 0))
@@ -102,8 +107,8 @@ function open(id: number) {
 }
 /** Depuis une personne sans enfant, l'ancêtre dont elle descend. */
 const forebearId = computed(() => {
-  if (!tree.value || centerId.value === undefined || descent.value?.people.size) return undefined
-  const id = firstForebear(tree.value, centerId.value)
+  if (!official.value || centerId.value === undefined || descent.value?.people.size) return undefined
+  const id = firstForebear(official.value, centerId.value)
   return id === centerId.value ? undefined : id
 })
 
@@ -131,7 +136,7 @@ watchEffect(() => {
               <rect v-if="scale < 0.14" :width="FAMILY_CARD.width" :height="FAMILY_CARD.height" rx="16" :style="{ fill: node.isCenter ? 'var(--ui-primary)' : (colorOf(node.branch) ?? 'var(--tree-line)') }" />
               <FamilyCard
                 v-else :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)"
-                :is-spotlit="isSpotlit" :is-selected="node.id !== undefined && node.id === chosenNode?.id" @choose="take(node.id) || (chosen = node.key)" @more="wanted = shown + 1"
+                :is-spotlit="isSpotlit" :waiting="waiting(node.id)" :is-selected="node.id !== undefined && node.id === chosenNode?.id" @choose="take(node.id) || (chosen = node.key)" @more="wanted = shown + 1"
               />
             </g>
           </template>
@@ -147,6 +152,7 @@ watchEffect(() => {
         </div>
         <BranchLegend v-if="ancestors" />
         <GapToggle />
+        <DraftToggle :count="count" />
         <RootButton v-if="summary.root && rootPlace" :name="summary.root.name" @show="showRoot" />
       </div>
       <p v-if="descent.people.size === 0" class="tree-float absolute inset-x-3 bottom-20 mx-auto flex w-fit flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2 text-sm text-default" role="status">
@@ -157,7 +163,7 @@ watchEffect(() => {
       <PersonPanel
         v-else-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation" :color="colorOf(chosenNode.branch)"
         :number="formatNumbers(descent.numbers.get(chosenPerson.id))" :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)"
-        can-link :has-descent="!chosenNode.isCenter && hasChildren(tree, chosenPerson.id)" @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
+        can-link :has-descent="!chosenNode.isCenter && hasChildren(tree, chosenPerson.id)" :waiting="waiting(chosenPerson.id)" @proposals="reviewing = chosenPerson.id" @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
       >
         <template v-if="chosenNode.firstNumber" #note>
           <p class="mt-3 text-sm text-muted">
@@ -165,10 +171,11 @@ watchEffect(() => {
             <button type="button" class="cursor-pointer font-medium text-primary underline underline-offset-4" @click="show(layout.nodes.find(({ number }) => number === chosenNode!.firstNumber))">aller au n° {{ chosenNode.firstNumber }}</button>.
           </p>
         </template>
-        <template #action>
+        <template v-if="!isDraftId(chosenPerson.id)" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-network" :to="{ name: 'family', params: { treeId, personId: chosenPerson.id } }">Sa famille</UButton>
         </template>
       </PersonPanel>
+      <DraftDialog v-if="official && count > 0" v-model:person-id="reviewing" :tree="official" :drawn="tree" :draft="draft" />
     </template>
     <UContainer v-else-if="tree && centerId !== undefined" class="py-12 text-center">
       <h2 class="text-2xl font-semibold text-highlighted">Cette personne n’est pas dans l’arbre</h2>

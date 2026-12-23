@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm'
 import { EditError } from '../../core/edit.ts'
+import { draftFamily, draftPerson, type DraftProposal, type DraftTree } from '../../core/drafts.ts'
+import { pedigreeOf } from '../../core/gedcom/family-links.ts'
 import { childOf } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
 import { displayName } from '../../core/names.ts'
@@ -15,6 +17,7 @@ import type { AppDatabase } from '../db/database.ts'
 import { proposals, proposalSessions } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { describeDrafts } from './history.ts'
+import { readVersion } from './queries.ts'
 import { openRecordReader } from './record-reader.ts'
 import { findRecord, openRecordStore, type Reader } from './record-store.ts'
 
@@ -75,15 +78,18 @@ export function openProposals(tx: Reader, scope: TreeScope) {
   }
   const titleOf = (content: ProposalContent) => proposalTitle(content, personOf)
 
+  /** Fiche citée, dans l'arbre ou parmi celles que d'autres propositions viennent de préparer. */
+  const resolver = (made: ReadonlyMap<number, number | null>) => (ref: Ref): number | undefined => {
+    if ('id' in ref) return ref.id
+    const one = find(ref.proposal)
+    return (one?.state === 'accepted' ? one.madeId : made.get(ref.proposal)) ?? undefined
+  }
+
   const evaluate = (proposal: Proposal): Evaluation => {
     const order = inOrder(needsOf(proposal), (id) => (isPending(id) ? needsOf(find(id)!.content) : []))
     const needs = order.filter(isPending)
     const [layer, made] = [layerOver(base), new Map<number, number | null>()]
-    const resolve = (ref: Ref) => {
-      if ('id' in ref) return ref.id
-      const one = find(ref.proposal)
-      return (one?.state === 'accepted' ? one.madeId : made.get(ref.proposal)) ?? undefined
-    }
+    const resolve = resolver(made)
     const around = () => [...layer.drafts].map(([recordId, after]) => ({ recordId, before: null, after }))
     try {
       for (const id of order) {
@@ -113,7 +119,7 @@ export function openProposals(tx: Reader, scope: TreeScope) {
   const isStale = ({ print }: Pick<StoredProposal, 'print'>, found: Evaluation) => found.error instanceof StaleError || (found.print !== undefined && found.print !== print)
   /** Contenu montré et état de l'arbre. Une validation la redonne : elle porte ainsi sur ce que l'utilisateur a lu. */
   const revisionOf = ({ content }: Pick<StoredProposal, 'content'>, { print, error }: Evaluation) => hash(JSON.stringify([content, print ?? error?.message]))
-  return { find, isPending, titleOf, evaluate, isStale, revisionOf }
+  return { find, isPending, titleOf, resolver, evaluate, isStale, revisionOf }
 }
 
 function sourceOf(tx: Reader, scope: TreeScope, book: ReturnType<typeof openProposals>, { source, content }: Proposal): ProposalSource | null {
@@ -170,6 +176,56 @@ export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending'
     return {
       sessions: sessions.map(({ id, title, summary, linkName, createdAt }) => ({ id, title, summary, linkName, createdAt, proposals: bySession.get(id)!.map(viewOf) })),
       hasMore: found.length > page.length,
+    }
+  })
+}
+
+/** Numéros gardés pour les fiches d'une même proposition. */
+const DRAFT_IDS = 1000
+
+/**
+ * Ce que les propositions en attente ajouteraient au dessin, toutes ensemble. Une proposition périmée, bloquée, ou qui en
+ * contredit une plus ancienne n'y est pas posée : elle reste dans la file. Rien n'est écrit. Mêmes droits que `readProposals`.
+ */
+export function readDrafts(db: AppDatabase, scope: TreeScope): DraftTree {
+  return db.transaction((tx) => {
+    const book = openProposals(tx, scope)
+    const pending = tx.select({ id: proposals.id }).from(proposals).where(and(eq(proposals.treeId, scope.treeId), eq(proposals.state, 'pending'))).orderBy(asc(proposals.id)).all().map(({ id }) => id)
+    const base = openRecordStore(tx, scope)
+    let [current, reserved] = [0, 0]
+    // Un numéro négatif ne rencontre jamais une vraie fiche, et ne change pas quand d'autres propositions sont tranchées.
+    const layer = layerOver({ ...base, reserve(kind) {
+      const id = -(current * DRAFT_IDS + reserved++)
+      return { id, xref: base.freeXref(kind, id) }
+    } })
+    const made = new Map<number, number | null>()
+    const resolve = book.resolver(made)
+    for (const id of inOrder(pending, (one) => needsOf(book.find(one)!.content).filter(book.isPending))) {
+      const one = book.find(id)!
+      ;[current, reserved] = [id, 0]
+      try {
+        const prepared = prepareProposal(layer.store, one.content, resolve)
+        if (hash(prepared.print) !== one.print) continue
+        layer.add(prepared.records)
+        made.set(id, prepared.madeId)
+      } catch (error) {
+        if (!(error instanceof EditError)) throw error
+      }
+    }
+    const pedigreeIn = (childId: number, xref: string | undefined) => {
+      const link = layer.store.read(childId)?.children.find(({ tag, pointer }) => tag === 'FAMC' && pointer !== undefined && pointer === xref)
+      return link && pedigreeOf(link)
+    }
+    const drafts = [...layer.drafts].flatMap(([id, structure]) => (structure ? [{ id, structure }] : []))
+    return {
+      version: readVersion(tx, scope) ?? '',
+      people: drafts.flatMap(({ id, structure }) => (id < 0 && structure.tag === 'INDI' ? [draftPerson(id, structure)] : [])),
+      families: drafts.flatMap(({ id, structure }) => (structure.tag === 'FAM' ? [draftFamily(id, structure, layer.store.members(id), (child) => pedigreeIn(child, structure.xref))] : [])),
+      proposals: pending.map((id): DraftProposal => {
+        const { title, content: { content } } = book.find(id)!
+        const adds = content.kind === 'person' ? (made.get(id) ?? undefined) : undefined
+        return { id, title, personIds: [...new Set([...(adds === undefined ? [] : [adds]), ...peopleOf(content).flatMap((ref) => resolve(ref) ?? [])])], ...(adds !== undefined && { adds }) }
+      }),
     }
   })
 }

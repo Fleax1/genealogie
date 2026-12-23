@@ -1,5 +1,6 @@
 import { branchOf, generationOf, parentageOf, type Ancestors, type Branch } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
+import { isDraftId, isDraftLink } from './drafts.ts'
 import { boundsOf, type Box, type TreeLine } from './tree-drawing.ts'
 
 export const ASCENT_CARD = { width: 216, height: 60 }
@@ -22,6 +23,8 @@ export interface AscentNode {
   hasMore?: boolean
   /** Hors du filtre, gardé seulement pour relier ceux qui y sont. */
   isOutside?: boolean
+  /** Personne que Claude propose. */
+  isDraft?: boolean
 }
 
 export interface AscentLayout {
@@ -45,16 +48,20 @@ export function layoutAscent(tree: TreeIndex, { rootId, numbers }: Ancestors, { 
     child: Place | undefined
     parents: Place[]
     isShown: boolean
+    /** Le lien avec son enfant n'est que proposé. */
+    isDraftLink: boolean
   }
   const first = new Map<number, bigint>()
-  const place = (id: number, sosa: bigint, child?: Place): Place => ({
+  const place = (id: number, sosa: bigint, child?: Place, isDraft = false): Place => ({
     node: {
       id, sosa, generation: generationOf(sosa), x: 0, y: 0, sex: tree.personOf.get(id)?.sex, branch: branchOf(sosa),
       ...(kept && !kept.has(id) && { isOutside: true }),
+      ...(isDraftId(id) && { isDraft: true }),
     },
     child,
     parents: [],
     isShown: !kept || kept.has(id),
+    isDraftLink: isDraft,
   })
   const isLoop = (id: number, from: Place) => {
     for (let one: Place | undefined = from; one; one = one.child) if (one.node.id === id) return true
@@ -74,7 +81,7 @@ export function layoutAscent(tree: TreeIndex, { rootId, numbers }: Ancestors, { 
     const parentage = parentageOf(tree, node.id)
     if (!parentage || parentage.isAdoptive) continue
     const known = [[parentage.father, node.sosa * 2n], [parentage.mother, node.sosa * 2n + 1n]] as const
-    const parents = known.flatMap(([id, sosa]) => (id === undefined || isLoop(id, one) ? [] : [place(id, sosa, one)]))
+    const parents = known.flatMap(([id, sosa]) => (id === undefined || isLoop(id, one) ? [] : [place(id, sosa, one, [id, node.id].some((member) => isDraftLink(tree, parentage.family.id, member)))]))
     if (node.generation >= generations) {
       if (parents.length > 0) node.hasMore = true
       continue
@@ -103,9 +110,9 @@ export function layoutAscent(tree: TreeIndex, { rootId, numbers }: Ancestors, { 
     node.y = (parents[0]!.node.y + parents.at(-1)!.node.y) / 2
     const [right, from] = [node.x + ASCENT_CARD.width, node.y + MIDDLE]
     const bend = (right + node.x + COLUMN) / 2
-    for (const { node: parent } of parents) {
+    for (const { node: parent, isDraftLink: isDraft } of parents) {
       const to = parent.y + MIDDLE
-      lines.push({ points: from === to ? [[right, from], [parent.x, to]] : [[right, from], [bend, from], [bend, to], [parent.x, to]], branch: parent.branch })
+      lines.push({ points: from === to ? [[right, from], [parent.x, to]] : [[right, from], [bend, from], [bend, to], [parent.x, to]], branch: parent.branch, isDraft })
     }
   }
   const nodes = shown.map(({ node }) => node)

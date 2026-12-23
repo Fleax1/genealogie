@@ -6,10 +6,11 @@ import { shortLife } from '../../../core/lifespan.ts'
 import { displayName, shortGiven } from '../../../core/names.ts'
 import { fitText } from '../fit-text.ts'
 import { gapText } from '../missing.ts'
+import DraftBadge from './DraftBadge.vue'
 import GapBadge from './GapBadge.vue'
 import PersonDisc from './PersonDisc.vue'
 
-const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean; /** Ce que ferait une carte inconnue si on la touchait. Absent : elle ne se touche pas. */ addLabel?: string | undefined }>()
+const props = defineProps<{ node: FamilyNode; person: CompactPerson | undefined; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean; /** Ce que ferait une carte inconnue si on la touchait. Absent : elle ne se touche pas. */ addLabel?: string | undefined; /** Propositions de Claude en attente sur cette personne. */ waiting?: number }>()
 defineEmits<{ choose: []; more: []; add: [] }>()
 
 const { width, height } = FAMILY_CARD
@@ -34,14 +35,14 @@ const tag = computed(() => {
   return { text, width: Math.max(26, text.length * 6.4 + 14) }
 })
 const unknown = computed(() => props.node.relation.split(' '))
-const label = computed(() => (props.person ? [displayName(props.person), props.person.life, props.node.relation, props.node.number && `n° ${props.node.number}`].filter(Boolean).join(', ') : ''))
+const label = computed(() => (props.person ? [displayName(props.person), props.person.life, props.node.relation, props.node.isDraft && 'proposition de Claude', props.node.number && `n° ${props.node.number}`].filter(Boolean).join(', ') : ''))
 </script>
 
 <template>
   <g
     v-if="person"
     class="tree-card"
-    :class="{ 'is-center': node.isCenter, 'is-selected': isSelected, 'has-gaps': isSpotlit && gaps?.length, 'has-no-gap': isSpotlit && !gaps?.length, 'is-outside': node.isOutside }"
+    :class="{ 'is-center': node.isCenter, 'is-selected': isSelected, 'has-gaps': isSpotlit && gaps?.length, 'has-no-gap': isSpotlit && !gaps?.length, 'is-outside': node.isOutside, 'is-draft': node.isDraft }"
     role="button"
     tabindex="0"
     :aria-label="label"
@@ -69,6 +70,7 @@ const label = computed(() => (props.person ? [displayName(props.person), props.p
     <g v-if="tag" class="number" :data-number="node.number" :transform="`translate(${middle} ${height})`">
       <rect :x="-tag.width / 2" y="-9" :width="tag.width" height="18" rx="9" /><text text-anchor="middle" dominant-baseline="central">{{ tag.text }}</text>
     </g>
+    <DraftBadge v-if="waiting && !node.isDraft" :count="waiting" :x="6" :y="6" />
     <GapBadge v-if="gaps?.length" :gaps="gaps" :x="width - 6" :y="6" />
   </g>
   <g

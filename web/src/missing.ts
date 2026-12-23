@@ -109,7 +109,8 @@ export function useMissing(treeId: () => number) {
     /** Où chercher ce qui manque ou reste imprécis. */
     periodsOf: computed(() => tree.value && periodsIn(tree.value)),
     isSpotlit,
-    gapLabels: (id: number) => (statusesOf.value ? gapsOf(statusesOf.value(id), shownFields.value).map((field) => FIELD_LABELS[field]) : []),
+    /** Rien pour une personne seulement proposée. */
+    gapLabels: (id: number) => (statusesOf.value && tree.value?.personOf.has(id) ? gapsOf(statusesOf.value(id), shownFields.value).map((field) => FIELD_LABELS[field]) : []),
     mark,
   }
 }

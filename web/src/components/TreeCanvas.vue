@@ -233,7 +233,7 @@ const shownLines = computed(() =>
       const [x, y] = [Math.min(...xs), Math.min(...ys)]
       return isNear({ x, y, width: Math.max(...xs) - x + 1, height: Math.max(...ys) - y + 1 })
     })
-    .map(({ points, branch, isDashed }) => ({ path: linePath(points), color: colorOf(branch), isDashed }))
+    .map(({ points, branch, isDashed, isDraft }) => ({ path: linePath(points), color: isDraft ? 'var(--tree-draft)' : colorOf(branch), isDashed, isDraft }))
     // Les traits colorés passent au-dessus des autres.
     .toSorted((a, b) => Number(Boolean(a.color)) - Number(Boolean(b.color))),
 )
@@ -285,7 +285,7 @@ defineExpose({ center })
       <defs><clipPath id="family-band"><rect width="6" height="400" /></clipPath></defs>
       <g ref="layer" :class="{ 'is-still': !isReady }">
         <g class="tree-lines">
-          <path v-for="(line, index) in shownLines" :key="index" :d="line.path" :style="line.color && { stroke: line.color, strokeWidth: 2.5 }" :stroke-dasharray="line.isDashed ? '4 5' : undefined" />
+          <path v-for="(line, index) in shownLines" :key="index" :d="line.path" :style="line.color && { stroke: line.color, strokeWidth: 2.5 }" :stroke-dasharray="line.isDraft ? '1 6' : line.isDashed ? '4 5' : undefined" :data-draft="line.isDraft || undefined" />
         </g>
         <slot :is-near="isNear" :scale="scale" />
       </g>

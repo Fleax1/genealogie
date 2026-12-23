@@ -7,10 +7,11 @@ import { displayName, shortGiven } from '../../../core/names.ts'
 import { fitText } from '../fit-text.ts'
 import { formatNumber } from '../trees.ts'
 import { gapText } from '../missing.ts'
+import DraftBadge from './DraftBadge.vue'
 import GapBadge from './GapBadge.vue'
 import PersonDisc from './PersonDisc.vue'
 
-const props = defineProps<{ node: AscentNode; person: CompactPerson; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean }>()
+const props = defineProps<{ node: AscentNode; person: CompactPerson; color: string | undefined; isSelected: boolean; gaps?: string[]; isSpotlit?: boolean; waiting?: number }>()
 defineEmits<{ choose: []; more: [] }>()
 
 const { width, height } = ASCENT_CARD
@@ -28,13 +29,13 @@ const texts = computed(() => {
     sosa: fitText([props.node.firstSosa ? `${sosa.value} · déjà Sosa ${formatNumber(props.node.firstSosa)}` : sosa.value, sosa.value], room, '600 11px'),
   }
 })
-const label = computed(() => [displayName(props.person), props.person.life, sosa.value].filter(Boolean).join(', '))
+const label = computed(() => [displayName(props.person), props.person.life, props.node.isDraft && 'proposition de Claude', sosa.value].filter(Boolean).join(', '))
 </script>
 
 <template>
   <g
     class="tree-card"
-    :class="{ 'is-center': node.sosa === 1n, 'is-selected': isSelected, 'has-gaps': isSpotlit && gaps?.length, 'has-no-gap': isSpotlit && !gaps?.length, 'is-outside': node.isOutside }"
+    :class="{ 'is-center': node.sosa === 1n, 'is-selected': isSelected, 'has-gaps': isSpotlit && gaps?.length, 'has-no-gap': isSpotlit && !gaps?.length, 'is-outside': node.isOutside, 'is-draft': node.isDraft }"
     role="button"
     tabindex="0"
     :aria-label="label"
@@ -54,6 +55,7 @@ const label = computed(() => [displayName(props.person), props.person.life, sosa
     <text class="sosa" :x="LEFT" y="17">{{ texts.sosa }}</text>
     <text class="given" :x="LEFT" y="33" font-weight="600">{{ texts.name }}</text>
     <text class="life" :x="LEFT" y="49">{{ texts.life }}</text>
+    <DraftBadge v-if="waiting && !node.isDraft" :count="waiting" :x="4" :y="4" />
     <GapBadge v-if="gaps?.length" :gaps="gaps" :x="width - 4" :y="4" />
   </g>
   <g v-if="node.hasMore" class="tree-more" role="button" tabindex="0" aria-label="Afficher la génération suivante" :transform="`translate(${width + 18} ${height / 2})`" @click="$emit('more')" @keydown.enter.prevent="$emit('more')" @keydown.space.prevent="$emit('more')">

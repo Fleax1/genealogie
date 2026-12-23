@@ -5,7 +5,7 @@ import { addEvent, addLink, addPerson, eventInput, proposal } from '../tests/sup
 import { blankAct } from './acts.ts'
 import { EditError, readEditable } from './edit.ts'
 import {
-  correctProposal, inOrder, layerOver, needsOf, prepareProposal, proposalTitle, readProposal, StaleError, type Proposal, type ProposalContent, type Ref,
+  correctProposal, inOrder, layerOver, lineageOf, needsOf, prepareProposal, proposalTitle, readProposal, readyAmong, StaleError, type Proposal, type ProposalContent, type ProposalView, type Ref,
 } from './proposals.ts'
 import { LoopError } from './relatives.ts'
 
@@ -217,6 +217,16 @@ describe('propositions enchaînées', () => {
     const needs: Record<number, number[]> = { 1: [], 2: [5], 3: [2, 1], 5: [], 7: [8], 8: [7] }
     expect(inOrder([3, 5], (id) => needs[id]!)).toEqual([5, 2, 1, 3])
     expect(inOrder([7], (id) => needs[id]!)).toEqual([8, 7])
+  })
+})
+
+describe('valider une lignée', () => {
+  const view = (id: number, needs: number[], change: Partial<ProposalView> = {}) => ({ id, needs: needs.map((need) => ({ id: need, title: '', revision: `r${need}` })), revision: `r${id}`, isStale: false, problem: '', ...change }) as ProposalView
+  const list = [view(1, []), view(2, [1]), view(3, [1, 2]), view(4, []), view(5, [1], { isStale: true }), view(6, [9])]
+  it('prend ce qui s’appuie sur elle, et laisse ce qui n’est pas prêt', () => {
+    expect(lineageOf(list, 1).map(({ id }) => id)).toEqual([1, 2, 3, 5])
+    expect(readyAmong(lineageOf(list, 1)).map(({ id }) => id)).toEqual([1, 2, 3])
+    expect(readyAmong([list[2]!, list[5]!]).map(({ id }) => id)).toEqual([1, 2, 3, 9, 6])
   })
 })
 

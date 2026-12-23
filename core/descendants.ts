@@ -2,13 +2,14 @@ import { filiationsOf, parentageOf, type FiliationKind } from './ancestors.ts'
 import { calendarSpan } from './calendars.ts'
 import type { CompactEvent, CompactFamily, TreeIndex } from './compact.ts'
 import { parseDate } from './dates.ts'
+import { isDraftLink } from './drafts.ts'
 
 /** Place d'une personne dans une descendance. */
 export interface Descendant {
   id: number
   /** La personne de départ est la génération 1. */
   generation: number
-  /** Numéro d'Aboville. Absent si la filiation n'est pas celle que suivent les numéros Sosa. */
+  /** Numéro d'Aboville. Absent si la filiation n'est pas celle que suivent les numéros Sosa. Un enfant proposé porte une lettre : les autres gardent leur numéro. */
   number: string | undefined
   parent: Descendant | undefined
   filiation: FiliationKind
@@ -47,6 +48,9 @@ function chronological<T>(list: readonly T[], moment: (one: T) => number | undef
 const childrenOf = ({ personOf }: TreeIndex, family: CompactFamily) =>
   chronological([...new Set(family.children)].filter((id) => personOf.has(id)), (id) => momentOf(personOf.get(id)!.birth))
 
+/** A, B… Z, AA. */
+const letterOf = (rank: number): string => (rank < 26 ? '' : letterOf(Math.floor(rank / 26) - 1)) + String.fromCharCode(65 + (rank % 26))
+
 /**
  * Descendance complète, avec les numéros d'Aboville : 1 pour la personne de départ, 1.2 pour son deuxième enfant.
  * La numérotation continue d'une union à l'autre. Un descendant issu de plusieurs lignées n'est développé qu'une fois.
@@ -77,7 +81,7 @@ export function descendantsOf(tree: TreeIndex, centerId: number): Descent | unde
     const families = [...new Set(tree.unions.get(id))].map((family) => ({ family, children: childrenOf(tree, family) }))
     const ordered = chronological(families, ({ family, children }) =>
       momentOf(family.marriage) ?? children.map((child) => momentOf(tree.personOf.get(child)!.birth)).find((moment) => moment !== undefined))
-    let rank = 0
+    let [rank, letters] = [0, 0]
     const seen = new Set<number>()
     place.unions = ordered.map(({ family, children }) => ({
       family,
@@ -89,7 +93,7 @@ export function descendantsOf(tree: TreeIndex, centerId: number): Descent | unde
         if (!isFollowed && !parentage.isAdoptive && families.some((one) => one.family === parentage.family)) return []
         seen.add(child)
         const { kind } = filiationsOf(tree, child).find((one) => one.family === family)!
-        return [{ id: child, generation: generation + 1, number: isFollowed ? `${number}.${++rank}` : undefined, parent: place, filiation: kind, unions: [] }]
+        return [{ id: child, generation: generation + 1, number: isFollowed ? `${number}.${isDraftLink(tree, family.id, child) ? letterOf(letters++) : ++rank}` : undefined, parent: place, filiation: kind, unions: [] }]
       }),
     }))
     for (const { children } of place.unions) places.push(...children)

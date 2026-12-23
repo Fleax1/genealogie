@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { relativesOf, type CompactPerson } from '../../../core/compact.ts'
+import { isDraftId, isDraftLink } from '../../../core/drafts.ts'
 import { pedigreeLabel } from '../../../core/labels.ts'
 import type { RelativeTarget } from '../../../core/relative-choices.ts'
 import type { LoadedTree } from '../tree-data.ts'
@@ -10,14 +11,18 @@ import LinksEditor from './LinksEditor.vue'
 import PersonCard from './PersonCard.vue'
 import RelativeEditor from './RelativeEditor.vue'
 
-const props = defineProps<{ tree: LoadedTree; personId: number; canModify?: boolean }>()
+const props = defineProps<{ tree: LoadedTree; /** L'arbre avec ce que Claude propose. */ drawn: LoadedTree; personId: number; canModify?: boolean }>()
+defineEmits<{ review: [personId: number] }>()
 const target = ref<RelativeTarget>()
 const isEditingLinks = ref(false)
 watch(() => props.personId, () => {
   target.value = undefined
   isEditingLinks.value = false
 })
-const relatives = computed(() => relativesOf(props.tree, props.personId))
+const relatives = computed(() => relativesOf(props.drawn, props.personId))
+/** Le lien avec cette personne, dans l'une de ces familles, n'est qu'une proposition. */
+const isDraft = (id: number, familyId: number) => isDraftId(id) || [id, props.personId].some((one) => isDraftLink(props.drawn, familyId, one))
+const isDraftSibling = (id: number) => isDraftId(id) || (props.drawn.parentFamilies.get(props.personId) ?? []).filter(({ children }) => children.includes(id)).some((family) => isDraft(id, family.id))
 const hasSiblings = computed(() => relatives.value.siblings.length + relatives.value.halfSiblings.length > 0)
 const columns = computed(() => [relatives.value.parents.length > 0, relatives.value.unions.length > 0, hasSiblings.value].filter(Boolean).length)
 
@@ -49,7 +54,7 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
             Parents<span v-if="pedigreeLabel(family.pedigree)" class="font-normal text-muted">, {{ pedigreeLabel(family.pedigree) }}</span>
           </h4>
           <ul v-if="family.people.length > 0" class="space-y-2">
-            <li v-for="person in family.people" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="parentRole(person)" /></li>
+            <li v-for="person in family.people" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="parentRole(person)" :is-draft="isDraft(person.id, family.familyId)" @review="$emit('review', person.id)" /></li>
           </ul>
           <p v-else class="text-sm text-muted">Aucun parent connu.</p>
         </div>
@@ -61,12 +66,12 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
             {{ union.partners.length > 0 ? 'Union' : 'Enfants sans autre parent connu' }}<span v-if="union.married" class="font-normal text-muted tabular-nums">, mariage {{ union.married }}</span>
           </h4>
           <ul class="space-y-2">
-            <li v-for="person in union.partners" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="partnerRole(person)" /></li>
+            <li v-for="person in union.partners" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="partnerRole(person)" :is-draft="isDraft(person.id, union.familyId)" @review="$emit('review', person.id)" /></li>
           </ul>
           <div v-if="union.children.length > 0" :class="union.partners.length > 0 && 'mt-2 ml-4 border-l-2 border-default pl-4'">
             <p v-if="union.partners.length > 0" class="pb-1.5 text-xs text-muted">{{ plural(union.children.length, 'enfant') }}</p>
             <ul class="space-y-2">
-              <li v-for="person in union.children" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="childRole(person)" /></li>
+              <li v-for="person in union.children" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="childRole(person)" :is-draft="isDraft(person.id, union.familyId)" @review="$emit('review', person.id)" /></li>
             </ul>
           </div>
         </div>
@@ -75,8 +80,8 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
       <div v-if="hasSiblings">
         <h4 class="mb-2 text-sm font-semibold text-highlighted">Frères et sœurs</h4>
         <ul class="space-y-2">
-          <li v-for="person in relatives.siblings" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="siblingRole(person)" /></li>
-          <li v-for="person in relatives.halfSiblings" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="halfSiblingRole(person)" /></li>
+          <li v-for="person in relatives.siblings" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="siblingRole(person)" :is-draft="isDraftSibling(person.id)" @review="$emit('review', person.id)" /></li>
+          <li v-for="person in relatives.halfSiblings" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="halfSiblingRole(person)" :is-draft="isDraftId(person.id)" @review="$emit('review', person.id)" /></li>
         </ul>
       </div>
     </div>

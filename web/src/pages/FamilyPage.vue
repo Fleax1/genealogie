@@ -12,6 +12,8 @@ import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
 import { useBranchColors } from '../branch-colors.ts'
 import AddRelativeMenu from '../components/AddRelativeMenu.vue'
 import BranchLegend from '../components/BranchLegend.vue'
+import DraftDialog from '../components/DraftDialog.vue'
+import DraftToggle from '../components/DraftToggle.vue'
 import FamilyCard from '../components/FamilyCard.vue'
 import MissingTree from '../components/MissingTree.vue'
 import GapToggle from '../components/GapToggle.vue'
@@ -22,10 +24,10 @@ import RelativeEditor from '../components/RelativeEditor.vue'
 import RootButton from '../components/RootButton.vue'
 import StepperField from '../components/StepperField.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
+import { useDrawnTree } from '../drafts.ts'
 import { isRecord, stored } from '../stored.ts'
 import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
-import { useTreeData } from '../tree-data.ts'
 import { useTrees } from '../trees.ts'
 
 const MAX_UP = 5
@@ -40,8 +42,8 @@ const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
-const { tree, error, reload } = useTreeData(() => treeId)
-const { ancestors, isKept } = useAncestorFilter(() => treeId)
+const { tree, official, error, reload, count, draft, waiting } = useDrawnTree(() => treeId)
+const { ancestors, isKept } = useAncestorFilter(() => treeId, tree)
 const { colorOf } = useBranchColors()
 const { gapLabels, isSpotlit } = useMissing(() => treeId)
 
@@ -60,6 +62,8 @@ const name = computed(() => {
   return ['famille', treeId, tree.value?.importedAt, centerId.value, up, down, hasCollaterals, isKept.value ? layout.value?.nodes.length : ''].join('.')
 })
 
+/** Personne dont on lit les propositions. */
+const reviewing = ref<number>()
 const chosen = ref<string>()
 const chosenNode = computed(() => layout.value?.nodes.find(({ key }) => key === chosen.value))
 const chosenPerson = computed(() => tree.value?.personOf.get(chosenNode.value?.id ?? 0))
@@ -99,7 +103,7 @@ watchEffect(() => {
           <circle v-for="(dot, index) in layout.dots" :key="`union.${index}`" :cx="dot.x" :cy="dot.y" r="4" class="fill-(--ui-bg) stroke-(--tree-line)" stroke-width="1.75" />
           <template v-for="node in layout.nodes" :key="node.key">
             <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x - FAMILY_CARD.width / 2}px, ${node.y}px)` }">
-              <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)" :is-spotlit="isSpotlit" :is-selected="node.id !== undefined && node.id === chosenNode?.id" :add-label="addLabel(node)" @add="adding = node.missing" @choose="take(node.id) || (chosen = node.key)" />
+              <FamilyCard :node="node" :person="node.id === undefined ? undefined : tree.personOf.get(node.id)" :color="colorOf(node.branch)" :gaps="node.id === undefined ? [] : gapLabels(node.id)" :is-spotlit="isSpotlit" :waiting="waiting(node.id)" :is-selected="node.id !== undefined && node.id === chosenNode?.id" :add-label="addLabel(node)" @add="adding = node.missing" @choose="take(node.id) || (chosen = node.key)" />
             </g>
           </template>
         </template>
@@ -107,6 +111,7 @@ watchEffect(() => {
       <div class="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-start gap-2 *:pointer-events-auto sm:top-4 sm:left-4" :class="(chosenPerson || linkFrom !== undefined) && 'sm:right-100'">
         <BranchLegend />
         <GapToggle />
+        <DraftToggle :count="count" />
         <UPopover :content="{ align: 'start' }">
           <div class="tree-float p-1"><UButton color="neutral" variant="ghost" icon="i-lucide-sliders-horizontal" size="lg" aria-label="Affichage" title="Affichage"><span class="max-sm:hidden">Affichage</span></UButton></div>
           <template #content>
@@ -122,14 +127,15 @@ watchEffect(() => {
       <LinkPrompt v-if="linkFrom !== undefined" :tree-id="treeId" :person-id="linkFrom" :name="displayName(tree.personOf.get(linkFrom))" @cancel="linkFrom = undefined" />
       <PersonPanel
         v-else-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation" :color="colorOf(chosenNode.branch)"
-        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" can-link :has-descent="hasChildren(tree, chosenPerson.id)" @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
+        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" can-link :has-descent="hasChildren(tree, chosenPerson.id)" :waiting="waiting(chosenPerson.id)" @proposals="reviewing = chosenPerson.id" @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
       >
-        <template v-if="!chosenNode.isCenter" #action>
+        <template v-if="!chosenNode.isCenter && !chosenNode.isDraft" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-locate-fixed" @click="open(chosenPerson.id)">Centrer</UButton>
         </template>
         <template v-if="mayModify" #add><AddRelativeMenu :person-id="chosenPerson.id" block @pick="adding = $event" /></template>
       </PersonPanel>
-      <RelativeEditor v-if="mayModify" v-model:target="adding" :tree-id="treeId" :tree="tree" />
+      <RelativeEditor v-if="mayModify && official" v-model:target="adding" :tree-id="treeId" :tree="official" />
+      <DraftDialog v-if="official && count > 0" v-model:person-id="reviewing" :tree="official" :drawn="tree" :draft="draft" />
     </template>
     <UContainer v-else-if="tree && centerId !== undefined" class="py-12 text-center">
       <h2 class="text-2xl font-semibold text-highlighted">Cette personne n’est pas dans l’arbre</h2>

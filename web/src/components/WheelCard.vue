@@ -61,14 +61,14 @@ const badge = computed(() => {
   const angle = (start * Math.PI) / 180 + 15 / radius
   return { x: radius * Math.sin(angle), y: -radius * Math.cos(angle) }
 })
-const label = computed(() => [displayName(props.person), props.person?.life, `Sosa ${formatNumber(props.sector.sosa)}`].filter(Boolean).join(', '))
+const label = computed(() => [displayName(props.person), props.person?.life, props.sector.isDraft && 'proposition de Claude', `Sosa ${formatNumber(props.sector.sosa)}`].filter(Boolean).join(', '))
 </script>
 
 <template>
   <g
     v-if="person"
     class="tree-card wheel-card"
-    :class="{ 'is-center': isCenter, 'has-gaps': isSpotlit && gaps.length, 'has-no-gap': isSpotlit && !gaps.length, 'is-outside': sector.isOutside }"
+    :class="{ 'is-center': isCenter, 'has-gaps': isSpotlit && gaps.length, 'has-no-gap': isSpotlit && !gaps.length, 'is-outside': sector.isOutside, 'is-draft': sector.isDraft }"
     role="button"
     tabindex="0"
     :aria-label="label"

@@ -117,6 +117,17 @@ export interface ProposalList {
   hasMore: boolean
 }
 
+/** Elle peut se valider telle quelle, avec celles dont elle dépend. */
+export const isReady = ({ isStale, problem }: Pick<ProposalView, 'isStale' | 'problem'>): boolean => !isStale && problem === ''
+/** Ce qui peut entrer d'un coup dans l'arbre parmi ces propositions, avec ce dont elles dépendent ailleurs. */
+export function readyAmong(list: readonly ProposalView[]): { id: number; revision: string }[] {
+  const found = new Map<number, { id: number; revision: string }>()
+  for (const one of list.filter(isReady)) for (const each of [...one.needs, one]) found.set(each.id, each)
+  return [...found.values()]
+}
+/** Une proposition et toutes celles qui s'appuient sur elle, de proche en proche. */
+export const lineageOf = (list: readonly ProposalView[], id: number): ProposalView[] => list.filter((one) => one.id === id || one.needs.some((need) => need.id === id))
+
 // Ce dont une proposition dépend.
 
 const refsIn = (relation: Relation | null) => (relation ? [relation.of, ...(relation.with ? [relation.with] : [])] : [])

@@ -2,16 +2,17 @@
 import { useToast } from '@nuxt/ui/composables'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { REFUSAL_MAX, type ProposalList, type ProposalSession, type ProposalView } from '../../../core/proposals.ts'
+import { isReady, readyAmong, type ProposalList, type ProposalSession, type ProposalView } from '../../../core/proposals.ts'
 import { canModify, isOwner } from '../../../core/sharing.ts'
 import { api } from '../api.ts'
 import MissingTree from '../components/MissingTree.vue'
 import NoteText from '../components/NoteText.vue'
 import ProposalCard from '../components/ProposalCard.vue'
 import ProposalEditor from '../components/ProposalEditor.vue'
+import RefusalModal from '../components/RefusalModal.vue'
 import { useEditing } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
-import { formatDate, messageOf, plural, useTrees } from '../trees.ts'
+import { formatDate, messageOf, useTrees } from '../trees.ts'
 
 /** Ce que Claude propose pour un arbre. Rien n'y entre sans une décision prise ici. */
 const { trees, put, refresh } = useTrees()
@@ -50,7 +51,6 @@ function onFocus() {
 }
 
 const all = computed(() => list.value?.sessions.flatMap(({ proposals }) => proposals) ?? [])
-const isReady = ({ isStale, problem }: ProposalView) => !isStale && problem === ''
 
 // Au clavier : une proposition est choisie, les flèches passent à la suivante.
 const current = ref<number>()
@@ -77,7 +77,7 @@ async function follow(rank: number) {
 const busy = ref<number>()
 const correcting = shallowRef<ProposalView>()
 const refusing = shallowRef<ProposalView>()
-const reason = ref('')
+let refusedRank = 0
 const validating = shallowRef<ProposalSession>()
 const isWorking = ref(false)
 const isOpen = computed(() => correcting.value !== undefined || refusing.value !== undefined || validating.value !== undefined)
@@ -100,24 +100,8 @@ async function validate(one: ProposalView) {
   }
 }
 function askRefusal(one: ProposalView) {
-  reason.value = ''
+  refusedRank = rankOf(one)
   refusing.value = one
-}
-async function refuse(one: ProposalView) {
-  if (isWorking.value) return
-  isWorking.value = true
-  try {
-    const rank = rankOf(one)
-    put(await api.refuseProposals(treeId, [one.id], reason.value))
-    refusing.value = undefined
-    toast.add({ title: 'Proposition refusée', icon: 'i-lucide-x' })
-    await follow(rank)
-  } catch (cause) {
-    fail(cause)
-    await read()
-  } finally {
-    isWorking.value = false
-  }
 }
 async function reopen({ id }: ProposalView) {
   busy.value = id
@@ -133,11 +117,7 @@ async function reopen({ id }: ProposalView) {
 }
 
 /** Ce qu'une séance peut faire entrer d'un coup, avec ce dont elle dépend dans les autres. */
-function readyIn({ proposals }: ProposalSession) {
-  const found = new Map<number, { id: number; revision: string }>()
-  for (const one of proposals.filter(isReady)) for (const each of [...one.needs, one]) found.set(each.id, each)
-  return [...found.values()]
-}
+const readyIn = ({ proposals }: ProposalSession) => readyAmong(proposals)
 async function validateAll(session: ProposalSession) {
   if (isWorking.value) return
   isWorking.value = true
@@ -227,22 +207,7 @@ onBeforeUnmount(() => {
       </template>
 
       <ProposalEditor v-if="tree" v-model:target="correcting" :tree="tree" @done="follow(Math.max(0, all.findIndex(({ id }) => id === current)))" @closed="choose(current)" />
-      <UModal :open="refusing !== undefined" title="Refuser cette proposition ?" :description="refusing?.title" @update:open="!$event && (refusing = undefined)" @after:leave="choose(current)">
-        <template #body>
-          <form id="refusal-form" class="space-y-4" @submit.prevent="refusing && refuse(refusing)">
-            <UFormField label="Motif" hint="Facultatif" help="Claude le relira, pour ne pas la proposer de nouveau.">
-              <UTextarea v-model="reason" size="lg" class="w-full" :rows="3" autoresize :maxlength="REFUSAL_MAX" autofocus @keydown.enter.ctrl.prevent="refusing && refuse(refusing)" @keydown.enter.meta.prevent="refusing && refuse(refusing)" />
-            </UFormField>
-            <p v-if="refusing && refusing.neededBy > 0" class="text-sm text-default">{{ plural(refusing.neededBy, 'autre proposition s’appuie', 'autres propositions s’appuient') }} dessus : {{ refusing.neededBy === 1 ? 'elle restera' : 'elles resteront' }} en attente, sans pouvoir être {{ refusing.neededBy === 1 ? 'validée' : 'validées' }}.</p>
-          </form>
-        </template>
-        <template #footer>
-          <div class="flex w-full justify-end gap-2">
-            <UButton color="neutral" variant="ghost" @click="refusing = undefined">Annuler</UButton>
-            <UButton type="submit" form="refusal-form" :loading="isWorking">Refuser</UButton>
-          </div>
-        </template>
-      </UModal>
+      <RefusalModal v-model:target="refusing" :tree-id="treeId" @done="follow(refusedRank)" @failed="read" @closed="choose(current)" />
       <UModal :open="validating !== undefined" :title="`Valider ${validating ? readyIn(validating).length : 0} propositions ?`" :description="validating?.title" @update:open="!$event && (validating = undefined)" @after:leave="choose(current)">
         <template #body><p class="text-default">Elles entrent toutes dans l’arbre, ou aucune si deux se contredisent. Celles qui sont périmées ou bloquées restent en attente.</p></template>
         <template #footer>

@@ -1,5 +1,6 @@
 import type { Client } from '@modelcontextprotocol/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { DraftTree } from '../../core/drafts.ts'
 import type { TreeHistory } from '../../core/changes.ts'
 import type { NewClaudeLink } from '../../core/claude-link.ts'
 import type { Proposal, ProposalList, ProposalView } from '../../core/proposals.ts'
@@ -30,6 +31,7 @@ const list = async (id: number, view = 'pending') => (await server.call('GET', `
 const views = async (id: number, view?: string) => (await list(id, view)).sessions.flatMap(({ proposals }) => proposals)
 const accept = (id: number, some: readonly ProposalView[], correction?: Proposal) =>
   server.call('POST', `/trees/${id}/proposals/accept`, { proposals: some.map(({ id: one, revision }) => ({ id: one, revision })), correction })
+const drafts = async (id: number) => (await server.call('GET', `/trees/${id}/drafts`)).body as DraftTree
 const refuse = (id: number, ids: number[], reason = '') => server.call('POST', `/trees/${id}/proposals/refuse`, { ids, reason })
 
 describe('sur ton ordinateur', () => {
@@ -234,6 +236,69 @@ describe('sur ton ordinateur', () => {
     expect((await server.call('POST', `/trees/${id}/proposals/accept`, { proposals: [{ id: 99, revision: 'a' }] })).status).toBe(404)
   })
 
+  it('donne de quoi dessiner une lignée proposée, sans rien changer à l’arbre, à ses chiffres ni à la recherche', async () => {
+    const before = official(id)
+    const act = await propose('propose_source', { title: 'Mariage fictif' })
+    const marc = await father({ personId: pierre }, 'Marc', { source: { proposalId: act, confidence: 'deduced' } })
+    const luc = await father({ proposalId: marc }, 'Luc')
+    await propose('propose_event', { person: { proposalId: marc }, event: 'DEAT', date: '1799' })
+    await propose('propose_event', { person: { personId: jean }, event: 'DEAT', date: '1870' })
+    const { version } = await server.tree(id)
+    const found = await drafts(id)
+    const [marcId, lucId] = [-1000 * marc, -1000 * luc]
+    expect(found.version).toBe(version)
+    expect(found.people).toEqual([
+      { id: marcId, given: 'Marc', surname: 'Témoin', sex: 'M', life: 'vers 1740 – 1799', birth: { date: 'ABT 1740', hasProof: true }, death: { date: '1799', hasProof: true } },
+      expect.objectContaining({ id: lucId, given: 'Luc' }),
+    ])
+    expect(found.families.map(({ partners, children }) => [partners, children])).toEqual([[[marcId], [pierre]], [[lucId], [marcId]]])
+    expect(found.families.every((family) => family.id < 0)).toBe(true)
+    expect(found.proposals.map(({ title, personIds, adds }) => [title, personIds, adds])).toEqual([
+      ['Source : Mariage fictif', [], undefined], ['Marc Témoin, père de Pierre Témoin', [marcId, pierre], marcId], ['Luc Témoin, père de Marc Témoin', [lucId, marcId], lucId],
+      ['Décès de Marc Témoin', [marcId], undefined], ['Décès de Jean Témoin', [jean], undefined],
+    ])
+
+    expect(official(id)).toEqual(before)
+    expect((await server.compact(id)).people.map(({ given }) => given)).toEqual(['Pierre', 'Anne', 'Jean'])
+    expect((await server.tree(id)).import?.individuals).toBe(3)
+    expect((await ask('search_people', { treeId: id, name: 'Marc' })).value.people).toEqual([])
+  })
+
+  it('garde le numéro d’un brouillon quand celui dont il dépend entre dans l’arbre', async () => {
+    const marc = await father({ personId: pierre })
+    const luc = await father({ proposalId: marc }, 'Luc')
+    await accept(id, (await views(id)).slice(0, 1))
+    const found = await drafts(id)
+    expect(found.version).toBe((await server.tree(id)).version)
+    expect(found.people.map((one) => one.id)).toEqual([-1000 * luc])
+    expect(found.families).toMatchObject([{ partners: [-1000 * luc], children: [await idOf(id, 'marc')] }])
+  })
+
+  it('complète une famille de l’arbre, et relie deux personnes qui y sont', async () => {
+    await start(file(...person('I1', 'Jean /Témoin/', '1802'), '1 SEX M', ...person('I2', 'Anne /Fictif/', '1775'), '1 SEX F', ...person('I3', 'Pierre /Témoin/', '1770'), '1 SEX M', '0 @F1@ FAM', '1 WIFE @I2@', '1 CHIL @I1@'))
+    ;[jean, pierre] = [await idOf(id, 'jean'), await idOf(id, 'pierre')]
+    const anne = await idOf(id, 'anne')
+    const link = await propose('propose_link', { person: { personId: pierre }, relation: { kind: 'parent', of: { personId: jean } } })
+    const { people, families, proposals } = await drafts(id)
+    expect([people, families.length, families[0]!.id > 0]).toEqual([[], 1, true])
+    expect(families[0]!.partners.toSorted((a, b) => a - b)).toEqual([anne, pierre].toSorted((a, b) => a - b))
+    expect(proposals).toEqual([{ id: link, title: 'Lien : Pierre Témoin, père de Jean Témoin', personIds: [pierre, jean] }])
+  })
+
+  it('ne dessine ni une proposition périmée, ni celle qui en contredit une autre, ni ce qui s’appuie dessus', async () => {
+    const marc = await father({ personId: pierre })
+    const paul = await father({ personId: pierre }, 'Paul')
+    const luc = await father({ proposalId: paul }, 'Luc')
+    const found = await drafts(id)
+    expect(found.people.map(({ given }) => given)).toEqual(['Marc'])
+    // Elles restent signalées sur la fiche de Pierre, et dans la file.
+    expect(found.proposals).toMatchObject([{ id: marc, adds: -1000 * marc }, { id: paul, personIds: [pierre] }, { id: luc, personIds: [] }])
+    await refuse(id, [marc])
+    expect((await drafts(id)).people.map(({ given }) => given)).toEqual(['Paul', 'Luc'])
+    await server.relate(id, { kind: 'parent', of: pierre, familyId: null, who: { person: { given: 'René', surname: 'Témoin', sex: 'M', birth: { date: '', place: '' }, isDead: true, death: { date: '', place: '' } } }, pedigree: 'birth' })
+    expect(await drafts(id)).toMatchObject({ people: [], families: [] })
+  })
+
   it('survit à un réimport, garde les fiches validées, et suit un retour en arrière', async () => {
     const marc = await father({ personId: pierre })
     const luc = await father({ proposalId: marc }, 'Luc')
@@ -344,6 +409,7 @@ describe('en ligne', () => {
     const cousin = new Browser(server)
     await cousin.signIn(guest)
     expect((await json(cousin, 'GET', `/trees/${id}/proposals`)).status).toBe(403)
+    expect((await json(cousin, 'GET', `/trees/${id}/drafts`)).status).toBe(403)
     expect((await json<TreeSummary>(cousin, 'GET', `/trees/${id}`)).body.proposals).toBe(0)
     const [share] = (await json<{ userId: string }[]>(owner, 'GET', `/trees/${id}/shares`)).body
     await owner.request('PATCH', `/api/trees/${id}/shares/${share!.userId}`, { role: 'editor' })

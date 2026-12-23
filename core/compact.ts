@@ -104,6 +104,8 @@ export interface TreeIndex {
   places: readonly string[]
   positions: PlaceMarks
   marks: Marks
+  /** Liens qui ne sont que proposés, quand l'arbre est dessiné avec ses brouillons : voir core/drafts.ts. */
+  draftLinks?: ReadonlySet<string>
 }
 
 export function indexTree({ importedAt, people, families, places = [], positions = {}, marks = {} }: CompactTree): TreeIndex {

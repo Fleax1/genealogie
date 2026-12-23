@@ -130,6 +130,7 @@ describe('étanchéité', () => {
     await ask('withdraw_proposal', { treeId: id, proposalId: ids[1] })
     expect((await ask('list_proposals', { treeId: id })).value.sessions[0].proposals).toHaveLength(2)
     await server.call('GET', `/trees/${id}/proposals?view=decided`)
+    await server.call('GET', `/trees/${id}/drafts`)
     await server.details(id, (await server.people(id, 'rose'))[0]!.id)
     await server.call('GET', '/search?q=jean')
     const { id: media } = server.db.$client.prepare(`SELECT id FROM records WHERE kind = 'OBJE'`).get() as { id: number }

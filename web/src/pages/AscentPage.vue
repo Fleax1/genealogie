@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router'
 import { hasChildren } from '../../../core/compact.ts'
 import { ASCENT_CARD, layoutAscent, type AscentNode } from '../../../core/ascent-view.ts'
 import { ancestorLabel } from '../../../core/kinship.ts'
+import { isDraftId } from '../../../core/drafts.ts'
 import { displayName } from '../../../core/names.ts'
 import { canEdit } from '../../../core/sharing.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
@@ -13,6 +14,8 @@ import { useBranchColors } from '../branch-colors.ts'
 import AscentCard from '../components/AscentCard.vue'
 import AscentSwitch from '../components/AscentSwitch.vue'
 import BranchLegend from '../components/BranchLegend.vue'
+import DraftDialog from '../components/DraftDialog.vue'
+import DraftToggle from '../components/DraftToggle.vue'
 import MissingTree from '../components/MissingTree.vue'
 import GapToggle from '../components/GapToggle.vue'
 import LinkPrompt from '../components/LinkPrompt.vue'
@@ -22,11 +25,11 @@ import RootButton from '../components/RootButton.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
 import WheelDrawing from '../components/WheelDrawing.vue'
 import WheelMap from '../components/WheelMap.vue'
+import { useDrawnTree } from '../drafts.ts'
 import { useRoot } from '../root.ts'
 import { stored } from '../stored.ts'
 import { useLinkPick } from '../link-pick.ts'
 import { useMissing } from '../missing.ts'
-import { useTreeData } from '../tree-data.ts'
 import { formatNumber, plural, useTrees } from '../trees.ts'
 
 const LOWEST = 2
@@ -39,8 +42,8 @@ const treeId = Number(route.params.treeId)
 /** Arbre ou roue. Garde le dernier dessin pendant que la page change. */
 const isWheel = computed<boolean>((previous) => (route.name === 'wheel' ? true : route.name === 'ascent' ? false : (previous ?? false)))
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
-const { tree, error, reload } = useTreeData(() => treeId)
-const { ancestors, kept, generations } = useAncestorFilter(() => treeId)
+const { tree, official, error, reload, count, draft, waiting } = useDrawnTree(() => treeId)
+const { ancestors, kept, generations } = useAncestorFilter(() => treeId, tree)
 const { colorOf } = useBranchColors()
 const { gapLabels, isSpotlit } = useMissing(() => treeId)
 const { chooseRoot: saveRoot } = useRoot(treeId)
@@ -58,6 +61,8 @@ const name = computed(() =>
 
 const { first: linkFrom, take } = useLinkPick(treeId)
 const canvas = useTemplateRef('canvas')
+/** Personne dont on lit les propositions. */
+const reviewing = ref<number>()
 const chosen = ref<bigint>()
 const chosenNode = computed(() => layout.value?.nodes.find(({ sosa }) => sosa === chosen.value))
 const chosenSector = computed(() => wheel.value?.sectors.find(({ sosa }) => sosa === chosen.value))
@@ -100,7 +105,7 @@ watch(() => ancestors.value?.rootId, () => {
             <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x}px, ${node.y}px)` }">
               <!-- De très loin, un texte illisible ne ferait que ralentir. -->
               <rect v-if="scale < 0.14" :width="ASCENT_CARD.width" :height="ASCENT_CARD.height" rx="14" :style="{ fill: colorOf(node.branch) ?? 'var(--tree-line)' }" />
-              <AscentCard v-else :node="node" :person="tree.personOf.get(node.id)!" :color="colorOf(node.branch)" :gaps="gapLabels(node.id)" :is-spotlit="isSpotlit" :is-selected="node.id === chosenNode?.id" @choose="take(node.id) || (chosen = node.sosa)" @more="wanted = shown + 1" />
+              <AscentCard v-else :node="node" :person="tree.personOf.get(node.id)!" :color="colorOf(node.branch)" :gaps="gapLabels(node.id)" :is-spotlit="isSpotlit" :waiting="waiting(node.id)" :is-selected="node.id === chosenNode?.id" @choose="take(node.id) || (chosen = node.sosa)" @more="wanted = shown + 1" />
             </g>
           </template>
         </template>
@@ -109,6 +114,7 @@ watch(() => ancestors.value?.rootId, () => {
         <AscentSwitch :tree-id="treeId" :is-wheel="isWheel" />
         <BranchLegend />
         <GapToggle />
+        <DraftToggle :count="count" />
         <div class="tree-float flex items-center gap-1 p-1">
           <USelect :model-value="shown" :items="choices" size="lg" variant="ghost" class="w-40" aria-label="Générations affichées" @update:model-value="wanted = Number($event)" />
           <UButton v-if="canEdit(summary.access)" color="neutral" variant="ghost" size="lg" icon="i-lucide-flag" aria-label="Changer de racine" title="Changer de racine" @click="isPickingRoot = true"><span class="max-2xl:hidden">Changer de racine</span></UButton>
@@ -118,7 +124,7 @@ watch(() => ancestors.value?.rootId, () => {
       <LinkPrompt v-if="linkFrom !== undefined" :tree-id="treeId" :person-id="linkFrom" :name="displayName(tree.personOf.get(linkFrom))" @cancel="linkFrom = undefined" />
       <PersonPanel
         v-else-if="chosenPerson && chosenPlace" :tree-id="treeId" :person="chosenPerson" :relation="relationOf(chosenPlace)" :color="colorOf(chosenPlace.branch)"
-        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" can-link :has-descent="hasChildren(tree, chosenPerson.id)" @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
+        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :gaps="gapLabels(chosenPerson.id)" can-link :has-descent="hasChildren(tree, chosenPerson.id)" :waiting="waiting(chosenPerson.id)" @proposals="reviewing = chosenPerson.id" @close="chosen = undefined" @link="linkFrom = chosenPerson.id"
       >
         <template v-if="chosenNode?.firstSosa || chosenSector?.isRepeated || ancestors?.uncertain.has(chosenPerson.id)" #note>
           <p v-if="chosenNode?.firstSosa" class="mt-3 text-sm text-muted">
@@ -128,10 +134,11 @@ watch(() => ancestors.value?.rootId, () => {
           <p v-if="chosenSector?.isRepeated" class="mt-3 text-sm text-muted">Présent à plusieurs places de la roue, toutes entourées.</p>
           <p v-if="ancestors?.uncertain.has(chosenPerson.id)" class="mt-3 text-sm text-muted">{{ UNCERTAIN_FILIATION }}</p>
         </template>
-        <template #action>
+        <template v-if="!isDraftId(chosenPerson.id)" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-network" :to="{ name: 'family', params: { treeId, personId: chosenPerson.id } }">Sa famille</UButton>
         </template>
       </PersonPanel>
+      <DraftDialog v-if="official && count > 0" v-model:person-id="reviewing" :tree="official" :drawn="tree" :draft="draft" />
     </template>
     <p v-else-if="tree && !canEdit(summary.access)" class="px-4 py-12 text-center text-muted">L’ascendance s’affichera quand le propriétaire de l’arbre aura choisi l’individu racine.</p>
     <UContainer v-else-if="tree" class="max-w-xl py-10">

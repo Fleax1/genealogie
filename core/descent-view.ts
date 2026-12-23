@@ -1,5 +1,6 @@
 import { branchOf, type Ancestors } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
+import { isDraftLink } from './drafts.ts'
 import type { Descendant, Descent } from './descendants.ts'
 import { addUnions, Block, finish, type DrawnUnion, type FamilyLayout } from './family-block.ts'
 import { descendantLabel, descendantPartnerLabel, partnerLabel } from './kinship.ts'
@@ -17,7 +18,8 @@ export interface DescentOptions {
 }
 
 /** Descendance de haut en bas, avec les conjoints, dans la même disposition que la vue famille. */
-export function layoutDescent({ personOf }: TreeIndex, { places, root }: Descent, { generations, kept, ancestors }: DescentOptions): FamilyLayout {
+export function layoutDescent(tree: TreeIndex, { places, root }: Descent, { generations, kept, ancestors }: DescentOptions): FamilyLayout {
+  const { personOf } = tree
   const last = Math.min(generations, MAX_DESCENT)
   const isKept = (id: number) => personOf.has(id) && (!kept || kept.has(id))
   const sexOf = (id: number) => personOf.get(id)?.sex
@@ -56,10 +58,12 @@ export function layoutDescent({ personOf }: TreeIndex, { places, root }: Descent
       // Un conjoint masqué par le filtre ne compte pas comme inconnu, et une union sans rien à montrer disparaît.
       if (partner === undefined && (isLeaf || children.length === 0)) return []
       return [{
+        isDraft: isDraftLink(tree, family.id, id) || (partner !== undefined && isDraftLink(tree, family.id, partner)),
         children: isLeaf ? [] : children.map((child) => ({
           block: draw(child),
           branch: child.number === undefined ? undefined : branchFor(child.id),
           isDashed: child.number === undefined,
+          isDraft: isDraftLink(tree, family.id, child.id),
         })),
         ...(partner !== undefined
           ? { partner: { id: partner, relation: (place === root ? partnerLabel : descendantPartnerLabel)(sexOf(partner)), sex: sexOf(partner), branch: branchFor(partner) } }

@@ -30,5 +30,6 @@ const chosen = computed(() => (props.chosenId === undefined ? [] : props.sectors
     />
   </template>
   <!-- Par-dessus les voisins, qui cacheraient la moitié du trait. -->
+  <template v-for="sector in sectors" :key="`propose.${sector.sosa}`"><path v-if="sector.isDraft && isNear(sector.box)" class="wheel-draft" :d="sectorPath(sector)" /></template>
   <path v-for="sector in chosen" :key="`choisi.${sector.sosa}`" class="wheel-halo" :d="sectorPath(sector)" />
 </template>

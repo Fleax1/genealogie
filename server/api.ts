@@ -40,7 +40,7 @@ import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.t
 import { discardPhoto, MAX_PHOTO_SIZE, PhotoError, storePhoto } from './photo-files.ts'
 import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
-import { countPending, readProposals } from './trees/proposals.ts'
+import { countPending, readDrafts, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
 import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
@@ -117,6 +117,7 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
   ['GET', /^\/proposals$/, canModify],
+  ['GET', /^\/drafts$/, canModify],
   ['POST', /^\/proposals\/(accept|refuse|\d+\/reopen)$/, canModify],
 ]
 
@@ -574,6 +575,7 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
 
   // Propositions de Claude. Seule une session de l'application les tranche : le jeton de Claude n'ouvre aucune de ces routes.
   api.get('/trees/:treeId/proposals', compress(), (c) => c.json(readProposals(db, c.get('scope'), c.req.query('view') === 'decided' ? 'decided' : 'pending')))
+  api.get('/trees/:treeId/drafts', compress(), (c) => c.json(readDrafts(db, c.get('scope'))))
   api.post('/trees/:treeId/proposals/accept', refuseDuringImport, async (c) => {
     const { proposals: list, correction } = await readJson(c)
     const isValid = Array.isArray(list) && list.length > 0 && list.length <= MAX_PENDING && list.every((one) => isFields(one) && isRank(one.id) && typeof one.revision === 'string')

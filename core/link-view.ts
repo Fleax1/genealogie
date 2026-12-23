@@ -1,9 +1,10 @@
 import { filiationsOf } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
+import { isDraftId } from './drafts.ts'
 import { FAMILY_CARD, type FamilyLayout, type FamilyNode } from './family-view.ts'
 import { ancestorLabel } from './kinship.ts'
 import { displayName, ofPerson } from './names.ts'
-import type { AllianceLink, BloodLink } from './relationship.ts'
+import { isDraftFamily, isDraftFiliation, type AllianceLink, type BloodLink } from './relationship.ts'
 import { boundsOf, type TreeLine } from './tree-drawing.ts'
 
 const ROW = FAMILY_CARD.height + 48
@@ -41,7 +42,7 @@ function drawBlood(tree: TreeIndex, link: BloodLink, prefix: string): Drawing {
       const level = all.length - 1 - index
       add(id, x, row, level === 0 ? '' : `${ancestorLabel(level, tree.personOf.get(id)?.sex)} ${ofPerson(name)}`)
       const parent = all[index - 1]
-      if (parent !== undefined) lines.push({ points: [[x, (row - 1) * ROW + FAMILY_CARD.height], [x, row * ROW]], isDashed: isUnsure(id, [parent]) })
+      if (parent !== undefined) lines.push({ points: [[x, (row - 1) * ROW + FAMILY_CARD.height], [x, row * ROW]], isDashed: isUnsure(id, [parent]), isDraft: isDraftFiliation(tree, id, [parent]) })
     })
   }
 
@@ -50,7 +51,7 @@ function drawBlood(tree: TreeIndex, link: BloodLink, prefix: string): Drawing {
   if (first !== undefined && second !== undefined) {
     add(first, -COUPLE, 0, 'Ancêtre commun')
     add(second, COUPLE, 0, 'Ancêtre commun')
-    lines.push({ points: [[HALF - COUPLE, UNION_Y], [COUPLE - HALF, UNION_Y]] })
+    lines.push({ points: [[HALF - COUPLE, UNION_Y], [COUPLE - HALF, UNION_Y]], isDraft: isDraftFamily(tree, first, second) })
   } else if (first !== undefined) {
     const name = displayName(tree.personOf.get(only[0] ?? 0))
     add(first, 0, 0, isDirect ? `${ancestorLabel(only.length, tree.personOf.get(first)?.sex)} ${ofPerson(name)}` : 'Ancêtre commun')
@@ -58,16 +59,16 @@ function drawBlood(tree: TreeIndex, link: BloodLink, prefix: string): Drawing {
   if (isDirect) {
     place(only, 0)
     const child = only.at(-1)
-    if (child !== undefined) lines.push({ points: [[0, FAMILY_CARD.height], [0, ROW]], isDashed: isUnsure(child, ancestors) })
+    if (child !== undefined) lines.push({ points: [[0, FAMILY_CARD.height], [0, ROW]], isDashed: isUnsure(child, ancestors), isDraft: isDraftFiliation(tree, child, ancestors) })
   } else {
     place(up, -LINEAGE)
     place(down, LINEAGE)
     const [top, bar] = [firstRow * ROW, firstRow * ROW - BAR]
-    if (firstRow === 0) lines.push({ points: [[-LINEAGE, top], [-LINEAGE, bar], [LINEAGE, bar], [LINEAGE, top]] })
+    if (firstRow === 0) lines.push({ points: [[-LINEAGE, top], [-LINEAGE, bar], [LINEAGE, bar], [LINEAGE, top]], isDraft: isDraftFiliation(tree, up.at(-1)!, [], down.at(-1)!) })
     else {
       const from = ancestors.length === 2 ? UNION_Y : FAMILY_CARD.height
       for (const [lineage, x] of [[up, -LINEAGE], [down, LINEAGE]] as const) {
-        lines.push({ points: [[0, from], [0, bar], [x, bar], [x, top]], isDashed: isUnsure(lineage.at(-1)!, ancestors) })
+        lines.push({ points: [[0, from], [0, bar], [x, bar], [x, top]], isDashed: isUnsure(lineage.at(-1)!, ancestors), isDraft: isDraftFiliation(tree, lineage.at(-1)!, ancestors) })
       }
     }
   }
@@ -89,7 +90,7 @@ const moved = ({ nodes, lines, dots }: Drawing, dx: number, dy: number): Drawing
 /** Met en avant les deux personnes comparées, et mesure le dessin. */
 function finish({ nodes, lines, dots }: Drawing, keys: readonly string[]): FamilyLayout {
   const corners = [...nodes.map(({ x, y }) => ({ x: x - HALF, y }))]
-  return { nodes: nodes.map((node) => (keys.includes(node.key) ? { ...node, isCenter: true } : node)), lines, dots, bounds: boundsOf(corners, FAMILY_CARD) }
+  return { nodes: nodes.map((node) => ({ ...node, ...(keys.includes(node.key) && { isCenter: true }), ...(isDraftId(node.id) && { isDraft: true }) })), lines, dots, bounds: boundsOf(corners, FAMILY_CARD) }
 }
 
 export const layoutBlood = (tree: TreeIndex, first: number, second: number, link: BloodLink): FamilyLayout =>
@@ -107,7 +108,7 @@ export function layoutAlliance(tree: TreeIndex, first: number, second: number, {
   const y = mine.y + UNION_Y
   return finish({
     nodes: [...one.nodes, ...shifted.nodes],
-    lines: [...one.lines, ...shifted.lines, { points: [[mine.x + HALF, y], [spouse.x - HALF, y]] }],
+    lines: [...one.lines, ...shifted.lines, { points: [[mine.x + HALF, y], [spouse.x - HALF, y]], isDraft: isDraftFamily(tree, ...spouses) }],
     dots: [...one.dots, ...shifted.dots, { x: (mine.x + spouse.x) / 2, y }],
   }, [`a.${first}`, `b.${second}`])
 }

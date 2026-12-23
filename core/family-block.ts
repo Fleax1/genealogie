@@ -1,4 +1,5 @@
 import type { Branch } from './ancestors.ts'
+import { isDraftId } from './drafts.ts'
 import type { RelativeTarget } from './relative-choices.ts'
 import { boundsOf, type Box, type TreeLine } from './tree-drawing.ts'
 
@@ -45,6 +46,8 @@ export interface FamilyNode {
   hasMore?: boolean
   /** Hors du filtre, gardé seulement pour relier ceux qui y sont. */
   isOutside?: boolean
+  /** Personne que Claude propose. */
+  isDraft?: boolean
 }
 
 export interface FamilyLayout {
@@ -109,6 +112,7 @@ export interface DrawnChild {
   block: Block
   branch?: Branch | undefined
   isDashed?: boolean
+  isDraft?: boolean
 }
 
 export interface DrawnUnion {
@@ -117,6 +121,8 @@ export interface DrawnUnion {
   /** Vers l'étage du dessous, dans l'ordre d'affichage. */
   children: readonly DrawnChild[]
   isDashed?: boolean
+  /** Le couple n'est que proposé. */
+  isDraft?: boolean
   /** Couleurs des deux moitiés du trait d'union, quand il mène à un ascendant direct. */
   branches?: { own: Branch | undefined; partner: Branch | undefined }
 }
@@ -136,7 +142,7 @@ function childGroup(children: readonly DrawnChild[]) {
 /** Unions d'une personne déjà placée en `x` : conjoints l'un après l'autre, chaque fratrie sous son union. */
 export function addUnions(block: Block, { x, level }: { x: number; level: number }, unions: readonly DrawnUnion[], side: 1 | -1, firstRank = 0) {
   let last = x
-  for (const [index, { partner, children, isDashed = false, branches }] of unions.entries()) {
+  for (const [index, { partner, children, isDashed = false, isDraft = false, branches }] of unions.entries()) {
     const group = childGroup(children)
     const middle = outermost(side, last + side * COUPLE_HALF, block.clearance(group.block, side, group.center))
     const y = topOf(level) + UNION_Y + (firstRank + index) * UNION_STEP
@@ -144,14 +150,14 @@ export function addUnions(block: Block, { x, level }: { x: number; level: number
     if (partner) block.add({ level, x: partnerX, ...partner })
     const [start, end] = [x + side * HALF, partner ? partnerX - side * HALF : middle]
     if (branches) {
-      block.lines.push({ points: [[start, y], [middle, y]], branch: branches.own, isDashed })
-      if (partner) block.lines.push({ points: [[end, y], [middle, y]], branch: branches.partner, isDashed })
-    } else block.lines.push({ points: [[start, y], [end, y]], isDashed })
+      block.lines.push({ points: [[start, y], [middle, y]], branch: branches.own, isDashed, isDraft })
+      if (partner) block.lines.push({ points: [[end, y], [middle, y]], branch: branches.partner, isDashed, isDraft })
+    } else block.lines.push({ points: [[start, y], [end, y]], isDashed, isDraft })
     if (children.length > 0) {
       const shift = middle - group.center
       block.absorb(group.block, shift)
       for (const [rank, child] of children.entries()) {
-        block.lines.push({ points: descent(middle, y, shift + group.xs[rank]!, level - 1), branch: child.branch, isDashed: isDashed || (child.isDashed ?? false) })
+        block.lines.push({ points: descent(middle, y, shift + group.xs[rank]!, level - 1), branch: child.branch, isDashed: isDashed || (child.isDashed ?? false), isDraft: child.isDraft ?? false })
       }
     }
     block.dots.push({ x: middle, y })
@@ -168,7 +174,7 @@ export function finish({ nodes: cards, lines, dots }: Block): FamilyLayout {
     const name = node.id === undefined ? `inconnu.${node.level}` : String(node.id)
     const rank = seen.get(name) ?? 0
     seen.set(name, rank + 1)
-    return { ...node, key: rank === 0 ? name : `${name}#${rank}`, ...(node.id !== undefined && counts.get(node.id)! > 1 && { isRepeated: true }) }
+    return { ...node, key: rank === 0 ? name : `${name}#${rank}`, ...(node.id !== undefined && counts.get(node.id)! > 1 && { isRepeated: true }), ...(isDraftId(node.id) && { isDraft: true }) }
   })
   return { nodes, lines, dots, bounds: boundsOf(nodes.map(({ x, y }) => ({ x: x - HALF, y })), FAMILY_CARD) }
 }

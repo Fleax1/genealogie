@@ -1,4 +1,5 @@
 import type { CompactFamily, TreeIndex } from './compact.ts'
+import { isDraftLink } from './drafts.ts'
 import { NOT_BY_BLOOD } from './gedcom/family-links.ts'
 
 export interface Parentage {
@@ -36,7 +37,9 @@ export function filiationsOf({ parentFamilies }: TreeIndex, id: number): Filiati
 
 /** Filiation suivie par les numéros Sosa et les arbres : celle de naissance, sinon la première du fichier, sinon une adoption. */
 export function parentageOf(tree: TreeIndex, id: number): Parentage | undefined {
-  const filiation = filiationsOf(tree, id)[0]
+  const filiations = filiationsOf(tree, id)
+  // Une filiation seulement proposée ne remplace jamais celle de l'arbre.
+  const filiation = filiations.find(({ family }) => !isDraftLink(tree, family.id, id)) ?? filiations[0]
   if (!filiation) return undefined
   const { family, kind } = filiation
   const { personOf } = tree

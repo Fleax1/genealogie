@@ -1,5 +1,6 @@
 import { filiationsOf, type FiliationKind } from './ancestors.ts'
 import type { CompactFamily, TreeIndex } from './compact.ts'
+import { isDraftLink } from './drafts.ts'
 import { bloodLabel, inLawLabel, lowerFirst, spouseLabel, withArticle } from './kinship.ts'
 import { displayName, ofPerson } from './names.ts'
 
@@ -232,6 +233,48 @@ export function relationshipBetween(tree: TreeIndex, first: number, second: numb
   }
   const link = allianceBetween(tree, first, second)
   return link ? { type: 'alliance', link } : { type: 'none' }
+}
+
+/** Vrai si aucune filiation officielle ne relie cette personne à ces parents, ou à cette sœur ou ce frère. */
+export function isDraftFiliation(tree: TreeIndex, child: number, parents: readonly number[], sibling?: number): boolean {
+  if (!tree.draftLinks) return false
+  const families = (tree.parentFamilies.get(child) ?? []).filter(({ partners, children }) => parents.every((id) => partners.includes(id)) && (sibling === undefined || children.includes(sibling)))
+  return families.every(({ id }) => [child, ...parents, ...(sibling === undefined ? [] : [sibling])].some((one) => isDraftLink(tree, id, one)))
+}
+/** Vrai si ce couple n'est que proposé. */
+export const isDraftFamily = (tree: TreeIndex, first: number, second: number): boolean =>
+  tree.draftLinks !== undefined && (tree.unions.get(first) ?? []).filter(({ partners }) => partners.includes(second)).every(({ id }) => [first, second].some((one) => isDraftLink(tree, id, one)))
+
+/** Un lien, de sang ou par alliance, qui passe par une proposition de Claude pas encore validée. */
+export function passesDraft(tree: TreeIndex, link: BloodLink | AllianceLink): boolean {
+  if (!tree.draftLinks) return false
+  if ('spouses' in link) return isDraftFamily(tree, ...link.spouses) || [link.left, link.right].some((one) => one !== undefined && passesDraft(tree, one))
+  const { up, down, ancestors } = link
+  const isLineageDraft = (lineage: readonly number[]) => lineage.some((id, rank) => {
+    const parents = rank + 1 < lineage.length ? [lineage[rank + 1]!] : ancestors
+    return parents.length > 0 && isDraftFiliation(tree, id, parents)
+  })
+  return isLineageDraft(up) || isLineageDraft(down) || (ancestors.length === 0 && isDraftFiliation(tree, up.at(-1)!, [], down.at(-1)!))
+}
+
+export interface DraftedRelationship {
+  relationship: Relationship
+  /** Ce que dit l'arbre sans les brouillons, quand la réponse montrée ne tient que par eux. */
+  official?: Relationship
+  isDraft: (link: BloodLink | AllianceLink) => boolean
+}
+/** Lien entre deux personnes, brouillons compris. La réponse officielle passe toujours en premier. */
+export function relationshipWithDrafts(official: TreeIndex, drafted: TreeIndex, first: number, second: number): DraftedRelationship {
+  const relationship = relationshipBetween(official, first, second)
+  const isDraft = (link: BloodLink | AllianceLink) => passesDraft(drafted, link)
+  if (!drafted.draftLinks || relationship.type === 'same') return { relationship, isDraft }
+  const next = relationshipBetween(drafted, first, second)
+  if (relationship.type === 'blood') {
+    const added = next.type === 'blood' ? next.links.filter(isDraft) : []
+    return { relationship: { ...relationship, links: [...relationship.links, ...added] }, isDraft }
+  }
+  if (next.type === 'blood' || (next.type === 'alliance' && relationship.type === 'none')) return { relationship: next, official: relationship, isDraft }
+  return { relationship, isDraft }
 }
 
 /** Droit civil : une génération, un degré, en montant puis en descendant. */

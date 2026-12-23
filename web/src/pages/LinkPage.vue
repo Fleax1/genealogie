@@ -4,18 +4,21 @@ import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../../core/app.ts'
 import { FAMILY_CARD, type FamilyNode } from '../../../core/family-view.ts'
 import { layoutAlliance, layoutBlood } from '../../../core/link-view.ts'
+import { isDraftId } from '../../../core/drafts.ts'
 import { displayName } from '../../../core/names.ts'
 import {
-  bloodSentence, formatCanonical, formatCivil, fullLinkLabel, relationshipBetween, relationshipSentence, type BloodLink,
+  bloodSentence, formatCanonical, formatCivil, fullLinkLabel, relationshipSentence, relationshipWithDrafts, type BloodLink,
 } from '../../../core/relationship.ts'
 import type { Box } from '../../../core/tree-drawing.ts'
 import { formatSosa, useAncestorFilter } from '../ancestor-filter.ts'
+import DraftDialog from '../components/DraftDialog.vue'
+import DraftToggle from '../components/DraftToggle.vue'
 import FamilyCard from '../components/FamilyCard.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonPanel from '../components/PersonPanel.vue'
 import PersonPicker from '../components/PersonPicker.vue'
 import TreeCanvas from '../components/TreeCanvas.vue'
-import { useTreeData } from '../tree-data.ts'
+import { useDrawnTree } from '../drafts.ts'
 import { plural, useTrees } from '../trees.ts'
 
 type Slot = 'personId' | 'otherId'
@@ -25,7 +28,7 @@ const route = useRoute()
 const router = useRouter()
 const treeId = Number(route.params.treeId)
 const summary = computed(() => trees.value.find(({ id }) => id === treeId))
-const { tree, error, reload } = useTreeData(() => treeId)
+const { tree, official, error, reload, count, draft, waiting } = useDrawnTree(() => treeId)
 const { ancestors, isOn: isFilterOn } = useAncestorFilter(() => treeId)
 
 /** Garde les dernières personnes pendant que la page change. */
@@ -34,7 +37,8 @@ const ids: Record<Slot, ReturnType<typeof idIn>> = { personId: idIn('personId'),
 const people = computed(() => (['personId', 'otherId'] as const).map((slot) => ({ slot, person: tree.value?.personOf.get(ids[slot].value) })))
 const isComplete = computed(() => people.value.every(({ person }) => person))
 
-const relationship = computed(() => (tree.value && isComplete.value ? relationshipBetween(tree.value, ids.personId.value, ids.otherId.value) : undefined))
+const found = computed(() => (official.value && tree.value && isComplete.value ? relationshipWithDrafts(official.value, tree.value, ids.personId.value, ids.otherId.value) : undefined))
+const relationship = computed(() => found.value?.relationship)
 const links = computed(() => (relationship.value?.type === 'blood' ? relationship.value.links : []))
 const position = ref(0)
 const link = computed(() => links.value[position.value])
@@ -64,7 +68,10 @@ const facts = computed(() => {
 const warnings = computed(() => {
   const drawn = relationship.value?.type === 'alliance' ? [relationship.value.link.left, relationship.value.link.right] : [link.value]
   const all = drawn.filter((one) => one !== undefined)
+  const shown = relationship.value?.type === 'alliance' ? relationship.value.link : link.value
   return [
+    ...(shown && found.value?.isDraft(shown) ? ['Ce lien passe par une proposition de Claude pas encore validée, en pointillés violets.'] : []),
+    ...(found.value?.official ? [`Sans elle : ${relationshipSentence(official.value!, ids.personId.value, ids.otherId.value, found.value.official)}`] : []),
     ...(all.some(({ isHalf }) => isHalf) ? ['Demi-parenté : les deux lignées viennent d’unions différentes d’un même ancêtre.'] : []),
     ...(all.some(({ kind }) => kind === 'possible') ? ['Lien à vérifier : la filiation d’une personne du chemin est incertaine, en pointillés.'] : []),
     ...(all.some(({ kind }) => kind === 'adoptive') ? ['Le chemin passe par une adoption ou une famille d’accueil, en pointillés.'] : []),
@@ -77,6 +84,8 @@ const cards = computed(() => (layout.value?.nodes ?? []).map((node) => ({ ...box
 const focus = computed(() => boxOf(layout.value!.nodes.find(({ isCenter }) => isCenter)!))
 const name = computed(() => ['lien', treeId, tree.value?.importedAt, ids.personId.value, ids.otherId.value, position.value].join('.'))
 
+/** Personne dont on lit les propositions. */
+const reviewing = ref<number>()
 const chosen = ref<string>()
 const chosenNode = computed(() => layout.value?.nodes.find(({ key }) => key === chosen.value))
 const chosenPerson = computed(() => tree.value?.personOf.get(chosenNode.value?.id ?? 0))
@@ -148,7 +157,7 @@ watchEffect(() => {
                   :class="index === position ? 'bg-primary/8 ring-primary' : 'ring-default'" :aria-pressed="index === position" @click="position = index"
                 >
                   <span class="min-w-0">
-                    <span class="font-medium text-default">{{ fullLinkLabel(tree, ids.personId.value, one) }}</span>
+                    <span class="font-medium text-default">{{ fullLinkLabel(tree, ids.personId.value, one) }}</span><span v-if="found?.isDraft(one)" class="text-muted">, proposition</span>
                     <span v-if="one.ancestors.length > 0 && one.up.length > 0 && one.down.length > 0" class="block break-words text-muted">par {{ through(one) }}</span>
                   </span>
                   <span class="shrink-0 text-muted tabular-nums">{{ formatCivil(one) }}</span>
@@ -167,19 +176,21 @@ watchEffect(() => {
           <circle v-for="(dot, index) in layout.dots" :key="`union.${index}`" :cx="dot.x" :cy="dot.y" r="4" class="fill-(--ui-bg) stroke-(--tree-line)" stroke-width="1.75" />
           <template v-for="node in layout.nodes" :key="node.key">
             <g v-if="isNear(boxOf(node))" class="tree-place" :style="{ transform: `translate(${node.x - FAMILY_CARD.width / 2}px, ${node.y}px)` }">
-              <FamilyCard :node="node" :person="tree.personOf.get(node.id!)" :color="undefined" :is-selected="node.key === chosen" @choose="chosen = node.key" />
+              <FamilyCard :node="node" :person="tree.personOf.get(node.id!)" :color="undefined" :waiting="waiting(node.id)" :is-selected="node.key === chosen" @choose="chosen = node.key" />
             </g>
           </template>
         </template>
       </TreeCanvas>
+      <div v-if="count > 0" class="absolute top-3 left-3"><DraftToggle :count="count" /></div>
       <PersonPanel
         v-if="chosenPerson && chosenNode" :tree-id="treeId" :person="chosenPerson" :relation="chosenNode.relation || undefined"
-        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" @close="chosen = undefined"
+        :sosa="formatSosa(ancestors?.numbers.get(chosenPerson.id))" :waiting="waiting(chosenPerson.id)" @proposals="reviewing = chosenPerson.id" @close="chosen = undefined"
       >
-        <template #action>
+        <template v-if="!isDraftId(chosenPerson.id)" #action>
           <UButton class="flex-1 justify-center" size="lg" color="neutral" variant="subtle" icon="i-lucide-network" :to="{ name: 'family', params: { treeId, personId: chosenPerson.id } }">Sa famille</UButton>
         </template>
       </PersonPanel>
+      <DraftDialog v-if="official && count > 0" v-model:person-id="reviewing" :tree="official" :drawn="tree" :draft="draft" />
     </div>
 
     <UModal v-model:open="isPicking" title="Choisir une personne" description="Le lien se calcule aussitôt.">

@@ -1,9 +1,11 @@
 import { branchOf, parentageOf } from './ancestors.ts'
 import type { CompactFamily, TreeIndex } from './compact.ts'
+import { isDraftId, isDraftLink } from './drafts.ts'
 import { addUnions, BAR, Block, COUPLE_HALF, FAMILY_CARD, FAMILY_GAP, finish, HALF, topOf, UNION_Y, type DrawnUnion, type FamilyLayout } from './family-block.ts'
 import {
   ancestorLabel, descendantLabel, descendantPartnerLabel, halfSiblingLabel, otherPartnerLabel, partnerLabel, siblingLabel,
 } from './kinship.ts'
+import type { RelativeTarget } from './relative-choices.ts'
 
 export { FAMILY_CARD, FAMILY_GAP, type FamilyLayout, type FamilyNode } from './family-block.ts'
 
@@ -23,6 +25,10 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
   const sexOf = (id: number) => personOf.get(id)?.sex
   const card = (id: number, level: number, relation: string, x = 0) => ({ id, level, relation, x, sex: sexOf(id) })
 
+  /** Un proche ne s'ajoute qu'à une personne de l'arbre. Une famille seulement proposée reste à créer. */
+  const missing = (target: RelativeTarget): { missing?: RelativeTarget } =>
+    (isDraftId(target.of) ? {} : { missing: { ...target, familyId: isDraftId(target.familyId ?? undefined) ? null : target.familyId! } })
+
   function unionsOf(
     id: number,
     families: readonly CompactFamily[],
@@ -32,15 +38,16 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
       const others = family.partners.filter((one) => one !== id)
       const partner = others.find(isKept)
       const { child } = draw
-      const children = child ? family.children.filter((one) => isKept(one) && !draw.exclude?.has(one)).map((one) => ({ block: child(one) })) : []
+      const children = child ? family.children.filter((one) => isKept(one) && !draw.exclude?.has(one)).map((one) => ({ block: child(one), isDraft: isDraftLink(tree, family.id, one) })) : []
       // Un conjoint masqué par le filtre ne compte pas comme inconnu, et une union sans rien à montrer disparaît.
       if (partner === undefined && children.length === 0) return []
       return [{
         children,
         isDashed: draw.isDashed ?? false,
+        isDraft: isDraftLink(tree, family.id, id) || (partner !== undefined && isDraftLink(tree, family.id, partner)),
         ...(partner !== undefined
           ? { partner: { id: partner, relation: draw.partner(sexOf(partner)), sex: sexOf(partner) } }
-          : others.length === 0 && { partner: { relation: 'Conjoint inconnu', missing: { kind: 'partner', of: id, familyId: family.id } } }),
+          : others.length === 0 && { partner: { relation: 'Conjoint inconnu', ...missing({ kind: 'partner', of: id, familyId: family.id }) } }),
       }]
     })
   }
@@ -77,7 +84,7 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
       if (options.isKept) return undefined
       const sex = side === 1 ? 'F' : 'M'
       const unknown = new Block()
-      unknown.add({ level: level + 1, relation: side === 1 ? 'Mère inconnue' : 'Père inconnu', x: 0, sex, missing: { kind: 'parent', of: id, familyId: parentage?.family.id ?? null, sex } })
+      unknown.add({ level: level + 1, relation: side === 1 ? 'Mère inconnue' : 'Père inconnu', x: 0, sex, ...missing({ kind: 'parent', of: id, familyId: parentage?.family.id ?? null, sex }) })
       return { block: unknown, branch: undefined, id: undefined }
     }
     const father = slot(parentage?.father, -1)
@@ -87,12 +94,13 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
     const y = topOf(level + 1) + UNION_Y
     const half = father && mother ? Math.max(father.block.clearance(mother.block, 1) / 2, COUPLE_HALF) : 0
     const isUnknown = !parentage
+    const isDraft = (one: number | undefined) => one !== undefined && parentage !== undefined && isDraftLink(tree, parentage.family.id, one)
     if (father) block.absorb(father.block, -half)
     if (mother) block.absorb(mother.block, half)
     if (father && mother) {
       block.lines.push(
-        { points: [[-half + HALF, y], [0, y]], branch: father.branch, isDashed: isAdoptive || father.id === undefined },
-        { points: [[half - HALF, y], [0, y]], branch: mother.branch, isDashed: isAdoptive || mother.id === undefined },
+        { points: [[-half + HALF, y], [0, y]], branch: father.branch, isDashed: isAdoptive || father.id === undefined, isDraft: isDraft(father.id) },
+        { points: [[half - HALF, y], [0, y]], branch: mother.branch, isDashed: isAdoptive || mother.id === undefined, isDraft: isDraft(mother.id) },
       )
       block.dots.push({ x: 0, y })
     }
@@ -100,6 +108,8 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
       points: [[0, father && mother ? y : topOf(level + 1) + FAMILY_CARD.height], [0, topOf(level)]],
       branch: sosa === undefined || isUnknown ? undefined : branchOf(sosa),
       isDashed: isAdoptive || isUnknown,
+      // Un parent seul : le trait dit aussi son propre lien.
+      isDraft: isDraft(id) || (!(father && mother) && isDraft((father ?? mother)?.id)),
     })
     if (!parentage) return undefined
     return {
@@ -118,7 +128,7 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
       const place = block.edge(level, side) + side * (FAMILY_GAP + HALF)
       block.add(card(sibling, level, siblingLabel(level, sexOf(sibling)), place))
       const top = topOf(level)
-      block.lines.push({ points: [[x, top - BAR], [place, top - BAR], [place, top]] })
+      block.lines.push({ points: [[x, top - BAR], [place, top - BAR], [place, top]], isDraft: isDraftLink(tree, family.id, sibling) })
     }
   }
 

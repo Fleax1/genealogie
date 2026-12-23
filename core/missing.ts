@@ -63,6 +63,10 @@ function dateState({ date, phrase }: DateText, parsed = date ? parseDate(date) :
 }
 
 /** Réunit les événements d'une même sorte : la meilleure date, puis le premier lieu et la première preuve. */
+/** La norme : une date, un lieu ou « Y » affirment qu'un événement a eu lieu. Sinon, le fichier en parle seulement. */
+export const hasHappened = ({ value, date, phrase, place }: { value?: string | null | undefined; date?: string | null | undefined; phrase?: string | null | undefined; place?: string | null | undefined }): boolean =>
+  Boolean(date || phrase || place || value === 'Y')
+
 export function eventFrom(events: readonly (CompactEvent & { tag: string })[], tags: readonly string[]): CompactEvent | undefined {
   const known = tags.flatMap((tag) => events.filter((event) => event.tag === tag))
   const [first] = known

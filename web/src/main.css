@@ -381,3 +381,48 @@
   outline: 2px solid var(--ui-primary);
   outline-offset: -2px;
 }
+
+/* Ce que Claude propose : toujours en pointillés violets, une teinte que rien d'autre n'emploie. */
+:root {
+  --tree-draft: #7c3aed;
+}
+.dark {
+  --tree-draft: #a78bfa;
+}
+.tree-card.is-draft:not(.wheel-card) .surface {
+  fill: color-mix(in oklab, var(--tree-draft) 7%, var(--tree-card));
+  stroke: var(--tree-draft);
+  stroke-width: 2;
+  stroke-dasharray: 1 6;
+  stroke-linecap: round;
+}
+.wheel-draft {
+  fill: none;
+  stroke: var(--tree-draft);
+  stroke-width: 2.5;
+  stroke-dasharray: 0.5 6;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.wheel-card.is-draft .surface {
+  opacity: 0.45;
+}
+.tree-card.is-draft .shadow {
+  display: none;
+}
+.draft-badge circle {
+  fill: var(--ui-bg);
+  stroke: var(--tree-draft);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2.5;
+}
+.draft-badge text,
+.tree-card.is-center .draft-badge text {
+  fill: var(--tree-draft);
+  font-size: 11px;
+  font-weight: 700;
+}
+.draft-box {
+  border: 2px dotted var(--tree-draft);
+  background: color-mix(in oklab, var(--tree-draft) 6%, var(--ui-bg));
+}

@@ -11,6 +11,7 @@ import type { ExportFormat } from '../../core/gedcom/export.ts'
 import type { MissingField } from '../../core/missing.ts'
 import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
+import type { DraftTree } from '../../core/drafts.ts'
 import type { Proposal, ProposalList } from '../../core/proposals.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { Share, ShareInput } from '../../core/sharing.ts'
@@ -134,6 +135,7 @@ export const api = {
   undoChange: (treeId: number, changeId: number) => call<EditAnswer>('POST', `/trees/${treeId}/changes/${changeId}/undo`),
   readProposals: (treeId: number, view: 'pending' | 'decided') => call<ProposalList>('GET', `/trees/${treeId}/proposals?view=${view}`),
   /** Toutes ou aucune. `correction` : la dernière de la liste, telle que l'utilisateur l'a corrigée. */
+  readDrafts: (treeId: number) => call<DraftTree>('GET', `/trees/${treeId}/drafts`),
   acceptProposals: (treeId: number, list: readonly { id: number; revision: string }[], correction?: Proposal) =>
     call<EditAnswer>('POST', `/trees/${treeId}/proposals/accept`, { proposals: list.map(({ id, revision }) => ({ id, revision })), correction }),
   refuseProposals: (treeId: number, ids: readonly number[], reason: string) => call<TreeSummary>('POST', `/trees/${treeId}/proposals/refuse`, { ids, reason }),

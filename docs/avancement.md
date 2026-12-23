@@ -10,7 +10,7 @@ Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propri�
 
 Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 13 à 18 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
 
-Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Lots 19 et 20 à tester. Lots 21 et 22 à faire.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
+Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Lots 19 à 21 à tester. Lot 22 à faire.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -38,7 +38,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 18. Réimport avec comparaison | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 19. Connecter Claude, en lecture seule | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 20. Propositions de Claude et file de validation | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 21. Brouillons dans l'arbre | À faire |
+| 21. Brouillons dans l'arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 22. Connexion depuis claude.ai | À faire |
 
 ## Règles Git
@@ -575,6 +575,26 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 - Les propositions s'affichent en pointillés dans les arbres dessinés et sur les fiches, avec un bouton pour les masquer.
 - Elles se valident depuis l'arbre ou la fiche, une par une ou toute une lignée.
 - Elles restent hors des statistiques, des exports et de la vue des lecteurs.
+- Le lien de parenté signale un chemin qui passe par une proposition, et donne aussi la réponse sans elle.
+
+**Critères de fin**
+- L'arbre officiel, ses chiffres et la recherche sont identiques avec ou sans brouillons.
+- Un lecteur ne reçoit aucun brouillon : le serveur refuse sa demande.
+- Une proposition périmée, bloquée ou qui en contredit une plus ancienne n'est pas dessinée. Elle reste signalée sur la fiche concernée ou dans la file.
+- Un brouillon ne prend jamais la place d'une filiation officielle, et ne change le numéro de personne.
+
+**À vérifier par toi**
+- Demande à Claude, dans Claude Code, de proposer un père puis un grand-père. Ouvre la vue famille : ils sont à leur place, en pointillés violets.
+- Touche le père, puis « Voir la proposition ». Valide toute la lignée : les pointillés disparaissent.
+- Le bouton « Propositions », au-dessus de l'arbre, masque tout. Regarde aussi l'ascendance, la roue et la descendance.
+- Sur la fiche de l'enfant, l'encadré en pointillés liste ce que Claude propose.
+
+**Choix par défaut, faciles à changer**
+- Les propositions sont visibles au départ. Le bouton vaut pour tous les arbres et toutes les fiches, sur cet appareil.
+- Une date, un nom ou une note proposés ne remplacent rien sur la carte : une pastille violette donne leur nombre.
+- Dans la descendance, un enfant proposé porte une lettre (1.A) : les autres gardent leur numéro.
+- Une personne proposée n'a ni fiche, ni recherche, ni page à elle. On ne centre pas l'arbre sur elle.
+- Quand deux propositions veulent la même place, la plus ancienne est dessinée.
 
 ## Lot 22. Connexion depuis claude.ai
 
@@ -823,6 +843,8 @@ Les pistes et les dossiers d'énigme restent en phase 6, les contributeurs en ph
 - **Verrou** (lot 20) : les propositions sont dans deux tables à part, `proposal_sessions` et `proposals`. La porte de Claude garde un accès de lecteur et n'appelle que quatre écritures, toutes dans ces tables. Valider demande une session de l'application.
 - **Origine « claude »** (lot 20) : une fiche validée porte cette origine, et l'auteur est la personne qui a validé. Le réimport la traite comme une fiche saisie dans l'application.
 - **`eventId`** (lot 20) : Claude désigne un événement par un numéro qui contient l'empreinte de ce qui lui a été montré. S'il a changé, il doit relire la fiche.
+- **Brouillons dessinés** (lot 21) : `/drafts` donne les seules fiches que les propositions ajouteraient. `core/drafts.ts` les pose sur une copie de l'arbre, dans le navigateur, et seuls les arbres dessinés, la fiche et le lien de parenté la lisent. Tout le reste garde l'arbre officiel.
+- **Numéros négatifs** (lot 21) : une personne proposée a un numéro négatif, tiré de sa proposition. Il ne rencontre jamais une vraie fiche.
 
 ## Constats sur les fichiers du propriétaire
 

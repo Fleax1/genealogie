@@ -1,5 +1,6 @@
 import { branchOf, generationOf, parentageOf, type Branch } from './ancestors.ts'
 import type { TreeIndex } from './compact.ts'
+import { isDraftId, isDraftLink } from './drafts.ts'
 import type { Box } from './tree-drawing.ts'
 
 /** Au-delà, un secteur est trop fin pour un nom. */
@@ -28,6 +29,8 @@ export interface WheelSector {
   isRepeated?: boolean
   /** Hors du filtre, gardé seulement pour relier ceux qui y sont. */
   isOutside?: boolean
+  /** Personne que Claude propose, ou lien proposé avec son enfant : la roue n'a pas de trait pour le dire. */
+  isDraft?: boolean
 }
 
 export interface WheelLayout {
@@ -72,6 +75,7 @@ export function layoutWheel(tree: TreeIndex, rootId: number, { generations, kept
     id: number | undefined
     child: Place | undefined
     isShown: boolean
+    isDraft?: boolean
   }
   const isLoop = (id: number, from: Place) => {
     for (let one: Place | undefined = from; one; one = one.child) if (one.id === id) return true
@@ -90,19 +94,20 @@ export function layoutWheel(tree: TreeIndex, rootId: number, { generations, kept
       if (parent !== undefined && isLoop(parent, place)) continue
       // Le filtre ne laisse que les personnes qu'il garde.
       if (parent === undefined && kept) continue
-      places.push({ sosa: own, id: parent, child: place, isShown: !kept || kept.has(parent!) })
+      places.push({ sosa: own, id: parent, child: place, isShown: !kept || kept.has(parent!), isDraft: parent !== undefined && (isDraftId(parent) || [id, parent].some((one) => isDraftLink(tree, parentage!.family.id, one))) })
     }
   }
   // Des plus anciens vers la racine : une place reste si elle est gardée ou mène à une place gardée.
   for (const place of places.toReversed()) if (place.isShown && place.child) place.child.isShown = true
 
-  const sectors = places.flatMap(({ sosa, id, child, isShown }): WheelSector[] => {
+  const sectors = places.flatMap(({ sosa, id, child, isShown, isDraft }): WheelSector[] => {
     if (!isShown) return []
     const isFather = sosa % 2n === 0n
     return [{
       sosa,
       ...shapeOf(sosa),
       branch: branchOf(sosa),
+      ...(isDraft && { isDraft }),
       ...(id === undefined
         ? { relation: isFather ? 'Père inconnu' : 'Mère inconnue', childId: child!.id!, sex: isFather ? 'M' : 'F' }
         : {

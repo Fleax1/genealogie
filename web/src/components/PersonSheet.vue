@@ -8,6 +8,8 @@ import { PERIOD_FIELDS } from '../../../core/periods.ts'
 import { GALLERY, mediaKey } from '../media-viewer.ts'
 import { useMissing } from '../missing.ts'
 import { canModify } from '../../../core/sharing.ts'
+import { proposalsAbout } from '../../../core/drafts.ts'
+import { useDrawnTree } from '../drafts.ts'
 import { useEditing, type EditTarget } from '../editing.ts'
 import { usePersonDetails, type LoadedTree } from '../tree-data.ts'
 import { messageOf, useTrees } from '../trees.ts'
@@ -16,6 +18,8 @@ import CitationsEditor, { type CitationsTarget } from './CitationsEditor.vue'
 import EventItem from './EventItem.vue'
 import MediaViewer from './MediaViewer.vue'
 import PeriodClues from './PeriodClues.vue'
+import DraftDialog from './DraftDialog.vue'
+import DraftNotice from './DraftNotice.vue'
 import PersonFamily from './PersonFamily.vue'
 import PersonGaps from './PersonGaps.vue'
 import PersonPhotos from './PersonPhotos.vue'
@@ -24,6 +28,11 @@ import RecordEditor from './RecordEditor.vue'
 
 /** Contenu d'une fiche. La famille vient de l'arbre déjà chargé ; le reste arrive juste après. */
 const props = defineProps<{ tree: LoadedTree; personId: number }>()
+/** Ce que Claude propose sur elle. */
+const { tree: drawnTree, draft, count } = useDrawnTree(() => props.tree.treeId)
+const drawn = computed(() => drawnTree.value ?? props.tree)
+const waiting = computed(() => (draft.value ? proposalsAbout(draft.value, props.personId) : []))
+const reviewing = ref<number>()
 const { details, error, retry } = usePersonDetails(() => props.tree, () => props.personId)
 
 const { trees } = useTrees()
@@ -122,13 +131,15 @@ watch([() => props.tree, () => props.personId], () => {
   shown.value = undefined
 })
 watch(() => props.personId, () => {
-  target.value = sources.value = undefined
+  target.value = sources.value = reviewing.value = undefined
 })
 </script>
 
 <template>
   <div class="space-y-10">
-    <PersonFamily :tree="tree" :person-id="personId" :can-modify="mayModify" />
+    <DraftNotice v-if="count > 0" :proposals="waiting" @review="reviewing = personId" />
+    <PersonFamily :tree="tree" :drawn="drawn" :person-id="personId" :can-modify="mayModify" @review="reviewing = $event" />
+    <DraftDialog v-if="count > 0" v-model:person-id="reviewing" :tree="tree" :drawn="drawn" :draft="draft" />
 
     <PersonGaps :tree="tree" :person-id="personId" />
 

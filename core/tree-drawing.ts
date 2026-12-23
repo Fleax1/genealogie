@@ -14,6 +14,8 @@ export interface TreeLine {
   /** Branche de l'ascendant direct que le trait relie. */
   branch?: Branch | undefined
   isDashed?: boolean
+  /** Lien que Claude propose. */
+  isDraft?: boolean
 }
 
 const CORNER = 10

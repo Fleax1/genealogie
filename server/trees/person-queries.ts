@@ -3,7 +3,7 @@ import type { CompactEvent, CompactFamily, CompactJob, CompactPerson, CompactSig
 import type { PlaceMark } from '../../core/gazetteer.ts'
 import { LIFE_TAGS, presencesIn } from '../../core/life-signs.ts'
 import { lifespan, yearLabel } from '../../core/lifespan.ts'
-import { BIRTH_TAGS, DEATH_TAGS, eventFrom, type MissingField } from '../../core/missing.ts'
+import { BIRTH_TAGS, DEATH_TAGS, eventFrom, hasHappened, type MissingField } from '../../core/missing.ts'
 import { readEditable } from '../../core/edit.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
@@ -96,8 +96,7 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
       if (date) addSign(id, { tag, date, ...(place && { place: rankOf(place, latitude, longitude) }) })
       continue
     }
-    // La norme : une date, un lieu ou « Y » affirment qu'un événement a eu lieu. Sinon, le fichier en parle seulement.
-    if (tag !== 'OCCU' && tag !== 'NO' && !date && !phrase && !place && value !== 'Y') continue
+    if (tag !== 'OCCU' && tag !== 'NO' && !hasHappened({ value, date, phrase, place })) continue
     const rank = place ? rankOf(place, latitude, longitude) : undefined
     const list = eventsOf.get(id) ?? []
     list.push({
