@@ -72,6 +72,11 @@ export function createApp({ dataDir, webDir, api, publicUrl, version }: AppOptio
     await next()
     if (c.res.ok) c.header('Cache-Control', 'public, max-age=86400')
   })
+  // Sans consigne, un navigateur garde la page un moment, et montrerait une ancienne version après une mise en ligne.
+  app.use('*', async (c, next) => {
+    await next()
+    if (c.res.headers.get('Content-Type')?.startsWith('text/html')) c.header('Cache-Control', 'no-cache')
+  })
   app.use('*', serveStatic({ root: webDir }))
   // Un fichier généré absent reste une erreur 404, pas la page d'accueil.
   for (const files of ['/assets/*', '/carte/*', '/icones/*']) app.get(files, (c) => c.text('Fichier introuvable', 404))

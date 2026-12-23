@@ -68,6 +68,12 @@ describe('routes', () => {
     expect([absent.status, absent.headers.get('Cache-Control')]).toEqual([404, null])
   })
 
+  it('fait revérifier la page à chaque ouverture : une nouvelle version s’affiche aussitôt', async () => {
+    const app = createApp({ dataDir, webDir })
+    for (const path of ['/', '/index.html', '/arbres/1/famille']) expect((await app.request(path)).headers.get('Cache-Control')).toBe('no-cache')
+    expect((await app.request('/assets/app.js')).headers.get('Cache-Control')).toBeNull()
+  })
+
   it('sert le manifeste de l’appli avec son type, et répond 404 pour une icône absente', async () => {
     await writeFile(join(webDir, 'manifest.webmanifest'), '{}')
     const app = createApp({ dataDir, webDir })

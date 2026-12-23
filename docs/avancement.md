@@ -1145,6 +1145,7 @@ Demande du propriétaire, 23 décembre 2026, après un audit visuel : un seul de
 
 **Critères de fin**
 - Le manifeste et les quatre icônes sont servis avec le bon type et la bonne taille.
+- Une nouvelle version s'affiche dès l'ouverture : la page est revérifiée à chaque fois.
 - Seule la page « Pas de connexion » est gardée sur l'appareil, jamais une donnée d'arbre. Un test le vérifie.
 
 **Choix par défaut, à confirmer par le propriétaire**
