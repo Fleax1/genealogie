@@ -90,6 +90,29 @@ test('l’arbre actif reste visible et se change depuis chaque écran', async ({
   await expect(active).toHaveText(second)
 })
 
+test('le menu des arbres ne bouge pas sous le clic quand la liste change', async ({ page }) => {
+  const [first, wanted] = [treeName('Zoé'), treeName('Zuzu')]
+  await createTree(page, wanted)
+  await createTree(page, first)
+  // La liste relue pendant l'import n'arrive qu'une fois le menu ouvert, avec un arbre de plus au milieu.
+  let release = () => {}
+  const isOpen = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/trees', async (route) => {
+    if (route.request().method() === 'GET') await isOpen
+    await route.continue()
+  })
+  await chooseFile(page, file(...family))
+  await page.getByTestId('active-tree').click()
+  const item = await page.getByRole('menuitemcheckbox', { name: wanted }).elementHandle()
+  await page.request.post('/api/trees', { data: { name: treeName('Zorro'), color: 'teal' } })
+  const answer = page.waitForResponse('**/api/trees')
+  release()
+  await (await answer).finished()
+  await page.evaluate('new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))')
+  await item!.click()
+  await expect(page.getByTestId('active-tree')).toHaveText(wanted)
+})
+
 test('l’import de 50 000 individus ne fige pas l’interface', async ({ page }) => {
   test.skip(test.info().project.name !== 'ordinateur', 'Mesure faite une fois.')
   test.setTimeout(120_000)

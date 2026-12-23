@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, shallowRef } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import type { TreeSummary } from '../../../core/trees.ts'
 import { useSession } from '../session.ts'
@@ -22,8 +22,10 @@ function choose(tree: TreeSummary) {
   return router.push({ name, params: { treeId: tree.id } })
 }
 
+/** Liste figée tant que le menu est ouvert : un arbre qui arrive décalerait les lignes, et le clic en choisirait un autre. */
+const frozen = shallowRef<readonly TreeSummary[]>()
 const items = computed(() => [
-  trees.value.map((tree) => ({
+  (frozen.value ?? trees.value).map((tree) => ({
     label: tree.name,
     color: tree.color,
     note: tree.status === 'active' ? '' : STATUS_LABELS[tree.status],
@@ -39,7 +41,7 @@ const items = computed(() => [
 </script>
 
 <template>
-  <UDropdownMenu :items="items" :content="{ align: 'start' }" :ui="{ content: 'min-w-60 max-w-[90vw]' }">
+  <UDropdownMenu :items="items" :content="{ align: 'start' }" :ui="{ content: 'min-w-60 max-w-[90vw]' }" @update:open="frozen = $event ? trees : undefined">
     <UButton color="neutral" variant="subtle" trailing-icon="i-lucide-chevrons-up-down" class="min-w-0" aria-label="Arbre actif">
       <TreeDot v-if="active" :color="active.color" />
       <span class="truncate" data-testid="active-tree">{{ active?.name ?? 'Choisir un arbre' }}</span>
