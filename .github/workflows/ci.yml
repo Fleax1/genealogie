@@ -86,9 +86,18 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install chromium
+      # Les dépendances inchangées sont reprises de l'image en ligne : le serveur ne les garde alors qu'une fois.
+      # Sans cet accès, l'image se construit quand même, en entier.
+      - name: Lire l'image en ligne
+        continue-on-error: true
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
       - run: npm run test:container -- e2e/home.spec.ts e2e/import.spec.ts --project=ordinateur
         env:
-          DOCKER_BUILD_ARGS: --build-arg APP_VERSION=${{ github.sha }}
+          DOCKER_BUILD_ARGS: >-
+            --build-arg APP_VERSION=${{ github.sha }} --build-arg BUILDKIT_INLINE_CACHE=1
+            --cache-from type=registry,ref=ghcr.io/fleax1/genealogie:latest
       # L'image envoyée est exactement celle qui vient de passer ces tests.
       - name: Envoyer l'image testée
         if: github.ref == 'refs/heads/main'
