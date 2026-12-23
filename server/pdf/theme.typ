@@ -36,7 +36,7 @@
       curve.cubic((r - radius, t + k), (r - k, t + radius), (r, t + radius)), curve.line((r, b - radius)),
       curve.cubic((r - k, b - radius), (r - radius, b - k), (r - radius, b)), curve.line((l + radius, b)),
       curve.cubic((l + radius, b - k), (l + k, b - radius), (l, b - radius)), curve.line((l, t + radius)),
-      curve.cubic((l + k, t + radius), (l + radius, t + k), (l + radius, t)), curve.close(),
+      curve.cubic((l + k, t + radius), (l + radius, t + k), (l + radius, t)), curve.close(mode: "straight"),
     ))
   }
   frame(outer, corner, thick)

@@ -21,8 +21,8 @@ export type TextSize = keyof typeof TEXT_SIZES
 /** Plancher du cahier des charges : rien n'est écrit plus petit sur le papier. */
 export const MIN_POINTS = 8
 
-/** Contenu au choix. Les noms y sont toujours. « colors » : couleurs des quatre branches, dans les arbres dessinés. */
-export const PRINT_CONTENTS = ['dates', 'places', 'jobs', 'photos', 'sosa', 'notes', 'sources', 'colors'] as const
+/** Contenu au choix. Les noms y sont toujours. « siblings » : frères et sœurs, dans l'arbre d'ascendance. « colors » : couleurs des quatre branches, dans les arbres dessinés. */
+export const PRINT_CONTENTS = ['dates', 'places', 'jobs', 'photos', 'sosa', 'notes', 'sources', 'siblings', 'colors'] as const
 export type PrintContent = (typeof PRINT_CONTENTS)[number]
 
 export type PrintSubject =
@@ -41,11 +41,11 @@ export const isDrawn = (subject: PrintSubject): subject is DrawnSubject => ['asc
 export function contentsOf(kind: PrintSubject['kind']): readonly PrintContent[] {
   const without = (...left: PrintContent[]) => PRINT_CONTENTS.filter((one) => !left.includes(one))
   switch (kind) {
-    case 'ancestors': return without('sosa', 'notes', 'sources', 'colors')
-    case 'ascent':
-    case 'descent': return without('notes', 'sources')
+    case 'ancestors': return without('sosa', 'notes', 'sources', 'siblings', 'colors')
+    case 'ascent': return without('notes', 'sources')
+    case 'descent': return without('notes', 'sources', 'siblings')
     case 'wheel': return ['dates', 'photos', 'sosa', 'colors']
-    default: return without('colors')
+    default: return without('siblings', 'colors')
   }
 }
 
@@ -202,7 +202,7 @@ export type PrintMark =
   /** Trait dont les angles sont arrondis. */
   | { kind: 'line'; points: [x: number, y: number][]; width: number; branch?: Branch; isDashed?: boolean }
   /** Contour fermé : un point de départ, puis des segments (2 nombres) et des courbes de Bézier (6 nombres). `strength` : part de couleur, de 0 à 1. */
-  | { kind: 'shape'; start: [x: number, y: number]; steps: number[][]; width: number; strength: number; branch?: Branch; isUnknown?: boolean }
+  | { kind: 'shape'; start: [x: number, y: number]; steps: number[][]; width: number; strength: number; branch?: Branch }
   | { kind: 'image'; key: string; x: number; y: number; size: number }
   /** Pastille de la légende. */
   | { kind: 'swatch'; x: number; y: number; size: number; branch: Branch }

@@ -724,6 +724,7 @@ Le droit « Contribution », entre lecture et modification. Les changements d'un
 - Un arbre qui ne tient pas passe sur plusieurs pages : cinq générations au plus par page en A4 et A3, « Suite page 7 » et « Suite de la page 2 » que l'on peut toucher, sommaire en tête.
 - Un petit arbre grandit pour remplir sa feuille. La page donne la taille obtenue.
 - Trois styles, pour les fiches aussi : sobre, décoratif, noir et blanc économe en encre.
+- Retouché le 23 décembre 2026 après essai sur un arbre inégalement rempli : frères et sœurs dans l'ascendance, à cocher ou non ; roue d'un seul tenant dès que possible, sans secteur vide ; petites branches rangées à côté des grandes ; noms jamais coupés si une case plus large suffit.
 - Couleurs des quatre branches, avec légende, à cocher ou non. Côté, générations, contenu, et ancêtres directs seulement pour une descendance.
 
 **Critères de fin**
@@ -1031,14 +1032,16 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
 
 - **Arbres imprimés** (lot 26) : `core/print-tree.ts` et `core/print-wheel.ts` mesurent, découpent et placent tout, en millimètres. `server/pdf/drawing.typ` ne fait que poser chaque élément. Le découpage se teste donc sans PDF.
 - **Mesure du texte** (lot 26) : `server/pdf/metrics.ts` lit la largeur des lettres dans la police elle-même. Un test la compare à celle de Typst.
-- **Choix de la page** (lot 26) : quatre largeurs de case et les deux sens de la feuille sont essayés. Le moins de pages l'emporte, puis le plus grand texte.
+- **Choix de la page** (lot 26) : six largeurs de case et les deux sens de la feuille sont essayés. Le moins de pages l'emporte, puis des noms entiers, puis le plus grand texte.
+- **Roue inégale** (lot 26) : `shareCircle` partage le cercle entre les seuls ancêtres connus. Cinq partages sont essayés, une seule roue l'emporte, puis le moins de pages, puis le plus grand texte. Une ascendance complète garde ses secteurs égaux.
 - **Styles** (lot 26) : `server/pdf/theme.typ`. Le décoratif emploie la police Lora (licence libre OFL), rangée à côté d'Inter.
 - **Limite** (lot 26) : 2 500 cases par arbre, `MAX_DRAWN`. Mesuré : 2 261 descendants en 268 pages A4, 1,7 seconde et 553 Mo au plus. 2 047 ancêtres en roue, 453 Mo en A4 et 606 Mo après un A0 de plus.
 - `core/ascent-view.ts`, `core/wheel-view.ts` et `core/tree-drawing.ts` servent maintenant au serveur : les modifier demande la série complète.
 - Choix par défaut du lot 26, à confirmer par le propriétaire :
   - la descendance se lit de gauche à droite, comme l'ascendance, et chaque conjoint est écrit dans la case de son époux : l'arbre prend bien moins de papier que celui de l'écran ;
   - une case ne donne que la commune, et les signes ° naissance, × mariage, † décès ;
-  - l'ascendance n'imprime pas de case pour un parent inconnu. La roue garde son secteur vide ;
+  - l'ascendance n'imprime pas de case pour un parent inconnu, et la roue donne sa place aux branches connues ;
+  - les frères et sœurs sont cochés au départ dans l'arbre d'ascendance, avec leurs années de vie. Le nom de famille n'est écrit que s'il diffère ;
   - la roue donne les années de vie, sans lieux ni métiers, et la seule photo du centre ;
   - le sens de la feuille est choisi tout seul ;
   - une descendance s'imprime entière, sauf si le filtre « Ancêtres directs » est allumé.
