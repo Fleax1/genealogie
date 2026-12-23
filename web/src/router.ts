@@ -46,10 +46,11 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/imprimer', name: 'print', component: () => import('./pages/PrintPage.vue') },
     { path: '/arbres/:treeId(\\d+)/partage', name: 'share', component: SharePage },
     { path: '/arbres/:treeId(\\d+)/historique', name: 'history', component: HistoryPage },
-    { path: '/arbres/:treeId(\\d+)/propositions', name: 'proposals', component: ProposalsPage, meta: { isCanvas: true } },
-    { path: '/arbres/:treeId(\\d+)/incoherences', name: 'checks', component: ChecksPage, meta: { isCanvas: true } },
-    { path: '/arbres/:treeId(\\d+)/doublons', name: 'duplicates', component: DuplicatesPage, meta: { isCanvas: true } },
-    { path: '/arbres/:treeId(\\d+)/fusion/:keptId(\\d+)/:otherId(\\d+)', name: 'merge', component: MergePage, meta: { isCanvas: true } },
+    // Point par point : les boutons de décision remplacent le menu du téléphone.
+    { path: '/arbres/:treeId(\\d+)/propositions', name: 'proposals', component: ProposalsPage, meta: { isCanvas: true, isTask: true } },
+    { path: '/arbres/:treeId(\\d+)/incoherences', name: 'checks', component: ChecksPage, meta: { isCanvas: true, isTask: true } },
+    { path: '/arbres/:treeId(\\d+)/doublons', name: 'duplicates', component: DuplicatesPage, meta: { isCanvas: true, isTask: true } },
+    { path: '/arbres/:treeId(\\d+)/fusion/:keptId(\\d+)/:otherId(\\d+)', name: 'merge', component: MergePage, meta: { isCanvas: true, isTask: true } },
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.
     { path: '/arbres/:treeId(\\d+)/famille/:personId(\\d+)?', name: 'family', component: FamilyPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/ascendance', name: 'ascent', component: AscentPage, meta: { isCanvas: true } },
@@ -70,7 +71,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/enigmes', name: 'cases', component: CasesPage },
     { path: '/arbres/:treeId(\\d+)/enigmes/:caseId(\\d+)', name: 'case', component: CasePage },
     { path: '/arbres/:treeId(\\d+)/actes', name: 'acts', component: ActsPage },
-    { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage },
+    // La saisie partage déjà l'écran du téléphone avec l'image de l'acte : pas de menu en bas non plus.
+    { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage, meta: { isTask: true } },
     { path: '/arbres/:treeId(\\d+)/actes/:actId(\\d+)', name: 'act', component: ActPage },
     // Tous les arbres à la fois : elle n'est sous aucun d'eux.
     { path: '/archives-en-ligne', name: 'roadmap', component: RoadmapPage },

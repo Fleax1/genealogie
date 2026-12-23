@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { generateTree } from '../tests/support/tree.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, openScreen, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -34,7 +34,7 @@ async function openStatistics(page: Page, label: string, content = family, root 
   await chooseFile(page, content)
   await page.getByRole('button', { name: root }).first().click()
   await expect(page.getByRole('button', { name: 'Changer de racine' })).toBeVisible()
-  await tab(page, 'Statistiques').click()
+  await openScreen(page, 'Statistiques')
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistiques')
 }
 /** Touche une barre, dans sa bande : à droite pour les métiers, en haut pour les âges. */

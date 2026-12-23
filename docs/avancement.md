@@ -1349,6 +1349,22 @@ Le cahier des charges prévoyait une feuille de route par dépôt, à emporter. 
 - Ces fichiers servent seulement à tester. Ils ne sont ni dans le dépôt, ni dans les jeux de test.
 - Ils utilisent des sources avec image sur chaque événement, des notes qui citent une source et une même image citée plusieurs fois. Couvert au lot 4. L'un contient aussi des PDF. Aucun ne contient de témoin (`ASSO`) : ce cas n'est testé que sur des arbres fictifs.
 
+## Menu, 23 décembre 2026
+
+Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchaient sur téléphone, sous deux rangées d'en-tête.
+
+- Téléphone (moins de 768 px) : une seule rangée en haut, et une barre en bas avec Accueil, Famille, Ascendance, Personnes et Menu. « Menu » ouvre les autres écrans, rangés en trois groupes : Explorer, À compléter, Chercher.
+- Propositions et Incohérences n'ont pas la barre : leurs boutons de décision prennent sa place, et la flèche ramène à l'arbre. La saisie d'un acte non plus, car l'image de l'acte occupe déjà la moitié de l'écran. Une page de ce genre se déclare avec `isTask` dans `web/src/router.ts`.
+- Ordinateur et tablette : sept onglets, puis « Enquêter », qui réunit les écrans de recherche. Lacunes y est rangé.
+- Le nombre de propositions à valider se voit dans le menu.
+- Le bouton « Ancêtres directs » est dans la rangée du haut, à la même place partout.
+- Un nouvel écran d'arbre s'ajoute une seule fois, dans `web/src/tree-screens.ts`.
+
+À vérifier à l'écran :
+- Sur iPhone, passe d'un écran à l'autre avec la barre du bas, puis ouvre « Menu ».
+- Ouvre une proposition : la barre disparaît, les boutons Valider et Refuser restent en bas.
+- Sur ordinateur, ouvre « Enquêter ».
+
 ## À prévoir dans un lot suivant
 
 - **Photos** : relier une même photo de groupe à plusieurs personnes, et préparer des vignettes sur le serveur. Aujourd'hui, la fiche charge les photos entières.

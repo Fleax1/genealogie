@@ -30,3 +30,19 @@ export function forbidOutsideRequests(page: Page, baseURL: string | undefined) {
     if (url.protocol.startsWith('http')) expect(url.origin).toBe(origin)
   })
 }
+
+/** Écrans rangés dans « Menu » sur téléphone. Sur ordinateur, ce sont des onglets, sauf ceux d'« Enquêter ». */
+const isPhone = (page: Page) => page.viewportSize()!.width < 768
+const DESKTOP_TABS = ['Descendance', 'Carte', 'Statistiques']
+export const screens = (page: Page) => page.getByRole('navigation', { name: 'Écrans de l’arbre' })
+/** Le lien d'un écran, une fois ouvert le menu qui le contient. */
+export async function screenLink(page: Page, name: string) {
+  const own = new RegExp(`^${name}`)
+  if (!isPhone(page) && DESKTOP_TABS.includes(name)) return screens(page).getByRole('link', { name: own })
+  await screens(page).getByRole('button', { name: isPhone(page) ? /^Menu/ : /^Enquêter/ }).click()
+  return isPhone(page) ? page.getByRole('dialog', { name: 'Menu' }).getByRole('link', { name: own }) : page.getByRole('menuitem', { name: own })
+}
+export async function openScreen(page: Page, name: string) {
+  await (await screenLink(page, name)).click()
+  await expect(page.getByRole('dialog', { name: 'Menu' })).toHaveCount(0)
+}

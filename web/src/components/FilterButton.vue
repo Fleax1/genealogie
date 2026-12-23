@@ -22,13 +22,13 @@ defineShortcuts({ a: toggle })
     :color="isOn ? 'primary' : 'neutral'"
     :variant="isOn ? 'solid' : 'outline'"
     icon="i-lucide-list-filter"
-    class="my-1 shrink-0"
+    class="shrink-0"
     aria-label="Ancêtres directs"
     title="Ancêtres directs (touche A)"
     :aria-pressed="isOn"
     @click="toggle"
   >
-    <span class="max-md:hidden">Ancêtres directs</span>
+    <span class="max-lg:hidden">Ancêtres directs</span>
     <UKbd value="A" class="max-lg:hidden" aria-hidden="true" />
   </UButton>
 </template>

@@ -6,7 +6,9 @@ import { useRoute, useRouter } from 'vue-router'
 import { APP_NAME } from '../../core/app.ts'
 import type { TreeSummary } from '../../core/trees.ts'
 import FilterBanner from './components/FilterBanner.vue'
+import FilterButton from './components/FilterButton.vue'
 import SearchDialog from './components/SearchDialog.vue'
+import TreeBar from './components/TreeBar.vue'
 import TreeForm from './components/TreeForm.vue'
 import TreeNav from './components/TreeNav.vue'
 import TreeSwitcher from './components/TreeSwitcher.vue'
@@ -45,8 +47,15 @@ onMounted(async () => {
   if (!mustSignIn.value) await refresh()
 })
 
-// Les propositions gardent leurs boutons en bas de l'écran : un message ne doit pas les couvrir.
-const toaster = computed(() => ({ position: 'bottom-center' as const, ...(['proposals', 'checks', 'duplicates'].includes(String(route.name)) && { ui: { viewport: 'bottom-32 sm:bottom-20' } }) }))
+/** Arbre dont les écrans sont proposés. « Chercher en ligne » réunit tous les arbres, mais garde le menu de celui d'où l'on vient. */
+const menuTreeId = computed(() => {
+  const id = routeTreeId.value || (route.name === 'roadmap' ? Number(route.query.depuis) || 0 : 0)
+  return trees.value.some((tree) => tree.id === id && tree.import) ? id : 0
+})
+// Un écran fait pour une seule tâche, trancher ou saisir, garde le bas du téléphone pour elle.
+const hasBar = computed(() => menuTreeId.value > 0 && !route.meta.isTask)
+// Un message ne doit couvrir ni ces boutons, ni le menu du téléphone.
+const toaster = computed(() => ({ position: 'bottom-center' as const, ...(route.meta.isTask ? { ui: { viewport: 'bottom-32 sm:bottom-20' } } : hasBar.value && { ui: { viewport: 'max-md:bottom-18' } }) }))
 
 const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: { treeId: tree.id } })
 </script>
@@ -59,39 +68,42 @@ const openImport = (tree: TreeSummary) => router.push({ name: 'import', params: 
     <SignInPage v-else-if="mustSignIn" />
     <div v-else-if="isLoaded" class="flex flex-col" :class="route.meta.isCanvas ? 'h-dvh overflow-hidden overscroll-none' : 'min-h-dvh'">
       <header class="sticky top-0 z-10 border-b border-default bg-default/90 backdrop-blur">
-        <UContainer class="flex h-16 items-center gap-4">
+        <UContainer class="flex h-16 items-center gap-4 max-md:h-14 max-md:gap-2">
           <RouterLink :to="{ name: 'home' }" class="flex shrink-0 items-center gap-3 rounded-md">
             <img src="/favicon.svg" alt="" class="size-7">
             <span class="font-semibold tracking-tight text-highlighted max-sm:sr-only">{{ APP_NAME }}</span>
           </RouterLink>
           <TreeSwitcher v-if="trees.length > 0" :active="active" @create="isCreating = true" />
-          <UButton
-            v-if="trees.some((tree) => tree.import)"
-            color="neutral"
-            variant="outline"
-            icon="i-lucide-search"
-            class="ml-auto shrink-0"
-            aria-label="Rechercher"
-            @click="isSearching = true"
-          >
-            <span class="pr-6 text-muted max-sm:hidden">Rechercher</span>
-            <span class="flex gap-0.5 max-sm:hidden" aria-hidden="true"><UKbd value="meta" /><UKbd value="K" /></span>
-          </UButton>
-          <UButton
-            v-if="hasAccount"
-            color="neutral"
-            variant="ghost"
-            icon="i-lucide-circle-user-round"
-            class="shrink-0"
-            :class="!trees.some((tree) => tree.import) && 'ml-auto'"
-            aria-label="Mon compte"
-            :to="{ name: 'account' }"
-          />
+          <div class="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
+            <FilterButton v-if="routeTreeId && active?.import" :tree-id="routeTreeId" />
+            <UButton
+              v-if="trees.some((tree) => tree.import)"
+              color="neutral"
+              variant="outline"
+              icon="i-lucide-search"
+              class="shrink-0"
+              aria-label="Rechercher"
+              @click="isSearching = true"
+            >
+              <span class="pr-6 text-muted max-sm:hidden">Rechercher</span>
+              <span class="flex gap-0.5 max-sm:hidden" aria-hidden="true"><UKbd value="meta" /><UKbd value="K" /></span>
+            </UButton>
+            <UButton
+              v-if="hasAccount"
+              color="neutral"
+              variant="ghost"
+              icon="i-lucide-circle-user-round"
+              class="shrink-0"
+              aria-label="Mon compte"
+              :to="{ name: 'account' }"
+            />
+          </div>
         </UContainer>
-        <TreeNav v-if="routeTreeId && active?.import" :tree-id="routeTreeId" />
+        <TreeNav v-if="menuTreeId" :tree-id="menuTreeId" />
         <FilterBanner v-if="routeTreeId && active?.import" :tree-id="routeTreeId" />
       </header>
       <RouterView :key="String(route.params.treeId ?? '')" @create="isCreating = true" />
+      <TreeBar v-if="hasBar" :tree-id="menuTreeId" />
     </div>
     <template v-if="isLoaded && !mustSignIn && route.name !== 'privacy'">
       <TreeForm v-if="isOwner" v-model:open="isCreating" @saved="openImport" />

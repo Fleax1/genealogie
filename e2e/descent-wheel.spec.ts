@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
 import { file, person } from '../tests/support/family.ts'
 import { gedcom } from '../tests/support/gedcom.ts'
-import { chooseFile, counter, createTree, forbidOutsideRequests, treeName } from './support.ts'
+import { chooseFile, counter, createTree, forbidOutsideRequests, openScreen, screenLink, treeName } from './support.ts'
 
 test.beforeEach(({ page, baseURL }) => forbidOutsideRequests(page, baseURL))
 
@@ -80,11 +80,12 @@ const choose = (page: Page, sosa: number) => sector(page, sosa).dispatchEvent('c
 
 test('descendance : part du plus lointain ancêtre, avec numéros, suite et retour au Sosa 1', async ({ page }) => {
   await openTree(page, 'Descendance')
-  await tab(page, 'Descendance').click()
+  await openScreen(page, 'Descendance')
   await expect(title(page)).toHaveText(`Descendance de ${FIRST}`)
   await settled(page)
   await expectNoScroll(page)
-  await expect(tab(page, 'Descendance')).toHaveAttribute('aria-current', 'page')
+  await expect(await screenLink(page, 'Descendance')).toHaveAttribute('aria-current', 'page')
+  await page.keyboard.press('Escape')
   await page.getByRole('button', { name: 'Tout voir' }).click()
   await settled(page)
   await shoot(page, 'descendance')
@@ -225,23 +226,6 @@ test('roue : filtre, couleurs, lien de parenté et gestes', async ({ page }) => 
   await panel(page).getByRole('button', { name: 'Lien avec…' }).click()
   await choose(page, 4)
   await expect(page).toHaveURL(/\/lien\/\d+\/\d+$/)
-})
-
-test('les onglets tiennent sur un petit téléphone', async ({ page }) => {
-  test.skip(test.info().project.name !== 'téléphone', 'Largeur de téléphone.')
-  await openTree(page, 'Onglets')
-  await page.setViewportSize({ width: 360, height: 740 })
-  expect(await page.evaluate('document.documentElement.scrollWidth - innerWidth')).toBe(0)
-  const links = await page.getByRole('navigation', { name: 'Écrans de l’arbre' }).getByRole('link').all()
-  expect(links).toHaveLength(8)
-  let right = 0
-  for (const link of links) {
-    const box = (await link.boundingBox())!
-    expect(box.x).toBeGreaterThanOrEqual(right - 0.5)
-    right = box.x + box.width
-  }
-  expect((await page.getByRole('button', { name: 'Ancêtres directs' }).boundingBox())!.x).toBeGreaterThanOrEqual(right - 0.5)
-  await shoot(page, 'onglets-360')
 })
 
 test('grand arbre : roue de dix générations et longue descendance dans les temps', async ({ page }) => {
