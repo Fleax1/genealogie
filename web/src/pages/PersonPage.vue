@@ -6,7 +6,7 @@ import { APP_NAME } from '../../../core/app.ts'
 import { hasChildren } from '../../../core/compact.ts'
 import { lifePath } from '../../../core/map-events.ts'
 import { displayName } from '../../../core/names.ts'
-import { canEdit, canModify, canPropose } from '../../../core/sharing.ts'
+import { canEdit, canModify, canPropose, isOwner } from '../../../core/sharing.ts'
 import DeletePerson from '../components/DeletePerson.vue'
 import MissingTree from '../components/MissingTree.vue'
 import PersonDisc from '../components/PersonDisc.vue'
@@ -57,6 +57,8 @@ const previous = computed(() => {
   if (name === 'research') return 'Retour aux prochains actes'
   if (name === 'missing-acts') return 'Retour aux actes manquants'
   if (name === 'journal') return 'Retour au journal'
+  if (name === 'cases') return 'Retour aux énigmes'
+  if (name === 'case') return 'Retour à l’énigme'
   if (name === 'tree') return 'Retour à l’accueil de l’arbre'
   if (name === 'print') return 'Retour à l’impression'
   if (name === 'act') return 'Retour à l’acte'
@@ -99,6 +101,7 @@ watchEffect(() => {
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-pencil" @click="sheet?.editIdentity()">Modifier le nom</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-image-plus" @click="sheet?.addPhoto()">Ajouter une photo</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="{ name: 'act-entry', params: { treeId }, query: { personne: personId } }">Saisir un acte</UButton>
+          <UButton v-if="isOwner(summary.access)" color="neutral" variant="subtle" icon="i-lucide-puzzle" :to="{ name: 'cases', params: { treeId }, query: { personne: personId } }">Énigme</UButton>
           <UButton v-if="mayModify" color="neutral" variant="subtle" icon="i-lucide-history" :to="{ name: 'history', params: { treeId }, query: { personne: personId } }">Historique</UButton>
           <UButton v-if="!isRoot && !person.isHidden && canEdit(summary.access)" color="neutral" variant="subtle" icon="i-lucide-flag" @click="chooseRoot({ id: personId })">Définir comme racine</UButton>
           <UButton v-if="mayModify" color="error" variant="ghost" icon="i-lucide-trash-2" @click="isDeleting = true">Supprimer la fiche</UButton>

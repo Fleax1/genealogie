@@ -4,6 +4,7 @@ import type { Contact } from '../../core/account.ts'
 import { CLAUDE_ACCESS_MS, CLAUDE_LINK_DAYS, CLAUDE_REPLACED_DAYS, CLAUDE_REPLAY_MS, MAX_CLAUDE_LINKS, type ClaudeLinkInput, type ClaudeTreeAccess } from '../../core/claude-link.ts'
 import { applyActEdit, type ActEdit } from '../../core/act-entry.ts'
 import { applyEdit, EditError, type RecordEdit } from '../../core/edit.ts'
+import { caseProblem, type CaseInput } from '../../core/cases.ts'
 import type { ManualPlace } from '../../core/gedcom/app-lines.ts'
 import type { GedcomStructure, UnreadableLine } from '../../core/gedcom/model.ts'
 import { associatesOf, projectTree, readRecord, type PersonEvent, type ProjectedTree } from '../../core/gedcom/project.ts'
@@ -13,7 +14,7 @@ import type { MissingField } from '../../core/missing.ts'
 import {
   addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, setCaption, setPortrait, type Crop, type PhotoEdit,
 } from '../../core/photos.ts'
-import { correctProposal, imagesOf, inOrder, MAX_CONTRIBUTED, MAX_PENDING, MAX_PROOFS, needsOf, type Proposal } from '../../core/proposals.ts'
+import { correctProposal, imagesOf, inOrder, isLead, MAX_CONTRIBUTED, MAX_PENDING, MAX_PROOFS, needsOf, type Proposal } from '../../core/proposals.ts'
 import { applyRelativeEdit, type NewPerson, type RelativeEdit } from '../../core/relatives.ts'
 import { canPropose, INVITATION_DAYS, type DownloadFormat, type ShareInput } from '../../core/sharing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
@@ -21,6 +22,7 @@ import type { AppDatabase } from '../db/database.ts'
 import {
   accounts,
   associations,
+  cases,
   changeRecords,
   changes,
   claudeGrants,
@@ -55,7 +57,7 @@ import { findChange, isUndoable, revisionOf } from './history.ts'
 import type { RecordSource } from './merge-source.ts'
 import { findPhoto } from './photos.ts'
 import { countPending, findOpenSession, findSession, openProposals } from './proposals.ts'
-import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, readVersion, SETTINGS } from './queries.ts'
+import { findCase, hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, readVersion, SETTINGS } from './queries.ts'
 import { findRecord, findXref, linkPrint, memberRank, openRecordStore, readFamilyLinks } from './record-store.ts'
 import { packState, readSnapshot } from './snapshots.ts'
 
@@ -506,6 +508,61 @@ export function saveReading(db: AppDatabase, scope: TreeScope, reading: ReadingI
 export const deleteReading = (db: AppDatabase, { treeId }: TreeScope, id: number): boolean =>
   db.delete(readings).where(and(eq(readings.treeId, treeId), eq(readings.id, id))).run().changes > 0
 
+/** Ouvre un dossier d'énigme. Renvoie son numéro. */
+export function openCase(db: AppDatabase, scope: TreeScope, input: CaseInput): number {
+  const { treeId, userId } = scope
+  return db.transaction(
+    (tx) => {
+      checkCase(tx, scope, input)
+      const now = Date.now()
+      return tx.insert(cases).values({ ...input, treeId, authorId: userId, origin: 'manual', status: 'official', createdAt: now, updatedAt: now }).returning({ id: cases.id }).get().id
+    },
+    { behavior: 'immediate' },
+  )
+}
+function checkCase(tx: Writer, scope: TreeScope, input: CaseInput, before?: CaseInput): void {
+  const problem = caseProblem(input)
+  if (problem) throw new EditError(problem)
+  // Une personne ou un acte supprimé depuis reste cité : il peut revenir.
+  const known = new Set([...(before?.personIds ?? []), ...(before?.hypotheses ?? []).map(({ personId }) => personId)])
+  if (![...input.personIds, ...input.hypotheses.map(({ personId }) => personId)].every((id) => id === null || known.has(id) || hasIndividual(tx, scope, id))) throw new EditError('Une des personnes citées n’est plus dans l’arbre.')
+  const acts = new Set((before?.clues ?? []).map(({ actId }) => actId))
+  if (!input.clues.every(({ actId }) => actId === null || acts.has(actId) || findRecord(tx, scope, actId)?.kind === 'SOUR')) throw new EditError('Un des actes cités n’est plus dans l’arbre.')
+  // Un numéro négatif dit qu'une proposition de Claude a été validée : il ne s'invente pas.
+  const isKept = (list: readonly { id: number }[], old: readonly { id: number }[] = []) => list.every(({ id }) => id > 0 || old.some((one) => one.id === id))
+  if (!isKept(input.hypotheses, before?.hypotheses) || !isKept(input.clues, before?.clues)) throw new EditError('Ce dossier n’est pas valide.')
+}
+const writeCase = (tx: Writer, { treeId }: TreeScope, id: number, input: CaseInput) =>
+  tx.update(cases).set({ ...pickCase(input), revision: sql`${cases.revision} + 1`, updatedAt: Date.now() }).where(and(eq(cases.treeId, treeId), eq(cases.id, id))).run()
+const pickCase = ({ question, state, note, personIds, hypotheses, clues }: CaseInput): CaseInput => ({ question, state, note, personIds, hypotheses, clues })
+
+/** Remplace un dossier, s'il n'a pas changé depuis `revision`. */
+export function saveCase(db: AppDatabase, scope: TreeScope, id: number, revision: number, input: CaseInput): 'done' | 'missing' | 'stale' {
+  return db.transaction(
+    (tx) => {
+      const before = findCase(tx, scope, id)
+      if (!before) return 'missing'
+      if (before.revision !== revision) return 'stale'
+      checkCase(tx, scope, input, before)
+      writeCase(tx, scope, id, input)
+      return 'done'
+    },
+    { behavior: 'immediate' },
+  )
+}
+/** Supprime un dossier. Les pistes que Claude y proposait encore sont refusées avec lui. */
+export function deleteCase(db: AppDatabase, { treeId, userId }: TreeScope, id: number): boolean {
+  return db.transaction(
+    (tx) => {
+      if (tx.delete(cases).where(and(eq(cases.treeId, treeId), eq(cases.id, id))).run().changes === 0) return false
+      tx.update(proposals).set({ state: 'refused', refusal: 'Ce dossier a été supprimé.', decidedAt: Date.now(), decidedBy: userId })
+        .where(and(eq(proposals.treeId, treeId), eq(proposals.state, 'pending'), sql`json_extract(${proposals.content}, '$.content.caseId') = ${id}`)).run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
 /** Ligne de la table `events` pour un événement lu dans une fiche. */
 const eventRow = (event: PersonEvent) => ({
   tag: event.tag, type: event.type ?? null, value: event.value ?? null, valueKey: event.valueKey ?? null,
@@ -661,7 +718,7 @@ function saveChange(tx: Writer, scope: TreeScope, importId: number, list: readon
   return id
 }
 
-export type EditOutcome = { state: 'missing' | 'stale' | 'unchanged' } | { state: 'done'; changeId: number; personId?: number | null; actId?: number }
+export type EditOutcome = { state: 'missing' | 'stale' | 'unchanged' } | { state: 'done'; /** null si l'arbre n'a pas changé : une piste entre dans un dossier. */ changeId: number | null; personId?: number | null; actId?: number }
 
 /**
  * Modifie une personne ou une union. « stale » : la fiche a changé depuis sa lecture, rien n'est écrit.
@@ -937,6 +994,7 @@ export const saveProposal = (db: AppDatabase, scope: TreeScope, sessionId: numbe
 /** La même chose pour un proche. Ses propositions d'une même journée sont rangées ensemble : il n'a pas de séance à ouvrir. */
 export function contribute(db: AppDatabase, scope: TreeScope, proposal: Proposal, replaces?: number): SavedProposal {
   if (!canPropose(scope)) throw new Error('Seul un contributeur propose depuis l’application')
+  if (isLead(proposal.content)) throw new EditError('Cette proposition n’est pas valide.')
   const { treeId, userId, seesLiving } = scope
   return db.transaction(
     (tx) => {
@@ -994,7 +1052,7 @@ export function acceptProposals(db: AppDatabase, scope: TreeScope, list: readonl
       const importId = readCurrentImport(tx, scope)?.id
       const shown = openProposals(tx, scope)
       if (importId === undefined || !list.every(({ id }) => shown.find(id))) return { state: 'missing' }
-      const isSame = ({ id, revision }: { id: number; revision: string }) => shown.isPending(id) && shown.revisionOf(shown.find(id)!, shown.evaluate(shown.find(id)!.content)) === revision
+      const isSame = ({ id, revision }: { id: number; revision: string }) => shown.isPending(id) && shown.revisionOf(shown.find(id)!, shown.evaluate(shown.find(id)!.content, id)) === revision
       if (!list.every(isSame)) return { state: 'stale' }
       const ids = new Set(list.map(({ id }) => id))
       const correctedId = correction === undefined ? undefined : list.at(-1)!.id
@@ -1009,18 +1067,20 @@ export function acceptProposals(db: AppDatabase, scope: TreeScope, list: readonl
         const one = book.find(id)!
         // Une autre de la liste demandait la même chose : elle vient d'entrer avec elle.
         if (one.state !== 'pending') continue
-        const twins = book.twinsOf(one.content).filter((twin) => twin.id !== id && imagesOf(twin.content.content).every((name) => imagesOf(one.content.content).includes(name)))
+        // Deux hypothèses semblables gardent chacune leur numéro : d'autres pistes le citent.
+        const twins = one.content.content.kind === 'hypothesis' ? [] : book.twinsOf(one.content).filter((twin) => twin.id !== id && imagesOf(twin.content.content).every((name) => imagesOf(one.content.content).includes(name)))
         const content = id !== correctedId ? one.content : correctProposal(one.content, correction)
         if (!content) throw new EditError('Cette correction n’est pas valide.')
-        const found = book.evaluate(content)
+        const found = book.evaluate(content, id)
         const about = order.length > 1 ? `« ${one.title} » : ` : ''
         if (!found.prepared) throw new EditError(`${about}${found.error!.message}`)
         if (id !== correctedId && book.isStale(one, found)) {
           throw new EditError(order.length > 1 ? `« ${one.title} » ne correspond plus à l’arbre une fois les autres validées. Valide-les une par une.` : 'Cette proposition est périmée : corrige-la, ou refuse-la.')
         }
-        const { records: drafts, madeId } = found.prepared
+        const { records: drafts, madeId, dossier } = found.prepared
         const from = tx.select({ origin: proposalSessions.origin, authorId: proposalSessions.authorId }).from(proposalSessions).where(and(eq(proposalSessions.treeId, treeId), eq(proposalSessions.id, one.sessionId))).get()!
-        const changeId = saveChange(tx, scope, importId, drafts, from.origin === 'claude' ? { origin: 'claude' } : { proposedBy: from.authorId })
+        if (dossier) writeCase(tx, scope, dossier.id, dossier.next)
+        const changeId = dossier ? null : saveChange(tx, scope, importId, drafts, from.origin === 'claude' ? { origin: 'claude' } : { proposedBy: from.authorId })
         tx.update(proposals)
           .set({
             content, title: book.titleOf(content.content), print: found.print!, state: 'accepted', refusal: '', changeId, madeId,
@@ -1055,9 +1115,9 @@ export function refuseProposals(db: AppDatabase, scope: TreeScope, ids: readonly
 }
 
 /** Remet en attente une proposition refusée. Faux si elle ne l'est pas. */
-export const reopenProposal = (db: AppDatabase, { treeId }: TreeScope, id: number): boolean =>
-  db.update(proposals).set({ state: 'pending', refusal: '', decidedAt: null, decidedBy: null })
-    .where(and(eq(proposals.treeId, treeId), eq(proposals.id, id), eq(proposals.state, 'refused'))).run().changes > 0
+export const reopenProposal = (db: AppDatabase, scope: TreeScope, id: number): boolean =>
+  openProposals(db, scope).find(id) !== undefined && db.update(proposals).set({ state: 'pending', refusal: '', decidedAt: null, decidedBy: null })
+    .where(and(eq(proposals.treeId, scope.treeId), eq(proposals.id, id), eq(proposals.state, 'refused'))).run().changes > 0
 
 export interface StoredMedia {
   storedName: string

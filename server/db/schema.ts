@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm'
 import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable, text, unique, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { CASE_STATES, type Clue, type Hypothesis } from '../../core/cases.ts'
 import type { DateKind } from '../../core/dates.ts'
 import { EXPORT_FORMATS } from '../../core/gedcom/export.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
@@ -432,6 +433,39 @@ export const readings = sqliteTable(
     check('readings_result', sql`${table.result} in ('nothing', 'found', 'partial', 'unavailable')`),
     check('readings_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
     check('readings_status', sql`${table.status} in ('official', 'draft')`),
+  ],
+)
+
+/**
+ * Dossiers d'énigme. Privés comme le journal de recherche : aucune route d'invité ni aucun export ne les lit. Claude les lit par la
+ * connexion de leur propriétaire, sans ceux qui parlent d'une personne qu'elle ne voit pas. `individuals` n'est pas visé : ils
+ * survivent ainsi à un réimport.
+ */
+export const cases = sqliteTable(
+  'cases',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    treeId: treeId(),
+    question: text().notNull(),
+    state: text({ enum: CASE_STATES }).notNull(),
+    note: text().notNull(),
+    personIds: text('person_ids', { mode: 'json' }).$type<number[]>().notNull(),
+    /** Un numéro négatif est celui de la proposition de Claude validée par le propriétaire. */
+    hypotheses: text({ mode: 'json' }).$type<Hypothesis[]>().notNull(),
+    clues: text({ mode: 'json' }).$type<Clue[]>().notNull(),
+    /** Augmente à chaque écriture. */
+    revision: integer().notNull().default(1),
+    authorId: text('author_id').notNull().references(() => users.id),
+    origin: text({ enum: ['import', 'manual', 'claude'] }).notNull(),
+    status: text({ enum: ['official', 'draft'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (table) => [
+    index('cases_tree').on(table.treeId, table.updatedAt),
+    check('cases_state', sql`${table.state} in ('open', 'paused', 'solved')`),
+    check('cases_origin', sql`${table.origin} in ('import', 'manual', 'claude')`),
+    check('cases_status', sql`${table.status} in ('official', 'draft')`),
   ],
 )
 

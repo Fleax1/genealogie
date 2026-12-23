@@ -10,6 +10,7 @@ import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/ac
 import { readAuthorization } from '../core/claude-authorization.ts'
 import { MAX_CLAUDE_LINKS, readClaudeTrees, readLinkName, type NewClaudeLink } from '../core/claude-link.ts'
 import { readActEdit } from '../core/act-entry.ts'
+import { readCase } from '../core/cases.ts'
 import { EditError, isFields, isRank, readEdit, readLine, readText } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
 import { readReading } from '../core/journal.ts'
@@ -49,7 +50,7 @@ import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
 import { countPending, readDrafts, readProposalFile, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
-import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
+import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readCases, readCitations, readClaudeLinks, readContact, readDownloads, readJournal, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
@@ -64,6 +65,7 @@ import {
   contribute,
   createClaudeLink,
   createTree,
+  deleteCase,
   deleteGuest,
   deleteReading,
   deleteTree,
@@ -73,6 +75,7 @@ import {
   editRelatives,
   inviteGuest,
   markField,
+  openCase,
   placeOnMap,
   recordDownload,
   refuseProposals,
@@ -80,6 +83,7 @@ import {
   reopenProposal,
   revokeClaudeLink,
   revokeSessions,
+  saveCase,
   saveContact,
   saveReading,
   undoChange,
@@ -632,6 +636,32 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups,
     const id = readId(c.req.param('readingId'))
     const isDone = id !== undefined && (await whenFree(() => deleteReading(db, c.get('scope'), id)))
     return isDone ? c.json(readJournal(db, c.get('scope'))) : c.json({ error: GONE }, 404)
+  })
+
+  // Dossiers d'énigme : privés eux aussi, comme les témoins de tout l'arbre. Chaque écriture rend tous les dossiers.
+  const NO_CASE = 'Ce dossier n’existe plus.'
+  const BAD_CASE = 'Ce dossier n’est pas valide.'
+  api.get('/trees/:treeId/citations', compress(), (c) => c.json(readCitations(db, c.get('scope'))))
+  api.get('/trees/:treeId/cases', compress(), (c) => c.json(readCases(db, c.get('scope'))))
+  api.post('/trees/:treeId/cases', async (c) => {
+    const input = readCase(await readJson(c))
+    if (!input) return c.json({ error: BAD_CASE }, 400)
+    const id = await whenFree(() => openCase(db, c.get('scope'), input))
+    return c.json({ id, cases: readCases(db, c.get('scope')) }, 201)
+  })
+  api.put('/trees/:treeId/cases/:caseId', async (c) => {
+    const [id, body] = [readId(c.req.param('caseId')), await readJson(c)]
+    const [input, { revision }] = [readCase(body), body]
+    if (!input || !isRank(revision)) return c.json({ error: BAD_CASE }, 400)
+    const outcome = id === undefined ? 'missing' : await whenFree(() => saveCase(db, c.get('scope'), id, revision, input))
+    if (outcome === 'missing') return c.json({ error: NO_CASE }, 404)
+    if (outcome === 'stale') return c.json({ error: 'Ce dossier a changé entre-temps. Vérifie ta saisie, puis enregistre de nouveau.' }, 409)
+    return c.json(readCases(db, c.get('scope')))
+  })
+  api.delete('/trees/:treeId/cases/:caseId', async (c) => {
+    const id = readId(c.req.param('caseId'))
+    const isDone = id !== undefined && (await whenFree(() => deleteCase(db, c.get('scope'), id)))
+    return isDone ? c.json(readCases(db, c.get('scope'))) : c.json({ error: NO_CASE }, 404)
   })
 
   // Commence un arbre sans fichier, par une première personne.

@@ -93,7 +93,7 @@ const hasChoices = computed(() => Object.keys(choices.value).length > 0)
 const kinds = computed(() => MERGE_KINDS.filter((kind) => (preview.value?.points[kind] ?? 0) > 0))
 
 const introOf = ({ isRoot, hasPhotos, isEdited, isMarked }: ImportQuestion) =>
-  (isRoot ? 'La racine de l’arbre est' : hasPhotos ? 'Tu as ajouté des photos à' : isEdited ? 'Tu as ajouté ou modifié' : isMarked ? 'Tu as ignoré des informations pour' : 'Ton journal de recherche cite')
+  (isRoot ? 'La racine de l’arbre est' : hasPhotos ? 'Tu as ajouté des photos à' : isEdited ? 'Tu as ajouté ou modifié' : isMarked ? 'Tu as ignoré des informations pour' : 'Ton journal ou une énigme cite')
 /** Ce qui arrive si la personne n'est aucune de celles du fichier. */
 const nobodyNote = ({ isEdited, hasPhotos }: ImportQuestion) => (isEdited || hasPhotos ? 'Sa fiche reste dans l’arbre, à côté des personnes du fichier.' : 'Tu décideras ensuite si sa fiche reste dans l’arbre.')
 

@@ -185,7 +185,7 @@ onBeforeUnmount(() => {
     <div>
       <UButton color="neutral" variant="subtle" icon="i-lucide-arrow-left" :to="{ name: 'tree', params: { treeId } }">Retour à l’arbre</UButton>
       <h1 class="mt-5 text-2xl font-semibold tracking-tight text-balance text-highlighted sm:text-3xl">{{ isMine ? 'Tes propositions' : 'Propositions' }}</h1>
-      <p class="mt-1 max-w-prose text-muted">{{ isMine ? 'Elles entrent dans l’arbre quand son propriétaire, ou une personne qui peut le modifier, les a validées.' : 'Ce que Claude et tes proches proposent. Rien n’entre dans l’arbre sans ton accord. Une proposition validée figure dans l’historique, et s’annule.' }}</p>
+      <p class="mt-1 max-w-prose text-muted">{{ isMine ? 'Elles entrent dans l’arbre quand son propriétaire, ou une personne qui peut le modifier, les a validées.' : 'Ce que Claude et tes proches proposent. Rien n’entre dans l’arbre sans ton accord. Une proposition validée figure dans l’historique, et s’annule. Une piste pour une énigme rejoint son dossier.' }}</p>
     </div>
     <p v-if="!mayRead" class="text-default">Seules les personnes qui peuvent modifier les fiches, ou proposer, voient les propositions.</p>
     <template v-else>

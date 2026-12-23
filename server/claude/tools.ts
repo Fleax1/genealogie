@@ -34,6 +34,7 @@ Pour proposer :
   2. L'utilisateur t'a donné le fichier, ou tu l'as dans ton espace de travail : propose la source, demande create_upload_link, puis envoie le fichier avec la commande reçue.
   3. Ni l'un ni l'autre n'est possible : donne le lien et la transcription, et dis à l'utilisateur que l'image manque et pourquoi. Il peut l'ajouter lui-même sur la page « Propositions ».
 - Dans le doute entre deux homonymes ou deux filiations, dis-le au lieu de choisir. Une filiation dont tu n'es pas sûr se propose avec filiation « uncertain ».
+- Un dossier d'énigme, lu avec list_cases, rassemble ce que l'utilisateur sait d'une question difficile. Pour la faire avancer, propose une piste avec propose_hypothesis et des indices avec propose_clue, pour comme contre. Ne relis pas les registres de alreadyRead, et ne tranche pas à sa place. Quand un acte prouve la réponse, propose le fait lui-même.
 - Termine par summarize_session : ce que tu as cherché, trouvé et pas trouvé. Dis à l'utilisateur d'ouvrir la page « Propositions » de l'arbre.
 Réponds en français, avec des noms et des dates plutôt que des identifiants.`
 

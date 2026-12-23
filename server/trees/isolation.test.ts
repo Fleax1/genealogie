@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import type { Client } from '@modelcontextprotocol/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { blankAct } from '../../core/acts.ts'
+import { blankCase } from '../../core/cases.ts'
 import { blankReading } from '../../core/journal.ts'
 import type { ProposalList } from '../../core/proposals.ts'
 import { actEntry } from '../../tests/support/acts.ts'
@@ -35,6 +36,7 @@ describe('étanchéité', () => {
     await server.mark(b, (await server.people(b))[0]!.id, 'job')
     expect((await server.locate(b, (await server.compact(b)).places![0]!, [49, 1])).status).toBe(204)
     expect((await server.call('POST', `/trees/${b}/readings`, { ...blankReading('2026-12-01'), kinds: ['birth'], place: 'Testigny', personIds: [(await server.people(b))[0]!.id] })).status).toBe(201)
+    expect((await server.call('POST', `/trees/${b}/cases`, { ...blankCase(), question: 'Qui ?', personIds: [(await server.people(b))[0]!.id] })).status).toBe(201)
     const before = snapshot(server, b)
     const isIntact = () => expect(snapshot(server, b)).toEqual(before)
 
@@ -96,6 +98,10 @@ describe('étanchéité', () => {
     const { id: readingId } = (await server.call('POST', `/trees/${id}/readings`, reading)).body.readings[0]
     expect((await server.call('PUT', `/trees/${id}/readings/${readingId}`, reading)).status).toBe(200)
     expect((await server.call('DELETE', `/trees/${id}/readings/${readingId}`)).status).toBe(200)
+    const dossier = { ...blankCase(), question: 'Qui ?' }
+    const { id: caseId } = (await server.call('POST', `/trees/${id}/cases`, dossier)).body
+    expect((await server.call('PUT', `/trees/${id}/cases/${caseId}`, { ...dossier, revision: 1 })).status).toBe(200)
+    expect((await server.call('GET', `/trees/${id}/citations`)).status).toBe(200)
     const [change] = (await server.history(id)).changes
     expect((await server.undo(id, change!.id)).status).toBe(200)
     const [anne, rose] = [(await server.people(id, 'anne'))[0]!.id, (await server.people(id, 'rose'))[0]!.id]
@@ -137,6 +143,11 @@ describe('étanchéité', () => {
     expect((await server.call('POST', `/trees/${id}/proposals/${ids[1]}/reopen`)).status).toBe(200)
     await ask('withdraw_proposal', { treeId: id, proposalId: ids[1] })
     expect((await ask('list_proposals', { treeId: id })).value.sessions[0].proposals).toHaveLength(2)
+    await ask('list_cases', { treeId: id })
+    const clue = (await ask('propose_clue', { ...base, person: undefined, caseId, text: 'Parrain' })).value
+    const lead = ((await server.call('GET', `/trees/${id}/proposals`)).body as ProposalList).sessions[0]!.proposals.find((one) => one.id === clue.proposalId)!
+    expect((await server.call('POST', `/trees/${id}/proposals/accept`, { proposals: [lead] })).status).toBe(200)
+    expect((await server.call('DELETE', `/trees/${id}/cases/${caseId}`)).status).toBe(200)
     await server.call('GET', `/trees/${id}/proposals?view=decided`)
     await server.call('GET', `/trees/${id}/drafts`)
     await server.details(id, (await server.people(id, 'rose'))[0]!.id)

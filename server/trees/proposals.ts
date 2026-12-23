@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { and, asc, count, desc, eq, gte, inArray, ne } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, ne, sql } from 'drizzle-orm'
+import type { CaseInput } from '../../core/cases.ts'
 import { EditError } from '../../core/edit.ts'
 import { draftFamily, draftId, draftPerson, type DraftProposal, type DraftTree } from '../../core/drafts.ts'
 import { pedigreeOf } from '../../core/gedcom/family-links.ts'
@@ -9,7 +10,7 @@ import { displayName } from '../../core/names.ts'
 import { typeOfFile } from '../../core/photos.ts'
 import { describeAct } from '../../core/person-details.ts'
 import {
-  imagesOf, inOrder, layerOver, needsOf, peopleOf, prepareProposal, proposalTitle, proposedPerson, StaleError,
+  imagesOf, inOrder, isLead, layerOver, LEAD_KINDS, needsOf, peopleOf, prepareLead, prepareProposal, proposalTitle, proposedPerson, StaleError,
   type Prepared, type Proposal, type ProposalContent, type ProposalFile, type ProposalList, type ProposalSource, type ProposalState, type ProposalView, type Ref,
 } from '../../core/proposals.ts'
 import { LoopError, type RecordDraft } from '../../core/relatives.ts'
@@ -19,7 +20,7 @@ import type { AppDatabase } from '../db/database.ts'
 import { proposals, proposalSessions, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import { describeDrafts } from './history.ts'
-import { readVersion } from './queries.ts'
+import { findCase, readVersion } from './queries.ts'
 import { openRecordReader } from './record-reader.ts'
 import { findRecord, openRecordStore, type Reader } from './record-store.ts'
 
@@ -57,10 +58,16 @@ const isOwnSession = (scope: TreeScope) => and(
     : scope.role === 'contributor' ? and(eq(proposalSessions.origin, 'contributor'), eq(proposalSessions.authorId, scope.userId))
     : and(eq(proposalSessions.origin, 'claude'), scope.seesLiving ? undefined : eq(proposalSessions.seesLiving, false)),
 )
+/**
+ * Les pistes d'un dossier d'énigme ne sont qu'au propriétaire, et à Claude qui les propose : lui seul ouvre cette file avec les
+ * droits d'un lecteur. Pour un éditeur, elles n'existent pas.
+ */
+const seesLeads = (scope: TreeScope) => isOwner(scope) || scope.role === 'reader'
 /** Propositions de ces séances. */
 const isOpenTo = (tx: Pick<AppDatabase, 'select'>, scope: TreeScope) => and(
   eq(proposals.treeId, scope.treeId),
   canModify(scope) ? undefined : inArray(proposals.sessionId, tx.select({ id: proposalSessions.id }).from(proposalSessions).where(isOwnSession(scope))),
+  seesLeads(scope) ? undefined : sql`json_extract(${proposals.content}, '$.content.kind') not in ${[...LEAD_KINDS]}`,
 )
 
 export interface Evaluation {
@@ -80,7 +87,10 @@ export function openProposals(tx: Reader, scope: TreeScope) {
   const base = openRecordStore(tx, scope)
   const known = new Map<number, StoredProposal | undefined>()
   const find = (id: number) => {
-    if (!known.has(id)) known.set(id, tx.select().from(proposals).where(and(eq(proposals.treeId, treeId), eq(proposals.id, id))).get())
+    if (!known.has(id)) {
+      const one = tx.select().from(proposals).where(and(eq(proposals.treeId, treeId), eq(proposals.id, id))).get()
+      known.set(id, one && isLead(one.content.content) && !seesLeads(scope) ? undefined : one)
+    }
     return known.get(id)
   }
   const isPending = (id: number) => find(id)?.state === 'pending'
@@ -103,31 +113,47 @@ export function openProposals(tx: Reader, scope: TreeScope) {
     return (one?.state === 'accepted' ? one.madeId : made.get(ref.proposal)) ?? undefined
   }
 
-  const evaluate = (proposal: Proposal): Evaluation => {
+  /** `id` : son numéro, s'il est déjà connu. */
+  const evaluate = (proposal: Proposal, id = 0): Evaluation => {
     const order = inOrder(needsOf(proposal), (id) => (isPending(id) ? needsOf(find(id)!.content) : []))
     const needs = order.filter(isPending)
     const [layer, made] = [layerOver(base), new Map<number, number | null>()]
     const resolve = resolver(made)
+    /** Dossiers d'énigme, avec ce que les propositions précédentes y ajoutent. */
+    const dossiers = new Map<number, CaseInput | undefined>()
+    const prepare = (one: Proposal, proposalId: number): Prepared => {
+      if (!isLead(one.content)) return prepareProposal(layer.store, one, resolve)
+      const { caseId } = one.content
+      const cites = (ref: Ref | null, tag: 'INDI' | 'SOUR') => {
+        const cited = ref ? resolve(ref) : undefined
+        if (cited !== undefined && layer.store.read(cited)?.tag !== tag) throw new EditError(tag === 'SOUR' ? 'La source citée n’est plus dans l’arbre.' : 'La personne concernée n’est plus dans l’arbre.')
+      }
+      cites(one.source, 'SOUR')
+      if (one.content.kind === 'hypothesis') cites(one.content.person, 'INDI')
+      const prepared = prepareLead(one, proposalId, dossiers.has(caseId) ? dossiers.get(caseId) : findCase(tx, scope, caseId), resolve)
+      dossiers.set(caseId, prepared.dossier!.next)
+      return prepared
+    }
     const around = () => [...layer.drafts].map(([recordId, after]) => ({ recordId, before: null, after }))
     try {
-      for (const id of order) {
-        const one = find(id)
+      for (const need of order) {
+        const one = find(need)
         if (!one) throw new EditError('Elle s’appuie sur une proposition qui n’existe pas.')
         if (one.state === 'accepted') continue
-        const block = (reason: string) => new BlockedError(id, one.title, reason)
+        const block = (reason: string) => new BlockedError(need, one.title, reason)
         if (one.state !== 'pending') throw block(BLOCKED[one.state])
         let prepared: Prepared
         try {
-          prepared = prepareProposal(layer.store, one.content, resolve)
+          prepared = prepare(one.content, need)
         } catch (error) {
           throw error instanceof EditError ? block('qui ne peut plus être validée') : error
         }
         if (hash(prepared.print) !== one.print) throw block('qui est périmée')
         layer.add(prepared.records)
-        made.set(id, prepared.madeId)
+        made.set(need, prepared.madeId)
       }
       const before = around()
-      const prepared = prepareProposal(layer.store, proposal, resolve)
+      const prepared = prepare(proposal, id)
       return { needs, around: before, prepared, print: hash(prepared.print) }
     } catch (error) {
       if (error instanceof EditError) return { needs, around: around(), error }
@@ -148,7 +174,7 @@ export function openProposals(tx: Reader, scope: TreeScope) {
     const ask = askOf(proposal)
     return tx.select().from(proposals).where(and(eq(proposals.treeId, treeId), eq(proposals.state, 'pending'))).orderBy(asc(proposals.id)).all().filter(({ content }) => askOf(content) === ask)
   }
-  return { find, isPending, titleOf, resolver, evaluate, isStale, revisionOf, twinsOf }
+  return { find, isPending, nameOf, personOf, titleOf, resolver, evaluate, isStale, revisionOf, twinsOf }
 }
 
 function sourceOf(tx: Reader, scope: TreeScope, book: ReturnType<typeof openProposals>, { content: { source, content }, madeId }: StoredProposal): ProposalSource | null {
@@ -174,6 +200,23 @@ function holderOf(book: ReturnType<typeof openProposals>, one: StoredProposal): 
 }
 const filesOf = ({ id, content }: StoredProposal): ProposalFile[] => imagesOf(content.content).map((name, rank) => ({ proposalId: id, rank, kind: typeOfFile(name) === 'pdf' ? 'pdf' : 'image' }))
 
+/** Dossier que complète une piste, et ce qu'elle dit de chaque hypothèse. */
+function dossierOf(tx: Reader, scope: TreeScope, book: ReturnType<typeof openProposals>, { content: { content } }: StoredProposal): Pick<ProposalView, 'dossier'> {
+  const current = isLead(content) ? findCase(tx, scope, content.caseId) : undefined
+  if (!isLead(content) || !current) return {}
+  const textOf = (ref: Ref) => {
+    const known = 'id' in ref ? current.hypotheses.find(({ id }) => id === ref.id) : undefined
+    if (known) return known.text || book.nameOf(known.personId!).name
+    const one = 'id' in ref ? undefined : book.find(ref.proposal)?.content.content
+    return one?.kind === 'hypothesis' ? one.text || book.personOf(one.person!).name : 'Hypothèse retirée'
+  }
+  const personId = content.kind === 'hypothesis' && content.person && book.resolver(new Map())(content.person)
+  return { dossier: {
+    id: current.id, question: current.question, ...(typeof personId === 'number' && { personId }),
+    weights: content.kind === 'clue' ? content.weights.map(({ hypothesis, side }) => ({ text: textOf(hypothesis), side })) : [],
+  } }
+}
+
 /** Nom du fichier joint à une proposition, si elle est ouverte à qui le demande. */
 export function readProposalFile(db: AppDatabase, scope: TreeScope, id: number, rank: number): string | undefined {
   const one = db.select({ content: proposals.content }).from(proposals).where(and(isOpenTo(db, scope), eq(proposals.id, id))).get()
@@ -191,7 +234,7 @@ export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending'
     const book = openProposals(tx, scope)
     const evaluated = new Map<number, Evaluation>()
     const evaluationOf = (one: StoredProposal) => {
-      const known = evaluated.get(one.id) ?? book.evaluate(one.content)
+      const known = evaluated.get(one.id) ?? book.evaluate(one.content, one.id)
       evaluated.set(one.id, known)
       return known
     }
@@ -208,7 +251,7 @@ export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending'
     const viewOf = (one: StoredProposal): ProposalView => {
       const { id, sessionId, title, state, content: proposal, refusal, isCorrected, createdAt, decidedAt } = one
       const holder = holderOf(book, one)
-      const base = { id, sessionId, from: sessions.get(sessionId)!.origin, title, state, proposal, refusal, isCorrected, createdAt, neededBy: neededBy.get(id) ?? 0, source: sourceOf(tx, scope, book, one), files: holder ? filesOf(holder) : [] }
+      const base = { id, sessionId, from: sessions.get(sessionId)!.origin, title, state, proposal, refusal, isCorrected, createdAt, neededBy: neededBy.get(id) ?? 0, source: sourceOf(tx, scope, book, one), files: holder ? filesOf(holder) : [], ...dossierOf(tx, scope, book, one) }
       if (state !== 'pending') return { ...base, revision: '', records: [], isStale: false, problem: '', isCorrectable: false, needs: [], decidedAt }
       const own = evaluationOf(one)
       return {
@@ -239,6 +282,8 @@ export function readDrafts(db: AppDatabase, scope: TreeScope): DraftTree {
   return db.transaction((tx) => {
     const book = openProposals(tx, scope)
     const pending = tx.select({ id: proposals.id }).from(proposals).where(and(isOpenTo(tx, scope), eq(proposals.state, 'pending'))).orderBy(asc(proposals.id)).all().map(({ id }) => id)
+      // Une piste ne change pas l'arbre : rien n'est à dessiner.
+      .filter((id) => !isLead(book.find(id)!.content.content))
     const base = openRecordStore(tx, scope)
     let [current, reserved] = [0, 0]
     const layer = layerOver({ ...base, reserve(kind) {
@@ -300,6 +345,8 @@ export interface ProposalStatus {
   /** Personne ou acte ajouté, une fois validée. */
   personId?: number
   actId?: number
+  /** Son numéro dans le dossier, une fois validée. */
+  hypothesisId?: number
   isStale?: true
   problem?: string
   needs?: number[]
@@ -315,7 +362,7 @@ export interface SessionStatus {
 const HIDDEN_TITLE = 'Proposition sur une personne masquée'
 
 /** Séances de Claude, de la plus récente à la plus ancienne. Le titre d'une proposition se tait si elle cite une personne masquée depuis. */
-export function readSessionStatuses(db: AppDatabase, scope: TreeScope, shield: Shield | undefined, { sessionId, limit }: { sessionId?: number | undefined; limit: number }): SessionStatus[] {
+export function readSessionStatuses(db: AppDatabase, scope: TreeScope, shield: Shield | undefined, { sessionId, limit, isCaseShown = () => !shield }: { sessionId?: number | undefined; limit: number; /** Dossiers d'énigme que cette connexion lit. */ isCaseShown?: (caseId: number) => boolean }): SessionStatus[] {
   return db.transaction((tx) => {
     const { treeId } = scope
     const sessions = tx.select().from(proposalSessions).where(and(isOwnSession(scope), sessionId === undefined ? undefined : eq(proposalSessions.id, sessionId))).orderBy(desc(proposalSessions.id)).limit(limit).all()
@@ -324,7 +371,9 @@ export function readSessionStatuses(db: AppDatabase, scope: TreeScope, shield: S
       if (!shield || seen.has(one.id)) return false
       seen.add(one.id)
       if (one.madeId !== null && shield.living.has(one.madeId)) return true
-      return peopleOf(one.content.content).some((ref) => {
+      const { content } = one.content
+      if (isLead(content) && !isCaseShown(content.caseId)) return true
+      return peopleOf(content).some((ref) => {
         const other = 'id' in ref ? undefined : book.find(ref.proposal)
         return 'id' in ref ? shield.living.has(ref.id) : other !== undefined && isHidden(other, seen)
       })
@@ -333,10 +382,10 @@ export function readSessionStatuses(db: AppDatabase, scope: TreeScope, shield: S
       const { id, state, refusal, isCorrected, madeId, content } = one
       const base = { proposalId: id, title: isHidden(one) || shield?.isRevealing(one.title) ? HIDDEN_TITLE : one.title, state }
       if (state === 'pending') {
-        const own = book.evaluate(content)
+        const own = book.evaluate(content, id)
         return { ...base, ...(own.needs.length > 0 && { needs: own.needs }), ...(content.content.kind === 'act' && { files: imagesOf(content.content).length }), ...(book.isStale(one, own) && { isStale: true }), ...(own.error && { problem: plainMessage(own.error) }) }
       }
-      const made = state === 'accepted' && madeId !== null ? (content.content.kind === 'act' ? { actId: madeId } : { personId: madeId }) : {}
+      const made = state !== 'accepted' ? {} : content.content.kind === 'hypothesis' ? { hypothesisId: -id } : madeId !== null ? (content.content.kind === 'act' ? { actId: madeId } : { personId: madeId }) : {}
       return { ...base, ...(state === 'refused' && refusal && { refusal: shield?.isRevealing(refusal) ? 'Motif masqué' : refusal }), ...(state === 'accepted' && isCorrected && { correctedByUser: true }), ...made }
     }
     return sessions.map(({ id, title, summary }) => ({

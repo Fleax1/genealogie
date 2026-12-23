@@ -1,5 +1,6 @@
 import { actFieldsOf, applyActFields, type ActStore } from './act-entry.ts'
-import { isSingleEvent, readActFields, type ActFields } from './acts.ts'
+import { isSingleEvent, isWebAddress, readActFields, type ActFields } from './acts.ts'
+import { addClue, addHypothesis, CASE_TEXT_MAX, isSide, type CaseInput, type Side } from './cases.ts'
 import type { ChangedRecord } from './changes.ts'
 import {
   applyEdit, cite, EditError, FAMILY_EVENT_CHOICES, isFields, isRank, needsType, PERSON_EVENT_CHOICES, QUALITIES, readEdit, readEditable, readLine, readText, rebuild, setText,
@@ -52,6 +53,16 @@ export type ProposalContent =
    * ne les cite avant la validation. Seul le serveur écrit cette liste : ce qui vient d'ailleurs n'est pas lu.
    */
   | { kind: 'act'; act: number | null; fields: ActFields; images?: string[] }
+  /** Hypothèse ou indice à ajouter à un dossier d'énigme. L'arbre n'en est pas changé. */
+  | { kind: 'hypothesis'; caseId: number; text: string; person: Ref | null }
+  | { kind: 'clue'; caseId: number; text: string; reference: string; link: string; weights: LeadWeight[] }
+/** `hypothesis` : celle du dossier, ou celle qu'une autre proposition veut y ajouter. */
+export interface LeadWeight { hypothesis: Ref; side: Side }
+
+export type LeadContent = Extract<ProposalContent, { kind: 'hypothesis' | 'clue' }>
+export const LEAD_KINDS = ['hypothesis', 'clue'] as const
+/** Elle vise un dossier d'énigme, réservé au propriétaire : aucun invité ne la lit, même s'il peut valider les autres. */
+export const isLead = (content: ProposalContent): content is LeadContent => content.kind === 'hypothesis' || content.kind === 'clue'
 
 export interface Proposal {
   content: ProposalContent
@@ -111,6 +122,8 @@ export interface ProposalView {
   source: ProposalSource | null
   /** Ce qui est joint à la source proposée, par celle-ci ou par celle qu'elle cite. */
   files: ProposalFile[]
+  /** Dossier d'énigme qu'elle complète, avec ce que l'indice dit de chaque hypothèse. Absent s'il a été supprimé. */
+  dossier?: { id: number; question: string; personId?: number; weights: { text: string; side: Side }[] }
   /** Proposition en attente à laquelle une image peut se joindre. */
   attachTo?: number
   /** L'arbre a changé depuis : elle ne se valide plus telle quelle. */
@@ -158,9 +171,15 @@ export interface SentProposal {
 
 /** Elle peut se valider telle quelle, avec celles dont elle dépend. */
 export const isReady = ({ isStale, problem }: Pick<ProposalView, 'isStale' | 'problem'>): boolean => !isStale && problem === ''
+/** Ce qui se valide. Ce dont une proposition dépend n'arrive qu'avec son numéro. */
+export interface Decided {
+  id: number
+  revision: string
+  proposal?: Proposal
+}
 /** Ce qui peut entrer d'un coup dans l'arbre parmi ces propositions, avec ce dont elles dépendent ailleurs. */
-export function readyAmong(list: readonly ProposalView[]): { id: number; revision: string }[] {
-  const found = new Map<number, { id: number; revision: string }>()
+export function readyAmong(list: readonly ProposalView[]): Decided[] {
+  const found = new Map<number, Decided>()
   for (const one of list.filter(isReady)) for (const each of [...one.needs, one]) found.set(each.id, each)
   return [...found.values()]
 }
@@ -175,14 +194,15 @@ export const imagesOf = (content: ProposalContent): readonly string[] => (conten
 const refsIn = (relation: Relation | null) => (relation ? [relation.of, ...(relation.with ? [relation.with] : [])] : [])
 /** Personnes que cite une proposition. */
 export function peopleOf(content: ProposalContent): Ref[] {
-  if (content.kind === 'act') return []
+  if (content.kind === 'act' || content.kind === 'clue') return []
+  if (content.kind === 'hypothesis') return content.person ? [content.person] : []
   if (content.kind === 'person') return refsIn(content.relation)
   if (content.kind === 'link') return [content.person, ...refsIn(content.relation)]
   return [content.person, ...(content.kind === 'event' && content.spouse ? [content.spouse] : [])]
 }
 /** Propositions à valider avant celle-ci. */
 export const needsOf = ({ content, source }: Proposal): number[] =>
-  [...new Set([...peopleOf(content), ...(source ? [source] : [])].flatMap((ref) => ('proposal' in ref ? [ref.proposal] : [])))]
+  [...new Set([...peopleOf(content), ...(content.kind === 'clue' ? content.weights.map(({ hypothesis }) => hypothesis) : []), ...(source ? [source] : [])].flatMap((ref) => ('proposal' in ref ? [ref.proposal] : [])))]
 
 /** Une proposition et tout ce qu'elle demande, dans l'ordre où cela se valide. Une boucle est coupée. */
 export function inOrder(ids: readonly number[], needs: (id: number) => readonly number[]): number[] {
@@ -262,6 +282,8 @@ export interface Prepared {
   madeId: number | null
   /** Ce que l'arbre dit aujourd'hui de l'information en jeu. S'il change, la proposition est périmée. */
   print: string
+  /** Dossier d'énigme tel qu'il serait ensuite, pour une hypothèse ou un indice. */
+  dossier?: { id: number; next: CaseInput }
 }
 /** Numéro d'une fiche citée. undefined si elle n'est pas là. */
 export type Resolve = (ref: Ref) => number | undefined
@@ -361,6 +383,30 @@ const citeAct = (parent: GedcomStructure, xref: string, { page, quality }: Propo
   if (page === '') return next
   const at = next.children.findIndex((child) => child.tag === 'SOUR' && child.pointer === xref)
   return rebuild(next, new Map([[at, setText(next.children[at]!, 'PAGE', page)]]))
+}
+
+/**
+ * Dossier à écrire pour une hypothèse ou un indice. `proposalId` devient son numéro dans le dossier, une fois validé. `current` :
+ * le dossier, avec ce que les propositions précédentes y ajouteraient. Lève une EditError s'il ne le permet pas.
+ */
+export function prepareLead(proposal: Proposal, proposalId: number, current: CaseInput | undefined, resolve: Resolve): Prepared {
+  const { content, source } = proposal
+  if (!isLead(content)) throw new Error('Cette proposition ne vise pas un dossier')
+  if (!current) throw new EditError('Ce dossier n’existe plus.')
+  const idOf = (ref: Ref) => {
+    const id = resolve(ref)
+    if (id === undefined) throw new EditError('Elle s’appuie sur une proposition qui n’est pas dans l’arbre.')
+    return id
+  }
+  const next = content.kind === 'hypothesis'
+    ? addHypothesis(current, proposalId, { text: content.text, personId: content.person && idOf(content.person) })
+    : addClue(current, proposalId, {
+      text: content.text, reference: content.reference, link: content.link, actId: source && idOf(source),
+      weights: content.weights.map(({ hypothesis, side }) => ({ hypothesisId: 'id' in hypothesis ? hypothesis.id : -hypothesis.proposal, side }))
+        // Une hypothèse validée depuis peut être citée de deux façons.
+        .filter(({ hypothesisId }, rank, all) => all.findIndex((one) => one.hypothesisId === hypothesisId) === rank),
+    })
+  return { records: [], madeId: null, print: '[]', dossier: { id: content.caseId, next } }
 }
 
 /** Fiches à écrire pour une proposition. Lève une EditError si l'arbre ne le permet pas. */
@@ -470,6 +516,8 @@ export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Re
       for (const one of records) drafts.set(one.recordId, one)
       return done(actId, print)
     }
+    case 'hypothesis':
+    case 'clue': throw new Error('Un dossier d’énigme se prépare avec prepareLead')
   }
 }
 
@@ -501,8 +549,12 @@ export function proposalTitle(content: ProposalContent, personOf: (ref: Ref) => 
     case 'identity': return `Nom ou sexe ${ofPerson(personOf(content.person).name)}, à corriger`
     case 'note': return `Note sur ${personOf(content.person).name}`
     case 'act': return `Source${content.act === null ? '' : ' à compléter'} : ${content.fields.title}`
+    case 'hypothesis': return `Hypothèse : ${brief(content.text) || personOf(content.person!).name}`
+    case 'clue': return `Indice : ${brief(content.text)}`
   }
 }
+const BRIEF_MAX = 90
+const brief = (text: string) => (text.length > BRIEF_MAX ? `${text.slice(0, BRIEF_MAX).replace(/\s+\S*$/, '')}…` : text).replaceAll('\n', ' ')
 /** Ce qu'une proposition ajoute, pour nommer qui la cite avant qu'elle soit validée. */
 export const proposedPerson = ({ content }: Proposal): { name: string; sex: string } =>
   (content.kind === 'person' ? { name: displayName(content.person), sex: content.person.sex } : { name: displayName(undefined), sex: '' })
@@ -529,8 +581,31 @@ function readEventInput(value: unknown): EventInput | undefined {
 }
 const EVENT_TAGS = { person: new Set<string>(PERSON_EVENT_CHOICES), union: new Set<string>(FAMILY_EVENT_CHOICES) }
 
+function readWeight(value: unknown): LeadWeight | undefined {
+  if (!isFields(value) || !isSide(value.side) || !isFields(value.hypothesis)) return undefined
+  // Le numéro d'une hypothèse venue de Claude est négatif.
+  const { id, proposal } = value.hypothesis
+  if (proposal === undefined && Number.isSafeInteger(id) && id !== 0) return { hypothesis: { id: id as number }, side: value.side }
+  const hypothesis = id === undefined ? readRef(value.hypothesis) : undefined
+  return hypothesis && { hypothesis, side: value.side }
+}
+function readLead({ kind, caseId, text: raw, ...value }: Fields): LeadContent | undefined {
+  const text = readText(raw, CASE_TEXT_MAX)?.trim()
+  if (!isRank(caseId) || text === undefined) return undefined
+  if (kind === 'hypothesis') {
+    const person = readOptional(value.person, readRef)
+    return person === undefined || (person === null && text === '') ? undefined : { kind, caseId, text, person }
+  }
+  const [reference, link] = [readLine(value.reference), readLine(value.link)]
+  if (text === '' || reference === undefined || link === undefined || (link !== '' && !isWebAddress(link)) || !Array.isArray(value.weights)) return undefined
+  const weights = value.weights.map(readWeight)
+  if (weights.includes(undefined) || new Set(weights.map((one) => JSON.stringify(one!.hypothesis))).size < weights.length) return undefined
+  return { kind: 'clue', caseId, text, reference, link, weights: weights as LeadWeight[] }
+}
+
 function readContent(value: Fields): ProposalContent | undefined {
   const { kind } = value
+  if (kind === 'hypothesis' || kind === 'clue') return readLead(value)
   if (kind === 'act') {
     const [act, fields] = [value.act, readActFields(value.fields)]
     return fields && (act === null || isRank(act)) ? { kind, act, fields } : undefined
@@ -566,7 +641,7 @@ export function readProposal(value: unknown): Proposal | undefined {
   if (!isFields(value) || !isFields(value.content)) return undefined
   const [content, source, page, quality, reason] = [readContent(value.content), readOptional(value.source, readRef), readLine(value.page), readLine(value.quality), readText(value.reason, REASON_MAX)?.trim()]
   if (!content || source === undefined || page === undefined || quality === undefined || reason === undefined) return undefined
-  if (!(QUALITIES as readonly string[]).includes(quality) || (content.kind === 'act' && source !== null)) return undefined
+  if (!(QUALITIES as readonly string[]).includes(quality) || ((content.kind === 'act' || content.kind === 'hypothesis') && source !== null)) return undefined
   return { content, source, page, quality, reason }
 }
 
@@ -581,12 +656,14 @@ function aimAs(before: ProposalContent, next: ProposalContent): ProposalContent 
   const relation = (from: Relation, to: Relation): Relation =>
     ({ kind: from.kind, of: from.of, with: from.with, ...(from.isAlone && { isAlone: true as const }), pedigree: to.pedigree, marriage: to.marriage })
   if (before.kind === 'act' && next.kind === 'act') return { ...next, act: before.act, ...(before.images && { images: before.images }) }
+  if (before.kind === 'hypothesis' && next.kind === 'hypothesis') return { ...before, text: next.text }
+  if (before.kind === 'clue' && next.kind === 'clue') return { ...next, caseId: before.caseId, weights: before.weights }
   if (before.kind === 'person' && next.kind === 'person') return { ...next, relation: before.relation && next.relation ? relation(before.relation, next.relation) : before.relation }
   if (before.kind === 'link' && next.kind === 'link') return { ...next, person: before.person, relation: relation(before.relation, next.relation) }
   if (before.kind === 'event' && next.kind === 'event') {
     return { ...before, event: { ...next.event, tag: before.event.tag } }
   }
-  if (before.kind === 'act' || next.kind === 'act' || before.kind === 'person' || next.kind === 'person') return before
+  if (isLead(before) || isLead(next) || before.kind === 'act' || next.kind === 'act' || before.kind === 'person' || next.kind === 'person') return before
   return { ...next, person: before.person } as ProposalContent
 }
 

@@ -3,7 +3,7 @@ import type { ActEdit } from '../../core/act-entry.ts'
 import type { EditableRecord, EventInput, RecordEdit } from '../../core/edit.ts'
 import type { Media } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
-import type { Proposal, ProposalContent, ProposalView } from '../../core/proposals.ts'
+import { isLead, type Decided, type Proposal, type ProposalContent, type ProposalView } from '../../core/proposals.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { EditAnswer } from '../../core/trees.ts'
 import { api, ApiError } from './api.ts'
@@ -83,12 +83,14 @@ export function useEditing(treeId: () => number) {
     send(() => api.choosePortrait(treeId(), recordId, revision, portrait, imageId, crop), 'Portrait enregistré')
   const editPhotos = ({ recordId, revision }: EditableRecord, edit: PhotoEdit) =>
     send(() => api.editPhotos(treeId(), recordId, revision, edit), { caption: 'Légende enregistrée', remove: 'Photo retirée', 'no-portrait': 'Portrait retiré' }[edit.kind])
-  /** Valide des propositions. Plusieurs font plusieurs changements : ils s'annulent un par un, dans l'historique. */
-  const accept = (list: readonly { id: number; revision: string }[], correction?: Proposal) =>
+  /** Valide des propositions. Plusieurs font plusieurs changements : ils s'annulent un par un, dans l'historique. Une piste d'énigme n'y est pas : elle se corrige dans son dossier. */
+  const accept = (list: readonly Decided[], correction?: Proposal) =>
     send(async () => {
       const answer = await api.acceptProposals(treeId(), list, correction)
-      if (list.length === 1) return answer
-      toast.add({ title: `${list.length} propositions validées`, description: 'Elles s’annulent une par une, dans l’historique.', icon: 'i-lucide-check', color: 'success' })
+      const hasLead = list.some(({ proposal }) => proposal && isLead(proposal.content))
+      if (list.length === 1 && !hasLead) return answer
+      const description = hasLead ? 'Les pistes se retrouvent et se corrigent dans l’énigme.' : 'Elles s’annulent une par une, dans l’historique.'
+      toast.add({ title: list.length === 1 ? 'Ajouté à l’énigme' : `${list.length} propositions validées`, description, icon: 'i-lucide-check', color: 'success' })
       return { ...answer, changeId: null }
     }, 'Proposition validée')
   /** Retire des propositions encore en attente. Faux si ce n'est plus possible : le message le dit. */

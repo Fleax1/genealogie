@@ -3,9 +3,10 @@ import { person, family } from '../tests/support/family.ts'
 import { MemoryTree } from '../tests/support/memory-tree.ts'
 import { addEvent, addLink, addPerson, eventInput, proposal } from '../tests/support/proposals.ts'
 import { blankAct } from './acts.ts'
+import { blankCase, type CaseInput } from './cases.ts'
 import { EditError, readEditable } from './edit.ts'
 import {
-  correctProposal, inOrder, layerOver, lineageOf, needsOf, prepareProposal, proposalTitle, readProposal, readyAmong, StaleError, type Proposal, type ProposalContent, type ProposalView, type Ref,
+  correctProposal, inOrder, layerOver, lineageOf, needsOf, prepareLead, prepareProposal, proposalTitle, readProposal, readyAmong, StaleError, type Proposal, type ProposalContent, type ProposalView, type Ref,
 } from './proposals.ts'
 import { LoopError } from './relatives.ts'
 
@@ -256,5 +257,39 @@ describe('titre et lecture', () => {
     expect(correctProposal(proposal(addEvent({ id: 1 }, { ...target, date: '1803' }, target)), proposal(addEvent({ id: 9 }, { ...target, date: '1804' }, { ...target, date: '1' })))?.content)
       .toEqual(addEvent({ id: 1 }, { ...target, date: '1804' }, target))
     expect(correctProposal(before, proposal(addEvent({ id: 1 }, target)))).toBeUndefined()
+  })
+})
+
+describe('pistes d’un dossier d’énigme', () => {
+  const hypothesis = (more = {}): ProposalContent => ({ kind: 'hypothesis', caseId: 3, text: 'Marc serait son père', person: null, ...more })
+  const clue = (more = {}): ProposalContent => ({ kind: 'clue', caseId: 3, text: 'Parrain en 1802', reference: 'Baptêmes, vue 12', link: '', weights: [], ...more })
+  const dossier: CaseInput = { ...blankCase(), question: 'Qui est son père ?', hypotheses: [{ id: 1, text: 'Paul', personId: null, verdict: 'open' }] }
+
+  it('un indice s’appuie sur une hypothèse encore proposée, et la retrouve', () => {
+    const next = prepareLead(proposal(hypothesis()), 12, dossier, byId).dossier!.next
+    const second = proposal(clue({ weights: [{ hypothesis: { proposal: 12 }, side: 'for' }, { hypothesis: { id: 1 }, side: 'against' }] }), { source: { id: 8 } })
+    expect(needsOf(second)).toEqual([12])
+    expect(prepareLead(second, 13, next, byId)).toMatchObject({ records: [], madeId: null, dossier: { id: 3, next: { clues: [{ id: -13, actId: 8, weights: [{ hypothesisId: -12, side: 'for' }, { hypothesisId: 1, side: 'against' }] }] } } })
+    // Validée, elle se cite aussi par son numéro dans le dossier.
+    const twice = proposal(clue({ weights: [{ hypothesis: { proposal: 12 }, side: 'for' }, { hypothesis: { id: -12 }, side: 'against' }] }))
+    expect(prepareLead(twice, 13, next, byId).dossier!.next.clues[0]!.weights).toEqual([{ hypothesisId: -12, side: 'for' }])
+  })
+
+  it('refuse un dossier supprimé ou une hypothèse absente', () => {
+    expect(() => prepareLead(proposal(hypothesis()), 1, undefined, byId)).toThrow('Ce dossier n’existe plus.')
+    expect(() => prepareLead(proposal(clue({ weights: [{ hypothesis: { id: 9 }, side: 'for' }] })), 1, dossier, byId)).toThrow(/n’est plus dans ce dossier/)
+  })
+
+  it('se lit, se nomme et se corrige sans changer ce qu’elle vise', () => {
+    const good = proposal(clue({ weights: [{ hypothesis: { id: -4 }, side: 'for' }] }), { source: { id: 8 } })
+    expect(readProposal(JSON.parse(JSON.stringify(good)))).toEqual(good)
+    for (const bad of [hypothesis({ text: ' ' }), hypothesis({ caseId: '3' }), clue({ text: '' }), clue({ link: 'javascript:alert(1)' }), clue({ weights: [{ hypothesis: { id: 0 }, side: 'for' }] }), clue({ weights: [{ hypothesis: { id: 1 }, side: 'x' }] })]) {
+      expect(readProposal(proposal(bad))).toBeUndefined()
+    }
+    expect(readProposal(proposal(hypothesis(), { source: { id: 8 } }))).toBeUndefined()
+    expect(proposalTitle(hypothesis(), () => ({ name: '', sex: '' }))).toBe('Hypothèse : Marc serait son père')
+    expect(proposalTitle(hypothesis({ text: '', person: { id: 1 } }), () => ({ name: 'Marc Témoin', sex: 'M' }))).toBe('Hypothèse : Marc Témoin')
+    expect(correctProposal(good, proposal(clue({ caseId: 9, text: 'Parrain, 1803' })))).toEqual({ ...good, content: { ...good.content, text: 'Parrain, 1803' } })
+    expect(correctProposal(proposal(hypothesis({ person: { id: 1 } })), proposal(hypothesis({ caseId: 9, text: 'Autre' })))?.content).toEqual(hypothesis({ person: { id: 1 }, text: 'Autre' }))
   })
 })

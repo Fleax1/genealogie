@@ -276,6 +276,15 @@ test('partager un arbre : l’invité voit ce que le propriétaire a choisi, pui
   await guest.goto(`${treeUrl}/journal`)
   await expect(guest.getByRole('heading', { name: 'Cet arbre n’existe pas' })).toBeVisible()
   expect(asked.filter((url) => url.includes('/readings'))).toEqual([])
+  // Les énigmes non plus.
+  await guest.goto(`${treeUrl}/actes-manquants`)
+  await expect(guest.getByRole('link', { name: 'Prochains actes' })).toBeVisible()
+  await expect(guest.getByRole('link', { name: /énigme/i })).toHaveCount(0)
+  for (const path of ['enigmes', 'enigmes/1']) {
+    await guest.goto(`${treeUrl}/${path}`)
+    await expect(guest.getByRole('heading', { name: 'Cet arbre n’existe pas' })).toBeVisible()
+  }
+  expect(asked.filter((url) => /\/(cases|citations)/.test(url))).toEqual([])
   expect(received.join('\n')).toContain('Paul')
   expect(received.join('\n')).not.toMatch(REVEALING)
 

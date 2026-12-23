@@ -2,6 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { z } from 'zod'
 import { actFieldsOf } from '../../core/act-entry.ts'
 import { blankAct, isSingleEvent, type ActFields } from '../../core/acts.ts'
+import { CASE_TEXT_MAX, SIDES } from '../../core/cases.ts'
 import type { ClaudeSource } from '../../core/claude.ts'
 import { readDateInput } from '../../core/date-input.ts'
 import { EditError, FAMILY_EVENT_CHOICES, needsType, PERSON_EVENT_CHOICES, readEditable, structure, type EventInput } from '../../core/edit.ts'
@@ -19,6 +20,7 @@ import { findRecord, openRecordStore } from '../trees/record-store.ts'
 import type { Shields } from '../trees/shields.ts'
 import { openSession, saveProposal, summarizeSession, withdrawProposals } from '../trees/writer.ts'
 import { answer, refusal, ToolError } from './answers.ts'
+import { describeCases, visibleCases } from './cases.ts'
 import { openEvents } from './events.ts'
 import { UPLOAD_MINUTES, type ClaudeFiles } from './files.ts'
 
@@ -136,7 +138,7 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
     // Ajoutée après la lecture : seul le serveur nomme un fichier.
     if (proposal.content.kind === 'act' && images.length > 0) proposal.content.images = images
     const { id, title, needs, isKnown } = saveProposal(db, scope, session, proposal, replaces)
-    return { proposalId: id, title, state: 'pending', ...(isKnown && { alreadyPending: true }), ...(needs.length > 0 && { needs }), ...(!source && content.kind !== 'act' && { isHypothesis: true }) }
+    return { proposalId: id, title, state: 'pending', ...(isKnown && { alreadyPending: true }), ...(needs.length > 0 && { needs }), ...(!source && content.kind !== 'act' && content.kind !== 'clue' && { isHypothesis: true }) }
   }
 
   server.registerTool('start_session', {
@@ -159,8 +161,10 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
     description: 'Donne les séances récentes et l’état de leurs propositions : en attente, validée, refusée avec le motif de l’utilisateur, retirée, ou périmée parce que l’arbre a changé.',
     inputSchema: z.object({ treeId, sessionId: sessionId.optional(), limit: z.number().int().min(1).max(MAX_SESSIONS).optional().describe('Séances à rendre, 5 par défaut') }),
   }, ({ treeId: id, sessionId: session, limit = 5 }) => answer(() => {
-    const { scope } = open(id)
-    return { sessions: readSessionStatuses(db, scope, shields.of(db, scope), { sessionId: session, limit }) }
+    const { scope, source } = open(id)
+    const shield = shields.of(db, scope)
+    const shown = new Set(visibleCases(db, scope, source, shield).shown.map((one) => one.id))
+    return { sessions: readSessionStatuses(db, scope, shield, { sessionId: session, limit, isCaseShown: (one) => shown.has(one) }) }
   }))
 
   server.registerTool('withdraw_proposal', {
@@ -291,6 +295,50 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
       return save(entered, { kind: 'act', act: actId ?? null, fields }, own, names)
     }
   }))
+
+  server.registerTool('list_cases', {
+    title: 'Dossiers d’énigme', annotations: { ...annotations, readOnlyHint: true, idempotentHint: true },
+    description: 'Lit les dossiers d’énigme de l’utilisateur : une question, des hypothèses, les indices pour et contre chacune, les registres déjà lus. Par défaut, seulement ceux en cours : un dossier en pause ou résolu n’est pas à reprendre sans demande.',
+    inputSchema: z.object({ treeId, includeClosed: z.boolean().optional().describe('Vrai pour lire aussi les dossiers en pause et résolus') }),
+  }, ({ treeId: id, includeClosed = false }) => answer(() => {
+    const { scope, source, shield, isKnownAct } = enter(id)
+    return describeCases(db, scope, source, shield, isKnownAct, includeClosed)
+  }))
+
+  const caseId = z.number().int().describe('Dossier, donné par list_cases')
+  const enterCase = (id: number, wanted: number) => {
+    const entered = enter(id)
+    if (!visibleCases(db, entered.scope, entered.source, entered.shield).shown.some((one) => one.id === wanted)) throw new ToolError('Ce dossier n’existe pas. list_cases donne ceux qui sont ouverts.')
+    return entered
+  }
+  const lead = { treeId, sessionId, caseId, reason: proof.reason, replaces: proof.replaces }
+  const leadText = z.string().trim().max(CASE_TEXT_MAX)
+
+  server.registerTool('propose_hypothesis', {
+    title: 'Proposer une hypothèse', annotations,
+    description: 'Propose une réponse possible à la question d’un dossier d’énigme. Appuie-la ensuite sur des indices avec propose_clue, y compris ceux qui la contredisent.',
+    inputSchema: z.object({ ...lead, text: leadText.min(1).describe('L’hypothèse, en une phrase'), person: ref.optional().describe('Personne qu’elle désigne, si elle est dans l’arbre ou déjà proposée') }),
+  }, ({ caseId: wanted, text, person, ...own }) => write(() => save(enterCase(own.treeId, wanted), { kind: 'hypothesis', caseId: wanted, text, person: person ? readPerson(person) : null }, own)))
+
+  server.registerTool('propose_clue', {
+    title: 'Proposer un indice', annotations,
+    description: 'Propose un indice pour un dossier d’énigme : un fait lu quelque part, qui appuie ou contredit des hypothèses. Un indice qui contredit vaut autant qu’un indice qui appuie. Un seul fait par indice.',
+    inputSchema: z.object({
+      ...lead, text: leadText.min(1).describe('Ce que dit l’indice, sans l’interpréter'),
+      weights: z.array(z.object({
+        hypothesisId: z.number().int().optional().describe('Hypothèse du dossier, donnée par list_cases'), proposalId: z.number().int().optional().describe('Ou hypothèse proposée avec propose_hypothesis'),
+        side: z.enum(SIDES).describe('for : il l’appuie. against : il la contredit'),
+      })).max(30).optional().describe('Ce qu’il dit de chaque hypothèse concernée'),
+      reference: line.optional().describe('Où il a été lu : acte, registre, vue'), link: z.string().max(500).optional().describe('Adresse web, en https'),
+      act: z.object({ actId: z.number().int().optional(), proposalId: z.number().int().optional() }).optional().describe('Source qui le montre : actId d’une source de l’arbre, ou proposalId d’une source proposée avec propose_source'),
+    }),
+  }, ({ caseId: wanted, text, weights = [], reference = '', link = '', act, ...own }) => write(() => save(enterCase(own.treeId, wanted), {
+    kind: 'clue', caseId: wanted, text, reference, link,
+    weights: weights.map(({ hypothesisId, proposalId, side }) => {
+      if ((hypothesisId === undefined) === (proposalId === undefined)) throw new ToolError('Désigne chaque hypothèse par hypothesisId ou par proposalId, pas les deux.')
+      return { hypothesis: hypothesisId !== undefined ? { id: hypothesisId } : { proposal: proposalId! }, side }
+    }),
+  }, { ...own, ...(act && { source: { ...act, confidence: 'deduced' as const } }) })))
 
   const waiting = z.number().int().describe('Proposition faite avec propose_source, encore en attente')
   server.registerTool('attach_image', {

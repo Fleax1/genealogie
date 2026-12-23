@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { CASE_TEXT_MAX } from '../../../core/cases.ts'
 import { SEXES } from '../../../core/edit.ts'
 import { sexLabel } from '../../../core/labels.ts'
 import type { ProposalContent } from '../../../core/proposals.ts'
@@ -24,6 +25,12 @@ const sexItems = [{ value: NONE, label: sexLabel('') }, ...SEXES.map((value) => 
   <EventFields v-else-if="content.kind === 'event'" v-model="content.event" :places="places" />
   <ActFieldset v-else-if="content.kind === 'act'" v-model="content.fields" :repositories="[]" />
   <UFormField v-else-if="content.kind === 'note'" label="Note"><UTextarea v-model="content.text" size="lg" class="w-full" :rows="5" autoresize :maxrows="16" /></UFormField>
+  <UFormField v-else-if="content.kind === 'hypothesis'" label="Hypothèse"><UTextarea v-model="content.text" size="lg" class="w-full" :rows="3" autoresize :maxrows="12" :maxlength="CASE_TEXT_MAX" /></UFormField>
+  <template v-else-if="content.kind === 'clue'">
+    <UFormField label="Ce que dit l’indice"><UTextarea v-model="content.text" size="lg" class="w-full" :rows="3" autoresize :maxrows="12" :maxlength="CASE_TEXT_MAX" /></UFormField>
+    <UFormField label="Où il a été lu"><UInput v-model="content.reference" size="lg" class="w-full" autocomplete="off" /></UFormField>
+    <UFormField label="Lien"><UInput v-model="content.link" size="lg" class="w-full" autocomplete="off" inputmode="url" placeholder="https://" /></UFormField>
+  </template>
   <template v-else-if="content.kind === 'identity'">
     <div class="grid gap-4 sm:grid-cols-2">
       <UFormField label="Prénoms"><UInput v-model="content.given" size="lg" class="w-full" autocomplete="off" /></UFormField>

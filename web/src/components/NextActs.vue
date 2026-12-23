@@ -30,6 +30,7 @@ const target = ref<ReadingTarget>()
       <div class="flex flex-wrap gap-2">
         <UButton v-if="front.rows.length + front.dropped.length > 0" icon="i-lucide-compass" :to="{ name: 'research', params: { treeId } }">Voir toute la liste</UButton>
         <UButton v-if="isMine" color="neutral" variant="subtle" icon="i-lucide-notebook-pen" :to="{ name: 'journal', params: { treeId } }">Journal</UButton>
+        <UButton v-if="isMine" color="neutral" variant="subtle" icon="i-lucide-puzzle" :to="{ name: 'cases', params: { treeId } }">Énigmes</UButton>
       </div>
     </div>
     <ul v-if="front.rows.length > 0" class="mt-5 divide-y divide-default border-t border-default pt-4" aria-label="Prochains actes à trouver">

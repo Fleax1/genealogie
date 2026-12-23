@@ -14,7 +14,7 @@ Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le proprié
 
 Phase 5 « Montrer », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 23 à 27). **Tous les lots sont faits. Lots 23 à 27 à tester.**
 
-Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 et 29 à tester.**
+Phase 6 « Enquêter », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui (lots 28 à 33). **Lots 28 à 30 à tester.**
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -52,7 +52,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 27. PDF : lien de parenté, statistiques et lacunes | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 28. Front de recherche : prochains actes à trouver | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 29. Actes manquants et journal de recherche | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 30. Dossiers d'énigme | À faire |
+| 30. Dossiers d'énigme | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 31. Feuille de route par dépôt d'archives | À faire |
 | 32. Contrôles de cohérence | À faire |
 | 33. Doublons et fusion | À faire |
@@ -842,10 +842,39 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
 
 ## Lot 30. Dossiers d'énigme
 
-- Une question, des hypothèses, les indices pour et contre, les registres déjà vus. Pause et reprise.
-- Collatéraux et témoins récurrents, pour contourner un blocage.
-- Claude propose une piste ou un indice, validé comme le reste.
-- Dossiers privés, comme le journal.
+**Contenu**
+- « Énigmes », dans la recherche en archives : une question, les personnes concernées, « Où j'en suis », et un état, en cours, en pause ou résolue.
+- Des hypothèses, à l'étude, retenues ou écartées, avec les indices pour et contre. Un même indice peut appuyer une hypothèse et en contredire une autre. Il peut citer une référence, un lien et un acte de l'arbre. Sans effet sur une hypothèse, il reste « à classer ».
+- Les registres déjà vus viennent du journal, d'après les personnes du dossier et de ses hypothèses.
+- « Contourner le blocage » : les témoins et parrains qui reviennent, puis les frères, sœurs, enfants et conjoints dont un acte reste à trouver.
+- « Ouvrir une énigme » depuis un ancêtre à remonter ou une fiche. Si la personne en a déjà une, elle est montrée.
+- Claude lit les énigmes ouvertes et propose une hypothèse ou un indice. Tout passe par la page « Propositions ».
+- Les énigmes sont privées : ni un invité, ni son fichier téléchargé ne les reçoivent.
+
+**Critères de fin**
+- Chaque règle a ses tests : indice pour et contre, hypothèse supprimée, témoin cité par son nom ou sa fiche, homonymes, proche déjà connu.
+- Un invité, même avec le droit de modification, n'a ni onglet, ni bouton, ni page, ne voit pas les pistes de Claude, et son navigateur ne demande rien au serveur.
+- Un réimport ou un retour en arrière garde les énigmes.
+- Une énigme changée dans une autre fenêtre n'est jamais écrasée.
+- Sur 50 000 individus, en local : énigme ouverte en moins de 3 s.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Les énigmes n'appartiennent qu'au propriétaire de l'arbre.
+- Retenir une hypothèse ne change pas l'arbre : la filiation se saisit sur la fiche.
+- Supprimer une énigme est définitif, après confirmation. Les pistes de Claude en attente pour elle sont refusées.
+- Une piste de Claude validée n'est pas dans l'historique : elle se corrige ou se supprime dans l'énigme.
+- Un témoin « revient » à partir de deux actes, dont un au moins dans la famille proche. Témoins, parrains, amis et voisins comptent ; prêtres et officiers, non.
+- Un registre lu pour toute la famille n'est rattaché à aucune énigme.
+- Claude reçoit les registres déjà vus, leur lieu et leur résultat, sans les notes ni les cotes. Il ne voit pas les énigmes en pause ou résolues, ni celles qui citent une personne vivante cachée à sa connexion.
+- Les énigmes ne sont pas dans l'export GEDCOM. Elles sont dans les sauvegardes.
+
+**À vérifier par toi**
+- Dans « Prochains actes à trouver », touche la pièce de puzzle à côté d'un ancêtre : la question est déjà écrite. Enregistre.
+- Ajoute deux hypothèses, puis un indice pour l'une et contre l'autre.
+- Mets l'énigme en pause, puis reprends-la.
+- Regarde « Contourner le blocage » : les témoins n'apparaissent que si tes actes en citent.
+- Demande à Claude une piste pour cette énigme, puis valide-la dans « Propositions ».
+- Avec le compte d'un invité : aucune énigme nulle part.
 
 ## Lot 31. Feuille de route
 
@@ -1185,6 +1214,12 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
   - une naissance ou un mariage de moins de 75 ans est signalé comme à demander à la mairie ;
   - cinq ancêtres sur l'accueil. La fiche de la racine y reste, en dessous.
 - **Journal de recherche** (lot 29) : table `readings`, règle unique dans `core/journal.ts`, actes manquants dans `core/missing-acts.ts`. Les personnes cherchées sont une liste d'identifiants sans clé étrangère, pour survivre à un réimport. Les routes `/readings` sont absentes de `GUEST_ROUTES`. Pour le lot 33 : une fusion de deux fiches devra remplacer l'identifiant dans `personIds`.
+- **Dossiers d'énigme** (lot 30) : table `cases`, règle unique dans `core/cases.ts`, témoins et proches dans `core/recurring.ts`.
+  - hypothèses et indices sont en JSON dans le dossier, sans clé étrangère, pour survivre à un réimport. `revision` refuse une écriture partie d'une version ancienne ;
+  - un numéro négatif désigne ce que Claude a proposé : c'est celui de la proposition, au signe près ;
+  - les pistes passent par la file des propositions, mais leur validation ne change ni la version de l'arbre ni l'historique ;
+  - les routes `/cases` et `/citations` sont absentes de `GUEST_ROUTES`, et les pistes sont retirées de la file de tout autre que le propriétaire ;
+  - pour le lot 33, une fusion de deux fiches devra remplacer l'identifiant dans `personIds` et dans `hypotheses[].personId`, et suivre `clues[].actId` si un acte change de numéro.
 
 ## Constats sur les fichiers du propriétaire
 
@@ -1203,6 +1238,8 @@ Demandée par le propriétaire le 23 décembre 2026. L'outil `list_next_acts` do
 
 ## Idées hors lot
 
+- Donner à Claude les témoins et parrains qui reviennent (lot 30).
+- Énigmes : repérer les homonymes de la même commune, exporter ou imprimer un dossier (lot 30).
 - Imprimer ou exporter le journal de recherche et la liste des actes manquants (lot 29, proche du lot 31).
 - Donner à Claude le journal entier, ou lui laisser proposer une lecture à y noter (lot 29).
 - Affiche : fonds perdus et traits de coupe, si un imprimeur les demande (lot 26).

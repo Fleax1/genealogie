@@ -1,15 +1,19 @@
-import { and, asc, count, desc, eq, gt, inArray, ne } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gt, inArray, like, ne } from 'drizzle-orm'
 import { describeDevice, type AccountInfo, type AuthorizedAccount, type Contact } from '../../core/account.ts'
+import { peopleOfCase, type Case } from '../../core/cases.ts'
 import type { ClaudeLink, ClaudeTreeAccess } from '../../core/claude-link.ts'
 import type { Journal } from '../../core/journal.ts'
 import { lifespan } from '../../core/lifespan.ts'
 import { displayName, HIDDEN_NAME } from '../../core/names.ts'
+import { citationsIn, type CitedPerson } from '../../core/recurring.ts'
 import { isOwner, type Download, type Share } from '../../core/sharing.ts'
 import type { ImportPreview, ImportReport, PersonSummary, TreeSummary } from '../../core/trees.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { accounts, changes, claudeTokens, claudeTokenTrees, downloads, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
+import { accounts, cases, changes, claudeTokens, claudeTokenTrees, downloads, events, exemptions, imports, individuals, names, readings, records, sessions, settings, shares, trees, treeSnapshots, users } from '../db/schema.ts'
 import type { TreeScope } from './access.ts'
 import type { Shields } from './shields.ts'
+
+type Reader = Pick<AppDatabase, 'select'>
 
 /**
  * Premier compte de l'application, le même avec ou sans connexion : ses arbres
@@ -126,9 +130,28 @@ export function readJournal(db: AppDatabase, { treeId }: TreeScope): Journal {
   return { readings: rows, foundAt: acts.map(({ at }) => at) }
 }
 
-/** Personnes citées par le journal de recherche. */
-export const readSoughtIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>
-  db.select({ ids: readings.personIds }).from(readings).where(eq(readings.treeId, treeId)).all().flatMap(({ ids }) => ids)
+const CASE_FIELDS = {
+  id: cases.id, question: cases.question, state: cases.state, note: cases.note, personIds: cases.personIds, hypotheses: cases.hypotheses, clues: cases.clues, revision: cases.revision, updatedAt: cases.updatedAt,
+}
+/** Dossiers d'énigme, le dernier travaillé d'abord. */
+export const readCases = (db: Reader, { treeId }: TreeScope): Case[] =>
+  db.select(CASE_FIELDS).from(cases).where(eq(cases.treeId, treeId)).orderBy(desc(cases.updatedAt), desc(cases.id)).all()
+export const findCase = (db: Reader, { treeId }: TreeScope, id: number): Case | undefined =>
+  db.select(CASE_FIELDS).from(cases).where(and(eq(cases.treeId, treeId), eq(cases.id, id))).get()
+
+/** Personnes citées par le journal de recherche ou par un dossier d'énigme. */
+export const readSoughtIds = (db: AppDatabase, scope: TreeScope): number[] => [
+  ...db.select({ ids: readings.personIds }).from(readings).where(eq(readings.treeId, scope.treeId)).all().flatMap(({ ids }) => ids),
+  ...readCases(db, scope).flatMap(peopleOfCase),
+]
+
+/** Témoins, parrains et voisins de tous les actes d'un arbre. Rien n'y est masqué : réservé au propriétaire. */
+export function readCitations(db: AppDatabase, { treeId }: TreeScope): CitedPerson[] {
+  const ids = new Map(db.select({ id: records.id, xref: records.xref }).from(records).where(and(eq(records.treeId, treeId), eq(records.kind, 'INDI'))).all().map(({ id, xref }) => [xref, id]))
+  return db.select({ id: records.id, structure: records.structure }).from(records)
+    .where(and(eq(records.treeId, treeId), inArray(records.kind, ['INDI', 'FAM']), like(records.structure, '%"ASSO"%'))).orderBy(asc(records.position)).all()
+    .flatMap(({ id, structure }) => citationsIn(structure, id, (xref) => ids.get(xref)))
+}
 
 /** Personnes dont une information est ignorée. */
 export const readMarkedIds = (db: AppDatabase, { treeId }: TreeScope): number[] =>

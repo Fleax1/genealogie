@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { setTimeout as wait } from 'node:timers/promises'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CompactTree } from '../../core/compact.ts'
+import { blankCase } from '../../core/cases.ts'
 import { parseGedcom } from '../../core/gedcom/parse.ts'
 import { blankReading } from '../../core/journal.ts'
 import { HIDDEN_NAME } from '../../core/names.ts'
@@ -114,6 +115,8 @@ describe('un invité télécharge l’arbre, personnes vivantes masquées', () =
     for (const place of ['Vieuxbourg', 'Cachebourg']) expect(await statusOf(owner, 'PUT', `/trees/${id}/places`, { place, position: [49, 1] })).toBe(204)
     const reading = { ...blankReading('2026-12-01'), kinds: ['birth'], place: 'Vieuxbourg', register: 'CARNET-PRIVE', note: 'CARNET-PRIVE', personIds: [paul] }
     expect(await statusOf(owner, 'POST', `/trees/${id}/readings`, reading)).toBe(201)
+    const dossier = { ...blankCase(), question: 'CARNET-PRIVE', note: 'CARNET-PRIVE', personIds: [paul], clues: [{ id: 1, text: 'CARNET-PRIVE', reference: '', link: '', actId: null, weights: [] }] }
+    expect(await statusOf(owner, 'POST', `/trees/${id}/cases`, dossier)).toBe(201)
     // Le même contrôle trouve bien ces mots dans le fichier du propriétaire.
     expect(await readableIn(await download(owner, id, format), format)).toMatch(REVEALING)
 
@@ -122,7 +125,7 @@ describe('un invité télécharge l’arbre, personnes vivantes masquées', () =
     expect(REVEALING.exec(text)).toBeNull()
     for (const kept of ['Paul /Témoin/', 'Archives fictives', 'Vieuxbourg']) expect(text).toContain(kept)
     expect(text.match(new RegExp(HIDDEN_NAME, 'g'))).toHaveLength(3)
-    // Le journal de recherche reste dans l'application.
+    // Le journal de recherche et les dossiers d'énigme restent dans l'application.
     expect(text).not.toContain('CARNET-PRIVE')
     expect(text).not.toMatch(/@U1@|_AUTRE|_RECHERCHE|EMAIL|@LEA@/)
   })

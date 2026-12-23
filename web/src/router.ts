@@ -7,6 +7,8 @@ import ActsPage from './pages/ActsPage.vue'
 import AscentPage from './pages/AscentPage.vue'
 import ClaudeAuthorizePage from './pages/ClaudeAuthorizePage.vue'
 import ClaudePage from './pages/ClaudePage.vue'
+import CasePage from './pages/CasePage.vue'
+import CasesPage from './pages/CasesPage.vue'
 import DescentPage from './pages/DescentPage.vue'
 import EmergencyPage from './pages/EmergencyPage.vue'
 import ExportPage from './pages/ExportPage.vue'
@@ -58,6 +60,8 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/prochains-actes', name: 'research', component: ResearchPage },
     { path: '/arbres/:treeId(\\d+)/actes-manquants', name: 'missing-acts', component: MissingActsPage },
     { path: '/arbres/:treeId(\\d+)/journal', name: 'journal', component: JournalPage },
+    { path: '/arbres/:treeId(\\d+)/enigmes', name: 'cases', component: CasesPage },
+    { path: '/arbres/:treeId(\\d+)/enigmes/:caseId(\\d+)', name: 'case', component: CasePage },
     { path: '/arbres/:treeId(\\d+)/actes', name: 'acts', component: ActsPage },
     { path: '/arbres/:treeId(\\d+)/actes/saisie', name: 'act-entry', component: ActEntryPage },
     { path: '/arbres/:treeId(\\d+)/actes/:actId(\\d+)', name: 'act', component: ActPage },

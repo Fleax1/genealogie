@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { isWebAddress } from '../../../core/acts.ts'
+import { SIDE_LABELS } from '../../../core/cases.ts'
 import { confidenceLabel } from '../../../core/labels.ts'
 import type { ProposalView } from '../../../core/proposals.ts'
 import { mediaUrl, proofUrl } from '../api.ts'
@@ -11,6 +12,7 @@ import ActPdf from './ActPdf.vue'
 import ChangedRecords from './ChangedRecords.vue'
 import MediaList from './MediaList.vue'
 import NoteText from './NoteText.vue'
+import PersonLink from './PersonLink.vue'
 import ProofAdder from './ProofAdder.vue'
 
 /** Une proposition : ce qu'elle changerait, pourquoi, d'après quoi, et de quoi la trancher. */
@@ -18,7 +20,13 @@ const props = defineProps<{ tree: LoadedTree; view: ProposalView; isBusy: boolea
 const emit = defineEmits<{ accept: []; correct: []; refuse: []; reopen: []; attached: [] }>()
 
 const isPending = computed(() => props.view.state === 'pending')
-const isHypothesis = computed(() => props.view.proposal.content.kind !== 'act' && (props.view.proposal.source === null || props.view.proposal.quality === '0'))
+/** Hypothèse ou indice : la proposition complète un dossier d'énigme, pas l'arbre. */
+const lead = computed(() => {
+  const { content } = props.view.proposal
+  return content.kind === 'hypothesis' || content.kind === 'clue' ? content : undefined
+})
+const clue = computed(() => (lead.value?.kind === 'clue' ? lead.value : undefined))
+const isHypothesis = computed(() => props.view.proposal.content.kind !== 'act' && !lead.value && (props.view.proposal.source === null || props.view.proposal.quality === '0'))
 const mayAccept = computed(() => isPending.value && !props.view.isStale && props.view.problem === '')
 /** Images et PDF de la source, déjà dans l'arbre ou joints à la proposition qui l'ajoute. */
 const proofs = computed(() => [
@@ -35,6 +43,7 @@ const act = computed(() => (props.view.proposal.content.kind === 'act' ? props.v
 const gap = computed(() => {
   if (!isPending.value || proofs.value.length > 0) return ''
   if (act.value || source.value) return 'L’image de l’acte n’est pas jointe.'
+  if (lead.value) return clue.value && !clue.value.reference && !clue.value.link ? 'Claude ne dit pas où il a lu cet indice.' : ''
   return props.view.from === 'claude' ? 'Claude ne cite aucune source.' : ''
 })
 const facts = computed(() => {
@@ -46,7 +55,7 @@ const facts = computed(() => {
     { label: 'Confiance', value: confidenceLabel(proposal.quality) },
   ].filter(({ value }) => value)
 })
-const link = computed(() => (isWebAddress((act.value ?? source.value?.fields)?.link ?? '') ? (act.value ?? source.value!.fields).link : undefined))
+const link = computed(() => (clue.value?.link ? clue.value.link : isWebAddress((act.value ?? source.value?.fields)?.link ?? '') ? (act.value ?? source.value!.fields).link : undefined))
 const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée', pending: '' } as const
 </script>
 
@@ -69,6 +78,16 @@ const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée
     <div class="grid items-start gap-5" :class="proofs.length > 0 && 'lg:grid-cols-2'">
       <div class="min-w-0 space-y-4">
         <ChangedRecords v-if="view.records.length > 0" is-draft :tree="tree" :records="view.records" />
+        <div v-if="lead" class="space-y-2 text-sm">
+          <p v-if="view.dossier" class="break-words text-default"><span class="text-muted">Énigme : </span><RouterLink :to="{ name: 'case', params: { treeId: tree.treeId, caseId: view.dossier.id } }" class="rounded-sm font-medium text-highlighted underline decoration-(--ui-border-accented) underline-offset-4 hover:text-primary">{{ view.dossier.question }}</RouterLink></p>
+          <!-- Un texte court est déjà dans le titre. -->
+          <NoteText v-if="lead.text && !view.title.endsWith(lead.text)" :text="lead.text" />
+          <p v-if="view.dossier?.personId !== undefined && tree.personOf.has(view.dossier.personId)"><span class="text-muted">Personne désignée : </span><PersonLink :tree="tree" :person-id="view.dossier.personId" /></p>
+          <ul v-if="view.dossier && view.dossier.weights.length > 0" class="space-y-1" aria-label="Ce qu’il change">
+            <li v-for="(weight, rank) in view.dossier.weights" :key="rank" class="flex items-start gap-2"><UBadge :color="weight.side === 'for' ? 'success' : 'error'" variant="subtle">{{ SIDE_LABELS[weight.side] }}</UBadge><span class="min-w-0 break-words text-default">{{ weight.text }}</span></li>
+          </ul>
+          <p v-if="clue?.reference" class="break-words text-default"><span class="text-muted">Lu dans : </span>{{ clue.reference }}</p>
+        </div>
         <div v-if="view.proposal.reason">
           <h4 class="text-sm text-muted">Pourquoi</h4>
           <NoteText :text="view.proposal.reason" />

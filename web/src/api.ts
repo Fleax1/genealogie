@@ -3,6 +3,7 @@ import type { ActEdit } from '../../core/act-entry.ts'
 import type { ActDetails, ActList } from '../../core/acts.ts'
 import type { TreeHistory } from '../../core/changes.ts'
 import type { BranchChoice } from '../../core/branch.ts'
+import type { Case, CaseInput } from '../../core/cases.ts'
 import type { CompactTree } from '../../core/compact.ts'
 import type { RecordEdit } from '../../core/edit.ts'
 import type { Position } from '../../core/gazetteer.ts'
@@ -15,6 +16,7 @@ import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import type { PrintRequest } from '../../core/print.ts'
 import type { DraftTree } from '../../core/drafts.ts'
 import type { Proposal, ProposalFile, ProposalList, SentProposal } from '../../core/proposals.ts'
+import type { CitedPerson } from '../../core/recurring.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { Download, Share, ShareInput } from '../../core/sharing.ts'
 import type { EditAnswer, ExportJob, GlobalSearchResults, ImportAnswers, ImportChoices, ImportReport, MergeKind, MergePage, TreeInput, TreeSummary } from '../../core/trees.ts'
@@ -110,6 +112,12 @@ export const api = {
   /** Journal de recherche, réservé au propriétaire. Chaque écriture le rend entier. */
   readJournal: (treeId: number) => call<Journal>('GET', `/trees/${treeId}/readings`),
   saveReading: (treeId: number, reading: ReadingInput, id?: number) => call<Journal>(id === undefined ? 'POST' : 'PUT', `/trees/${treeId}/readings${id === undefined ? '' : `/${id}`}`, reading),
+  /** Dossiers d'énigme, réservés au propriétaire eux aussi. Chaque écriture les rend tous. */
+  readCases: (treeId: number) => call<Case[]>('GET', `/trees/${treeId}/cases`),
+  openCase: (treeId: number, input: CaseInput) => call<{ id: number; cases: Case[] }>('POST', `/trees/${treeId}/cases`, input),
+  saveCase: (treeId: number, id: number, input: CaseInput & { revision: number }) => call<Case[]>('PUT', `/trees/${treeId}/cases/${id}`, input),
+  deleteCase: (treeId: number, id: number) => call<Case[]>('DELETE', `/trees/${treeId}/cases/${id}`),
+  readCitations: (treeId: number) => call<CitedPerson[]>('GET', `/trees/${treeId}/citations`),
   deleteReading: (treeId: number, id: number) => call<Journal>('DELETE', `/trees/${treeId}/readings/${id}`),
   /** Position d'un lieu, choisie sur la carte. null rend la position automatique. */
   placeOnMap: (treeId: number, place: string, position: Position | null, isApproximate?: boolean) => call<void>('PUT', `/trees/${treeId}/places`, { place, position, isApproximate }),

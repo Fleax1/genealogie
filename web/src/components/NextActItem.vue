@@ -9,7 +9,7 @@ import ActToFind from './ActToFind.vue'
 import PersonLink from './PersonLink.vue'
 
 /** Un ancêtre dont un parent manque, et l'acte à chercher d'abord. */
-const props = defineProps<{ tree: LoadedTree; row: FrontRow; canEnter: boolean; canDrop: boolean; /** Le journal est à lui. */ canNote: boolean; /** Montre aussi les actes à essayer ensuite. */ isFull?: boolean }>()
+const props = defineProps<{ tree: LoadedTree; row: FrontRow; canEnter: boolean; canDrop: boolean; /** Le journal et les énigmes sont à lui. */ canNote: boolean; /** Montre aussi les actes à essayer ensuite. */ isFull?: boolean }>()
 defineEmits<{ drop: []; note: [act: NextAct] }>()
 const { colorOf } = useBranchColors()
 
@@ -43,6 +43,7 @@ const color = computed(() => colorOf(branchOf(props.row.sosa[0]!)))
       <div class="flex items-start gap-1 sm:justify-end">
         <UButton v-if="canEnter" color="neutral" variant="subtle" icon="i-lucide-file-plus-2" :to="entryOf(tree.treeId, row.id, act)">Saisir l’acte</UButton>
         <UButton v-if="canNote && act" color="neutral" variant="ghost" icon="i-lucide-notebook-pen" aria-label="Noter un registre lu" title="Noter un registre lu" @click="$emit('note', act)" />
+        <UButton v-if="canNote" color="neutral" variant="ghost" icon="i-lucide-puzzle" aria-label="Ouvrir une énigme" title="Ouvrir une énigme" :to="{ name: 'cases', params: { treeId: tree.treeId }, query: { personne: row.id, cherche: row.wanted.join(',') } }" />
         <UButton v-if="canDrop" color="neutral" variant="ghost" icon="i-lucide-bell-off" aria-label="Ne plus chercher ses parents" title="Ne plus chercher ses parents" @click="$emit('drop')" />
       </div>
     </div>
