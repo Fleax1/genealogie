@@ -1,4 +1,4 @@
-/** Connexion de Claude à des arbres, par un jeton personnel. Elle ne donne que la lecture. */
+/** Connexion de Claude à des arbres, par un jeton personnel. Elle donne la lecture, et le droit de proposer : jamais celui de modifier. */
 
 export const CLAUDE_LINK_DAYS = 365
 export const CLAUDE_LINK_NAME_MAX = 60

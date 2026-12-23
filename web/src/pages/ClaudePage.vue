@@ -89,7 +89,7 @@ const treesOf = ({ trees: list }: ClaudeLink) =>
       <h1 class="text-2xl font-semibold tracking-tight text-highlighted sm:text-3xl">Connecter Claude</h1>
       <p class="max-w-prose text-default">
         Claude Code peut lire tes arbres et répondre à tes questions : qui manque, où chercher, quel lien entre deux personnes.
-        Il ne peut rien modifier.
+        Il peut aussi te proposer des changements. Rien n’entre dans un arbre sans ton accord : tu valides, corriges ou refuses chaque proposition ici.
       </p>
     </div>
     <p v-if="!isOwner" class="max-w-prose text-muted">Seul le propriétaire d’un arbre peut y connecter Claude.</p>
@@ -104,7 +104,7 @@ const treesOf = ({ trees: list }: ClaudeLink) =>
           <UButton icon="i-lucide-copy" @click="copy">Copier la commande</UButton>
           <UButton color="neutral" variant="ghost" @click="command = ''">J’ai terminé</UButton>
         </div>
-        <p class="text-sm text-muted">Elle ne sera plus affichée. Garde-la pour toi : elle ouvre la lecture des arbres choisis à qui la possède.</p>
+        <p class="text-sm text-muted">Elle ne sera plus affichée. Garde-la pour toi : elle permet à qui la possède de lire les arbres choisis et d’y faire des propositions.</p>
       </section>
 
       <form v-else class="space-y-6 rounded-xl p-5 ring ring-default sm:p-6" aria-labelledby="new-title" @submit.prevent="create">
@@ -122,6 +122,15 @@ const treesOf = ({ trees: list }: ClaudeLink) =>
           <UButton type="submit" size="lg" icon="i-lucide-plug" :loading="busy === 'create'" :disabled="!name.trim() || chosen.length === 0">Créer la connexion</UButton>
         </template>
       </form>
+
+      <section v-if="links?.length" class="space-y-3" aria-labelledby="proposals-title">
+        <h2 id="proposals-title" class="text-lg font-semibold text-highlighted">Propositions de Claude</h2>
+        <ul class="flex flex-wrap gap-2">
+          <li v-for="tree in own.filter(({ id }) => links!.some((link) => link.trees.some(({ treeId }) => treeId === id)))" :key="tree.id">
+            <UButton color="neutral" variant="subtle" icon="i-lucide-list-checks" :to="{ name: 'proposals', params: { treeId: tree.id } }">{{ tree.name }}<template v-if="tree.proposals > 0">, {{ tree.proposals }} en attente</template></UButton>
+          </li>
+        </ul>
+      </section>
 
       <section v-if="links?.length" class="space-y-3" aria-labelledby="links-title">
         <h2 id="links-title" class="text-lg font-semibold text-highlighted">Connexions ouvertes</h2>

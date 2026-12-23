@@ -17,6 +17,7 @@ import MissingPage from './pages/MissingPage.vue'
 import PeoplePage from './pages/PeoplePage.vue'
 import PersonPage from './pages/PersonPage.vue'
 import PrivacyPage from './pages/PrivacyPage.vue'
+import ProposalsPage from './pages/ProposalsPage.vue'
 import SharePage from './pages/SharePage.vue'
 import SignInPage from './pages/SignInPage.vue'
 import TreePage from './pages/TreePage.vue'
@@ -32,6 +33,7 @@ export const router = createRouter({
     { path: '/arbres/:treeId(\\d+)/export', name: 'export', component: ExportPage },
     { path: '/arbres/:treeId(\\d+)/partage', name: 'share', component: SharePage },
     { path: '/arbres/:treeId(\\d+)/historique', name: 'history', component: HistoryPage },
+    { path: '/arbres/:treeId(\\d+)/propositions', name: 'proposals', component: ProposalsPage },
     // Un arbre dessiné ou un grand tableau occupe tout l'écran, sans défilement.
     { path: '/arbres/:treeId(\\d+)/famille/:personId(\\d+)?', name: 'family', component: FamilyPage, meta: { isCanvas: true } },
     { path: '/arbres/:treeId(\\d+)/ascendance', name: 'ascent', component: AscentPage, meta: { isCanvas: true } },

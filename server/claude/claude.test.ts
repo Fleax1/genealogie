@@ -1,7 +1,8 @@
-import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client'
+import type { Client } from '@modelcontextprotocol/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CLAUDE_LINK_DAYS, MAX_CLAUDE_LINKS, type ClaudeLink, type NewClaudeLink } from '../../core/claude-link.ts'
 import type { TreeSummary } from '../../core/trees.ts'
+import { connectClaude } from '../../tests/support/claude.ts'
 import { family, file, person } from '../../tests/support/family.ts'
 import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
 import { livingFamily, REVEALING } from '../../tests/support/living.ts'
@@ -18,22 +19,7 @@ afterEach(async () => {
   server.close()
 })
 
-/** Claude Code, branché sur l'application sans passer par le réseau. */
-async function connect(token: string, base = 'http://localhost') {
-  const client = new Client({ name: 'essai', version: '1' })
-  clients.push(client)
-  const transport = new StreamableHTTPClientTransport(new URL('/api/mcp', base), {
-    requestInit: { headers: { authorization: `Bearer ${token}` } },
-    fetch: async (url, init) => server.app.request(String(url), init as RequestInit),
-  })
-  await client.connect(transport)
-  const ask = async (name: string, input: Record<string, unknown> = {}) => {
-    const { content, isError } = await client.callTool({ name, arguments: input })
-    const [first] = content as { type: string; text: string }[]
-    return { isError: isError === true, text: first!.text, value: isError ? undefined : JSON.parse(first!.text) }
-  }
-  return { client, ask }
-}
+const connect = (token: string, base?: string) => connectClaude(server, clients, token, base)
 const raw = (token: string | undefined, headers: Record<string, string> = {}, base = 'http://localhost') =>
   server.app.request(`${base}/api/mcp`, {
     method: 'POST',
@@ -58,8 +44,10 @@ describe('sans connexion Google', () => {
     const { client, ask } = await connect(token)
 
     const { tools } = await client.listTools()
-    expect(tools.map(({ name }) => name).toSorted()).toEqual(['get_ancestors', 'get_person', 'get_relationship', 'get_statistics', 'list_gaps', 'list_trees', 'search_people'])
-    expect(tools.every(({ annotations }) => annotations?.readOnlyHint === true)).toBe(true)
+    const reading = ['get_ancestors', 'get_person', 'get_relationship', 'get_statistics', 'list_gaps', 'list_proposals', 'list_trees', 'search_people']
+    const proposing = ['propose_event', 'propose_link', 'propose_name', 'propose_note', 'propose_person', 'propose_source', 'start_session', 'summarize_session', 'withdraw_proposal']
+    expect(tools.map(({ name }) => name).toSorted()).toEqual([...reading, ...proposing].toSorted())
+    expect(tools.filter(({ annotations }) => annotations?.readOnlyHint === true).map(({ name }) => name).toSorted()).toEqual(reading)
 
     expect((await ask('list_trees')).value).toEqual({ trees: [{ treeId: id, name: 'Famille fictive', status: 'active', people: 3, families: 1, root: { id: jean, name: 'Jean Témoin' }, showsLivingPeople: false }] })
     const found = (await ask('search_people', { treeId: id, name: 'pierre' })).value

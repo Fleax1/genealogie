@@ -1,0 +1,275 @@
+import type { McpServer } from '@modelcontextprotocol/server'
+import { z } from 'zod'
+import { actFieldsOf } from '../../core/act-entry.ts'
+import { blankAct, isSingleEvent, type ActFields } from '../../core/acts.ts'
+import type { ClaudeSource } from '../../core/claude.ts'
+import { readDateInput } from '../../core/date-input.ts'
+import { EditError, FAMILY_EVENT_CHOICES, needsType, PERSON_EVENT_CHOICES, readEditable, structure, type EventInput } from '../../core/edit.ts'
+import { eventLabel } from '../../core/labels.ts'
+import {
+  peopleOf, readProposal, REASON_MAX, RELATION_KINDS, SESSION_TITLE_MAX, SUMMARY_MAX, type ProposalContent, type Ref, type Relation,
+} from '../../core/proposals.ts'
+import { PEDIGREE_CHOICES } from '../../core/relatives.ts'
+import { whenFree, type AppDatabase } from '../db/database.ts'
+import type { TreeScope } from '../trees/access.ts'
+import { plainMessage, readSessionStatuses } from '../trees/proposals.ts'
+import { readClaudeLinkName } from '../trees/queries.ts'
+import { findRecord, openRecordStore } from '../trees/record-store.ts'
+import type { Shields } from '../trees/shields.ts'
+import { openSession, saveProposal, summarizeSession, withdrawProposal } from '../trees/writer.ts'
+import { answer, refusal, ToolError } from './answers.ts'
+import { openEvents } from './events.ts'
+
+/**
+ * Outils par lesquels Claude propose. Aucun ne change l'arbre : une proposition attend à part que l'utilisateur la valide,
+ * dans l'application, avec sa propre session. Un test le vérifie.
+ */
+
+const MAX_SESSIONS = 20
+/** Niveaux de la norme GEDCOM. */
+const CONFIDENCE = { proven: '3', deduced: '2', doubtful: '1', hypothesis: '0' } as const
+const NOBODY = 'Cette personne n’est pas dans l’arbre.'
+
+const treeId = z.number().int().describe('Identifiant de l’arbre, donné par list_trees')
+const sessionId = z.number().int().describe('Séance ouverte avec start_session')
+const line = z.string().max(500)
+const date = line.describe('Date en français : « 12 mars 1802 », « vers 1800 », « avant 1820 », « entre 1800 et 1805 ». Le texte exact de la source, sans rien préciser de plus')
+const place = line.describe('Lieu, du plus précis au plus large : commune, département, pays')
+const ref = z.object({
+  personId: z.number().int().optional().describe('Personne de l’arbre'),
+  proposalId: z.number().int().optional().describe('Ou personne qu’une de tes propositions ajoute'),
+}).describe('Une personne : personId ou proposalId, pas les deux')
+const relation = z.object({
+  kind: z.enum(RELATION_KINDS).describe('Ce que la personne est pour « of » : son parent, son enfant, son frère ou sa sœur, son conjoint'),
+  of: ref,
+  otherParent: ref.optional().describe('Pour un enfant : son autre parent, si « of » a plusieurs unions'),
+  filiation: z.enum(PEDIGREE_CHOICES).optional().describe('Nature de la filiation. birth par défaut, uncertain si elle n’est pas prouvée'),
+  marriageDate: date.optional(), marriagePlace: place.optional(),
+})
+const proof = {
+  treeId, sessionId,
+  reason: z.string().min(1).max(REASON_MAX).describe('Justification : ce qui permet de l’affirmer, et ce qui reste incertain'),
+  source: z.object({
+    actId: z.number().int().optional().describe('Source déjà dans l’arbre : actId d’une source lue avec get_person'),
+    proposalId: z.number().int().optional().describe('Ou source proposée avec propose_source'),
+    page: line.optional().describe('Page ou vue, si la source est un registre entier'),
+    confidence: z.enum(['proven', 'deduced', 'doubtful', 'hypothesis']).describe('proven : la source l’affirme elle-même. deduced : tu le déduis. doubtful : douteux. hypothesis : à vérifier'),
+  }).optional().describe('Source qui le prouve. Sans elle, la proposition est marquée comme hypothèse'),
+  replaces: z.number().int().optional().describe('Une de tes propositions encore en attente dans cette séance, à remplacer par celle-ci'),
+}
+const eventNames = (tags: readonly string[]) => tags.map((tag) => `${tag} = ${eventLabel(tag)}`).join(', ')
+
+interface Context {
+  db: AppDatabase
+  shields: Shields
+  linkId: string
+  /** Lève une ToolError si l'arbre n'est pas ouvert à cette connexion. */
+  open: (treeId: number) => { scope: TreeScope; source: ClaudeSource }
+}
+interface Proof {
+  treeId: number
+  sessionId: number
+  reason: string
+  source?: { actId?: number | undefined; proposalId?: number | undefined; page?: string | undefined; confidence: keyof typeof CONFIDENCE } | undefined
+  replaces?: number | undefined
+}
+type PersonInput = z.infer<typeof ref>
+
+function readPerson({ personId, proposalId }: PersonInput): Ref {
+  if (personId !== undefined && proposalId === undefined) return { id: personId }
+  if (proposalId !== undefined && personId === undefined) return { proposal: proposalId }
+  throw new ToolError('Désigne chaque personne par personId ou par proposalId, pas les deux.')
+}
+const readRelation = ({ kind, of, otherParent, filiation = 'birth', marriageDate = '', marriagePlace = '' }: z.infer<typeof relation>): Relation => ({
+  kind, of: readPerson(of), with: otherParent ? readPerson(otherParent) : null, pedigree: filiation, marriage: { date: checkDate(marriageDate), place: marriagePlace },
+})
+/** Une date que l'application ne comprend pas serait gardée en toutes lettres : Claude peut l'écrire mieux. */
+function checkDate(text: string): string {
+  if (text.trim() !== '' && readDateInput(text) === undefined) throw new ToolError(`« ${text} » n’est pas une date comprise. Écris par exemple « 12 mars 1802 », « mars 1802 », « vers 1800 » ou « entre 1800 et 1805 ».`)
+  return text
+}
+
+export function registerProposalTools(server: McpServer, { db, shields, linkId, open }: Context): void {
+  const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
+
+  const write = async (run: () => unknown) => {
+    try {
+      const result = await whenFree(run)
+      return answer(() => result)
+    } catch (error) {
+      // Le message d'un refus peut nommer quelqu'un que cette connexion ne voit pas.
+      return refusal(error instanceof EditError ? new ToolError(plainMessage(error)) : error)
+    }
+  }
+
+  /** L'arbre, et ce que cette connexion a le droit d'y désigner. */
+  const enter = (id: number) => {
+    const { scope, source } = open(id)
+    const shield = shields.of(db, scope)
+    const isVisible = (personId: number) => source.tree.personOf.has(personId) && !source.tree.personOf.get(personId)!.isHidden
+    const isKnownAct = (actId: number) => {
+      const act = findRecord(db, scope, actId)
+      const xref = act?.kind === 'SOUR' ? act.xref : null
+      return xref !== null && (!shield || shield.clean({ ...structure('INDI'), children: [{ ...structure('SOUR'), pointer: xref }] }).children.length > 0)
+    }
+    const unionsOf = (personId: number, spouse: number | undefined) =>
+      (source.tree.unions.get(personId) ?? []).filter(({ partners }) => spouse === undefined || partners.includes(spouse))
+    return { scope, source, shield, isVisible, isKnownAct, unionsOf, events: openEvents(db, scope, shield) }
+  }
+  type Entered = ReturnType<typeof enter>
+
+  const save = ({ scope, isVisible, isKnownAct }: Entered, content: ProposalContent, { sessionId: session, reason, source, replaces }: Proof) => {
+    if (!peopleOf(content).every((one) => !('id' in one) || isVisible(one.id))) throw new ToolError(NOBODY)
+    if (source && (source.actId === undefined) === (source.proposalId === undefined)) throw new ToolError('Désigne la source par actId ou par proposalId, pas les deux.')
+    if (source?.actId !== undefined && !isKnownAct(source.actId)) throw new ToolError('Cette source n’est pas dans l’arbre.')
+    const proposal = readProposal({
+      content, reason, page: source?.page ?? '', quality: CONFIDENCE[source?.confidence ?? 'hypothesis'],
+      source: source ? (source.actId !== undefined ? { id: source.actId } : { proposal: source.proposalId }) : null,
+    })
+    if (!proposal) throw new ToolError('Cette proposition n’est pas valide. Vérifie ses valeurs.')
+    const { id, title, needs } = saveProposal(db, scope, session, proposal, replaces)
+    return { proposalId: id, title, state: 'pending', ...(needs.length > 0 && { needs }), ...(!source && content.kind !== 'act' && { isHypothesis: true }) }
+  }
+
+  server.registerTool('start_session', {
+    title: 'Ouvrir une séance', annotations,
+    description: 'Ouvre une séance de recherche dans un arbre : tes propositions y sont rangées ensemble. Une séance par recherche.',
+    inputSchema: z.object({ treeId, title: z.string().trim().min(1).max(SESSION_TITLE_MAX).describe('Ce que tu cherches, en quelques mots') }),
+  }, ({ treeId: id, title }) => write(() => ({ sessionId: openSession(db, open(id).scope, readClaudeLinkName(db, linkId), title) })))
+
+  server.registerTool('summarize_session', {
+    title: 'Résumer une séance', annotations: { ...annotations, idempotentHint: true },
+    description: 'Écrit le résumé d’une séance, que l’utilisateur lit avant tes propositions. Un nouveau résumé remplace le précédent.',
+    inputSchema: z.object({ treeId, sessionId, summary: z.string().trim().min(1).max(SUMMARY_MAX).describe('Ce que tu as cherché, où, ce que tu as trouvé, ce qui manque encore') }),
+  }, ({ treeId: id, sessionId: session, summary }) => write(() => {
+    if (!summarizeSession(db, open(id).scope, session, summary)) throw new ToolError('Cette séance n’existe pas.')
+    return { sessionId: session }
+  }))
+
+  server.registerTool('list_proposals', {
+    title: 'Relire les propositions', annotations: { ...annotations, readOnlyHint: true, idempotentHint: true },
+    description: 'Donne les séances récentes et l’état de leurs propositions : en attente, validée, refusée avec le motif de l’utilisateur, retirée, ou périmée parce que l’arbre a changé.',
+    inputSchema: z.object({ treeId, sessionId: sessionId.optional(), limit: z.number().int().min(1).max(MAX_SESSIONS).optional().describe('Séances à rendre, 5 par défaut') }),
+  }, ({ treeId: id, sessionId: session, limit = 5 }) => answer(() => {
+    const { scope } = open(id)
+    return { sessions: readSessionStatuses(db, scope, shields.of(db, scope), { sessionId: session, limit }) }
+  }))
+
+  server.registerTool('withdraw_proposal', {
+    title: 'Retirer une proposition', annotations: { ...annotations, idempotentHint: true },
+    description: 'Retire une de tes propositions encore en attente. L’arbre ne change pas.',
+    inputSchema: z.object({ treeId, proposalId: z.number().int() }),
+  }, ({ treeId: id, proposalId }) => write(() => {
+    if (!withdrawProposal(db, open(id).scope, proposalId)) throw new ToolError('Cette proposition n’est plus en attente.')
+    return { proposalId, state: 'withdrawn' }
+  }))
+
+  server.registerTool('propose_person', {
+    title: 'Proposer une personne', annotations,
+    description: 'Propose d’ajouter une personne absente de l’arbre, avec son lien de famille. Cherche-la d’abord avec search_people : elle y est peut-être déjà.',
+    inputSchema: z.object({
+      ...proof, given: line.describe('Prénoms, vide s’ils sont inconnus'), surname: line.describe('Nom de famille de naissance, vide s’il est inconnu'), sex: z.enum(['M', 'F', 'U']).describe('U si la source ne le dit pas'),
+      birthDate: date.optional(), birthPlace: place.optional(),
+      isDead: z.boolean().describe('Vrai si la personne est décédée, même sans date connue'), deathDate: date.optional(), deathPlace: place.optional(),
+      relation: relation.optional().describe('Lien avec quelqu’un de l’arbre. À donner sauf si la personne n’a aucun lien connu'),
+    }),
+  }, ({ given, surname, sex, birthDate = '', birthPlace = '', isDead, deathDate = '', deathPlace = '', relation: link, ...own }) => write(() => {
+    if (given.trim() === '' && surname.trim() === '') throw new ToolError('Donne au moins un prénom ou un nom de famille.')
+    const person = { given, surname, sex, birth: { date: checkDate(birthDate), place: birthPlace }, isDead: isDead || deathDate !== '' || deathPlace !== '', death: { date: checkDate(deathDate), place: deathPlace } }
+    return save(enter(own.treeId), { kind: 'person', person, relation: link ? readRelation(link) : null }, own)
+  }))
+
+  server.registerTool('propose_link', {
+    title: 'Proposer un lien de famille', annotations,
+    description: 'Propose de relier deux personnes déjà dans l’arbre, ou de corriger la nature d’une filiation : si le lien existe, donne-lui sa nouvelle filiation.',
+    inputSchema: z.object({ ...proof, person: ref, relation }),
+  }, ({ person, relation: link, ...own }) => write(() => save(enter(own.treeId), { kind: 'link', person: readPerson(person), relation: readRelation(link) }, own)))
+
+  server.registerTool('propose_event', {
+    title: 'Proposer un événement', annotations,
+    description: 'Propose un événement, un métier ou une information, ou la correction d’un événement connu. Pour corriger, donne son eventId, lu avec get_person, et seulement ce qui change.',
+    inputSchema: z.object({
+      ...proof, person: ref,
+      eventId: z.string().max(40).optional().describe('Événement à corriger'),
+      event: z.enum([...PERSON_EVENT_CHOICES, ...FAMILY_EVENT_CHOICES]).optional().describe(`Sorte d’un nouvel événement. Pour une personne : ${eventNames(PERSON_EVENT_CHOICES)}. Pour un couple : ${eventNames(FAMILY_EVENT_CHOICES)}`),
+      ofCouple: z.boolean().optional().describe('Vrai si le nouvel événement concerne le couple et non la personne seule. Inutile pour un mariage ou un divorce'),
+      spouse: ref.optional().describe('Conjoint, pour un nouvel événement de couple, si la personne a plusieurs unions'),
+      typeName: line.optional().describe('Nom de l’événement, pour EVEN et FACT'),
+      value: line.optional().describe('Métier, titre, nationalité, description…'), date: date.optional(), place: place.optional(), cause: line.optional().describe('Cause, pour un décès'),
+      note: z.string().max(5000).optional().describe('Note à ajouter à cet événement'),
+      isOtherVersion: z.boolean().optional().describe('Vrai pour ajouter une seconde version d’un fait déjà connu, quand deux sources se contredisent, au lieu de le corriger'),
+    }),
+  }, ({ person, eventId, event: tag, ofCouple, spouse, typeName, value, date: when, place: where, cause, note, isOtherVersion, ...own }) => write(() => {
+    const entered = enter(own.treeId)
+    const { events, isVisible, shield, unionsOf } = entered
+    const who = readPerson(person)
+    if ('id' in who && !isVisible(who.id)) throw new ToolError(NOBODY)
+    if (when !== undefined) checkDate(when)
+    const fill = (from: EventInput): EventInput => ({
+      ...from, type: typeName ?? from.type, value: value ?? from.value, date: when ?? from.date, place: where ?? from.place, cause: cause ?? from.cause,
+      notes: [...from.notes, ...(note?.trim() ? [{ at: null, text: note }] : [])],
+    })
+    if (eventId !== undefined) {
+      const known = 'id' in who ? events.find(eventId) : undefined
+      const union = 'id' in who && known && known.recordId !== who.id ? unionsOf(who.id, undefined).find(({ id }) => id === known.recordId) : undefined
+      if (!known || !('id' in who) || (known.recordId !== who.id && !union)) throw new ToolError('Cet événement n’est pas sur cette fiche, ou il a changé. Relis-la avec get_person.')
+      const partner = union?.partners.find((id) => id !== who.id)
+      return save(entered, { kind: 'event', person: who, isUnion: union !== undefined, spouse: partner === undefined ? null : { id: partner }, target: known.input, event: fill(known.input) }, own)
+    }
+    if (tag === undefined) throw new ToolError('Donne la sorte de l’événement avec event, ou son eventId pour le corriger.')
+    if (needsType(tag) && !typeName?.trim()) throw new ToolError('Donne le nom de cet événement avec typeName.')
+    const isFor = (tags: readonly string[]) => tags.includes(tag)
+    const isUnion = !isFor(PERSON_EVENT_CHOICES) || (isFor(FAMILY_EVENT_CHOICES) && (ofCouple === true || spouse !== undefined))
+    const mate = isUnion && spouse ? readPerson(spouse) : null
+    if ('id' in who && (!mate || 'id' in mate)) {
+      const hosts = isUnion ? unionsOf(who.id, mate?.id).map(({ id }) => id) : [who.id]
+      // Rien n'est montré de l'union d'une personne masquée : rien ne s'y propose non plus.
+      if (hosts.some((id) => shield?.hiddenFamilies.has(id))) throw new ToolError('Cette union concerne une personne masquée.')
+      const known = isSingleEvent(tag) && !isOtherVersion ? hosts.flatMap((id) => events.ofTag(id, tag)) : []
+      if (known.length > 0) throw new ToolError(`Cet événement est déjà connu : corrige-le avec eventId ${known.join(' ou ')}, ou donne isOtherVersion si deux sources se contredisent.`)
+    }
+    return save(entered, { kind: 'event', person: who, isUnion, spouse: mate, target: null, event: fill({ tag, type: '', value: '', date: '', place: '', cause: '', notes: [] }) }, own)
+  }))
+
+  server.registerTool('propose_name', {
+    title: 'Proposer un nom', annotations,
+    description: 'Propose de corriger le nom principal, le surnom ou le sexe d’une personne. Ne donne que ce qui change.',
+    inputSchema: z.object({ ...proof, personId: z.number().int(), given: line.optional(), surname: line.optional(), nickname: line.optional(), sex: z.enum(['M', 'F', 'U']).optional() }),
+  }, ({ personId, given, surname, nickname, sex, ...own }) => write(() => {
+    const entered = enter(own.treeId)
+    if (!entered.isVisible(personId)) throw new ToolError(NOBODY)
+    const { names: [name], sex: known } = readEditable(findRecord(db, entered.scope, personId)!.structure)
+    return save(entered, {
+      kind: 'identity', person: { id: personId }, given: given ?? name?.given ?? '', surname: surname ?? name?.surname ?? '', nickname: nickname ?? name?.nickname ?? '', sex: sex ?? known,
+    }, own)
+  }))
+
+  server.registerTool('propose_note', {
+    title: 'Proposer une note', annotations,
+    description: 'Propose d’ajouter une note à la fiche d’une personne : un contexte, un récit, une piste.',
+    inputSchema: z.object({ ...proof, person: ref, text: z.string().trim().min(1).max(REASON_MAX * 5) }),
+  }, ({ person, text, ...own }) => write(() => save(enter(own.treeId), { kind: 'note', person: readPerson(person), text }, own)))
+
+  server.registerTool('propose_source', {
+    title: 'Proposer une source ou une transcription', annotations,
+    description: 'Propose d’ajouter une source, avec sa transcription, ou de compléter une source connue : donne alors son actId et seulement ce qui change.',
+    inputSchema: z.object({
+      treeId, sessionId, reason: proof.reason, replaces: proof.replaces,
+      actId: z.number().int().optional().describe('Source de l’arbre à compléter'),
+      title: line.optional().describe('Titre, à donner pour une nouvelle source : « Naissance de Jean Témoin, 12 mars 1802 »'),
+      repository: line.optional().describe('Dépôt d’archives ou site'), callNumber: line.optional().describe('Cote'), register: line.optional().describe('Registre'), view: line.optional().describe('Vue ou page'),
+      link: z.string().max(500).optional().describe('Adresse web de l’image ou de la notice'),
+      transcription: z.string().max(50_000).optional().describe('Texte de l’acte, tel qu’il est écrit. Marque [?] ce que tu ne lis pas'),
+    }),
+  }, ({ actId, title, repository, callNumber, register, view, link, transcription, ...own }) => write(() => {
+    const entered = enter(own.treeId)
+    if (actId !== undefined && !entered.isKnownAct(actId)) throw new ToolError('Cette source n’est pas dans l’arbre.')
+    const known = actId === undefined ? blankAct() : actFieldsOf(openRecordStore(db, entered.scope), actId)
+    const fields: ActFields = {
+      title: title ?? known.title, repository: repository ?? known.repository, callNumber: callNumber ?? known.callNumber, register: register ?? known.register,
+      view: view ?? known.view, link: link ?? known.link, transcription: transcription ?? known.transcription,
+    }
+    if (fields.title.trim() === '') throw new ToolError('Donne un titre à cette source.')
+    return save(entered, { kind: 'act', act: actId ?? null, fields }, own)
+  }))
+}

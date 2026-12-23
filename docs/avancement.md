@@ -10,7 +10,7 @@ Phase 2 « Analyser », commencée le 22 décembre 2026 à la demande du propri�
 
 Phase 3 « Travailler », commencée le 22 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les lots. Découpage fait le même jour, à relire par lui. **Tous les lots sont faits. Lots 13 à 18 et carte à tester.** La carte, prévue en phase 7, a été avancée à la demande du propriétaire, juste après les photos.
 
-Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Lot 19 à tester. Lots 20 à 22 à faire.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
+Phase 4 « Claude en brouillon », commencée le 23 décembre 2026 : le propriétaire, absent, a demandé d'enchaîner les phases. Découpage fait le même jour, à relire par lui. **Lots 19 et 20 à tester. Lots 21 et 22 à faire.** Rien n'y est payant : Claude vient avec l'abonnement du propriétaire, l'appli n'appelle aucune IA elle-même.
 
 Lot « Partage » avancé à la demande du propriétaire, avant la suite de la phase 2. **À tester, dont un essai avec un vrai invité.**
 
@@ -37,7 +37,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 17. Export GEDCOM 7, GDZ et 5.5.1 | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 18. Réimport avec comparaison | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 19. Connecter Claude, en lecture seule | Fait le 23 décembre 2026, à vérifier à l'écran |
-| 20. Propositions de Claude et file de validation | À faire |
+| 20. Propositions de Claude et file de validation | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 21. Brouillons dans l'arbre | À faire |
 | 22. Connexion depuis claude.ai | À faire |
 
@@ -547,6 +547,28 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 - Une proposition devenue fausse, car la fiche a changé, est signalée. Une proposition qui dépend d'une autre le dit.
 - Une validation figure dans l'historique et s'annule.
 
+**Critères de fin**
+- Aucun outil de Claude ne change l'arbre : ses fiches, son historique et ses liens sont identiques avant et après. Son jeton n'ouvre aucune route de validation.
+- Une personne masquée ne se vise pas, et aucune réponse ne la nomme. Une connexion qui la masque ne lit pas une séance faite en la voyant.
+- Une lignée se valide en une fois ou ancêtre par ancêtre. Refuser un père met en attente ce qui s'appuie dessus.
+- Une proposition périmée ne passe pas telle quelle. Deux propositions contradictoires ne passent pas ensemble : rien n'est alors écrit.
+- Les propositions survivent à un réimport. Un retour en arrière remet en attente celles validées depuis.
+
+**À vérifier par toi**
+- Dans Claude Code, avec la connexion du lot 19 : « Cherche ce qui manque aux parents de telle personne et propose-le dans l'arbre. » L'arbre ne doit pas changer.
+- Sur l'accueil de l'arbre, ouvre « Voir les propositions ». Valide, corrige et refuse avec un motif.
+- Demande à Claude de relire ses propositions : il doit retrouver ton motif.
+- Dans l'historique, annule une validation : elle revient dans la file.
+- Sur ordinateur, essaie les touches ↓, ↑, V, C et R.
+
+**Choix par défaut, faciles à changer**
+- Une connexion déjà créée au lot 19 peut maintenant proposer, sans rien refaire. Elle ne peut toujours rien modifier.
+- Claude ne propose pas de suppression, ni de détacher un lien. Il propose l'ajout d'une filiation incertaine, ou de changer la nature d'une filiation connue.
+- Les propositions citent tout le monde : seuls le propriétaire et un éditeur qui voit les personnes vivantes les lisent et les tranchent.
+- Une proposition validée fait un changement d'historique. Une lignée en fait donc plusieurs, qui s'annulent du plus récent au plus ancien.
+- 300 propositions en attente par arbre, 40 qui s'enchaînent, et les 100 dernières tranchées à l'écran.
+- Une proposition refusée peut être remise à valider. Une proposition retirée par Claude, non.
+
 ## Lot 21. Brouillons dans l'arbre
 
 **Contenu**
@@ -795,6 +817,12 @@ Les pistes et les dossiers d'énigme restent en phase 6, les contributeurs en ph
   - Claude lit les sources et les transcriptions, mais ne reçoit pas les images ;
   - il rend 50 personnes au plus à la fois, et une note longue est coupée, sauf s'il demande le texte entier ;
   - un nouvel arbre n'est jamais ouvert d'office à une connexion existante.
+
+- **Propositions** (lot 20) : `core/proposals.ts` est la seule règle. Une proposition garde l'intention (« Marc, père de Pierre »), jamais les fiches à écrire : elles se préparent avec les règles de la saisie, une fois pour montrer l'avant et l'après, une autre pour valider. `layerOver` superpose à l'arbre celles dont elle dépend, sans rien écrire. Le lot 21 peut s'en servir pour les pointillés.
+- **Péremption** (lot 20) : chaque proposition garde une empreinte de la seule information en jeu. Ajouter un métier ne périme donc pas un décès proposé. La validation renvoie aussi l'empreinte de ce qui était à l'écran.
+- **Verrou** (lot 20) : les propositions sont dans deux tables à part, `proposal_sessions` et `proposals`. La porte de Claude garde un accès de lecteur et n'appelle que quatre écritures, toutes dans ces tables. Valider demande une session de l'application.
+- **Origine « claude »** (lot 20) : une fiche validée porte cette origine, et l'auteur est la personne qui a validé. Le réimport la traite comme une fiche saisie dans l'application.
+- **`eventId`** (lot 20) : Claude désigne un événement par un numéro qui contient l'empreinte de ce qui lui a été montré. S'il a changé, il doit relire la fiche.
 
 ## Constats sur les fichiers du propriétaire
 

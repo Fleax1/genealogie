@@ -51,6 +51,8 @@ export interface TreeSummary {
   previous: { fileName: string; importedAt: number; edits: number } | null
   /** Change à chaque import et à chaque modification d'une fiche. */
   version: string
+  /** Propositions de Claude en attente. 0 pour qui ne peut pas les valider. */
+  proposals: number
   /** null quand aucun import n'est en cours ni à regarder, et pour un invité. */
   job: ImportJob | null
 }

@@ -203,7 +203,10 @@ export function gapList(source: ClaudeSource, { fields = MISSING_FIELDS, state, 
 const compactOf = <T extends object>(value: T) =>
   Object.fromEntries(Object.entries(value).filter(([, one]) => one !== undefined && one !== '' && !(Array.isArray(one) && one.length === 0))) as { [K in keyof T]?: Exclude<T[K], undefined> }
 
-function sheetReader(source: ClaudeSource, isFull: boolean) {
+/** Numéro d'un événement, d'après sa fiche et son rang. Claude le redonne pour proposer de le corriger. */
+type EventIdOf = (recordId: number, at: number) => string
+
+function sheetReader(source: ClaudeSource, isFull: boolean, eventIdOf?: EventIdOf) {
   const text = (value: string | undefined) => (value === undefined ? undefined : cutText(value, isFull))
   const cite = ({ actId, title, page, author, publication, repository, register, view, link, quality, text: copy, notes, media }: Citation) => ({
     title, ...compactOf({ actId, page, author, publication, repository, register, view, link, quality, text: text(copy), notes: notes.map((one) => cutText(one, isFull)), images: media.length || undefined }),
@@ -217,12 +220,12 @@ function sheetReader(source: ClaudeSource, isFull: boolean) {
     const known = personId === undefined ? undefined : refsIn(source, [personId])[0]
     return { ...(known ?? { name: name ?? 'Inconnu' }), role, ...(life && { life: life === 'dead' ? 'décédé' : 'en vie' }) }
   }
-  const event = (personId: number, { label, familyId, value, date, datePhrase, place, address, age, cause, associates, isOther, ...rest }: EventDetails) => {
+  const event = (personId: number, { label, familyId, value, date, datePhrase, place, address, age, cause, associates, isOther, at, ...rest }: EventDetails) => {
     const partners = familyId === undefined ? undefined : source.tree.unions.get(personId)?.find(({ id }) => id === familyId)?.partners.filter((id) => id !== personId)
     return {
       event: label,
       ...compactOf({
-        value, date: date ? formatDate(date) : undefined, dateInWords: datePhrase, place, address, age: age ? formatAge(age) : undefined, cause,
+        eventId: at === undefined ? undefined : eventIdOf?.(familyId ?? personId, at), value, date: date ? formatDate(date) : undefined, dateInWords: datePhrase, place, address, age: age ? formatAge(age) : undefined, cause,
         with: partners && refsIn(source, partners), people: associates.map(associate), isAlternative: isOther,
       }),
       ...attach(rest),
@@ -242,18 +245,18 @@ function familyOf({ tree }: ClaudeSource, id: number) {
 }
 
 /** Fiche complète. D'une personne masquée, il ne reste que sa place dans l'arbre. */
-export function personSheet(source: ClaudeSource, details: PersonDetails, isFull = false): PersonRef & { sosa?: string[] } & Partial<ReturnType<typeof factsOf>> {
+export function personSheet(source: ClaudeSource, details: PersonDetails, isFull = false, eventIdOf?: EventIdOf): PersonRef & { sosa?: string[] } & Partial<ReturnType<typeof factsOf>> {
   const person = source.tree.personOf.get(details.id)
   const sosa = numbersIn(source.ancestors, details.id)
   return {
     ...(person ? refOf(person) : { id: details.id, name: displayName(undefined) }),
     ...(sosa.length > 0 && { sosa }),
-    ...(person && !person.isHidden ? factsOf(source, details, person, isFull) : { family: familyOf(source, details.id) }),
+    ...(person && !person.isHidden ? factsOf(source, details, person, isFull, eventIdOf) : { family: familyOf(source, details.id) }),
   }
 }
 
-function factsOf(source: ClaudeSource, details: PersonDetails, { id, sex }: CompactPerson, isFull: boolean) {
-  const { attach, associate, event } = sheetReader(source, isFull)
+function factsOf(source: ClaudeSource, details: PersonDetails, { id, sex }: CompactPerson, isFull: boolean, eventIdOf: EventIdOf | undefined) {
+  const { attach, associate, event } = sheetReader(source, isFull, eventIdOf)
   return {
     ...compactOf({ sex }),
     names: details.names.map(({ text, label, nickname, ...rest }) => ({ name: text, ...compactOf({ kind: label, nickname }), ...attach(rest) })),

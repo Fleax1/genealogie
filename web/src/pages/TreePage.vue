@@ -15,7 +15,7 @@ import TreeDot from '../components/TreeDot.vue'
 import TreeForm from '../components/TreeForm.vue'
 import { useRoot } from '../root.ts'
 import { useTreeData } from '../tree-data.ts'
-import { ACCESS_LABELS, formatDate, formatNumber, messageOf, STATUS_LABELS, useTrees } from '../trees.ts'
+import { ACCESS_LABELS, formatDate, formatNumber, messageOf, plural, STATUS_LABELS, useTrees } from '../trees.ts'
 
 const { trees, put, remove } = useTrees()
 const router = useRouter()
@@ -140,6 +140,14 @@ async function removeTree() {
           <dd class="text-3xl font-semibold tracking-tight text-highlighted tabular-nums">{{ formatNumber(counter.value) }}</dd>
         </div>
       </dl>
+
+      <section v-if="tree.proposals > 0" aria-labelledby="proposals-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl bg-primary/5 p-5 ring ring-primary/40">
+        <div class="min-w-0 flex-1 basis-64">
+          <h2 id="proposals-title" class="text-lg font-semibold text-highlighted">Propositions de Claude</h2>
+          <p class="text-default">{{ plural(tree.proposals, 'proposition attend', 'propositions attendent') }} ta décision. Rien n’est encore dans l’arbre.</p>
+        </div>
+        <UButton icon="i-lucide-list-checks" :to="{ name: 'proposals', params: { treeId } }">Voir les propositions</UButton>
+      </section>
 
       <section v-if="tree.access.seesLiving" aria-labelledby="acts-title" class="flex flex-wrap items-center justify-between gap-4 rounded-xl p-5 ring ring-default">
         <div class="min-w-0 flex-1 basis-64">

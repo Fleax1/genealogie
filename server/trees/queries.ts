@@ -88,7 +88,7 @@ function readPrevious(db: AppDatabase, { treeId }: TreeScope, currentId: number)
   return found ? { ...found, edits } : null
 }
 
-export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): Omit<TreeSummary, 'job'> {
+export function readTree(db: AppDatabase, scope: TreeScope, shields: Shields): Omit<TreeSummary, 'job' | 'proposals'> {
   const tree = db.select().from(trees).where(eq(trees.id, scope.treeId)).get()
   if (!tree) throw new Error('Arbre supprimé pendant la lecture')
   const current = readCurrentImport(db, scope)
@@ -126,6 +126,7 @@ export function readClaudeLinks(db: AppDatabase, userId: string, now = Date.now(
   const links = db.select().from(claudeTokens).where(and(eq(claudeTokens.userId, userId), gt(claudeTokens.expiresAt, now))).orderBy(asc(claudeTokens.createdAt), asc(claudeTokens.id)).all()
   return links.map(({ id, name, createdAt, expiresAt, lastUsedAt }) => ({ id, name, createdAt, expiresAt, lastUsedAt, trees: readClaudeTrees(db, id) }))
 }
+export const readClaudeLinkName = (db: AppDatabase, tokenId: string): string => db.select({ name: claudeTokens.name }).from(claudeTokens).where(eq(claudeTokens.id, tokenId)).get()?.name ?? ''
 export const readClaudeTrees = (db: AppDatabase, tokenId: string): ClaudeTreeAccess[] =>
   db.select({ treeId: claudeTokenTrees.treeId, seesLiving: claudeTokenTrees.seesLiving }).from(claudeTokenTrees).where(eq(claudeTokenTrees.tokenId, tokenId)).orderBy(asc(claudeTokenTrees.treeId)).all()
 

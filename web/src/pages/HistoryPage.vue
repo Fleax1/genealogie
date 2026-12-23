@@ -5,9 +5,8 @@ import type { TreeChange, TreeHistory } from '../../../core/changes.ts'
 import { displayName, ofPerson } from '../../../core/names.ts'
 import { canModify } from '../../../core/sharing.ts'
 import { api } from '../api.ts'
-import ChangeLines from '../components/ChangeLines.vue'
+import ChangedRecords from '../components/ChangedRecords.vue'
 import MissingTree from '../components/MissingTree.vue'
-import PersonLink from '../components/PersonLink.vue'
 import { useEditing } from '../editing.ts'
 import { useTreeData } from '../tree-data.ts'
 import { messageOf, useTrees } from '../trees.ts'
@@ -77,14 +76,8 @@ const noteOf = ({ state }: TreeChange) =>
     <ol v-if="mayRead && history && tree && history.changes.length > 0" class="divide-y divide-default rounded-xl ring ring-default">
       <li v-for="change in history.changes" :key="change.id" class="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 p-4 sm:px-5">
         <div class="min-w-0 flex-1 basis-64 space-y-2">
-          <p class="text-sm text-muted">{{ authorOf(change) }}, {{ time.format(change.at) }}<template v-if="change.isUndo">, annulation</template></p>
-          <div v-for="record in change.records" :key="record.recordId" class="space-y-1.5" :class="change.state === 'undone' && 'opacity-60'">
-            <p class="font-medium text-highlighted">
-              <template v-if="record.act !== undefined">Acte : <span v-if="record.fate === 'removed'">{{ record.act }}</span><RouterLink v-else :to="{ name: 'act', params: { treeId, actId: record.recordId } }" class="rounded-sm hover:text-primary hover:underline">{{ record.act }}</RouterLink></template>
-              <template v-for="(id, rank) in record.personIds" :key="id"><template v-if="rank > 0"> et </template><PersonLink v-if="tree.personOf.has(id)" :tree="tree" :person-id="id" /><template v-else>{{ record.names[id] ?? 'Personne absente de l’arbre' }}</template></template><span v-if="record.fate" class="font-normal text-muted">{{ record.act !== undefined ? '' : ', fiche' }} {{ (record.fate === 'added' ? 'ajouté' : 'supprimé') + (record.act !== undefined ? '' : 'e') }}</span>
-            </p>
-            <ChangeLines :lines="record.lines" />
-          </div>
+          <p class="text-sm text-muted">{{ authorOf(change) }}, {{ time.format(change.at) }}<template v-if="change.isUndo">, annulation</template><template v-if="change.isFromClaude">, proposé par Claude</template></p>
+          <ChangedRecords :tree="tree" :records="change.records" :class="change.state === 'undone' && 'opacity-60'" />
           <p v-if="noteOf(change)" class="text-sm text-muted">{{ noteOf(change) }}</p>
         </div>
         <UButton v-if="change.state === 'undoable'" color="neutral" variant="subtle" size="sm" icon="i-lucide-undo-2" :loading="busy === change.id" @click="cancel(change)">{{ change.isUndo ? 'Rétablir' : 'Annuler' }}</UButton>

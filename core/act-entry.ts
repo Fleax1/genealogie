@@ -331,6 +331,18 @@ export function applyActEdit(store: ActStore, edit: ActEdit, images: readonly st
   return { records: draft.changes(), actId }
 }
 
+/** Ajoute un acte sans image, ou change ses champs. */
+export function applyActFields(store: ActStore, actId: number | null, fields: ActFields): ActChange {
+  if (fields.title === '') throw new EditError('Donne un titre à cet acte.')
+  const draft = new ActDraft(store)
+  if (actId !== null) draft.updateAct(actId, fields)
+  const id = actId ?? draft.createAct(fields)
+  return { records: draft.changes(), actId: id }
+}
+
+/** Champs d'un acte de l'arbre. Lève une EditError s'il n'y est plus. */
+export const actFieldsOf = (store: ActStore, actId: number): ActFields => new ActDraft(store).fieldsOf(actId)
+
 // Lecture d'une demande venue du navigateur.
 
 function readCited(value: Fields): CitedPerson | undefined {

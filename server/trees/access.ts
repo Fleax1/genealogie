@@ -48,7 +48,7 @@ export function findClaudeLink(db: AppDatabase, tokenHash: string, now = Date.no
 
 /**
  * Arbres ouverts à une connexion de Claude, relus à chaque question. Il ne dépasse jamais les droits de son compte, ne lit que
- * les arbres dont celui-ci est propriétaire, et n'en modifie aucun.
+ * les arbres dont celui-ci est propriétaire, et n'en modifie aucun : il a le droit d'un lecteur, et ses propositions attendent à part.
  */
 export function openClaudeTrees(db: AppDatabase, linkId: string, now = Date.now()): TreeScope[] {
   const link = db.select({ userId: claudeTokens.userId }).from(claudeTokens).where(and(eq(claudeTokens.id, linkId), gt(claudeTokens.expiresAt, now))).get()

@@ -175,7 +175,7 @@ export async function runImport(db: AppDatabase, request: ImportRequest, onProgr
   await mkdir(paths.tree(scope.treeId), { recursive: true })
   // Les fichiers d'abord : la base ne cite jamais un fichier absent. Un dossier orphelin est retiré ensuite.
   await rename(staged, target)
-  const isManual = (id: number | null) => id !== null && current?.sources.get(id)?.origin === 'manual'
+  const isManual = (id: number | null) => id !== null && (current?.sources.get(id)?.origin ?? 'import') !== 'import'
   replaceTreeContent(
     db,
     scope,

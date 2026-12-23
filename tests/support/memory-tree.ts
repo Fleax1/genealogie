@@ -37,17 +37,17 @@ export class MemoryTree {
   }
   apply(edit: RelativeEdit) {
     const change = applyRelativeEdit(this.store(), edit)
-    this.#write(change.records)
+    this.write(change.records)
     return change
   }
   /** `images` : noms des fichiers envoyés avec l'acte. */
   act(edit: ActEdit, images: readonly string[] = []) {
     const change = applyActEdit(this.store(), edit, images)
-    this.#write(change.records)
+    this.write(change.records)
     for (const { recordId, after } of change.records) if (after?.tag === 'OBJE') this.photos.set(after.xref!, recordId)
     return change
   }
-  #write(list: readonly RecordDraft[]) {
+  write(list: readonly RecordDraft[]) {
     for (const { recordId, before, after } of list) {
       expect(this.records.get(recordId) ?? null).toBe(before)
       this.#written.add(after?.xref)

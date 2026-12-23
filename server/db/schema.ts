@@ -3,6 +3,7 @@ import { blob, check, foreignKey, index, integer, primaryKey, real, sqliteTable,
 import type { DateKind } from '../../core/dates.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
 import { MISSING_FIELDS, type MissingField } from '../../core/missing.ts'
+import { PROPOSAL_STATES, type Proposal } from '../../core/proposals.ts'
 import { SHARE_ROLES } from '../../core/sharing.ts'
 import { TREE_STATUSES, type ImportReport, type TreeColor } from '../../core/trees.ts'
 
@@ -465,3 +466,51 @@ export const treeSnapshots = sqliteTable('tree_snapshots', {
   photos: text({ mode: 'json' }).$type<string[]>().notNull(),
   createdAt: integer('created_at').notNull(),
 })
+
+/** Séance de recherche de Claude : ses propositions, et un résumé de ce qui a été cherché. Rien de cela n'est dans l'arbre. */
+export const proposalSessions = sqliteTable(
+  'proposal_sessions',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    treeId: treeId(),
+    title: text().notNull(),
+    summary: text().notNull().default(''),
+    /** Nom de la connexion qui l'a ouverte. Recopié : la connexion peut être coupée depuis. */
+    linkName: text('link_name').notNull(),
+    /** Cette connexion voyait les personnes vivantes : une autre qui ne les voit pas ne lit pas cette séance. */
+    seesLiving: integer('sees_living', { mode: 'boolean' }).notNull(),
+    authorId: text('author_id').notNull().references(() => users.id),
+    createdAt: integer('created_at').notNull(),
+  },
+  (table) => [unique('proposal_sessions_tree_id').on(table.treeId, table.id)],
+)
+
+/** Une proposition de Claude. Elle n'entre dans les fiches qu'une fois validée par l'utilisateur, dans l'application. */
+export const proposals = sqliteTable(
+  'proposals',
+  {
+    id: integer().primaryKey({ autoIncrement: true }),
+    treeId: treeId(),
+    sessionId: integer('session_id').notNull(),
+    content: text({ mode: 'json' }).$type<Proposal>().notNull(),
+    title: text().notNull(),
+    /** Empreinte de ce que l'arbre disait de l'information en jeu quand elle a été faite. */
+    print: text().notNull(),
+    state: text({ enum: PROPOSAL_STATES }).notNull(),
+    /** Motif du refus, que Claude peut relire. */
+    refusal: text().notNull().default(''),
+    /** Changement qui l'a fait entrer dans l'arbre. Il reste après une annulation, qui peut elle-même s'annuler. */
+    changeId: integer('change_id'),
+    /** Personne ou acte qu'elle a ajouté : d'autres propositions s'appuient dessus. */
+    madeId: integer('made_id'),
+    isCorrected: integer('is_corrected', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at').notNull(),
+    decidedAt: integer('decided_at'),
+    decidedBy: text('decided_by').references(() => users.id),
+  },
+  (table) => [
+    index('proposals_state').on(table.treeId, table.state),
+    foreignKey({ columns: [table.treeId, table.sessionId], foreignColumns: [proposalSessions.treeId, proposalSessions.id] }).onDelete('cascade'),
+    check('proposals_state_known', sql`${table.state} in ('pending', 'accepted', 'refused', 'withdrawn')`),
+  ],
+)

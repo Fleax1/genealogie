@@ -1,0 +1,241 @@
+import { createHash } from 'node:crypto'
+import { and, asc, count, desc, eq, inArray, ne } from 'drizzle-orm'
+import { EditError } from '../../core/edit.ts'
+import { childOf } from '../../core/gedcom/model.ts'
+import { readName } from '../../core/gedcom/project.ts'
+import { displayName } from '../../core/names.ts'
+import { describeAct } from '../../core/person-details.ts'
+import {
+  inOrder, layerOver, needsOf, peopleOf, prepareProposal, proposalTitle, proposedPerson, StaleError,
+  type Prepared, type Proposal, type ProposalContent, type ProposalList, type ProposalSource, type ProposalState, type ProposalView, type Ref,
+} from '../../core/proposals.ts'
+import { LoopError, type RecordDraft } from '../../core/relatives.ts'
+import type { Shield } from '../../core/shield.ts'
+import type { AppDatabase } from '../db/database.ts'
+import { proposals, proposalSessions } from '../db/schema.ts'
+import type { TreeScope } from './access.ts'
+import { describeDrafts } from './history.ts'
+import { openRecordReader } from './record-reader.ts'
+import { findRecord, openRecordStore, type Reader } from './record-store.ts'
+
+/** Lecture des propositions de Claude. L'écriture est dans writer.ts : aucune fonction d'ici ne change l'arbre. */
+
+export type StoredProposal = typeof proposals.$inferSelect
+/** Propositions déjà tranchées montrées au plus. */
+export const DECIDED_PAGE = 100
+
+const hash = (text: string) => createHash('sha256').update(text).digest('base64url').slice(0, 22)
+
+/** Elle s'appuie sur une proposition qui ne peut pas passer avant elle. */
+export class BlockedError extends EditError {
+  readonly proposalId: number
+  readonly plain: string
+
+  constructor(proposalId: number, title: string, reason: string) {
+    super(`Elle s’appuie sur « ${title} », ${reason}.`)
+    this.proposalId = proposalId
+    this.plain = `Elle s’appuie sur la proposition ${proposalId}, ${reason}.`
+  }
+}
+/** Ce qu'un refus peut dire à Claude : jamais le nom de quelqu'un. */
+export const plainMessage = (error: EditError): string => (error instanceof LoopError || error instanceof BlockedError ? error.plain : error.message)
+
+const BLOCKED: Record<Exclude<ProposalState, 'pending' | 'accepted'>, string> = { refused: 'qui est refusée', withdrawn: 'que Claude a retirée' }
+
+export interface Evaluation {
+  /** Propositions en attente à valider avant, dans l'ordre. */
+  needs: number[]
+  /** Fiches que celles-ci changeraient. */
+  around: RecordDraft[]
+  /** Absent si elle ne peut pas se préparer : `error` dit pourquoi. */
+  prepared?: Prepared
+  print?: string
+  error?: EditError
+}
+
+/** Les propositions d'un arbre, évaluées sur son contenu du moment. À appeler dans une transaction. */
+export function openProposals(tx: Reader, scope: TreeScope) {
+  const { treeId } = scope
+  const base = openRecordStore(tx, scope)
+  const known = new Map<number, StoredProposal | undefined>()
+  const find = (id: number) => {
+    if (!known.has(id)) known.set(id, tx.select().from(proposals).where(and(eq(proposals.treeId, treeId), eq(proposals.id, id))).get())
+    return known.get(id)
+  }
+  const isPending = (id: number) => find(id)?.state === 'pending'
+  const nameOf = (id: number) => {
+    const structure = findRecord(tx, scope, id)?.structure
+    const name = structure && childOf(structure, 'NAME')
+    return { name: displayName(name && readName(name)), sex: (structure && childOf(structure, 'SEX')?.payload) ?? '' }
+  }
+  const personOf = (ref: Ref) => {
+    if ('id' in ref) return nameOf(ref.id)
+    const one = find(ref.proposal)
+    return one?.state === 'accepted' && one.madeId !== null ? nameOf(one.madeId) : one ? proposedPerson(one.content) : { name: displayName(undefined), sex: '' }
+  }
+  const titleOf = (content: ProposalContent) => proposalTitle(content, personOf)
+
+  const evaluate = (proposal: Proposal): Evaluation => {
+    const order = inOrder(needsOf(proposal), (id) => (isPending(id) ? needsOf(find(id)!.content) : []))
+    const needs = order.filter(isPending)
+    const [layer, made] = [layerOver(base), new Map<number, number | null>()]
+    const resolve = (ref: Ref) => {
+      if ('id' in ref) return ref.id
+      const one = find(ref.proposal)
+      return (one?.state === 'accepted' ? one.madeId : made.get(ref.proposal)) ?? undefined
+    }
+    const around = () => [...layer.drafts].map(([recordId, after]) => ({ recordId, before: null, after }))
+    try {
+      for (const id of order) {
+        const one = find(id)
+        if (!one) throw new EditError('Elle s’appuie sur une proposition qui n’existe pas.')
+        if (one.state === 'accepted') continue
+        const block = (reason: string) => new BlockedError(id, one.title, reason)
+        if (one.state !== 'pending') throw block(BLOCKED[one.state])
+        let prepared: Prepared
+        try {
+          prepared = prepareProposal(layer.store, one.content, resolve)
+        } catch (error) {
+          throw error instanceof EditError ? block('qui ne peut plus être validée') : error
+        }
+        if (hash(prepared.print) !== one.print) throw block('qui est périmée')
+        layer.add(prepared.records)
+        made.set(id, prepared.madeId)
+      }
+      const before = around()
+      const prepared = prepareProposal(layer.store, proposal, resolve)
+      return { needs, around: before, prepared, print: hash(prepared.print) }
+    } catch (error) {
+      if (error instanceof EditError) return { needs, around: around(), error }
+      throw error
+    }
+  }
+  const isStale = ({ print }: Pick<StoredProposal, 'print'>, found: Evaluation) => found.error instanceof StaleError || (found.print !== undefined && found.print !== print)
+  /** Contenu montré et état de l'arbre. Une validation la redonne : elle porte ainsi sur ce que l'utilisateur a lu. */
+  const revisionOf = ({ content }: Pick<StoredProposal, 'content'>, { print, error }: Evaluation) => hash(JSON.stringify([content, print ?? error?.message]))
+  return { find, isPending, titleOf, evaluate, isStale, revisionOf }
+}
+
+function sourceOf(tx: Reader, scope: TreeScope, book: ReturnType<typeof openProposals>, { source, content }: Proposal): ProposalSource | null {
+  const describe = (actId: number): ProposalSource | null => {
+    const record = findRecord(tx, scope, actId)
+    if (record?.kind !== 'SOUR') return null
+    const { fields, media } = describeAct(record.structure, openRecordReader(tx, scope))
+    return { actId, fields, media }
+  }
+  if (content.kind === 'act') return content.act === null ? null : describe(content.act)
+  if (source === null) return null
+  if ('id' in source) return describe(source.id)
+  const one = book.find(source.proposal)
+  if (one?.state === 'accepted' && one.madeId !== null) return describe(one.madeId)
+  return one?.content.content.kind === 'act' ? { proposalId: one.id, fields: one.content.content.fields, media: [] } : null
+}
+
+/** Propositions en attente, ou les dernières tranchées, par séance. Elles citent tout le monde, personnes vivantes comprises : core/sharing.ts, `canModify`, dit qui les lit. */
+export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending' | 'decided' = 'pending'): ProposalList {
+  return db.transaction((tx) => {
+    const { treeId } = scope
+    const isShown = view === 'pending' ? eq(proposals.state, 'pending') : ne(proposals.state, 'pending')
+    const found = tx.select().from(proposals).where(and(eq(proposals.treeId, treeId), isShown))
+      .orderBy(...(view === 'pending' ? [asc(proposals.id)] : [desc(proposals.decidedAt), desc(proposals.id)])).limit(view === 'pending' ? -1 : DECIDED_PAGE + 1).all()
+    const page = view === 'pending' ? found : found.slice(0, DECIDED_PAGE)
+    const book = openProposals(tx, scope)
+    const evaluated = new Map<number, Evaluation>()
+    const evaluationOf = (one: StoredProposal) => {
+      const known = evaluated.get(one.id) ?? book.evaluate(one.content)
+      evaluated.set(one.id, known)
+      return known
+    }
+    const neededBy = new Map<number, number>()
+    if (view === 'pending') for (const { content } of page) for (const id of needsOf(content)) neededBy.set(id, (neededBy.get(id) ?? 0) + 1)
+
+    const viewOf = (one: StoredProposal): ProposalView => {
+      const { id, sessionId, title, state, content: proposal, refusal, isCorrected, createdAt, decidedAt } = one
+      const base = { id, sessionId, title, state, proposal, refusal, isCorrected, createdAt, neededBy: neededBy.get(id) ?? 0, source: sourceOf(tx, scope, book, proposal) }
+      if (state !== 'pending') return { ...base, revision: '', records: [], isStale: false, problem: '', isCorrectable: false, needs: [], decidedAt }
+      const own = evaluationOf(one)
+      return {
+        ...base, decidedAt: null, revision: book.revisionOf(one, own), isStale: book.isStale(one, own), problem: own.error?.message ?? '',
+        isCorrectable: !(own.error instanceof BlockedError || own.error instanceof StaleError),
+        records: own.prepared ? describeDrafts(tx, scope, own.prepared.records, own.around) : [],
+        needs: own.needs.map((need) => {
+          const other = book.find(need)!
+          return { id: need, title: other.title, revision: book.revisionOf(other, evaluationOf(other)) }
+        }),
+      }
+    }
+    const bySession = Map.groupBy(page, ({ sessionId }) => sessionId)
+    const sessions = bySession.size === 0 ? [] : tx.select().from(proposalSessions)
+      .where(and(eq(proposalSessions.treeId, treeId), inArray(proposalSessions.id, [...bySession.keys()]))).orderBy(desc(proposalSessions.id)).all()
+    return {
+      sessions: sessions.map(({ id, title, summary, linkName, createdAt }) => ({ id, title, summary, linkName, createdAt, proposals: bySession.get(id)!.map(viewOf) })),
+      hasMore: found.length > page.length,
+    }
+  })
+}
+
+export const countPending = (tx: Pick<AppDatabase, 'select'>, { treeId }: TreeScope): number =>
+  tx.select({ total: count() }).from(proposals).where(and(eq(proposals.treeId, treeId), eq(proposals.state, 'pending'))).get()?.total ?? 0
+
+/** Séance qu'une connexion de Claude peut lire et compléter : jamais celle d'une connexion qui voyait plus de monde qu'elle. */
+export function findSession(tx: Pick<AppDatabase, 'select'>, { treeId, seesLiving }: TreeScope, id: number) {
+  const found = tx.select().from(proposalSessions).where(and(eq(proposalSessions.treeId, treeId), eq(proposalSessions.id, id))).get()
+  return found && (seesLiving || !found.seesLiving) ? found : undefined
+}
+
+/** Ce que Claude relit de ses propositions. */
+export interface ProposalStatus {
+  proposalId: number
+  title: string
+  state: ProposalState
+  /** Motif que l'utilisateur a donné. */
+  refusal?: string
+  correctedByUser?: true
+  /** Personne ou acte ajouté, une fois validée. */
+  personId?: number
+  actId?: number
+  isStale?: true
+  problem?: string
+  needs?: number[]
+}
+export interface SessionStatus {
+  sessionId: number
+  title: string
+  summary: string
+  proposals: ProposalStatus[]
+}
+const HIDDEN_TITLE = 'Proposition sur une personne masquée'
+
+/** Séances de Claude, de la plus récente à la plus ancienne. Le titre d'une proposition se tait si elle cite une personne masquée depuis. */
+export function readSessionStatuses(db: AppDatabase, scope: TreeScope, shield: Shield | undefined, { sessionId, limit }: { sessionId?: number | undefined; limit: number }): SessionStatus[] {
+  return db.transaction((tx) => {
+    const { treeId, seesLiving } = scope
+    const sessions = tx.select().from(proposalSessions).where(and(
+      eq(proposalSessions.treeId, treeId), seesLiving ? undefined : eq(proposalSessions.seesLiving, false), sessionId === undefined ? undefined : eq(proposalSessions.id, sessionId),
+    )).orderBy(desc(proposalSessions.id)).limit(limit).all()
+    const book = openProposals(tx, scope)
+    const isHidden = (one: StoredProposal, seen = new Set<number>()): boolean => {
+      if (!shield || seen.has(one.id)) return false
+      seen.add(one.id)
+      if (one.madeId !== null && shield.living.has(one.madeId)) return true
+      return peopleOf(one.content.content).some((ref) => {
+        const other = 'id' in ref ? undefined : book.find(ref.proposal)
+        return 'id' in ref ? shield.living.has(ref.id) : other !== undefined && isHidden(other, seen)
+      })
+    }
+    const statusOf = (one: StoredProposal): ProposalStatus => {
+      const { id, state, refusal, isCorrected, madeId, content } = one
+      const base = { proposalId: id, title: isHidden(one) || shield?.isRevealing(one.title) ? HIDDEN_TITLE : one.title, state }
+      if (state === 'pending') {
+        const own = book.evaluate(content)
+        return { ...base, ...(own.needs.length > 0 && { needs: own.needs }), ...(book.isStale(one, own) && { isStale: true }), ...(own.error && { problem: plainMessage(own.error) }) }
+      }
+      const made = state === 'accepted' && madeId !== null ? (content.content.kind === 'act' ? { actId: madeId } : { personId: madeId }) : {}
+      return { ...base, ...(state === 'refused' && refusal && { refusal: shield?.isRevealing(refusal) ? 'Motif masqué' : refusal }), ...(state === 'accepted' && isCorrected && { correctedByUser: true }), ...made }
+    }
+    return sessions.map(({ id, title, summary }) => ({
+      sessionId: id, title, summary,
+      proposals: tx.select().from(proposals).where(and(eq(proposals.treeId, treeId), eq(proposals.sessionId, id))).orderBy(asc(proposals.id)).all().map(statusOf),
+    }))
+  })
+}

@@ -12,6 +12,7 @@ import type { MissingField } from '../../core/missing.ts'
 import {
   addPhotoLink, newPhotoRecord, photoFiles, readPortrait, removePhotoLink, setCaption, setPortrait, type Crop, type PhotoEdit,
 } from '../../core/photos.ts'
+import { correctProposal, inOrder, MAX_PENDING, needsOf, type Proposal } from '../../core/proposals.ts'
 import { applyRelativeEdit, type NewPerson, type RelativeEdit } from '../../core/relatives.ts'
 import { INVITATION_DAYS, type ShareInput } from '../../core/sharing.ts'
 import type { ImportReport, TreeInput } from '../../core/trees.ts'
@@ -32,6 +33,8 @@ import {
   mediaFiles,
   names,
   placePositions,
+  proposals,
+  proposalSessions,
   records,
   sessions,
   settings,
@@ -47,6 +50,7 @@ import type { TreeScope } from './access.ts'
 import { findChange, isUndoable, revisionOf } from './history.ts'
 import type { RecordSource } from './merge-source.ts'
 import { findPhoto } from './photos.ts'
+import { countPending, findSession, openProposals } from './proposals.ts'
 import { hasIndividual, hasOwnSpace, OWNER_ID, readAddedOwners, readCurrentImport, readOwnerEmails, readUserByEmail, readVersion, SETTINGS } from './queries.ts'
 import { findRecord, findXref, linkPrint, memberRank, openRecordStore, readFamilyLinks } from './record-store.ts'
 import { packState, readSnapshot } from './snapshots.ts'
@@ -462,9 +466,9 @@ interface RecordChange {
 }
 
 /** Ajoute une fiche, à la fin de l'arbre ou à la place qu'elle avait. */
-function insertRecord(tx: Writer, { treeId, userId }: TreeScope, recordId: number, structure: GedcomStructure, kept: KeptRecord | null | undefined): void {
+function insertRecord(tx: Writer, { treeId, userId }: TreeScope, recordId: number, structure: GedcomStructure, kept: KeptRecord | null | undefined, origin: 'manual' | 'claude'): void {
   const last = tx.select({ position: max(records.position) }).from(records).where(eq(records.treeId, treeId)).get()?.position ?? -1
-  const base = kept ?? { position: last + 1, authorId: userId, origin: 'manual', status: 'official', createdAt: Date.now(), marks: [] }
+  const base = kept ?? { position: last + 1, authorId: userId, origin, status: 'official', createdAt: Date.now(), marks: [] }
   const authorOf = authorReader(tx, userId)
   const { marks, authorId, ...row } = base
   tx.insert(records).values({ ...row, id: recordId, treeId, kind: structure.tag, xref: structure.xref ?? null, structure, authorId: authorOf(authorId) }).run()
@@ -541,17 +545,17 @@ function checkRoot(tx: Writer, { treeId }: TreeScope): void {
 }
 
 /** Applique un changement et le garde dans l'historique. Renvoie son numéro. */
-function saveChange(tx: Writer, scope: TreeScope, importId: number, list: readonly RecordChange[], undoes: number | null = null): number {
+function saveChange(tx: Writer, scope: TreeScope, importId: number, list: readonly RecordChange[], { undoes = null, origin = 'manual' }: { undoes?: number | null; origin?: 'manual' | 'claude' } = {}): number {
   const { treeId, userId } = scope
   const now = Date.now()
   const { id } = tx.insert(changes)
-    .values({ treeId, importId, undoes, authorId: userId, origin: 'manual', status: 'official', createdAt: now })
+    .values({ treeId, importId, undoes, authorId: userId, origin, status: 'official', createdAt: now })
     .returning({ id: changes.id }).get()
 
   const members = new Map([...touchedFamilies(tx, scope, list)].map((familyId) => [familyId, clearMembers(tx, scope, familyId)]))
   const removed = new Map<number, KeptRecord>()
   for (const { recordId, after } of list) if (after === null) removed.set(recordId, removeRecord(tx, scope, recordId))
-  for (const { recordId, before, after, kept } of list) if (before === null && after !== null) insertRecord(tx, scope, recordId, after, kept)
+  for (const { recordId, before, after, kept } of list) if (before === null && after !== null) insertRecord(tx, scope, recordId, after, kept, origin)
   // Une fois toutes les fiches en place : l'une peut citer l'autre.
   for (const { recordId, after } of list) if (after !== null) saveRecord(tx, scope, recordId, after)
   const families = members.size === 0 ? [] : tx.select({ id: records.id }).from(records)
@@ -719,6 +723,18 @@ function checkUndo(tx: Writer, scope: TreeScope, list: readonly RecordChange[]):
   return kept
 }
 
+/** Annuler la validation d'une proposition la remet en attente. Annuler cette annulation la valide de nouveau. */
+function followUndo(tx: Writer, scope: TreeScope, change: NonNullable<ReturnType<typeof findChange>>): void {
+  let [origin, isUndone] = [change, true]
+  while (origin.undoes !== null) {
+    const next = findChange(tx, scope, origin.undoes)
+    if (!next) return
+    ;[origin, isUndone] = [next, !isUndone]
+  }
+  if (origin.origin !== 'claude') return
+  tx.update(proposals).set({ state: isUndone ? 'pending' : 'accepted' }).where(and(eq(proposals.treeId, scope.treeId), eq(proposals.changeId, origin.id))).run()
+}
+
 /** Remet les fiches comme avant un changement. « stale » si l'une d'elles a changé depuis : rien n'est écrit. */
 export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number): EditOutcome {
   return db.transaction(
@@ -728,11 +744,151 @@ export function undoChange(db: AppDatabase, scope: TreeScope, changeId: number):
       if (!change || importId === undefined) return { state: 'missing' }
       if (!isUndoable(tx, scope, change, importId)) return { state: 'stale' }
       const list = change.records.map(({ recordId, before, after, kept }) => ({ recordId, before: after, after: before, kept }))
-      return { state: 'done', changeId: saveChange(tx, scope, importId, checkUndo(tx, scope, list), changeId) }
+      const undoneBy = saveChange(tx, scope, importId, checkUndo(tx, scope, list), { undoes: changeId })
+      followUndo(tx, scope, change)
+      return { state: 'done', changeId: undoneBy }
     },
     { behavior: 'immediate' },
   )
 }
+
+// Propositions de Claude. Les quatre premières fonctions sont les seules que sa porte appelle : aucune ne touche à l'arbre.
+
+/** Ouvre une séance de recherche. Renvoie son numéro. */
+export function openSession(db: AppDatabase, { treeId, userId, seesLiving }: TreeScope, linkName: string, title: string): number {
+  return db.insert(proposalSessions).values({ treeId, title, linkName, seesLiving, authorId: userId, createdAt: Date.now() }).returning({ id: proposalSessions.id }).get().id
+}
+
+/** Faux si cette connexion n'a pas accès à la séance. */
+export function summarizeSession(db: AppDatabase, scope: TreeScope, sessionId: number, summary: string): boolean {
+  return db.transaction(
+    (tx) => {
+      if (!findSession(tx, scope, sessionId)) return false
+      tx.update(proposalSessions).set({ summary }).where(and(eq(proposalSessions.treeId, scope.treeId), eq(proposalSessions.id, sessionId))).run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Propositions qui peuvent s'enchaîner. Au-delà, chacune demanderait de relire toutes les autres. */
+const MAX_NEEDS = 40
+
+/**
+ * Enregistre une proposition, ou en remplace une encore en attente. Elle doit pouvoir s'appliquer à l'arbre d'aujourd'hui,
+ * avec celles dont elle dépend. Lève une EditError sinon.
+ */
+export function saveProposal(db: AppDatabase, scope: TreeScope, sessionId: number, proposal: Proposal, replaces?: number): { id: number; title: string; needs: number[] } {
+  const { treeId } = scope
+  return db.transaction(
+    (tx) => {
+      if (!findSession(tx, scope, sessionId)) throw new EditError('Cette séance n’existe pas. Ouvre-en une avec start_session.')
+      const book = openProposals(tx, scope)
+      const before = replaces === undefined ? undefined : book.find(replaces)
+      if (replaces !== undefined && (before?.state !== 'pending' || before.sessionId !== sessionId)) throw new EditError('Cette proposition n’est plus en attente dans cette séance : elle ne se remplace pas.')
+      if (before && before.content.content.kind !== proposal.content.kind) throw new EditError('Une proposition se remplace par une autre de même sorte. Retire-la, puis fais-en une nouvelle.')
+      if (!before && countPending(tx, scope) >= MAX_PENDING) throw new EditError(`Il y a déjà ${MAX_PENDING} propositions en attente dans cet arbre. L’utilisateur doit d’abord en trancher.`)
+      for (const id of needsOf(proposal)) {
+        const one = book.find(id)
+        if (!one || !findSession(tx, scope, one.sessionId)) throw new EditError(`La proposition ${id} n’existe pas.`)
+      }
+      const chain = inOrder(needsOf(proposal), (id) => (book.isPending(id) ? needsOf(book.find(id)!.content) : []))
+      if (replaces !== undefined && chain.includes(replaces)) throw new EditError('Une proposition ne peut pas s’appuyer sur elle-même.')
+      const { prepared, print, error, needs } = book.evaluate(proposal)
+      if (!prepared || print === undefined) throw error!
+      if (needs.length > MAX_NEEDS) throw new EditError(`Trop de propositions s’enchaînent : ${MAX_NEEDS} au plus. L’utilisateur doit d’abord en trancher.`)
+
+      const row = { content: proposal, title: book.titleOf(proposal.content), print, changeId: null, madeId: null, isCorrected: false }
+      if (replaces !== undefined) {
+        tx.update(proposals).set(row).where(and(eq(proposals.treeId, treeId), eq(proposals.id, replaces))).run()
+        return { id: replaces, title: row.title, needs }
+      }
+      const { id } = tx.insert(proposals).values({ ...row, treeId, sessionId, state: 'pending', createdAt: Date.now() }).returning({ id: proposals.id }).get()
+      return { id, title: row.title, needs }
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Claude retire une de ses propositions en attente. Faux si elle ne l'est plus. */
+export function withdrawProposal(db: AppDatabase, scope: TreeScope, id: number): boolean {
+  return db.transaction(
+    (tx) => {
+      const found = openProposals(tx, scope).find(id)
+      if (found?.state !== 'pending' || !findSession(tx, scope, found.sessionId)) return false
+      tx.update(proposals).set({ state: 'withdrawn', decidedAt: Date.now() }).where(and(eq(proposals.treeId, scope.treeId), eq(proposals.id, id))).run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/**
+ * L'utilisateur valide des propositions : toutes entrent dans l'arbre, ou aucune. `revision` est ce qu'il a sous les yeux :
+ * « stale » si la proposition ou l'arbre a changé depuis. `correction` : la dernière de la liste, telle qu'il l'a corrigée.
+ */
+export function acceptProposals(db: AppDatabase, scope: TreeScope, list: readonly { id: number; revision: string }[], correction?: unknown): EditOutcome {
+  const { treeId, userId } = scope
+  return db.transaction(
+    (tx) => {
+      const importId = readCurrentImport(tx, scope)?.id
+      const shown = openProposals(tx, scope)
+      if (importId === undefined || !list.every(({ id }) => shown.find(id))) return { state: 'missing' }
+      const isSame = ({ id, revision }: { id: number; revision: string }) => shown.isPending(id) && shown.revisionOf(shown.find(id)!, shown.evaluate(shown.find(id)!.content)) === revision
+      if (!list.every(isSame)) return { state: 'stale' }
+      const ids = new Set(list.map(({ id }) => id))
+      const correctedId = correction === undefined ? undefined : list.at(-1)!.id
+      const order = inOrder([...ids], (id) => (shown.isPending(id) ? needsOf(shown.find(id)!.content) : [])).filter((id) => shown.isPending(id))
+      const absent = order.find((id) => !ids.has(id))
+      if (absent !== undefined) throw new EditError(`Valide d’abord « ${shown.find(absent)!.title} » : cette proposition s’appuie dessus.`)
+
+      let outcome: EditOutcome = { state: 'unchanged' }
+      for (const id of order) {
+        // Relu à chaque fois : la précédente a changé l'arbre.
+        const book = openProposals(tx, scope)
+        const one = book.find(id)!
+        const content = id !== correctedId ? one.content : correctProposal(one.content, correction)
+        if (!content) throw new EditError('Cette correction n’est pas valide.')
+        const found = book.evaluate(content)
+        const about = order.length > 1 ? `« ${one.title} » : ` : ''
+        if (!found.prepared) throw new EditError(`${about}${found.error!.message}`)
+        if (id !== correctedId && book.isStale(one, found)) {
+          throw new EditError(order.length > 1 ? `« ${one.title} » ne correspond plus à l’arbre une fois les autres validées. Valide-les une par une.` : 'Cette proposition est périmée : corrige-la, ou refuse-la.')
+        }
+        const { records: drafts, madeId } = found.prepared
+        const changeId = saveChange(tx, scope, importId, drafts, { origin: 'claude' })
+        tx.update(proposals)
+          .set({
+            content, title: book.titleOf(content.content), print: found.print!, state: 'accepted', refusal: '', changeId, madeId,
+            isCorrected: one.isCorrected || JSON.stringify(content) !== JSON.stringify(one.content), decidedAt: Date.now(), decidedBy: userId,
+          })
+          .where(and(eq(proposals.treeId, treeId), eq(proposals.id, id))).run()
+        outcome = { state: 'done', changeId, personId: content.content.kind === 'person' ? madeId : null }
+      }
+      return outcome
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** L'utilisateur refuse des propositions, avec un motif que Claude pourra relire. Faux, sans rien changer, si l'une n'est plus en attente. */
+export function refuseProposals(db: AppDatabase, scope: TreeScope, ids: readonly number[], refusal: string): boolean {
+  return db.transaction(
+    (tx) => {
+      const book = openProposals(tx, scope)
+      if (!ids.every((id) => book.isPending(id))) return false
+      tx.update(proposals).set({ state: 'refused', refusal, decidedAt: Date.now(), decidedBy: scope.userId })
+        .where(and(eq(proposals.treeId, scope.treeId), inArray(proposals.id, [...ids]))).run()
+      return true
+    },
+    { behavior: 'immediate' },
+  )
+}
+
+/** Remet en attente une proposition refusée. Faux si elle ne l'est pas. */
+export const reopenProposal = (db: AppDatabase, { treeId }: TreeScope, id: number): boolean =>
+  db.update(proposals).set({ state: 'pending', refusal: '', decidedAt: null, decidedBy: null })
+    .where(and(eq(proposals.treeId, treeId), eq(proposals.id, id), eq(proposals.state, 'refused'))).run().changes > 0
 
 export interface StoredMedia {
   storedName: string
@@ -969,6 +1125,11 @@ export function restoreTree(db: AppDatabase, scope: TreeScope, photos: ReadonlyS
       }
       for (const { recordId, structure } of state.bases) tx.insert(importBases).values({ treeId, recordId, structure }).run()
       for (const { line, text } of state.unreadable) tx.insert(unreadableLines).values({ treeId, line, text }).run()
+      const forgotten = tx.select({ id: changes.id }).from(changes).where(and(eq(changes.treeId, treeId), gt(changes.importId, importId)))
+      // Leur validation est effacée avec elles.
+      const isForgotten = and(eq(proposals.treeId, treeId), inArray(proposals.changeId, forgotten))
+      tx.update(proposals).set({ state: 'pending' }).where(and(isForgotten, eq(proposals.state, 'accepted'))).run()
+      tx.update(proposals).set({ changeId: null, madeId: null }).where(isForgotten).run()
       tx.delete(changes).where(and(eq(changes.treeId, treeId), gt(changes.importId, importId))).run()
       tx.delete(imports).where(and(eq(imports.treeId, treeId), gt(imports.id, importId))).run()
       tx.delete(treeSnapshots).where(eq(treeSnapshots.treeId, treeId)).run()

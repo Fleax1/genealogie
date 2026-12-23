@@ -44,6 +44,8 @@ export interface TreeChange {
   records: ChangedRecord[]
   /** Annulation d'un autre changement. */
   isUndo: boolean
+  /** Proposition de Claude, que cet auteur a validée. */
+  isFromClaude?: true
   /** « undone » : annulé depuis. « replaced » : un fichier a été importé depuis, il ne s'annule plus. */
   state: 'undoable' | 'covered' | 'undone' | 'replaced'
 }

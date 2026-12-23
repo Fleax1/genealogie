@@ -75,6 +75,11 @@ export interface RelativeChange {
   personId: number | null
 }
 
+/** Refus dont le message nomme quelqu'un. `plain` dit la même chose sans le nommer. */
+export class LoopError extends EditError {
+  readonly plain = 'Impossible : une personne serait son propre ancêtre.'
+}
+
 type Role = 'partner' | 'child'
 const PARTNER_TAGS = ['HUSB', 'WIFE']
 const MEMBER_TAGS = [...PARTNER_TAGS, 'CHIL']
@@ -302,7 +307,7 @@ export class Draft {
 
   #refuseLoop(parents: readonly number[], children: readonly number[]) {
     const child = children.find((one) => this.#isAbove(one, parents))
-    if (child !== undefined) throw new EditError(`Impossible : ${nameOf(this.get(child, 'INDI'))} serait son propre ancêtre.`)
+    if (child !== undefined) throw new LoopError(`Impossible : ${nameOf(this.get(child, 'INDI'))} serait son propre ancêtre.`)
   }
 
   addPartner(familyId: number, personId: number) {

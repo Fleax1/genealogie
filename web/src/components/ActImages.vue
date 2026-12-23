@@ -59,7 +59,7 @@ function drag(event: PointerEvent) {
       ref="frame" tabindex="0" role="group" aria-label="Image agrandie" class="min-h-0 flex-1 overflow-auto bg-elevated focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary" :class="zoom > 1 && 'cursor-grab'"
       @wheel="onWheel" @pointerdown="grab" @pointermove="drag" @pointerup="last = undefined" @pointercancel="last = undefined"
     >
-      <img :key="current.url" :src="current.url" :alt="current.title" draggable="false" class="block max-w-none" :style="{ width: `${zoom * 100}%` }">
+      <img :key="current.url" :src="current.url" :alt="current.title" loading="lazy" draggable="false" class="block max-w-none" :style="{ width: `${zoom * 100}%` }">
     </div>
   </section>
 </template>

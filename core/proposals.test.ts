@@ -1,0 +1,250 @@
+import { describe, expect, it } from 'vitest'
+import { person, family } from '../tests/support/family.ts'
+import { MemoryTree } from '../tests/support/memory-tree.ts'
+import { addEvent, addLink, addPerson, eventInput, proposal } from '../tests/support/proposals.ts'
+import { blankAct } from './acts.ts'
+import { EditError, readEditable } from './edit.ts'
+import {
+  correctProposal, inOrder, layerOver, needsOf, prepareProposal, proposalTitle, readProposal, StaleError, type Proposal, type ProposalContent, type Ref,
+} from './proposals.ts'
+import { LoopError } from './relatives.ts'
+
+const byId: (ref: Ref) => number | undefined = (ref) => ('id' in ref ? ref.id : undefined)
+/** Prépare, puis écrit dans l'arbre en mémoire. */
+function apply(tree: MemoryTree, one: Proposal, resolve = byId) {
+  const prepared = prepareProposal(tree.store(), one, resolve)
+  tree.write(prepared.records)
+  tree.expectSound()
+  return prepared
+}
+const print = (tree: MemoryTree, content: ProposalContent) => prepareProposal(tree.store(), proposal(content), byId).print
+const refused = (tree: MemoryTree, content: ProposalContent) => () => prepareProposal(tree.store(), proposal(content), byId)
+const source = ['0 @S1@ SOUR', '1 TITL Registre fictif']
+/** I1 Pierre, I2 Anne, I3 Jean, F1 : 4. */
+const sexed = [...person('I1', 'Pierre /Témoin/', '1770'), '1 SEX M', '1 FAMS @F1@', ...person('I2', 'Anne /Fictif/', '1775'), '1 SEX F', '1 FAMS @F1@', ...person('I3', 'Jean /Témoin/', '12 MAR 1802'), '1 SEX M', '1 FAMC @F1@', '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I3@']
+
+describe('ajouter une personne', () => {
+  it('crée un père, puis place la mère à côté de lui', () => {
+    const tree = new MemoryTree(...person('I1', 'Jean /Témoin/'), '1 SEX M')
+    const { madeId } = apply(tree, proposal(addPerson('Paul', 'M', ['parent', { id: 1 }], { birth: { date: '1770', place: 'Testigny' } })))
+    expect(tree.lines(madeId!)).toEqual(expect.arrayContaining(['1 NAME Paul /Témoin/', '2 DATE 1770']))
+    apply(tree, proposal(addPerson('Rose', 'F', ['parent', { id: 1 }])))
+    expect(tree.links().filter(({ role }) => role === 'child')).toHaveLength(1)
+    expect(tree.links().filter(({ role }) => role === 'partner')).toHaveLength(2)
+  })
+
+  it('ne prend pas la place d’un parent connu, sauf filiation incertaine à part', () => {
+    const tree = new MemoryTree(...sexed)
+    expect(refused(tree, addPerson('Paul', 'M', ['parent', { id: 3 }]))).toThrow('déjà prise')
+    apply(tree, proposal(addPerson('Paul', 'M', ['parent', { id: 3 }], {}, { pedigree: 'uncertain' })))
+    expect(tree.links().filter(({ role, individual }) => role === 'child' && individual === 3)).toHaveLength(2)
+    expect(tree.lines(3).filter((line) => line.includes('CHALLENGED'))).toHaveLength(1)
+  })
+
+  it('ajoute un enfant à la bonne union, et demande laquelle s’il y en a plusieurs', () => {
+    const tree = new MemoryTree(...sexed)
+    apply(tree, proposal(addPerson('Luc', 'M', ['child', { id: 1 }])))
+    expect(tree.links().filter(({ family: own, role }) => own === 4 && role === 'child')).toHaveLength(2)
+    apply(tree, proposal(addPerson('Rose', 'F', ['partner', { id: 1 }], {}, { marriage: { date: '1810', place: '' } })))
+    expect(refused(tree, addPerson('Zoé', 'F', ['child', { id: 1 }]))).toThrow('plusieurs unions')
+    apply(tree, proposal(addPerson('Zoé', 'F', ['child', { id: 1 }], {}, { with: { id: 2 } })))
+    expect(tree.links().filter(({ family: own, role }) => own === 4 && role === 'child')).toHaveLength(3)
+  })
+
+  it('ajoute un frère, et une personne sans lien', () => {
+    const tree = new MemoryTree(...sexed)
+    apply(tree, proposal(addPerson('Luc', 'M', ['sibling', { id: 3 }])))
+    expect(tree.links().filter(({ family: own, role }) => own === 4 && role === 'child')).toHaveLength(2)
+    const { madeId } = apply(tree, proposal(addPerson('Seul', 'M', null)))
+    expect(tree.links().some(({ individual }) => individual === madeId)).toBe(false)
+  })
+
+  it('cite sa source sur la fiche, ses dates et le mariage', () => {
+    const tree = new MemoryTree(...sexed, ...source)
+    const { madeId, records } = apply(tree, proposal(
+      addPerson('Rose', 'F', ['partner', { id: 3 }], { birth: { date: '1805', place: '' } }, { marriage: { date: '1825', place: 'Testigny' } }), { source: { id: 5 }, page: 'vue 3', quality: '3' },
+    ))
+    expect(tree.lines(madeId!)).toEqual(expect.arrayContaining(['1 SOUR @S1@', '2 SOUR @S1@', '3 PAGE vue 3', '3 QUAY 3']))
+    const couple = records.find(({ after }) => after?.tag === 'FAM')!
+    expect(tree.lines(couple.recordId)).toEqual(expect.arrayContaining(['1 MARR', '2 SOUR @S1@']))
+  })
+})
+
+describe('relier deux personnes', () => {
+  it('relie un parent déjà dans l’arbre et met la source sur la fiche de l’enfant', () => {
+    const tree = new MemoryTree(...person('I1', 'Jean /Témoin/'), ...person('I2', 'Paul /Témoin/'), '1 SEX M', ...source)
+    apply(tree, proposal(addLink({ id: 2 }, 'parent', { id: 1 }), { source: { id: 3 } }))
+    expect(tree.links()).toEqual(expect.arrayContaining([expect.objectContaining({ individual: 2, role: 'partner' }), expect.objectContaining({ individual: 1, role: 'child' })]))
+    expect(tree.lines(1)).toContain('1 SOUR @S1@')
+    expect(tree.lines(2)).not.toContain('1 SOUR @S1@')
+  })
+
+  it('corrige la nature d’une filiation connue, et refuse de ne rien changer', () => {
+    const tree = new MemoryTree(...sexed)
+    expect(refused(tree, addLink({ id: 1 }, 'parent', { id: 3 }))).toThrow('déjà la même chose')
+    apply(tree, proposal(addLink({ id: 1 }, 'parent', { id: 3 }, { pedigree: 'adopted' })))
+    expect(tree.lines(3)).toContain('2 PEDI ADOPTED')
+    expect(refused(tree, addLink({ id: 3 }, 'child', { id: 1 }, { pedigree: 'adopted' }))).toThrow('déjà la même chose')
+  })
+
+  it('refuse une boucle, sans nommer personne dans le message court', () => {
+    const tree = new MemoryTree(...sexed)
+    let error: unknown
+    try {
+      refused(tree, addLink({ id: 3 }, 'parent', { id: 1 }))()
+    } catch (cause) {
+      error = cause
+    }
+    expect(error).toBeInstanceOf(LoopError)
+    expect((error as LoopError).message).toContain('Témoin')
+    expect((error as LoopError).plain).not.toContain('Témoin')
+  })
+
+  it('refuse un couple déjà formé, ou un lien avec soi-même', () => {
+    const tree = new MemoryTree(...sexed)
+    expect(refused(tree, addLink({ id: 1 }, 'partner', { id: 2 }))).toThrow('déjà en couple')
+    expect(refused(tree, addLink({ id: 1 }, 'sibling', { id: 1 }))).toThrow('son propre proche')
+  })
+})
+
+describe('événements, noms, notes et sources', () => {
+  const eventsOf = (tree: MemoryTree, id: number) => readEditable(tree.records.get(id)!).events.map(({ input }) => input)
+
+  it('ajoute un événement avec sa source, sans toucher au reste', () => {
+    const tree = new MemoryTree(...sexed, ...source)
+    apply(tree, proposal(addEvent({ id: 1 }, eventInput('DEAT', { date: '3 mai 1840', place: 'Testigny' })), { source: { id: 5 } }))
+    expect(tree.lines(1).slice(-5)).toEqual(['1 DEAT', '2 DATE 3 MAY 1840', '2 PLAC Testigny', '2 SOUR @S1@', '3 QUAY 2'])
+  })
+
+  it('corrige l’événement visé, même si la fiche a bougé autour, et le dit périmé s’il a changé', () => {
+    const tree = new MemoryTree(...person('I1', 'Jean /Témoin/', '1802'), '2 NOTE Vu', '1 OCCU fileur')
+    const [target] = eventsOf(tree, 1)
+    const content = addEvent({ id: 1 }, { ...target!, date: '12 mars 1802', notes: [...target!.notes, { at: null, text: 'Relu' }] }, target)
+    apply(tree, proposal(addEvent({ id: 1 }, eventInput('OCCU', { value: 'maire' }))))
+    apply(tree, proposal(content))
+    expect(tree.lines(1)).toEqual(expect.arrayContaining(['2 DATE 12 MAR 1802', '2 NOTE Vu', '2 NOTE Relu']))
+    expect(refused(tree, content)).toThrow(StaleError)
+  })
+
+  it('note le mariage du couple', () => {
+    const tree = new MemoryTree(...sexed)
+    const wedding = (spouse: Ref | null): ProposalContent => ({ kind: 'event', person: { id: 1 }, isUnion: true, spouse, target: null, event: eventInput('MARR', { date: '1800' }) })
+    apply(tree, proposal(wedding({ id: 2 })))
+    expect(tree.lines(4)).toContain('2 DATE 1800')
+    expect(refused(tree, { ...wedding({ id: 3 }) } as ProposalContent)).toThrow('n’ont pas d’union')
+    expect(refused(tree, { kind: 'event', person: { id: 3 }, isUnion: true, spouse: null, target: null, event: eventInput('MARR') })).toThrow('pas d’union')
+  })
+
+  it('corrige un nom, ajoute une note, crée et complète une source', () => {
+    const tree = new MemoryTree(...sexed, ...source)
+    apply(tree, proposal({ kind: 'identity', person: { id: 3 }, given: 'Jean Baptiste', surname: 'Témoin', nickname: '', sex: 'M' }, { source: { id: 5 } }))
+    expect(tree.lines(3)).toEqual(expect.arrayContaining(['1 NAME Jean Baptiste /Témoin/', '2 SOUR @S1@']))
+    apply(tree, proposal({ kind: 'note', person: { id: 3 }, text: 'Parti en 1830.' }, { source: { id: 5 } }))
+    expect(tree.lines(3)).toContain('1 NOTE Parti en 1830.')
+    apply(tree, proposal({ kind: 'act', act: 5, fields: { ...blankAct(), title: 'Registre fictif', transcription: 'Ce jour…' } }))
+    expect(tree.lines(5)).toEqual(['0 @S1@ SOUR', '1 TITL Registre fictif', '1 TEXT Ce jour…'])
+    const { madeId } = apply(tree, proposal({ kind: 'act', act: null, fields: { ...blankAct(), title: 'Autre registre', repository: 'Archives fictives' } }))
+    expect(tree.lines(madeId!)).toContain('1 TITL Autre registre')
+    expect(refused(tree, { kind: 'act', act: null, fields: blankAct() })).toThrow(EditError)
+  })
+})
+
+describe('empreinte de ce qui est en jeu', () => {
+  it('change avec l’information visée, pas avec le reste de la fiche', () => {
+    const tree = new MemoryTree(...sexed)
+    const birth = addEvent({ id: 3 }, eventInput('BIRT', { date: '1801' }))
+    const death = addEvent({ id: 3 }, eventInput('DEAT', { date: '1870' }))
+    const [first, last] = [print(tree, birth), print(tree, death)]
+    apply(tree, proposal(birth))
+    expect(print(tree, death)).toBe(last)
+    expect(print(tree, birth)).not.toBe(first)
+  })
+
+  it('ne change pas entre père et mère, mais avec un autre père ou un enfant du même prénom', () => {
+    const tree = new MemoryTree(...person('I1', 'Jean /Témoin/'), '1 SEX M')
+    const [father, mother] = [addPerson('Paul', 'M', ['parent', { id: 1 }], {}, { pedigree: 'uncertain' }), addPerson('Rose', 'F', ['parent', { id: 1 }], {}, { pedigree: 'uncertain' })]
+    const before = [print(tree, father), print(tree, mother)]
+    apply(tree, proposal(father))
+    expect(print(tree, mother)).toBe(before[1])
+    expect(print(tree, father)).not.toBe(before[0])
+    const child = addPerson('Luc', 'M', ['child', { id: 1 }])
+    apply(tree, proposal(addPerson('Zoé', 'F', ['child', { id: 1 }])))
+    const free = print(tree, child)
+    apply(tree, proposal(addPerson('Luc Marie', 'M', ['child', { id: 1 }])))
+    expect(print(tree, child)).not.toBe(free)
+  })
+})
+
+describe('propositions enchaînées', () => {
+  it('se préparent les unes sur les autres comme si les premières étaient dans l’arbre', () => {
+    const chain = [
+      proposal({ kind: 'act', act: null, fields: { ...blankAct(), title: 'Registre fictif' } }),
+      proposal(addPerson('Paul', 'M', ['parent', { id: 1 }]), { source: { proposal: 0 } }),
+      proposal(addPerson('Rose', 'F', ['parent', { id: 1 }])),
+      proposal(addPerson('Marc', 'M', ['parent', { proposal: 1 }])),
+      proposal(addEvent({ proposal: 3 }, eventInput('DEAT', { date: '1790' }))),
+      proposal({ kind: 'event', person: { proposal: 1 }, isUnion: true, spouse: { proposal: 2 }, target: null, event: eventInput('MARR', { date: '1800' }) }),
+    ]
+    const tree = new MemoryTree(...person('I1', 'Jean /Témoin/'))
+    const made: (number | null)[] = []
+    const resolve = (ref: Ref) => ('id' in ref ? ref.id : (made[ref.proposal] ?? undefined))
+    const layer = layerOver(tree.store())
+    const drafted = chain.map((one) => {
+      const prepared = prepareProposal(layer.store, one, resolve)
+      layer.add(prepared.records)
+      made.push(prepared.madeId)
+      return prepared
+    })
+    expect(tree.records.size).toBe(1)
+
+    made.length = 0
+    const real = chain.map((one) => {
+      const prepared = apply(tree, one, resolve)
+      made.push(prepared.madeId)
+      return prepared
+    })
+    expect(real.map((one) => one.print)).toEqual(drafted.map((one) => one.print))
+    expect([...layer.drafts.values()].map((one) => one?.tag).sort()).toEqual([...tree.records.values()].map((one) => one.tag).sort())
+    expect(tree.links()).toHaveLength(5)
+  })
+
+  it('refuse une proposition dont la base manque', () => {
+    expect(refused(new MemoryTree(...family), addPerson('Marc', 'M', ['parent', { proposal: 9 }]))).toThrow('s’appuie sur une proposition')
+  })
+
+  it('dit ce qu’il faut valider avant, dans l’ordre, même en boucle', () => {
+    expect(needsOf(proposal(addPerson('Marc', 'M', ['parent', { proposal: 4 }], {}, { with: { proposal: 4 } }), { source: { proposal: 2 } }))).toEqual([4, 2])
+    const needs: Record<number, number[]> = { 1: [], 2: [5], 3: [2, 1], 5: [], 7: [8], 8: [7] }
+    expect(inOrder([3, 5], (id) => needs[id]!)).toEqual([5, 2, 1, 3])
+    expect(inOrder([7], (id) => needs[id]!)).toEqual([8, 7])
+  })
+})
+
+describe('titre et lecture', () => {
+  it('nomme la proposition', () => {
+    const personOf = () => ({ name: 'Anne Fictif', sex: 'F' })
+    expect(proposalTitle(addPerson('Paul', 'M', ['parent', { id: 1 }]), personOf)).toBe('Paul Témoin, père d’Anne Fictif')
+    expect(proposalTitle(addLink({ id: 1 }, 'child', { id: 2 }), personOf)).toBe('Lien : Anne Fictif, fille d’Anne Fictif')
+    expect(proposalTitle(addEvent({ id: 1 }, eventInput('DEAT')), personOf)).toBe('Décès d’Anne Fictif')
+  })
+
+  it('refuse ce qui n’a pas la bonne forme', () => {
+    const good = proposal(addPerson('Paul', 'M', ['parent', { id: 1 }]))
+    expect(readProposal(JSON.parse(JSON.stringify(good)))).toEqual(good)
+    for (const bad of [
+      null, {}, { ...good, quality: '7' }, { ...good, source: { id: 1, proposal: 2 } }, { ...good, content: { ...good.content, relation: { kind: 'cousin' } } },
+      proposal(addEvent({ id: 1 }, eventInput('MARR'))), proposal(addEvent({ id: 1 }, eventInput('BIRT'), eventInput('DEAT'))),
+      proposal({ kind: 'act', act: null, fields: blankAct() }, { source: { id: 2 } }),
+    ]) expect(readProposal(bad)).toBeUndefined()
+  })
+
+  it('une correction garde ce que la proposition vise', () => {
+    const before = proposal(addPerson('Paul', 'M', ['parent', { id: 1 }]), { source: { id: 5 } })
+    const after = correctProposal(before, proposal(addPerson('Paul Marie', 'M', ['child', { id: 2 }], {}, { pedigree: 'adopted' }), { source: null, quality: '1', reason: 'Autre' }))
+    expect(after).toEqual({ ...before, quality: '1', content: addPerson('Paul Marie', 'M', ['parent', { id: 1 }], {}, { pedigree: 'adopted' }) })
+    const target = eventInput('BIRT', { date: '1802' })
+    expect(correctProposal(proposal(addEvent({ id: 1 }, { ...target, date: '1803' }, target)), proposal(addEvent({ id: 9 }, { ...target, date: '1804' }, { ...target, date: '1' })))?.content)
+      .toEqual(addEvent({ id: 1 }, { ...target, date: '1804' }, target))
+    expect(correctProposal(before, proposal(addEvent({ id: 1 }, target)))).toBeUndefined()
+  })
+})

@@ -1,8 +1,11 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Client } from '@modelcontextprotocol/client'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { blankAct } from '../../core/acts.ts'
+import type { ProposalList } from '../../core/proposals.ts'
 import { actEntry } from '../../tests/support/acts.ts'
+import { connectClaude } from '../../tests/support/claude.ts'
 import { family, fictionalArchive, file, person, tinyJpeg, witnesses } from '../../tests/support/family.ts'
 import { schemaTables } from '../../tests/support/schema.ts'
 import { snapshot, startTestServer, TREE_TABLES, type TestServer } from '../../tests/support/server.ts'
@@ -17,7 +20,11 @@ let server: TestServer
 beforeEach(async () => {
   server = await startTestServer()
 })
-afterEach(() => server.close())
+const clients: Client[] = []
+afterEach(async () => {
+  for (const client of clients.splice(0)) await client.close()
+  server.close()
+})
 
 describe('étanchéité', () => {
   it('importer, réimporter ou supprimer un arbre laisse l’autre identique', async () => {
@@ -109,6 +116,20 @@ describe('étanchéité', () => {
     const question = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'get_person', arguments: { treeId: id, personId: anne } } }
     const headers = { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream' }
     expect(await (await server.app.request('/api/mcp', { method: 'POST', headers, body: JSON.stringify(question) })).text()).toContain('Anne Fictif')
+    const { ask } = await connectClaude(server, clients, token)
+    const { sessionId } = (await ask('start_session', { treeId: id, title: 'Parents' })).value
+    await ask('summarize_session', { treeId: id, sessionId, summary: 'Cherché' })
+    const base = { treeId: id, sessionId, reason: 'Vu', person: { personId: anne } }
+    const ids = [(await ask('propose_note', { ...base, text: 'Une' })).value.proposalId, (await ask('propose_note', { ...base, text: 'Deux' })).value.proposalId]
+    await ask('propose_note', { ...base, text: 'Trois', replaces: ids[1] })
+    const { revision } = ((await server.call('GET', `/trees/${id}/proposals`)).body as ProposalList).sessions[0]!.proposals[0]!
+    const accepted = await server.call('POST', `/trees/${id}/proposals/accept`, { proposals: [{ id: ids[0], revision }] })
+    expect((await server.undo(id, accepted.body.changeId)).status).toBe(200)
+    expect((await server.call('POST', `/trees/${id}/proposals/refuse`, { ids: [ids[1]], reason: 'Non' })).status).toBe(200)
+    expect((await server.call('POST', `/trees/${id}/proposals/${ids[1]}/reopen`)).status).toBe(200)
+    await ask('withdraw_proposal', { treeId: id, proposalId: ids[1] })
+    expect((await ask('list_proposals', { treeId: id })).value.sessions[0].proposals).toHaveLength(2)
+    await server.call('GET', `/trees/${id}/proposals?view=decided`)
     await server.details(id, (await server.people(id, 'rose'))[0]!.id)
     await server.call('GET', '/search?q=jean')
     const { id: media } = server.db.$client.prepare(`SELECT id FROM records WHERE kind = 'OBJE'`).get() as { id: number }

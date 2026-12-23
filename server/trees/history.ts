@@ -5,6 +5,7 @@ import { describeActChange, describeChange, type ChangedRecord, type TreeChange,
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
 import { displayName } from '../../core/names.ts'
+import type { RecordDraft } from '../../core/relatives.ts'
 import { isOwner } from '../../core/sharing.ts'
 import type { AppDatabase } from '../db/database.ts'
 import { changeRecords, changes, familyMembers, records, trees, users } from '../db/schema.ts'
@@ -66,7 +67,7 @@ const nameOf = (person: GedcomStructure) => {
  * Personnes, actes et dépôts que citent ces changements, par changement puis par identifiant. Une personne supprimée depuis garde le nom
  * qu'elle avait : un lien de famille s'écrit des deux côtés, sa fiche est donc dans le même changement.
  */
-function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly StoredChange[]): Map<number, Map<string, Cited>> {
+function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly Pick<StoredChange, 'id' | 'records'>[]): Map<number, Map<string, Cited>> {
   const linksOf = (one: GedcomStructure | null): string[] =>
     (one?.children ?? []).flatMap((child) => [...(LINKS.includes(child.tag) && child.pointer ? [child.pointer] : []), ...linksOf(child)])
   const cited = [...new Set(page.flatMap((change) => change.records.flatMap(({ before, after }) => [...linksOf(before), ...linksOf(after)])))]
@@ -109,6 +110,13 @@ function describeRecord({ changeId, recordId, before, after }: StoredChange['rec
     recordId, lines, personIds: [...new Set(shown.map(({ id }) => id))],
     ...(fate && { fate }), names: Object.fromEntries(shown.map(({ id, name }) => [id, name])),
   }]
+}
+
+/** Ce que ces fiches changeraient, sans rien écrire. `around` : fiches pas encore dans l'arbre qu'elles citent. */
+export function describeDrafts(tx: Reader, scope: TreeScope, list: readonly RecordDraft[], around: readonly RecordDraft[]): ChangedRecord[] {
+  const drafts = (some: readonly RecordDraft[]) => some.map((one) => ({ ...one, treeId: scope.treeId, changeId: 0, kept: null }))
+  const people = readCitedPeople(tx, scope, [{ id: 0, records: drafts([...list, ...around]) }])
+  return drafts(list).flatMap((record) => describeRecord(record, people))
 }
 
 /** Changements d'un arbre, du plus récent au plus ancien. `personId` limite à une personne et à ses unions. */
@@ -155,6 +163,7 @@ export function readHistory(db: AppDatabase, scope: TreeScope, { personId, befor
           ...(author === 'guest' && email && isOwner(scope) && { email }),
           records: change.records.flatMap((record) => describeRecord(record, people)),
           isUndo: change.undoes !== null,
+          ...(change.origin === 'claude' && { isFromClaude: true as const }),
           state: stateOf(change),
         }
       }),

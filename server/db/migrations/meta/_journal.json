@@ -85,6 +85,13 @@
       "when": 1797988019758,
       "tag": "0011_claude",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "6",
+      "when": 1797995110929,
+      "tag": "0012_proposals",
+      "breakpoints": true
     }
   ]
 }

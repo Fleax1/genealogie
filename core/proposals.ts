@@ -1,0 +1,531 @@
+import { actFieldsOf, applyActFields, type ActStore } from './act-entry.ts'
+import { isSingleEvent, readActFields, type ActFields } from './acts.ts'
+import type { ChangedRecord } from './changes.ts'
+import {
+  applyEdit, cite, EditError, FAMILY_EVENT_CHOICES, isFields, isRank, needsType, PERSON_EVENT_CHOICES, QUALITIES, readEdit, readEditable, readLine, readText, rebuild, setText,
+  type EventInput, type Fields,
+} from './edit.ts'
+import { pedigreeOf } from './gedcom/family-links.ts'
+import { childOf, type GedcomStructure } from './gedcom/model.ts'
+import { readName } from './gedcom/project.ts'
+import { eventLabel } from './labels.ts'
+import { displayName, ofPerson } from './names.ts'
+import type { Media } from './person-details.ts'
+import {
+  applyRelativeEdit, isBlank, PEDIGREE_CHOICES, pedigreeChoice, readDatedPlace, readNewPerson,
+  type DatedPlace, type NewPerson, type PedigreeChoice, type RecordDraft, type RelativeEdit, type Who,
+} from './relatives.ts'
+import { searchKey } from './text.ts'
+
+/**
+ * Propositions de Claude. Une proposition dit ce qu'elle veut changer, jamais comment écrire les fiches : celles-ci se
+ * préparent avec les mêmes règles qu'une saisie, une fois pour montrer l'avant et l'après, une autre pour valider.
+ */
+
+/** Quelqu'un ou un acte de l'arbre, ou ce qu'une autre proposition veut y ajouter. */
+export type Ref = { id: number } | { proposal: number }
+
+export const RELATION_KINDS = ['parent', 'child', 'sibling', 'partner'] as const
+export type RelationKind = (typeof RELATION_KINDS)[number]
+/** La personne proposée est le parent, l'enfant… de `of`. */
+export interface Relation {
+  kind: RelationKind
+  of: Ref
+  /** Autre parent d'un enfant, s'il faut choisir l'union. */
+  with: Ref | null
+  pedigree: PedigreeChoice
+  marriage: DatedPlace
+}
+
+export type ProposalContent =
+  | { kind: 'person'; person: NewPerson; relation: Relation | null }
+  | { kind: 'link'; person: Ref; relation: Relation }
+  /** `isUnion` : l'événement est celui du couple. `spouse` peut manquer s'il n'y a qu'une union. `target` : l'événement à corriger. */
+  | { kind: 'event'; person: Ref; isUnion: boolean; spouse: Ref | null; target: EventInput | null; event: EventInput }
+  | { kind: 'identity'; person: Ref; given: string; surname: string; nickname: string; sex: string }
+  | { kind: 'note'; person: Ref; text: string }
+  /** `act` : l'acte à compléter, null pour un nouveau. */
+  | { kind: 'act'; act: number | null; fields: ActFields }
+
+export interface Proposal {
+  content: ProposalContent
+  /** Acte qui la prouve. Sans lui, c'est une hypothèse. */
+  source: Ref | null
+  page: string
+  /** Niveau de confiance de la norme, de 0 à 3. */
+  quality: string
+  reason: string
+}
+
+export const PROPOSAL_STATES = ['pending', 'accepted', 'refused', 'withdrawn'] as const
+export type ProposalState = (typeof PROPOSAL_STATES)[number]
+
+/** Propositions en attente dans un arbre, au plus. */
+export const MAX_PENDING = 300
+export const SESSION_TITLE_MAX = 120
+export const SUMMARY_MAX = 10_000
+export const REASON_MAX = 4000
+export const REFUSAL_MAX = 1000
+
+// Ce que l'écran reçoit.
+
+export interface ProposalSource {
+  /** Acte de l'arbre, sinon la proposition qui l'ajoute. */
+  actId?: number
+  proposalId?: number
+  fields: ActFields
+  media: Media[]
+}
+export interface ProposalView {
+  id: number
+  sessionId: number
+  title: string
+  state: ProposalState
+  /** Contenu et arbre tels que montrés : le serveur refuse une validation faite sur autre chose. */
+  revision: string
+  proposal: Proposal
+  /** Avant et après. Vide si elle ne peut pas se préparer, ou n'est plus en attente. */
+  records: ChangedRecord[]
+  source: ProposalSource | null
+  /** L'arbre a changé depuis : elle ne se valide plus telle quelle. */
+  isStale: boolean
+  /** Ce qui empêche de la valider telle quelle. */
+  problem: string
+  /** Faux si rien de ce qu'on peut y changer ne la rendrait valable. */
+  isCorrectable: boolean
+  /** Propositions en attente à valider avant elle, dans l'ordre. */
+  needs: { id: number; title: string; revision: string }[]
+  /** Propositions en attente qui s'appuient sur elle. */
+  neededBy: number
+  refusal: string
+  isCorrected: boolean
+  createdAt: number
+  decidedAt: number | null
+}
+export interface ProposalSession {
+  id: number
+  title: string
+  summary: string
+  /** Connexion de Claude qui l'a ouverte. */
+  linkName: string
+  createdAt: number
+  proposals: ProposalView[]
+}
+export interface ProposalList {
+  sessions: ProposalSession[]
+  /** Des propositions déjà tranchées plus anciennes ne sont pas montrées. */
+  hasMore: boolean
+}
+
+// Ce dont une proposition dépend.
+
+const refsIn = (relation: Relation | null) => (relation ? [relation.of, ...(relation.with ? [relation.with] : [])] : [])
+/** Personnes que cite une proposition. */
+export function peopleOf(content: ProposalContent): Ref[] {
+  if (content.kind === 'act') return []
+  if (content.kind === 'person') return refsIn(content.relation)
+  if (content.kind === 'link') return [content.person, ...refsIn(content.relation)]
+  return [content.person, ...(content.kind === 'event' && content.spouse ? [content.spouse] : [])]
+}
+/** Propositions à valider avant celle-ci. */
+export const needsOf = ({ content, source }: Proposal): number[] =>
+  [...new Set([...peopleOf(content), ...(source ? [source] : [])].flatMap((ref) => ('proposal' in ref ? [ref.proposal] : [])))]
+
+/** Une proposition et tout ce qu'elle demande, dans l'ordre où cela se valide. Une boucle est coupée. */
+export function inOrder(ids: readonly number[], needs: (id: number) => readonly number[]): number[] {
+  const done = new Set<number>()
+  const seen = new Set<number>()
+  const visit = (id: number) => {
+    if (seen.has(id)) return
+    seen.add(id)
+    needs(id).forEach(visit)
+    done.add(id)
+  }
+  ids.forEach(visit)
+  return [...done]
+}
+
+// L'arbre, avec des propositions par-dessus.
+
+export interface Layer {
+  store: ActStore
+  /** Fiches changées jusqu'ici. */
+  drafts: ReadonlyMap<number, GedcomStructure | null>
+  add: (records: readonly RecordDraft[]) => void
+}
+const MEMBER_ROLES: Record<string, 'partner' | 'child'> = { HUSB: 'partner', WIFE: 'partner', CHIL: 'child' }
+
+/** L'arbre tel qu'il serait avec ces fiches. Rien n'y est écrit. */
+export function layerOver(base: ActStore): Layer {
+  const drafts = new Map<number, GedcomStructure | null>()
+  const ids = new Map<string, number>()
+  const idOf = (xref: string) => {
+    const id = ids.get(xref) ?? base.idOf(xref)
+    return id === undefined || drafts.get(id) === null ? undefined : id
+  }
+  const members: ActStore['members'] = (familyId) => {
+    if (!drafts.has(familyId)) return base.members(familyId)
+    // Une famille modifiée note tous ses liens elle-même : core/relatives.ts y veille.
+    const found = new Map<string, { id: number; role: 'partner' | 'child' }>()
+    for (const { tag, pointer } of drafts.get(familyId)?.children ?? []) {
+      const [role, id] = [MEMBER_ROLES[tag], pointer === undefined ? undefined : idOf(pointer)]
+      if (role && id !== undefined && !found.has(`${role}${id}`)) found.set(`${role}${id}`, { id, role })
+    }
+    return [...found.values()]
+  }
+  const cites = (structure: GedcomStructure, xref: string): boolean => structure.children.some((child) => child.pointer === xref || cites(child, xref))
+  return {
+    drafts,
+    add(records) {
+      for (const { recordId, after } of records) {
+        drafts.set(recordId, after)
+        if (after?.xref !== undefined && base.idOf(after.xref) === undefined) ids.set(after.xref, recordId)
+      }
+    },
+    store: {
+      ...base,
+      read: (id) => (drafts.has(id) ? (drafts.get(id) ?? undefined) : base.read(id)),
+      idOf,
+      members,
+      familiesOf(personId) {
+        const known = base.familiesOf(personId)
+        const drafted = [...drafts].filter(([, one]) => one?.tag === 'FAM').flatMap(([id]) => members(id).flatMap((member) => (member.id === personId ? [{ id, role: member.role }] : [])))
+        return [...known.filter(({ id }) => !drafts.has(id)), ...drafted]
+      },
+      citing: (xref) => [...base.citing(xref).filter((id) => !drafts.has(id)), ...[...drafts].flatMap(([id, one]) => (one && cites(one, xref) ? [id] : []))],
+      repositories: () => [...base.repositories(), ...[...drafts.values()].flatMap((one) => (one?.tag === 'REPO' && one.xref !== undefined && base.idOf(one.xref) === undefined ? [{ xref: one.xref, name: childOf(one, 'NAME')?.payload?.trim() ?? '' }] : []))],
+    },
+  }
+}
+
+// Préparation des fiches.
+
+/** L'information visée n'est plus la même : la proposition est périmée. */
+export class StaleError extends EditError {}
+
+export interface Prepared {
+  records: RecordDraft[]
+  /** Personne ou acte ajouté, que d'autres propositions peuvent citer. */
+  madeId: number | null
+  /** Ce que l'arbre dit aujourd'hui de l'information en jeu. S'il change, la proposition est périmée. */
+  print: string
+}
+/** Numéro d'une fiche citée. undefined si elle n'est pas là. */
+export type Resolve = (ref: Ref) => number | undefined
+
+const recordOf = (store: ActStore, id: number, kind: 'INDI' | 'FAM' | 'SOUR'): GedcomStructure => {
+  const found = store.read(id)
+  if (found?.tag === kind) return found
+  throw new EditError(kind === 'SOUR' ? 'La source citée n’est plus dans l’arbre.' : 'La personne concernée n’est plus dans l’arbre.')
+}
+const sexOf = (store: ActStore, id: number) => childOf(recordOf(store, id, 'INDI'), 'SEX')?.payload ?? ''
+const isSameSex = (a: string, b: string) => a === b && (a === 'M' || a === 'F')
+const familiesOf = (store: ActStore, id: number, role: 'partner' | 'child') => store.familiesOf(id).flatMap((family) => (family.role === role ? [family.id] : []))
+const membersOf = (store: ActStore, id: number, role: 'partner' | 'child') => store.members(id).flatMap((member) => (member.role === role ? [member.id] : []))
+const givenOf = (store: ActStore, id: number) => {
+  const name = childOf(recordOf(store, id, 'INDI'), 'NAME')
+  return name ? searchKey(readName(name).given.split(' ')[0] ?? '') : ''
+}
+
+function pedigreeIn(store: ActStore, childId: number, familyId: number): PedigreeChoice | undefined {
+  const xref = recordOf(store, familyId, 'FAM').xref
+  const link = recordOf(store, childId, 'INDI').children.find(({ tag, pointer }) => tag === 'FAMC' && pointer !== undefined && pointer === xref)
+  return link ? pedigreeChoice(pedigreeOf(link)) : 'birth'
+}
+
+interface Plan {
+  edit: RelativeEdit
+  print: unknown[]
+  /** Personne dont la fiche reçoit la source d'un simple lien. null : la personne ajoutée ou reliée. */
+  proven: number | null
+}
+
+/** Donne un parent à un enfant : dans la famille où sa place est libre, sinon dans une nouvelle. */
+function planParent(store: ActStore, childId: number, who: Who, sex: string, pedigree: PedigreeChoice): Plan {
+  const families = familiesOf(store, childId, 'child')
+  const parents = families.flatMap((id) => membersOf(store, id, 'partner'))
+  const known = 'id' in who ? families.find((id) => membersOf(store, id, 'partner').includes(who.id)) : undefined
+  const same = parents.filter((id) => (!('id' in who) || id !== who.id) && isSameSex(sexOf(store, id), sex)).length
+  const base = { proven: childId, print: ['parent', same, known === undefined ? null : (pedigreeIn(store, childId, known) ?? 'other')] }
+  if (known !== undefined) return { ...base, edit: { kind: 'pedigree', personId: childId, familyId: known, pedigree } }
+
+  const alike = families.filter((id) => pedigreeIn(store, childId, id) === pedigree)
+  const open = alike.find((id) => {
+    const partners = membersOf(store, id, 'partner')
+    return partners.length < 2 && !partners.some((one) => isSameSex(sexOf(store, one), sex))
+  })
+  if (open === undefined && pedigree === 'birth' && alike.length > 0) {
+    throw new EditError('La place de ce parent est déjà prise dans l’arbre. Corrige la fiche en place, ou propose une filiation incertaine.')
+  }
+  return { ...base, edit: { kind: 'parent', of: childId, familyId: open ?? null, who, pedigree } }
+}
+
+/** Union de ces deux personnes, ou la seule union de la première. */
+function unionOf(store: ActStore, personId: number, spouseId: number | null): number {
+  const unions = familiesOf(store, personId, 'partner')
+  const found = spouseId === null ? unions : unions.filter((id) => membersOf(store, id, 'partner').includes(spouseId))
+  if (found.length === 0) throw new EditError(spouseId === null ? 'Cette personne n’a pas d’union dans l’arbre. Propose d’abord son conjoint.' : 'Ces deux personnes n’ont pas d’union dans l’arbre. Propose d’abord leur lien.')
+  if (found.length > 1 && spouseId === null) throw new EditError('Cette personne a plusieurs unions. Dis avec quel conjoint.')
+  return found[0]!
+}
+
+function planRelation(store: ActStore, who: Who, sex: string, { kind, pedigree, marriage }: Relation, of: number, other: number | null): Plan {
+  recordOf(store, of, 'INDI')
+  if ('id' in who && who.id === of) throw new EditError('Une personne ne peut pas être son propre proche.')
+  const given = 'id' in who ? givenOf(store, who.id) : searchKey(who.person.given.split(' ')[0] ?? '')
+  const namesakes = (ids: readonly number[]) => (given === '' ? 0 : ids.filter((id) => givenOf(store, id) === given).length)
+
+  if (kind === 'parent') return planParent(store, of, who, sex, pedigree)
+  if (kind === 'child') {
+    if ('id' in who && familiesOf(store, who.id, 'child').length > 0) return planParent(store, who.id, { id: of }, sexOf(store, of), pedigree)
+    const unions = familiesOf(store, of, 'partner')
+    if (other === null && unions.length > 1) throw new EditError('Cette personne a plusieurs unions. Dis qui est l’autre parent.')
+    const familyId = other === null ? (unions[0] ?? null) : unionOf(store, of, other)
+    return { edit: { kind, of, familyId, who, pedigree }, print: ['child', familyId === null ? 0 : namesakes(membersOf(store, familyId, 'child'))], proven: null }
+  }
+  if (kind === 'sibling') {
+    if ('id' in who && familiesOf(store, who.id, 'child').length > 0) throw new EditError('Cette personne a déjà une famille. Propose plutôt ses parents.')
+    const families = familiesOf(store, of, 'child')
+    const familyId = families.find((id) => pedigreeIn(store, of, id) === 'birth') ?? families[0] ?? null
+    return { edit: { kind, of, familyId, who, pedigree }, print: ['child', familyId === null ? 0 : namesakes(membersOf(store, familyId, 'child').filter((id) => id !== of))], proven: null }
+  }
+  const partners = familiesOf(store, of, 'partner').flatMap((id) => membersOf(store, id, 'partner')).filter((id) => id !== of)
+  if ('id' in who && partners.includes(who.id)) throw new EditError('Ces deux personnes sont déjà en couple dans l’arbre.')
+  return { edit: { kind, of, familyId: null, who, marriage }, print: ['partner', namesakes(partners)], proven: null }
+}
+
+/** Un événement sans ce qui ne le décrit pas : le rang de ses notes. */
+const eventPrint = ({ notes, ...event }: EventInput) => JSON.stringify([event.tag, event.type, event.value, event.date, event.place, event.cause, notes.map(({ text }) => text)])
+const isSameFact = (a: EventInput, b: EventInput) => a.tag === b.tag && searchKey(a.type) === searchKey(b.type) && searchKey(a.value) === searchKey(b.value) && a.date === b.date
+
+/** Cite l'acte, avec sa page et son niveau de confiance. */
+const citeAct = (parent: GedcomStructure, xref: string, { page, quality }: Proposal): GedcomStructure => {
+  const next = cite(parent, xref, quality)
+  if (page === '') return next
+  const at = next.children.findIndex((child) => child.tag === 'SOUR' && child.pointer === xref)
+  return rebuild(next, new Map([[at, setText(next.children[at]!, 'PAGE', page)]]))
+}
+
+/** Fiches à écrire pour une proposition. Lève une EditError si l'arbre ne le permet pas. */
+export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Resolve): Prepared {
+  const { content, source } = proposal
+  const idOf = (ref: Ref) => {
+    const id = resolve(ref)
+    if (id === undefined) throw new EditError('Elle s’appuie sur une proposition qui n’est pas dans l’arbre.')
+    return id
+  }
+  const drafts = new Map<number, RecordDraft>()
+  const change = (id: number, edit: (record: GedcomStructure) => GedcomStructure) => {
+    const known = drafts.get(id)
+    const before = known ? known.before : (store.read(id) ?? null)
+    drafts.set(id, { recordId: id, before, after: edit((known ? known.after : before)!) })
+  }
+  const done = (madeId: number | null, print: unknown): Prepared => {
+    const records = [...drafts.values()].filter(({ before, after }) => before !== after)
+    if (records.length === 0) throw new EditError('L’arbre dit déjà la même chose.')
+    return { records, madeId, print: JSON.stringify(print) }
+  }
+
+  const sourceId = source ? idOf(source) : undefined
+  const xref = sourceId === undefined ? undefined : recordOf(store, sourceId, 'SOUR').xref
+  if (sourceId !== undefined && xref === undefined) throw new EditError('Cette source n’a pas d’identifiant : elle ne peut pas être citée.')
+  const prove = (id: number, isProven: (child: GedcomStructure, at: number) => boolean) => {
+    if (xref !== undefined) change(id, (record) => rebuild(record, new Map(record.children.flatMap((child, at) => (isProven(child, at) ? [[at, citeAct(child, xref, proposal)] as const] : [])))))
+  }
+  const proveRecord = (id: number) => {
+    if (xref !== undefined) change(id, (record) => citeAct(record, xref, proposal))
+  }
+
+  switch (content.kind) {
+    case 'person':
+    case 'link': {
+      const { relation } = content
+      const who: Who = content.kind === 'person' ? { person: content.person } : { id: idOf(content.person) }
+      if (relation === null) {
+        const { records, personId } = applyRelativeEdit(store, { kind: 'person', who })
+        for (const one of records) drafts.set(one.recordId, one)
+        prove(personId!, ({ tag }) => tag === 'BIRT' || tag === 'DEAT')
+        proveRecord(personId!)
+        return done(personId, [])
+      }
+      const sex = 'person' in who ? who.person.sex : sexOf(store, who.id)
+      const { edit, print, proven } = planRelation(store, who, sex, relation, idOf(relation.of), relation.with ? idOf(relation.with) : null)
+      const { records, personId } = applyRelativeEdit(store, edit)
+      for (const one of records) drafts.set(one.recordId, one)
+      if (records.length > 0) {
+        const couple = relation.kind === 'partner' ? records.find(({ before, after }) => before === null && after?.tag === 'FAM')?.recordId : undefined
+        const isMarried = couple !== undefined && !isBlank(relation.marriage)
+        if (isMarried) prove(couple, ({ tag }) => tag === 'MARR')
+        if ('person' in who) {
+          prove(personId!, ({ tag }) => tag === 'BIRT' || tag === 'DEAT')
+          proveRecord(personId!)
+        } else if (couple === undefined) proveRecord(proven ?? personId!)
+        else if (!isMarried) proveRecord(couple)
+      }
+      return done('person' in who ? personId : null, print)
+    }
+    case 'event': {
+      const { target, event, isUnion } = content
+      const personId = idOf(content.person)
+      recordOf(store, personId, 'INDI')
+      const recordId = isUnion ? unionOf(store, personId, content.spouse ? idOf(content.spouse) : null) : personId
+      const events = readEditable(recordOf(store, recordId, isUnion ? 'FAM' : 'INDI')).events
+      const found = target && events.find(({ input }) => eventPrint(input) === eventPrint(target))
+      if (target && !found) throw new StaleError('L’information à corriger a changé depuis, ou n’est plus dans l’arbre.')
+      const alike = events.filter(({ input }) => input.tag === event.tag)
+      const print = target ? [] : isSingleEvent(event.tag) ? alike.map(({ input }) => eventPrint(input)) : [alike.filter(({ input }) => isSameFact(input, event)).length]
+      const at = found?.at ?? null
+      // Le rang d'une note a pu changer dans la fiche, pas son texte.
+      const notes = event.notes.map((note) => (note.at === null ? note : { ...note, at: found?.input.notes[target!.notes.findIndex((one) => one.at === note.at)]?.at ?? null }))
+      change(recordId, (record) => applyEdit(record, { kind: 'event', at, event: { ...event, notes } }))
+      const rank = at ?? drafts.get(recordId)!.after!.children.findLastIndex(({ tag }) => tag === event.tag)
+      prove(recordId, (_, one) => one === rank)
+      return done(null, print)
+    }
+    case 'identity': {
+      const personId = idOf(content.person)
+      const { given, surname, nickname, sex } = content
+      const { names, sex: oldSex } = readEditable(recordOf(store, personId, 'INDI'))
+      const [main, ...others] = names
+      const isRenamed = !main || main.given !== given || main.surname !== surname || main.nickname !== nickname
+      change(personId, (record) => applyEdit(record, { kind: 'identity', sex, names: [{ ...(main ?? { at: null, type: '' }), given, surname, nickname }, ...others] }))
+      if (isRenamed) {
+        const rank = drafts.get(personId)!.after!.children.findIndex(({ tag }) => tag === 'NAME')
+        prove(personId, (_, at) => at === rank)
+      } else proveRecord(personId)
+      return done(null, [main?.given, main?.surname, main?.nickname, oldSex])
+    }
+    case 'note': {
+      const personId = idOf(content.person)
+      if (content.text.trim() === '') throw new EditError('Cette note est vide.')
+      const known = readEditable(recordOf(store, personId, 'INDI')).notes
+      change(personId, (record) => applyEdit(record, { kind: 'notes', notes: [...known, { at: null, text: content.text }] }))
+      const rank = drafts.get(personId)!.after!.children.findLastIndex(({ tag }) => tag === 'NOTE')
+      prove(personId, (_, at) => at === rank)
+      return done(null, [])
+    }
+    case 'act': {
+      const print = content.act === null ? [] : actFieldsOf(store, content.act)
+      const { records, actId } = applyActFields(store, content.act, content.fields)
+      for (const one of records) drafts.set(one.recordId, one)
+      return done(actId, print)
+    }
+  }
+}
+
+// Mots.
+
+const RELATION_WORDS: Record<RelationKind, Record<string, string>> = {
+  parent: { M: 'père', F: 'mère', '': 'parent' }, child: { M: 'fils', F: 'fille', '': 'enfant' },
+  sibling: { M: 'frère', F: 'sœur', '': 'frère ou sœur' }, partner: { M: 'conjoint', F: 'conjointe', '': 'conjoint' },
+}
+export const relationWord = (kind: RelationKind, sex: string) => RELATION_WORDS[kind][sex] ?? RELATION_WORDS[kind]['']!
+
+/** « Pierre Témoin, père de Jean Témoin ». `personOf` donne le nom et le sexe de qui est cité. */
+export function proposalTitle(content: ProposalContent, personOf: (ref: Ref) => { name: string; sex: string }): string {
+  const linked = (name: string, sex: string, { kind, of }: Relation) => `${name}, ${relationWord(kind, sex)} ${ofPerson(personOf(of).name)}`
+  switch (content.kind) {
+    case 'person': {
+      const { person, relation } = content
+      return relation ? linked(displayName(person), person.sex, relation) : `${displayName(person)}, sans lien de famille`
+    }
+    case 'link': {
+      const { name, sex } = personOf(content.person)
+      return `Lien : ${linked(name, sex, content.relation)}`
+    }
+    case 'event': {
+      const { event, person, spouse, target } = content
+      const label = needsType(event.tag) && event.type ? event.type : eventLabel(event.tag)
+      return `${label} ${ofPerson(personOf(person).name)}${spouse ? ` et ${ofPerson(personOf(spouse).name)}` : ''}${target ? ', à corriger' : ''}`
+    }
+    case 'identity': return `Nom ou sexe ${ofPerson(personOf(content.person).name)}, à corriger`
+    case 'note': return `Note sur ${personOf(content.person).name}`
+    case 'act': return `Source${content.act === null ? '' : ' à compléter'} : ${content.fields.title}`
+  }
+}
+/** Ce qu'une proposition ajoute, pour nommer qui la cite avant qu'elle soit validée. */
+export const proposedPerson = ({ content }: Proposal): { name: string; sex: string } =>
+  (content.kind === 'person' ? { name: displayName(content.person), sex: content.person.sex } : { name: displayName(undefined), sex: '' })
+
+// Lecture d'une proposition venue de Claude ou corrigée à l'écran.
+
+function readRef(value: unknown): Ref | undefined {
+  if (!isFields(value)) return undefined
+  if (isRank(value.id) && value.proposal === undefined) return { id: value.id }
+  return isRank(value.proposal) && value.id === undefined ? { proposal: value.proposal } : undefined
+}
+const readOptional = <T>(value: unknown, read: (one: unknown) => T | undefined): T | null | undefined => (value === null ? null : read(value))
+
+function readRelation(value: unknown): Relation | undefined {
+  if (!isFields(value)) return undefined
+  const [kind, pedigree] = [RELATION_KINDS.find((one) => one === value.kind), PEDIGREE_CHOICES.find((one) => one === value.pedigree)]
+  const [of, other, marriage] = [readRef(value.of), readOptional(value.with, readRef), readDatedPlace(value.marriage)]
+  return kind && pedigree && of && other !== undefined && marriage ? { kind, of, with: other, pedigree, marriage } : undefined
+}
+function readEventInput(value: unknown): EventInput | undefined {
+  const edit = readEdit({ kind: 'event', at: null, event: value })
+  return edit?.kind === 'event' ? edit.event : undefined
+}
+const EVENT_TAGS = { person: new Set<string>(PERSON_EVENT_CHOICES), union: new Set<string>(FAMILY_EVENT_CHOICES) }
+
+function readContent(value: Fields): ProposalContent | undefined {
+  const { kind } = value
+  if (kind === 'act') {
+    const [act, fields] = [value.act, readActFields(value.fields)]
+    return fields && (act === null || isRank(act)) ? { kind, act, fields } : undefined
+  }
+  if (kind === 'person') {
+    const [person, relation] = [readNewPerson(value.person), readOptional(value.relation, readRelation)]
+    return person && relation !== undefined ? { kind, person, relation } : undefined
+  }
+  const person = readRef(value.person)
+  if (!person) return undefined
+  if (kind === 'link') {
+    const relation = readRelation(value.relation)
+    return relation && { kind, person, relation }
+  }
+  if (kind === 'note') {
+    const text = readText(value.text, REASON_MAX * 5)
+    return text === undefined ? undefined : { kind, person, text: text.trim() }
+  }
+  if (kind === 'identity') {
+    const [given, surname, nickname, sex] = [readLine(value.given), readLine(value.surname), readLine(value.nickname), readLine(value.sex)]
+    return given === undefined || surname === undefined || nickname === undefined || sex === undefined ? undefined : { kind, person, given, surname, nickname, sex }
+  }
+  if (kind !== 'event' || typeof value.isUnion !== 'boolean') return undefined
+  const { isUnion } = value
+  const [spouse, target, event] = [readOptional(value.spouse, readRef), readOptional(value.target, readEventInput), readEventInput(value.event)]
+  if (spouse === undefined || target === undefined || !event || (spouse && !isUnion)) return undefined
+  if (target ? target.tag !== event.tag : !EVENT_TAGS[isUnion ? 'union' : 'person'].has(event.tag)) return undefined
+  return { kind, person, isUnion, spouse, target, event }
+}
+
+/** undefined si elle n'a pas la bonne forme. */
+export function readProposal(value: unknown): Proposal | undefined {
+  if (!isFields(value) || !isFields(value.content)) return undefined
+  const [content, source, page, quality, reason] = [readContent(value.content), readOptional(value.source, readRef), readLine(value.page), readLine(value.quality), readText(value.reason, REASON_MAX)?.trim()]
+  if (!content || source === undefined || page === undefined || quality === undefined || reason === undefined) return undefined
+  if (!(QUALITIES as readonly string[]).includes(quality) || (content.kind === 'act' && source !== null)) return undefined
+  return { content, source, page, quality, reason }
+}
+
+/** La proposition corrigée à l'écran. Ce qu'elle vise, sa source et sa justification ne changent pas. undefined si la correction n'a pas la bonne forme. */
+export function correctProposal(before: Proposal, value: unknown): Proposal | undefined {
+  const next = readProposal(value)
+  if (!next || next.content.kind !== before.content.kind) return undefined
+  const { source, reason } = before
+  return { ...next, source, reason, content: aimAs(before.content, next.content) }
+}
+function aimAs(before: ProposalContent, next: ProposalContent): ProposalContent {
+  const relation = (from: Relation, to: Relation): Relation => ({ ...to, kind: from.kind, of: from.of, with: from.with })
+  if (before.kind === 'act' && next.kind === 'act') return { ...next, act: before.act }
+  if (before.kind === 'person' && next.kind === 'person') return { ...next, relation: before.relation && next.relation ? relation(before.relation, next.relation) : before.relation }
+  if (before.kind === 'link' && next.kind === 'link') return { ...next, person: before.person, relation: relation(before.relation, next.relation) }
+  if (before.kind === 'event' && next.kind === 'event') {
+    return { ...before, event: { ...next.event, tag: before.event.tag } }
+  }
+  if (before.kind === 'act' || next.kind === 'act' || before.kind === 'person' || next.kind === 'person') return before
+  return { ...next, person: before.person } as ProposalContent
+}
+
+export const blankRelation = (kind: RelationKind, of: Ref): Relation => ({ kind, of, with: null, pedigree: 'birth', marriage: { date: '', place: '' } })

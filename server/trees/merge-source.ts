@@ -60,7 +60,7 @@ export function readCurrentTree(db: AppDatabase, scope: TreeScope, importId: num
     const before = first.get(id)
     return plain(before === undefined ? (isManual ? null : structure) : before)
   }
-  const placed: PlacedRecord[] = rows.map(({ id, structure, origin }) => ({ id, base: baseOf(id, origin === 'manual', structure), mine: structure }))
+  const placed: PlacedRecord[] = rows.map(({ id, structure, origin }) => ({ id, base: baseOf(id, origin !== 'import', structure), mine: structure }))
   const present = new Set(rows.map(({ id }) => id))
   for (const id of new Set([...known.keys(), ...first.keys()])) {
     const base = present.has(id) ? null : baseOf(id, true, null)

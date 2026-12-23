@@ -1,8 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { SEXES } from '../../../core/edit.ts'
-import { sexLabel } from '../../../core/labels.ts'
 import { displayName } from '../../../core/names.ts'
 import { asksPedigree, blankPerson, familyChoices, initialPedigree, relativeEdit, relativeTitle, suggestPerson, type FamilyChoices, type RelativeTarget } from '../../../core/relative-choices.ts'
 import type { NewPerson, PedigreeChoice } from '../../../core/relatives.ts'
@@ -11,6 +9,7 @@ import { useEditing } from '../editing.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { messageOf } from '../trees.ts'
 import DateField from './DateField.vue'
+import NewPersonFields from './NewPersonFields.vue'
 import PedigreeSelect from './PedigreeSelect.vue'
 import PersonPicker from './PersonPicker.vue'
 import PlaceField from './PlaceField.vue'
@@ -87,8 +86,6 @@ function chooseFamily(item: string) {
 }
 
 const title = computed(() => (shown.value === 'first' ? 'Première personne de l’arbre' : props.tree && relative.value ? relativeTitle(props.tree, relative.value) : ''))
-const NONE = 'none'
-const sexItems = [{ value: NONE, label: sexLabel('') }, ...SEXES.map((value) => ({ value, label: sexLabel(value) }))]
 const modeItems = [{ value: 'new', label: 'Nouvelle personne' }, { value: 'known', label: 'Déjà dans l’arbre' }]
 
 async function send() {
@@ -143,25 +140,7 @@ async function send() {
         <UFormField v-if="unions && chosen" :label="`De quelle union de ${displayName(chosen)} ?`">
           <USelect v-model="union" :items="itemsOf(unions)" size="lg" class="w-full" placeholder="Choisis dans la liste" />
         </UFormField>
-
-        <template v-if="mode === 'new'">
-          <div class="grid gap-4 sm:grid-cols-2">
-            <UFormField label="Prénoms"><UInput v-model="person.given" size="lg" class="w-full" autocomplete="off" autofocus /></UFormField>
-            <UFormField label="Nom de famille"><UInput v-model="person.surname" size="lg" class="w-full" autocomplete="off" /></UFormField>
-          </div>
-          <UFormField label="Sexe">
-            <USelect :model-value="person.sex || NONE" :items="sexItems" class="w-48" @update:model-value="person.sex = $event === NONE ? '' : String($event)" />
-          </UFormField>
-          <div class="grid gap-4 sm:grid-cols-2">
-            <DateField v-model="person.birth.date" label="Date de naissance" />
-            <PlaceField v-model="person.birth.place" label="Lieu de naissance" :places="tree?.places ?? []" />
-          </div>
-          <USwitch v-model="person.isDead" label="Cette personne est décédée" />
-          <div v-if="person.isDead" class="grid gap-4 sm:grid-cols-2">
-            <DateField v-model="person.death.date" label="Date de décès" is-brief />
-            <PlaceField v-model="person.death.place" label="Lieu de décès" :places="tree?.places ?? []" is-brief />
-          </div>
-        </template>
+        <NewPersonFields v-if="mode === 'new'" v-model="person" :places="tree?.places ?? []" />
 
         <div v-if="relative?.kind === 'partner'" class="grid gap-4 border-t border-default pt-5 sm:grid-cols-2">
           <DateField v-model="marriage.date" label="Date du mariage" is-brief />

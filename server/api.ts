@@ -9,10 +9,11 @@ import { compress } from 'hono/compress'
 import { CONTACT_NAME_MAX, type AccountInfo, type SessionInfo } from '../core/account.ts'
 import { MAX_CLAUDE_LINKS, readClaudeTrees, readLinkName, type NewClaudeLink } from '../core/claude-link.ts'
 import { readActEdit } from '../core/act-entry.ts'
-import { EditError, readEdit, readLine } from '../core/edit.ts'
+import { EditError, isFields, isRank, readEdit, readLine, readText } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
 import { isMissingField } from '../core/missing.ts'
 import { readCrop, readPhotoEdit } from '../core/photos.ts'
+import { MAX_PENDING, REFUSAL_MAX } from '../core/proposals.ts'
 import { readBranch } from '../core/branch.ts'
 import { isExportFormat } from '../core/gedcom/export.ts'
 import { readNewPerson, readRelativeEdit } from '../core/relatives.ts'
@@ -39,11 +40,13 @@ import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.t
 import { discardPhoto, MAX_PHOTO_SIZE, PhotoError, storePhoto } from './photo-files.ts'
 import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
+import { countPending, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
 import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
 import { TreeSearch } from './trees/search.ts'
 import {
+  acceptProposals,
   addFirstPerson,
   addPhoto,
   authorizeAccount,
@@ -60,7 +63,9 @@ import {
   inviteGuest,
   markField,
   placeOnMap,
+  refuseProposals,
   removeShare,
+  reopenProposal,
   revokeClaudeLink,
   revokeSessions,
   saveContact,
@@ -111,6 +116,8 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['POST', /^\/people\/\d+\/(photos|photo-edits|portrait)$/, canModify],
   ['GET', /^\/changes$/, canModify],
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
+  ['GET', /^\/proposals$/, canModify],
+  ['POST', /^\/proposals\/(accept|refuse|\d+\/reopen)$/, canModify],
 ]
 
 /** Points de la comparaison envoyés en une fois. */
@@ -190,7 +197,7 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
   const shields = new Shields()
   const search = new TreeSearch(db, shields)
   // L'aperçu d'un import cite des personnes : il n'est pas pour les invités.
-  const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope, shields), job: isOwner(scope) ? jobs.get(scope) : null })
+  const summary = (scope: TreeScope): TreeSummary => ({ ...readTree(db, scope, shields), proposals: canModify(scope) ? countPending(db, scope) : 0, job: isOwner(scope) ? jobs.get(scope) : null })
 
   const isHidden = (scope: TreeScope, personId: number | undefined) => personId !== undefined && (shields.of(db, scope)?.living.has(personId) ?? false)
 
@@ -563,6 +570,29 @@ export function createApi({ db, dataDir, jobs, exports, login, backups }: ApiOpt
     const id = readId(c.req.param('changeId') ?? '')
     const outcome: EditOutcome = id === undefined ? { state: 'missing' } : await whenFree(() => undoChange(db, c.get('scope'), id))
     return answerEdit(c, outcome, 'Cette fiche a changé depuis. Annule d’abord les changements plus récents.')
+  })
+
+  // Propositions de Claude. Seule une session de l'application les tranche : le jeton de Claude n'ouvre aucune de ces routes.
+  api.get('/trees/:treeId/proposals', compress(), (c) => c.json(readProposals(db, c.get('scope'), c.req.query('view') === 'decided' ? 'decided' : 'pending')))
+  api.post('/trees/:treeId/proposals/accept', refuseDuringImport, async (c) => {
+    const { proposals: list, correction } = await readJson(c)
+    const isValid = Array.isArray(list) && list.length > 0 && list.length <= MAX_PENDING && list.every((one) => isFields(one) && isRank(one.id) && typeof one.revision === 'string')
+    if (!isValid) return c.json({ error: 'Cette demande n’est pas comprise.' }, 400)
+    const outcome = await whenFree(() => acceptProposals(db, c.get('scope'), list as { id: number; revision: string }[], correction))
+    if (outcome.state === 'missing') return c.json({ error: 'Cette proposition n’existe plus.' }, 404)
+    return answerEdit(c, outcome, 'Cette proposition ou l’arbre a changé entre-temps. Relis-la, puis recommence.')
+  })
+  api.post('/trees/:treeId/proposals/refuse', async (c) => {
+    const { ids, reason = '' } = await readJson(c)
+    const refusal = readText(reason, REFUSAL_MAX)?.trim()
+    if (!Array.isArray(ids) || ids.length === 0 || ids.length > MAX_PENDING || !ids.every(isRank) || refusal === undefined) return c.json({ error: 'Cette demande n’est pas comprise.' }, 400)
+    const isDone = await whenFree(() => refuseProposals(db, c.get('scope'), ids as number[], refusal))
+    return isDone ? c.json(summary(c.get('scope'))) : c.json({ error: 'Cette proposition n’est plus en attente.' }, 409)
+  })
+  api.post('/trees/:treeId/proposals/:proposalId/reopen', async (c) => {
+    const id = readId(c.req.param('proposalId') ?? '')
+    const isDone = id !== undefined && (await whenFree(() => reopenProposal(db, c.get('scope'), id)))
+    return isDone ? c.json(summary(c.get('scope'))) : c.json({ error: 'Cette proposition n’est plus refusée.' }, 409)
   })
 
   /** Envoie un fichier. Le navigateur le garde, mais redemande à chaque fois : les droits sont donc toujours vérifiés. */
