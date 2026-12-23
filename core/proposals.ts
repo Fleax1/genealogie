@@ -47,8 +47,11 @@ export type ProposalContent =
   | { kind: 'event'; person: Ref; isUnion: boolean; spouse: Ref | null; target: EventInput | null; event: EventInput }
   | { kind: 'identity'; person: Ref; given: string; surname: string; nickname: string; sex: string }
   | { kind: 'note'; person: Ref; text: string }
-  /** `act` : l'acte à compléter, null pour un nouveau. */
-  | { kind: 'act'; act: number | null; fields: ActFields }
+  /**
+   * `act` : l'acte à compléter, null pour un nouveau. `images` : images et PDF rangés avec les photos de l'arbre. Aucune fiche
+   * ne les cite avant la validation. Seul le serveur écrit cette liste : ce qui vient d'ailleurs n'est pas lu.
+   */
+  | { kind: 'act'; act: number | null; fields: ActFields; images?: string[] }
 
 export interface Proposal {
   content: ProposalContent
@@ -75,6 +78,8 @@ export const SESSION_TITLE_MAX = 120
 export const SUMMARY_MAX = 10_000
 export const REASON_MAX = 4000
 export const REFUSAL_MAX = 1000
+/** Images et PDF joints à une proposition. */
+export const MAX_PROOFS = 6
 
 // Ce que l'écran reçoit.
 
@@ -84,6 +89,13 @@ export interface ProposalSource {
   proposalId?: number
   fields: ActFields
   media: Media[]
+}
+/** Image ou PDF joint à une proposition, qui n'est pas encore dans l'arbre. */
+export interface ProposalFile {
+  proposalId: number
+  /** Rang dans cette proposition. */
+  rank: number
+  kind: 'image' | 'pdf'
 }
 export interface ProposalView {
   id: number
@@ -97,6 +109,10 @@ export interface ProposalView {
   /** Avant et après. Vide si elle ne peut pas se préparer, ou n'est plus en attente. */
   records: ChangedRecord[]
   source: ProposalSource | null
+  /** Ce qui est joint à la source proposée, par celle-ci ou par celle qu'elle cite. */
+  files: ProposalFile[]
+  /** Proposition en attente à laquelle une image peut se joindre. */
+  attachTo?: number
   /** L'arbre a changé depuis : elle ne se valide plus telle quelle. */
   isStale: boolean
   /** Ce qui empêche de la valider telle quelle. */
@@ -150,6 +166,9 @@ export function readyAmong(list: readonly ProposalView[]): { id: number; revisio
 }
 /** Une proposition et toutes celles qui s'appuient sur elle, de proche en proche. */
 export const lineageOf = (list: readonly ProposalView[], id: number): ProposalView[] => list.filter((one) => one.id === id || one.needs.some((need) => need.id === id))
+
+/** Fichiers joints à une proposition. */
+export const imagesOf = (content: ProposalContent): readonly string[] => (content.kind === 'act' ? (content.images ?? []) : [])
 
 // Ce dont une proposition dépend.
 
@@ -447,7 +466,7 @@ export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Re
     }
     case 'act': {
       const print = content.act === null ? [] : actFieldsOf(store, content.act)
-      const { records, actId } = applyActFields(store, content.act, content.fields)
+      const { records, actId } = applyActFields(store, content.act, content.fields, content.images)
       for (const one of records) drafts.set(one.recordId, one)
       return done(actId, print)
     }
@@ -561,7 +580,7 @@ export function correctProposal(before: Proposal, value: unknown): Proposal | un
 function aimAs(before: ProposalContent, next: ProposalContent): ProposalContent {
   const relation = (from: Relation, to: Relation): Relation =>
     ({ kind: from.kind, of: from.of, with: from.with, ...(from.isAlone && { isAlone: true as const }), pedigree: to.pedigree, marriage: to.marriage })
-  if (before.kind === 'act' && next.kind === 'act') return { ...next, act: before.act }
+  if (before.kind === 'act' && next.kind === 'act') return { ...next, act: before.act, ...(before.images && { images: before.images }) }
   if (before.kind === 'person' && next.kind === 'person') return { ...next, relation: before.relation && next.relation ? relation(before.relation, next.relation) : before.relation }
   if (before.kind === 'link' && next.kind === 'link') return { ...next, person: before.person, relation: relation(before.relation, next.relation) }
   if (before.kind === 'event' && next.kind === 'event') {

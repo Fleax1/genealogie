@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ui from '@nuxt/ui/vite'
 import vue from '@vitejs/plugin-vue'
@@ -25,11 +26,24 @@ function presentation(): Plugin {
   }
 }
 
+/** Formats d'image que les PDF des sites d'archives emploient, et que le navigateur ne lit pas seul. Lus par PdfPreview.vue. */
+function pdfDecoders(): Plugin {
+  const names = ['jbig2_nowasm_fallback.js', 'openjpeg_nowasm_fallback.js']
+  return {
+    name: 'pdf-decoders',
+    apply: 'build',
+    generateBundle() {
+      for (const name of names) this.emitFile({ type: 'asset', fileName: `assets/pdf/${name}`, source: readFileSync(join(import.meta.dirname, 'node_modules/pdfjs-dist/wasm', name)) })
+    },
+  }
+}
+
 export default defineConfig({
   root: join(import.meta.dirname, 'web'),
   plugins: [
     vue(),
     presentation(),
+    pdfDecoders(),
     ui({
       autoImport: false,
       ui: { colors: { primary: 'teal', neutral: 'zinc' } },

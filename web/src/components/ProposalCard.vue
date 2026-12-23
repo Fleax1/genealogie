@@ -3,25 +3,40 @@ import { computed } from 'vue'
 import { isWebAddress } from '../../../core/acts.ts'
 import { confidenceLabel } from '../../../core/labels.ts'
 import type { ProposalView } from '../../../core/proposals.ts'
-import { mediaUrl } from '../api.ts'
+import { mediaUrl, proofUrl } from '../api.ts'
 import type { LoadedTree } from '../tree-data.ts'
 import { formatDate, plural } from '../trees.ts'
 import ActImages from './ActImages.vue'
+import ActPdf from './ActPdf.vue'
 import ChangedRecords from './ChangedRecords.vue'
 import MediaList from './MediaList.vue'
 import NoteText from './NoteText.vue'
+import ProofAdder from './ProofAdder.vue'
 
 /** Une proposition : ce qu'elle changerait, pourquoi, d'après quoi, et de quoi la trancher. */
 const props = defineProps<{ tree: LoadedTree; view: ProposalView; isBusy: boolean; /** Elle est à l'utilisateur : il la modifie ou la retire, sans la trancher. */ isMine?: boolean; /** Dit d'où elle vient, quand rien autour ne le dit. */ hasOrigin?: boolean }>()
-const emit = defineEmits<{ accept: []; correct: []; refuse: []; reopen: [] }>()
+const emit = defineEmits<{ accept: []; correct: []; refuse: []; reopen: []; attached: [] }>()
 
 const isPending = computed(() => props.view.state === 'pending')
 const isHypothesis = computed(() => props.view.proposal.content.kind !== 'act' && (props.view.proposal.source === null || props.view.proposal.quality === '0'))
 const mayAccept = computed(() => isPending.value && !props.view.isStale && props.view.problem === '')
-const images = computed(() => props.view.source?.media.filter(({ kind, state }) => kind === 'image' && state === 'stored').map((one) => ({ url: mediaUrl(props.tree.treeId, one), title: one.title })) ?? [])
-const files = computed(() => props.view.source?.media.filter(({ kind, state }) => kind !== 'image' || state !== 'stored') ?? [])
+/** Images et PDF de la source, déjà dans l'arbre ou joints à la proposition qui l'ajoute. */
+const proofs = computed(() => [
+  ...(props.view.source?.media ?? []).flatMap((one) => (one.state === 'stored' && one.kind !== 'other' ? [{ kind: one.kind, url: mediaUrl(props.tree.treeId, one), title: one.title }] : [])),
+  ...props.view.files.map((one) => ({ kind: one.kind, url: proofUrl(props.tree.treeId, one), title: 'Acte joint à la proposition' })),
+])
+const images = computed(() => proofs.value.filter(({ kind }) => kind === 'image'))
+const pdfs = computed(() => proofs.value.filter(({ kind }) => kind === 'pdf'))
+const files = computed(() => props.view.source?.media.filter(({ kind, state }) => kind === 'other' || state !== 'stored') ?? [])
 /** La source qui prouve. Pour un acte proposé, ses champs sont déjà dans l'avant et l'après. */
 const source = computed(() => (props.view.proposal.content.kind === 'act' ? null : props.view.source))
+const act = computed(() => (props.view.proposal.content.kind === 'act' ? props.view.proposal.content.fields : undefined))
+/** Ce qui manque pour lire la preuve avant de décider. */
+const gap = computed(() => {
+  if (!isPending.value || proofs.value.length > 0) return ''
+  if (act.value || source.value) return 'L’image de l’acte n’est pas jointe.'
+  return props.view.from === 'claude' ? 'Claude ne cite aucune source.' : ''
+})
 const facts = computed(() => {
   const { proposal } = props.view
   if (!source.value) return []
@@ -31,7 +46,7 @@ const facts = computed(() => {
     { label: 'Confiance', value: confidenceLabel(proposal.quality) },
   ].filter(({ value }) => value)
 })
-const link = computed(() => (isWebAddress(source.value?.fields.link ?? '') ? source.value!.fields.link : undefined))
+const link = computed(() => (isWebAddress((act.value ?? source.value?.fields)?.link ?? '') ? (act.value ?? source.value!.fields).link : undefined))
 const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée', pending: '' } as const
 </script>
 
@@ -51,7 +66,7 @@ const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée
     <UAlert v-if="view.problem" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :description="view.problem" />
     <UAlert v-else-if="view.isStale" color="warning" variant="subtle" icon="i-lucide-triangle-alert" :description="`L’arbre a changé depuis cette proposition. Relis ce qu’elle changerait aujourd’hui : ${isMine ? 'modifie-la ou retire-la' : 'corrige-la ou refuse-la'}.`" />
 
-    <div class="grid items-start gap-5" :class="images.length > 0 && 'lg:grid-cols-2'">
+    <div class="grid items-start gap-5" :class="proofs.length > 0 && 'lg:grid-cols-2'">
       <div class="min-w-0 space-y-4">
         <ChangedRecords v-if="view.records.length > 0" is-draft :tree="tree" :records="view.records" />
         <div v-if="view.proposal.reason">
@@ -67,8 +82,16 @@ const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée
           <dl v-if="facts.length > 0" class="flex flex-wrap gap-x-4 gap-y-1">
             <div v-for="fact in facts" :key="fact.label"><dt class="inline text-muted">{{ fact.label }} : </dt><dd class="inline break-words text-default">{{ fact.value }}</dd></div>
           </dl>
-          <UButton v-if="link" color="neutral" variant="subtle" size="sm" icon="i-lucide-external-link" :href="link" target="_blank" rel="noopener noreferrer">Voir en ligne</UButton>
           <blockquote v-if="source.fields.transcription" class="border-l-2 border-default pl-3"><NoteText :text="source.fields.transcription" /></blockquote>
+        </div>
+        <div v-if="act?.transcription" class="space-y-1">
+          <h4 class="text-sm text-muted">Transcription</h4>
+          <blockquote class="border-l-2 border-default pl-3"><NoteText :text="act.transcription" /></blockquote>
+        </div>
+        <p v-if="gap" class="flex items-start gap-1.5 text-sm text-default"><UIcon name="i-lucide-image-off" class="mt-0.5 size-4 shrink-0 text-warning" aria-hidden="true" />{{ gap }}</p>
+        <div v-if="link || (view.attachTo !== undefined && !isMine)" class="flex flex-wrap gap-2">
+          <UButton v-if="link" color="neutral" variant="subtle" size="sm" icon="i-lucide-external-link" :href="link" target="_blank" rel="noopener noreferrer">Voir en ligne</UButton>
+          <ProofAdder v-if="view.attachTo !== undefined && !isMine" :tree-id="tree.treeId" :proposal-id="view.attachTo" @added="emit('attached')" />
         </div>
         <MediaList v-if="files.length > 0" :tree-id="tree.treeId" :media="files" />
         <p v-if="view.needs.length > 0" class="text-sm text-default">
@@ -77,7 +100,10 @@ const STATES = { accepted: 'Validée', refused: 'Refusée', withdrawn: 'Retirée
         <p v-if="view.neededBy > 0" class="text-sm text-muted">{{ plural(view.neededBy, 'autre proposition s’appuie', 'autres propositions s’appuient') }} dessus.</p>
         <p v-if="view.refusal" class="text-sm"><span class="text-muted">Motif du refus : </span><span class="break-words whitespace-pre-line text-default">{{ view.refusal }}</span></p>
       </div>
-      <ActImages v-if="images.length > 0" :images="images" class="h-[45vh] lg:h-96" />
+      <div v-if="proofs.length > 0" class="min-w-0 space-y-4">
+        <ActImages v-if="images.length > 0" :images="images" class="h-[55vh] lg:h-120" />
+        <ActPdf v-for="one in pdfs" :key="one.url" :url="one.url" class="h-[55vh] lg:h-120" />
+      </div>
     </div>
 
     <footer v-if="isPending && isMine" class="flex flex-wrap gap-2">

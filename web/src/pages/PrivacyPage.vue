@@ -62,7 +62,7 @@ onMounted(async () => {
         Le propriétaire d’un arbre peut laisser Claude, un assistant fourni par Anthropic, lire cet arbre pour l’aider dans ses recherches.
         Ce que Claude lit pour répondre est alors envoyé à Anthropic. Rien ne part si le propriétaire n’a pas ouvert cette connexion.
       </p>
-      <p>Les personnes vivantes sont masquées pour Claude, sauf si le propriétaire choisit de les montrer pour un arbre. Claude peut proposer des changements, mais rien n’entre dans l’arbre sans l’accord du propriétaire ou d’une personne qui peut le modifier. La connexion peut être coupée à tout moment.</p>
+      <p>Les personnes vivantes sont masquées pour Claude, sauf si le propriétaire choisit de les montrer pour un arbre. Claude peut proposer des changements, mais rien n’entre dans l’arbre sans l’accord du propriétaire ou d’une personne qui peut le modifier. Il peut joindre l’image d’un acte à ce qu’il propose : l’application la télécharge alors depuis le site d’archives, sans rien envoyer de l’arbre. La connexion peut être coupée à tout moment.</p>
 
       <h2>Où sont les données, et combien de temps</h2>
       <ul>

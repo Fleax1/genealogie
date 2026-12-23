@@ -7,11 +7,12 @@ import { readDateInput } from '../../core/date-input.ts'
 import { EditError, FAMILY_EVENT_CHOICES, needsType, PERSON_EVENT_CHOICES, readEditable, structure, type EventInput } from '../../core/edit.ts'
 import { eventLabel } from '../../core/labels.ts'
 import {
-  peopleOf, readProposal, REASON_MAX, RELATION_KINDS, SESSION_TITLE_MAX, SUMMARY_MAX, type ProposalContent, type Ref, type Relation,
+  MAX_PROOFS, peopleOf, readProposal, REASON_MAX, RELATION_KINDS, SESSION_TITLE_MAX, SUMMARY_MAX, type ProposalContent, type Ref, type Relation,
 } from '../../core/proposals.ts'
 import { PEDIGREE_CHOICES } from '../../core/relatives.ts'
 import { whenFree, type AppDatabase } from '../db/database.ts'
 import type { TreeScope } from '../trees/access.ts'
+import { PhotoError } from '../photo-files.ts'
 import { plainMessage, readSessionStatuses } from '../trees/proposals.ts'
 import { readClaudeLinkName } from '../trees/queries.ts'
 import { findRecord, openRecordStore } from '../trees/record-store.ts'
@@ -19,6 +20,7 @@ import type { Shields } from '../trees/shields.ts'
 import { openSession, saveProposal, summarizeSession, withdrawProposals } from '../trees/writer.ts'
 import { answer, refusal, ToolError } from './answers.ts'
 import { openEvents } from './events.ts'
+import { UPLOAD_MINUTES, type ClaudeFiles } from './files.ts'
 
 /**
  * Outils par lesquels Claude propose. Aucun ne change l'arbre : une proposition attend à part que l'utilisateur la valide,
@@ -57,12 +59,15 @@ const proof = {
   }).optional().describe('Source qui le prouve. Sans elle, la proposition est marquée comme hypothèse'),
   replaces: z.number().int().optional().describe('Une de tes propositions encore en attente dans cette séance, à remplacer par celle-ci'),
 }
+const imageUrl = z.string().max(2000).describe('Adresse directe d’une image JPEG, PNG ou WebP, ou d’un PDF, 20 Mo au plus')
 const eventNames = (tags: readonly string[]) => tags.map((tag) => `${tag} = ${eventLabel(tag)}`).join(', ')
 
 interface Context {
   db: AppDatabase
   shields: Shields
+  files: ClaudeFiles
   linkId: string
+  origin: string
   /** Lève une ToolError si l'arbre n'est pas ouvert à cette connexion. */
   open: (treeId: number) => { scope: TreeScope; source: ClaudeSource }
 }
@@ -89,16 +94,17 @@ function checkDate(text: string): string {
   return text
 }
 
-export function registerProposalTools(server: McpServer, { db, shields, linkId, open }: Context): void {
+export function registerProposalTools(server: McpServer, { db, shields, files, linkId, origin, open }: Context): void {
   const annotations = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false }
 
-  const write = async (run: () => unknown) => {
+  const write = (run: () => unknown) => work(() => whenFree(run))
+  const work = async (run: () => Promise<unknown>) => {
     try {
-      const result = await whenFree(run)
+      const result = await run()
       return answer(() => result)
     } catch (error) {
       // Le message d'un refus peut nommer quelqu'un que cette connexion ne voit pas.
-      return refusal(error instanceof EditError ? new ToolError(plainMessage(error)) : error)
+      return refusal(error instanceof PhotoError ? new ToolError(error.message) : error instanceof EditError ? new ToolError(plainMessage(error)) : error)
     }
   }
 
@@ -118,7 +124,7 @@ export function registerProposalTools(server: McpServer, { db, shields, linkId, 
   }
   type Entered = ReturnType<typeof enter>
 
-  const save = ({ scope, isVisible, isKnownAct }: Entered, content: ProposalContent, { sessionId: session, reason, source, replaces }: Proof) => {
+  const save = ({ scope, isVisible, isKnownAct }: Entered, content: ProposalContent, { sessionId: session, reason, source, replaces }: Proof, images: string[] = []) => {
     if (!peopleOf(content).every((one) => !('id' in one) || isVisible(one.id))) throw new ToolError(NOBODY)
     if (source && (source.actId === undefined) === (source.proposalId === undefined)) throw new ToolError('Désigne la source par actId ou par proposalId, pas les deux.')
     if (source?.actId !== undefined && !isKnownAct(source.actId)) throw new ToolError('Cette source n’est pas dans l’arbre.')
@@ -127,6 +133,8 @@ export function registerProposalTools(server: McpServer, { db, shields, linkId, 
       source: source ? (source.actId !== undefined ? { id: source.actId } : { proposal: source.proposalId }) : null,
     })
     if (!proposal) throw new ToolError('Cette proposition n’est pas valide. Vérifie ses valeurs.')
+    // Ajoutée après la lecture : seul le serveur nomme un fichier.
+    if (proposal.content.kind === 'act' && images.length > 0) proposal.content.images = images
     const { id, title, needs } = saveProposal(db, scope, session, proposal, replaces)
     return { proposalId: id, title, state: 'pending', ...(needs.length > 0 && { needs }), ...(!source && content.kind !== 'act' && { isHypothesis: true }) }
   }
@@ -251,25 +259,60 @@ export function registerProposalTools(server: McpServer, { db, shields, linkId, 
   }, ({ person, text, ...own }) => write(() => save(enter(own.treeId), { kind: 'note', person: readPerson(person), text }, own)))
 
   server.registerTool('propose_source', {
-    title: 'Proposer une source ou une transcription', annotations,
-    description: 'Propose d’ajouter une source, avec sa transcription, ou de compléter une source connue : donne alors son actId et seulement ce qui change.',
+    title: 'Proposer une source ou une transcription', annotations: { ...annotations, openWorldHint: true },
+    description: 'Propose d’ajouter une source, avec son image et sa transcription, ou de compléter une source connue : donne alors son actId et seulement ce qui change. La réponse dit combien d’images sont jointes, et pourquoi une image manque.',
     inputSchema: z.object({
       treeId, sessionId, reason: proof.reason, replaces: proof.replaces,
       actId: z.number().int().optional().describe('Source de l’arbre à compléter'),
       title: line.optional().describe('Titre, à donner pour une nouvelle source : « Naissance de Jean Témoin, 12 mars 1802 »'),
       repository: line.optional().describe('Dépôt d’archives ou site'), callNumber: line.optional().describe('Cote'), register: line.optional().describe('Registre'), view: line.optional().describe('Vue ou page'),
       link: z.string().max(500).optional().describe('Adresse web de l’image ou de la notice'),
+      imageUrls: z.array(imageUrl).max(MAX_PROOFS).optional().describe('Images ou PDF de l’acte, dans l’ordre des pages'),
       transcription: z.string().max(50_000).optional().describe('Texte de l’acte, tel qu’il est écrit. Marque [?] ce que tu ne lis pas'),
     }),
-  }, ({ actId, title, repository, callNumber, register, view, link, transcription, ...own }) => write(() => {
-    const entered = enter(own.treeId)
-    if (actId !== undefined && !entered.isKnownAct(actId)) throw new ToolError('Cette source n’est pas dans l’arbre.')
-    const known = actId === undefined ? blankAct() : actFieldsOf(openRecordStore(db, entered.scope), actId)
-    const fields: ActFields = {
-      title: title ?? known.title, repository: repository ?? known.repository, callNumber: callNumber ?? known.callNumber, register: register ?? known.register,
-      view: view ?? known.view, link: link ?? known.link, transcription: transcription ?? known.transcription,
+  }, ({ actId, title, repository, callNumber, register, view, link, transcription, imageUrls = [], ...own }) => work(async () => {
+    // L'arbre est vérifié avant tout téléchargement.
+    const { scope } = open(own.treeId)
+    const found = await Promise.all(imageUrls.map((one) => files.fetch(one)))
+    const problems = found.flatMap((one, rank) => ('problem' in one ? [{ url: imageUrls[rank], problem: one.problem }] : []))
+    const contents = found.flatMap((one) => ('content' in one ? [one.content] : []))
+    const saved = await files.keep(scope, contents, (names) => propose(names))
+    return { ...saved, files: contents.length, ...(problems.length > 0 && { missingFiles: problems }) }
+
+    function propose(names: string[]) {
+      const entered = enter(own.treeId)
+      if (actId !== undefined && !entered.isKnownAct(actId)) throw new ToolError('Cette source n’est pas dans l’arbre.')
+      const known = actId === undefined ? blankAct() : actFieldsOf(openRecordStore(db, entered.scope), actId)
+      const fields: ActFields = {
+        title: title ?? known.title, repository: repository ?? known.repository, callNumber: callNumber ?? known.callNumber, register: register ?? known.register,
+        view: view ?? known.view, link: link ?? known.link, transcription: transcription ?? known.transcription,
+      }
+      if (fields.title.trim() === '') throw new ToolError('Donne un titre à cette source.')
+      return save(entered, { kind: 'act', act: actId ?? null, fields }, own, names)
     }
-    if (fields.title.trim() === '') throw new ToolError('Donne un titre à cette source.')
-    return save(entered, { kind: 'act', act: actId ?? null, fields }, own)
+  }))
+
+  const waiting = z.number().int().describe('Proposition faite avec propose_source, encore en attente')
+  server.registerTool('attach_image', {
+    title: 'Joindre l’image d’un acte', annotations: { ...annotations, openWorldHint: true },
+    description: 'Joint l’image ou le PDF d’un acte à une source que tu as proposée, depuis son adresse web. L’application télécharge le fichier et le montre à l’utilisateur. L’arbre ne change pas.',
+    inputSchema: z.object({ treeId, proposalId: waiting, imageUrl }),
+  }, ({ treeId: id, proposalId, imageUrl: address }) => work(async () => {
+    const { scope } = open(id)
+    const found = await files.fetch(address)
+    if ('problem' in found) throw new ToolError(found.problem)
+    return { proposalId, files: await files.attach(scope, proposalId, found.content) }
+  }))
+
+  server.registerTool('create_upload_link', {
+    title: 'Préparer l’envoi d’un fichier', annotations,
+    description: 'Donne une adresse où envoyer un fichier que tu as dans ton espace de travail, par exemple une photo d’acte donnée par l’utilisateur, pour le joindre à une source que tu as proposée. Un fichier par adresse.',
+    inputSchema: z.object({ treeId, proposalId: waiting }),
+  }, ({ treeId: id, proposalId }) => write(() => {
+    const url = `${origin}/api/claude-files/${files.open(linkId, open(id).scope, proposalId)}`
+    return {
+      proposalId, url, command: `curl --fail-with-body -T CHEMIN_DU_FICHIER '${url}'`, validForMinutes: UPLOAD_MINUTES, accepts: 'JPEG, PNG, WebP ou PDF, 20 Mo au plus',
+      ifBlocked: `Si ton espace de travail n’a pas accès à ${new URL(origin).hostname}, l’utilisateur peut l’autoriser dans Claude : Paramètres, Capacités, « Domaines autorisés supplémentaires », puis une nouvelle conversation. Sinon, il ajoute l’image sur la page « Propositions ».`,
+    }
   }))
 }

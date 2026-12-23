@@ -1,7 +1,7 @@
 import type { Branch } from '../branch.ts'
 import { rebuild, structure } from '../edit.ts'
 import type { MissingField } from '../missing.ts'
-import { isPhotoName, PORTRAIT_TAG, readPortrait } from '../photos.ts'
+import { isPhotoName, PORTRAIT_TAG, readPortrait, typeOfFile, type FileType } from '../photos.ts'
 import { citeByName, nameOf } from '../relatives.ts'
 import { cleanPlace } from '../text.ts'
 import { addDoubles, stateLines, type ManualPlace } from './app-lines.ts'
@@ -138,9 +138,9 @@ export function prepareExport(source: ExportSource, { format, branch, date }: Ex
   const files = new Map<string, ExportFile>()
   const paths = new Map<string, string>()
   const taken = new Set([GEDCOM_ENTRY, ...source.media.map(({ path }) => archivePath(path).toLowerCase())])
-  const freeName = (stem: string) => {
-    let name = `images/${stem}.jpg`
-    for (let number = 2; taken.has(name); number++) name = `images/${stem}-${number}.jpg`
+  const freeName = (stem: string, type: FileType) => {
+    let name = `images/${stem}.${type}`
+    for (let number = 2; taken.has(name); number++) name = `images/${stem}-${number}.${type}`
     taken.add(name)
     return name
   }
@@ -151,7 +151,7 @@ export function prepareExport(source: ExportSource, { format, branch, date }: Ex
     if (state === 'missing') missing++
     if (state !== 'stored' || storedName === null) continue
     const isPhoto = isPhotoName(storedName)
-    const entry = isPhoto ? freeName(`photo-${recordId}`) : archivePath(path)
+    const entry = isPhoto ? freeName(`photo-${recordId}`, typeOfFile(storedName)) : archivePath(path)
     if (isPhoto) paths.set(path, entry)
     files.set(entry, { entry, storedName, isPhoto })
   }
@@ -200,7 +200,7 @@ export function prepareExport(source: ExportSource, { format, branch, date }: Ex
           let image = `@P${id}@`
           for (let number = 2; usedNames.has(image); number++) image = `@P${id}_${number}@`
           usedNames.add(image)
-          const entry = freeName(`portrait-${id}`)
+          const entry = freeName(`portrait-${id}`, 'jpg')
           files.set(entry, { entry, storedName: portrait.name, isPhoto: true })
           added.push({ ...structure('OBJE', undefined, [structure('FILE', entry, [structure('FORM', 'image/jpeg')])]), xref: image })
           const children = [...record.children]

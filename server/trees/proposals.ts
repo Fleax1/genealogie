@@ -6,10 +6,11 @@ import { pedigreeOf } from '../../core/gedcom/family-links.ts'
 import { childOf } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
 import { displayName } from '../../core/names.ts'
+import { typeOfFile } from '../../core/photos.ts'
 import { describeAct } from '../../core/person-details.ts'
 import {
-  inOrder, layerOver, needsOf, peopleOf, prepareProposal, proposalTitle, proposedPerson, StaleError,
-  type Prepared, type Proposal, type ProposalContent, type ProposalList, type ProposalSource, type ProposalState, type ProposalView, type Ref,
+  imagesOf, inOrder, layerOver, needsOf, peopleOf, prepareProposal, proposalTitle, proposedPerson, StaleError,
+  type Prepared, type Proposal, type ProposalContent, type ProposalFile, type ProposalList, type ProposalSource, type ProposalState, type ProposalView, type Ref,
 } from '../../core/proposals.ts'
 import { LoopError, type RecordDraft } from '../../core/relatives.ts'
 import { canModify, canPropose, isOwner } from '../../core/sharing.ts'
@@ -139,19 +140,33 @@ export function openProposals(tx: Reader, scope: TreeScope) {
   return { find, isPending, titleOf, resolver, evaluate, isStale, revisionOf }
 }
 
-function sourceOf(tx: Reader, scope: TreeScope, book: ReturnType<typeof openProposals>, { source, content }: Proposal): ProposalSource | null {
+function sourceOf(tx: Reader, scope: TreeScope, book: ReturnType<typeof openProposals>, { content: { source, content }, madeId }: StoredProposal): ProposalSource | null {
   const describe = (actId: number): ProposalSource | null => {
     const record = findRecord(tx, scope, actId)
     if (record?.kind !== 'SOUR') return null
     const { fields, media } = describeAct(record.structure, openRecordReader(tx, scope))
     return { actId, fields, media }
   }
-  if (content.kind === 'act') return content.act === null ? null : describe(content.act)
+  if (content.kind === 'act') return (madeId ?? content.act) === null ? null : describe((madeId ?? content.act)!)
   if (source === null) return null
   if ('id' in source) return describe(source.id)
   const one = book.find(source.proposal)
   if (one?.state === 'accepted' && one.madeId !== null) return describe(one.madeId)
   return one?.content.content.kind === 'act' ? { proposalId: one.id, fields: one.content.content.fields, media: [] } : null
+}
+
+/** Proposition qui porte les fichiers de la source : elle-même, ou celle qu'elle cite. Une fois validée, ils sont dans l'arbre. */
+function holderOf(book: ReturnType<typeof openProposals>, one: StoredProposal): StoredProposal | undefined {
+  const { content, source } = one.content
+  const holder = content.kind === 'act' ? one : source && 'proposal' in source ? book.find(source.proposal) : undefined
+  return holder?.state === 'pending' || holder?.state === 'refused' ? holder : undefined
+}
+const filesOf = ({ id, content }: StoredProposal): ProposalFile[] => imagesOf(content.content).map((name, rank) => ({ proposalId: id, rank, kind: typeOfFile(name) === 'pdf' ? 'pdf' : 'image' }))
+
+/** Nom du fichier joint à une proposition, si elle est ouverte à qui le demande. */
+export function readProposalFile(db: AppDatabase, scope: TreeScope, id: number, rank: number): string | undefined {
+  const one = db.select({ content: proposals.content }).from(proposals).where(and(isOpenTo(db, scope), eq(proposals.id, id))).get()
+  return one && imagesOf(one.content.content)[rank]
 }
 
 /** Propositions en attente, ou les dernières tranchées, par séance. Elles citent tout le monde, personnes vivantes comprises : core/sharing.ts, `seesProposals`, dit qui les lit. */
@@ -181,11 +196,12 @@ export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending'
 
     const viewOf = (one: StoredProposal): ProposalView => {
       const { id, sessionId, title, state, content: proposal, refusal, isCorrected, createdAt, decidedAt } = one
-      const base = { id, sessionId, from: sessions.get(sessionId)!.origin, title, state, proposal, refusal, isCorrected, createdAt, neededBy: neededBy.get(id) ?? 0, source: sourceOf(tx, scope, book, proposal) }
+      const holder = holderOf(book, one)
+      const base = { id, sessionId, from: sessions.get(sessionId)!.origin, title, state, proposal, refusal, isCorrected, createdAt, neededBy: neededBy.get(id) ?? 0, source: sourceOf(tx, scope, book, one), files: holder ? filesOf(holder) : [] }
       if (state !== 'pending') return { ...base, revision: '', records: [], isStale: false, problem: '', isCorrectable: false, needs: [], decidedAt }
       const own = evaluationOf(one)
       return {
-        ...base, decidedAt: null, revision: book.revisionOf(one, own), isStale: book.isStale(one, own), problem: own.error?.message ?? '',
+        ...base, ...(holder?.state === 'pending' && { attachTo: holder.id }), decidedAt: null, revision: book.revisionOf(one, own), isStale: book.isStale(one, own), problem: own.error?.message ?? '',
         isCorrectable: !(own.error instanceof BlockedError || own.error instanceof StaleError),
         records: own.prepared ? describeDrafts(tx, scope, own.prepared.records, own.around) : [],
         needs: own.needs.map((need) => {
@@ -276,6 +292,8 @@ export interface ProposalStatus {
   isStale?: true
   problem?: string
   needs?: number[]
+  /** Images et PDF joints à une source proposée. */
+  files?: number
 }
 export interface SessionStatus {
   sessionId: number
@@ -305,7 +323,7 @@ export function readSessionStatuses(db: AppDatabase, scope: TreeScope, shield: S
       const base = { proposalId: id, title: isHidden(one) || shield?.isRevealing(one.title) ? HIDDEN_TITLE : one.title, state }
       if (state === 'pending') {
         const own = book.evaluate(content)
-        return { ...base, ...(own.needs.length > 0 && { needs: own.needs }), ...(book.isStale(one, own) && { isStale: true }), ...(own.error && { problem: plainMessage(own.error) }) }
+        return { ...base, ...(own.needs.length > 0 && { needs: own.needs }), ...(content.content.kind === 'act' && { files: imagesOf(content.content).length }), ...(book.isStale(one, own) && { isStale: true }), ...(own.error && { problem: plainMessage(own.error) }) }
       }
       const made = state === 'accepted' && madeId !== null ? (content.content.kind === 'act' ? { actId: madeId } : { personId: madeId }) : {}
       return { ...base, ...(state === 'refused' && refusal && { refusal: shield?.isRevealing(refusal) ? 'Motif masqué' : refusal }), ...(state === 'accepted' && isCorrected && { correctedByUser: true }), ...made }

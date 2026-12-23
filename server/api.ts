@@ -13,7 +13,7 @@ import { readActEdit } from '../core/act-entry.ts'
 import { EditError, isFields, isRank, readEdit, readLine, readText } from '../core/edit.ts'
 import { isPosition } from '../core/gazetteer.ts'
 import { isMissingField } from '../core/missing.ts'
-import { readCrop, readPhotoEdit } from '../core/photos.ts'
+import { readCrop, readPhotoEdit, typeOfFile } from '../core/photos.ts'
 import { MAX_PENDING, readProposal, REFUSAL_MAX, type SentProposal } from '../core/proposals.ts'
 import { readBranch } from '../core/branch.ts'
 import { PrintError, readPrintRequest, type PrintSubject } from '../core/print.ts'
@@ -33,6 +33,8 @@ import {
 import { AUTH_ROUTES, type Auth } from './auth/auth.ts'
 import type { BackupService } from './backup/service.ts'
 import { ClaudeAuthorizations, hashToken, newToken, registerClient } from './claude/authorization.ts'
+import { download as downloadFile, type Download } from './claude/download.ts'
+import { ClaudeFiles } from './claude/files.ts'
 import { createClaudeDoor } from './claude/link.ts'
 import { isLoopback } from './config.ts'
 import { whenFree, type AppDatabase } from './db/database.ts'
@@ -41,10 +43,10 @@ import { ImportConflict, type ImportJobs } from './imports/jobs.ts'
 import { openAllTrees, openTree, type TreeScope } from './trees/access.ts'
 import { PrinterBusy, type Printer } from './pdf/printer.ts'
 import { dataPaths, displayedType, MEDIA_FOLDER, tidyTreeFiles } from './files.ts'
-import { discardPhoto, MAX_PHOTO_SIZE, PhotoError, storePhoto } from './photo-files.ts'
+import { checkActFile, keepPhotos, MAX_ACT_SIZE, MAX_PHOTO_SIZE, PhotoError } from './photo-files.ts'
 import { readAct, readActs } from './trees/acts.ts'
 import { readHistory } from './trees/history.ts'
-import { countPending, readDrafts, readProposals } from './trees/proposals.ts'
+import { countPending, readDrafts, readProposalFile, readProposals } from './trees/proposals.ts'
 import { readCompactTree, readMediaFile, readPersonDetails, readPortraitFile } from './trees/person-queries.ts'
 import { hasOwnSpace, isAdmin, readAccount, readAuthorizedAccounts, readClaudeLinks, readContact, readDownloads, readReport, readShares, readTree } from './trees/queries.ts'
 import { Shields } from './trees/shields.ts'
@@ -53,6 +55,7 @@ import {
   acceptProposals,
   addFirstPerson,
   addPhoto,
+  attachToProposal,
   authorizeAccount,
   changeClaudeLink,
   changeShare,
@@ -92,6 +95,8 @@ export interface ApiOptions {
   printer: Printer
   login: Login
   backups?: BackupService | undefined
+  /** Remplacé dans les tests, qui ne sortent pas sur Internet. */
+  download?: Download | undefined
 }
 
 /** « local » : le propriétaire est toujours connecté, mais seul son ordinateur est servi. */
@@ -132,6 +137,8 @@ const GUEST_ROUTES: readonly [method: string, path: RegExp, isAllowed: (access: 
   ['POST', /^\/changes\/\d+\/undo$/, canModify],
   ['GET', /^\/proposals$/, seesProposals],
   ['GET', /^\/drafts$/, seesProposals],
+  ['GET', /^\/proposals\/\d+\/files\/\d+$/, seesProposals],
+  ['POST', /^\/proposals\/\d+\/files$/, canModify],
   ['POST', /^\/proposals$/, canPropose],
   ['POST', /^\/proposals\/withdraw$/, canPropose],
   ['POST', /^\/proposals\/(accept|refuse|\d+\/reopen)$/, canModify],
@@ -212,7 +219,7 @@ interface Variables {
   scope: TreeScope
 }
 
-export function createApi({ db, dataDir, jobs, exports, printer, login, backups }: ApiOptions) {
+export function createApi({ db, dataDir, jobs, exports, printer, login, backups, download = downloadFile }: ApiOptions) {
   const api = new Hono<{ Variables: Variables }>()
   const shields = new Shields()
   const search = new TreeSearch(db, shields)
@@ -268,8 +275,14 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups 
   })
 
   // Claude, avec son jeton. Hors des sessions : ni l'un ni l'autre n'ouvre la porte de l'autre.
-  const claudeDoor = createClaudeDoor(db, shields, login.mode === 'google' ? login.publicUrl : undefined)
+  const claudeFiles = new ClaudeFiles(db, dataDir, (address) => download(address))
+  const claudeDoor = createClaudeDoor(db, shields, claudeFiles, login.mode === 'google' ? login.publicUrl : undefined)
   api.all('/mcp', (c) => claudeDoor(c.req.raw))
+  // Claude envoie ici un fichier de son espace de travail. L'adresse elle-même est la clé : elle ne sert qu'à un fichier.
+  api.put('/claude-files/:token', bodyLimit({ maxSize: MAX_ACT_SIZE, onError: (c) => c.json({ error: 'Ce fichier est trop lourd : 20 Mo au plus.' }, 413) }), async (c) => {
+    const { status, body } = await claudeFiles.receive(c.req.param('token') ?? '', new Uint8Array(await c.req.arrayBuffer()))
+    return c.json(body, status)
+  })
   // claude.ai demande et renouvelle ses jetons. Il ne peut rien obtenir sans un code accepté par le propriétaire.
   const authorizations = login.mode === 'google' ? new ClaudeAuthorizations(db, login.publicUrl) : undefined
   if (authorizations) {
@@ -546,19 +559,8 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups 
     const { photo } = form
     return { form, photo: photo instanceof File ? new Uint8Array(await photo.arrayBuffer()) : undefined }
   }
-  /** Range les images, puis les écrit dans la base. Elles ne restent pas sur le disque si l'écriture n'a pas lieu. */
-  const savePhotos = async (scope: TreeScope, contents: readonly Uint8Array[], write: (names: string[]) => EditOutcome): Promise<EditOutcome> => {
-    const names: string[] = []
-    let isDone = false
-    try {
-      for (const content of contents) names.push(await storePhoto(dataDir, scope.treeId, content))
-      const outcome = await whenFree(() => write(names))
-      isDone = outcome.state === 'done'
-      return outcome
-    } finally {
-      if (!isDone) for (const name of names) await discardPhoto(dataDir, scope.treeId, name)
-    }
-  }
+  const savePhotos = (scope: TreeScope, contents: readonly Uint8Array[], write: (names: string[]) => EditOutcome): Promise<EditOutcome> =>
+    keepPhotos({ dataDir, treeId: scope.treeId }, contents, write, ({ state }) => state === 'done')
   const savePhoto = (scope: TreeScope, content: Uint8Array, write: (name: string) => EditOutcome) => savePhotos(scope, [content], ([name]) => write(name!))
   const STALE_PHOTOS = 'Cette fiche a changé entre-temps. Regarde ses photos, puis recommence.'
   api.post('/trees/:treeId/people/:personId/photos', refuseDuringImport, photoLimit, async (c) => {
@@ -679,6 +681,20 @@ export function createApi({ db, dataDir, jobs, exports, printer, login, backups 
     c.header('Content-Disposition', `${type ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeFileName(title)}`)
     return c.body(Readable.toWeb(createReadStream(path)) as ReadableStream<Uint8Array>)
   }
+  // Image jointe à une proposition : elle se lit avant la validation, à côté de ce qu'elle prouve.
+  api.get('/trees/:treeId/proposals/:proposalId/files/:rank', async (c) => {
+    const [scope, id, rank] = [c.get('scope'), readId(c.req.param('proposalId')), readId(c.req.param('rank'))]
+    const name = id === undefined || rank === undefined ? undefined : readProposalFile(db, scope, id, rank)
+    if (name === undefined) return c.json({ error: 'Ce fichier n’est plus joint à cette proposition.' }, 404)
+    return sendFile(c, join(dataPaths(dataDir).photos(scope.treeId), name), `"${name}"`, `acte.${typeOfFile(name)}`)
+  })
+  const proofLimit = bodyLimit({ maxSize: MAX_ACT_SIZE + 64 * 1024, onError: (c) => c.json({ error: 'Ce fichier est trop lourd : 20 Mo au plus.' }, 413) })
+  api.post('/trees/:treeId/proposals/:proposalId/files', proofLimit, async (c) => {
+    const [scope, id, { photo }] = [c.get('scope'), readId(c.req.param('proposalId') ?? ''), await readForm(c)]
+    if (!photo || id === undefined) return c.json({ error: 'Cette image n’est pas valide.' }, 400)
+    const total = await keepPhotos({ dataDir, treeId: scope.treeId, check: checkActFile }, [photo], (names) => attachToProposal(db, scope, id, names), (done) => done !== undefined)
+    return total === undefined ? c.json({ error: 'Cette proposition n’est plus en attente.' }, 409) : c.json(summary(scope))
+  })
   api.get('/trees/:treeId/people/:personId/portrait', async (c) => {
     const [scope, id] = [c.get('scope'), readId(c.req.param('personId'))]
     const name = id === undefined ? undefined : readPortraitFile(db, scope, id, shields)

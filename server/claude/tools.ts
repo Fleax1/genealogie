@@ -13,6 +13,7 @@ import type { Shields } from '../trees/shields.ts'
 import { answer, ToolError } from './answers.ts'
 import { openEvents } from './events.ts'
 import { registerProposalTools } from './proposal-tools.ts'
+import type { ClaudeFiles } from './files.ts'
 import type { ClaudeSources } from './sources.ts'
 
 const INSTRUCTIONS = `Arbres généalogiques d'une application privée. Tu les lis, et tu peux proposer des changements : aucun outil n'écrit dans un arbre, l'utilisateur valide ou refuse chaque proposition dans l'application.
@@ -27,6 +28,10 @@ Pour proposer :
 - Ouvre une séance avec start_session, puis relis avec list_proposals ce qui a déjà été refusé : ne le propose pas de nouveau sans élément nouveau.
 - Une proposition porte un seul fait. Donne sa justification, sa source et ton niveau de confiance. Sans source, elle est marquée comme hypothèse.
 - Une source qui n'est pas encore dans l'arbre se propose d'abord avec propose_source. Une proposition peut citer ce qu'une autre ajoute, par son proposalId : un père, puis le père de ce père.
+- L'utilisateur lit l'acte avant de valider : joins-en l'image ou le PDF à chaque source que tu proposes. L'application la montre à côté de tes propositions, et ne l'ajoute à l'arbre qu'avec la source.
+  1. L'image est en ligne : donne son adresse directe dans imageUrls. Une page de visionneuse ne suffit pas. Avec un serveur IIIF, comme Gallica, l'adresse finit par « /full/full/0/default.jpg » ou « native.jpg » ; pour une image trop lourde, remplace le second « full » par « 3000, ».
+  2. L'utilisateur t'a donné le fichier, ou tu l'as dans ton espace de travail : propose la source, demande create_upload_link, puis envoie le fichier avec la commande reçue.
+  3. Ni l'un ni l'autre n'est possible : donne le lien et la transcription, et dis à l'utilisateur que l'image manque et pourquoi. Il peut l'ajouter lui-même sur la page « Propositions ».
 - Dans le doute entre deux homonymes ou deux filiations, dis-le au lieu de choisir. Une filiation dont tu n'es pas sûr se propose avec filiation « uncertain ».
 - Termine par summarize_session : ce que tu as cherché, trouvé et pas trouvé. Dis à l'utilisateur d'ouvrir la page « Propositions » de l'arbre.
 Réponds en français, avec des noms et des dates plutôt que des identifiants.`
@@ -45,12 +50,15 @@ export interface ToolContext {
   db: AppDatabase
   shields: Shields
   sources: ClaudeSources
+  files: ClaudeFiles
   /** Connexion qui pose la question. */
   linkId: string
+  /** Adresse de l'application, pour recevoir un fichier. */
+  origin: string
 }
 
 /** Outils de Claude. Chacun demande de nouveau les droits de la connexion : la couper agit dès la question suivante. */
-export function createClaudeServer({ db, shields, sources, linkId }: ToolContext): McpServer {
+export function createClaudeServer({ db, shields, sources, files, linkId, origin }: ToolContext): McpServer {
   const server = new McpServer({ name: 'genealogie', title: APP_NAME, version: '1.0.0' }, { instructions: INSTRUCTIONS })
   const annotations = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
 
@@ -128,6 +136,6 @@ export function createClaudeServer({ db, shields, sources, linkId }: ToolContext
     inputSchema: z.object({ treeId, place, directAncestors }),
   }, ({ treeId: id, ...query }) => answer(() => statisticsReport(open(id).source, query)))
 
-  registerProposalTools(server, { db, shields, linkId, open })
+  registerProposalTools(server, { db, shields, files, linkId, origin, open })
   return server
 }

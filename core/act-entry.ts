@@ -331,12 +331,13 @@ export function applyActEdit(store: ActStore, edit: ActEdit, images: readonly st
   return { records: draft.changes(), actId }
 }
 
-/** Ajoute un acte sans image, ou change ses champs. */
-export function applyActFields(store: ActStore, actId: number | null, fields: ActFields): ActChange {
+/** Ajoute un acte, ou change ses champs. `images` : fichiers déjà rangés avec les photos, à y joindre. */
+export function applyActFields(store: ActStore, actId: number | null, fields: ActFields, images: readonly string[] = []): ActChange {
   if (fields.title === '') throw new EditError('Donne un titre à cet acte.')
   const draft = new ActDraft(store)
   if (actId !== null) draft.updateAct(actId, fields)
   const id = actId ?? draft.createAct(fields)
+  draft.addImages(id, images)
   return { records: draft.changes(), actId: id }
 }
 

@@ -2,17 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TreeHistory } from '../../core/changes.ts'
 import type { DraftTree } from '../../core/drafts.ts'
 import type { PersonDetails } from '../../core/person-details.ts'
+import { blankAct } from '../../core/acts.ts'
 import { MAX_CONTRIBUTED, type Proposal, type ProposalList, type ProposalView, type SentProposal } from '../../core/proposals.ts'
 import type { Share, ShareRole } from '../../core/sharing.ts'
 import type { TreeSummary } from '../../core/trees.ts'
 import { access, Browser, ownerProfile } from '../../tests/support/google.ts'
+import { tinyJpeg } from '../../tests/support/family.ts'
 import { livingArchive } from '../../tests/support/living.ts'
 import { addEvent, addLink, addPerson, eventInput, proposal } from '../../tests/support/proposals.ts'
 import { dumpTree, startTestServer, type TestServer } from '../../tests/support/server.ts'
+import { storePhoto } from '../photo-files.ts'
 import type { TreeScope } from './access.ts'
 import { readProposals, readSessionStatuses } from './proposals.ts'
 import { OWNER_ID } from './queries.ts'
-import { openSession, saveProposal, withdrawProposals } from './writer.ts'
+import { attachToProposal, openSession, saveProposal, withdrawProposals } from './writer.ts'
 
 /** Des proches proposent, le propriétaire ou un éditeur valide. */
 
@@ -158,6 +161,19 @@ describe('chacun ne voit que les siennes', () => {
     }
     expect((await get<TreeSummary>(owner, '')).proposals).toBe(2)
     expect((await listOf(owner)).map(({ from }) => from)).toEqual(['contributor', 'claude'])
+  })
+
+  it('un proche n’ouvre pas l’acte que Claude a joint, et ne nomme aucun fichier', async () => {
+    const session = openSession(server.db, claude(), 'Essai', 'Recherche fictive')
+    const act = { kind: 'act' as const, act: null, fields: { ...blankAct(), title: 'Acte fictif' } }
+    const fromClaude = saveProposal(server.db, claude(), session, proposal(act)).id
+    const name = await storePhoto(server.dataDir, id, tinyJpeg())
+    attachToProposal(server.db, claude(), fromClaude, [name])
+    const path = (one: number) => `/api/trees/${id}/proposals/${one}/files/0`
+    expect((await owner.request('GET', path(fromClaude))).status).toBe(200)
+    expect((await guest.request('GET', path(fromClaude))).status).toBe(404)
+    const own = await propose(guest, proposal({ ...act, images: [name] }))
+    expect((await guest.request('GET', path(own))).status).toBe(404)
   })
 
   it('Claude ne lit pas celles des proches, ne les remplace pas et ne les retire pas', async () => {

@@ -4,6 +4,7 @@ import { findClaudeLink } from '../trees/access.ts'
 import type { Shields } from '../trees/shields.ts'
 import { touchClaudeLink } from '../trees/writer.ts'
 import { doorDocumentUrl, hashToken, isToken } from './authorization.ts'
+import type { ClaudeFiles } from './files.ts'
 import { ClaudeSources } from './sources.ts'
 import { createClaudeServer } from './tools.ts'
 
@@ -12,9 +13,9 @@ const MAX_BODY = 256 * 1024
 const HOUR = 3600 * 1000
 
 /** Porte d'entrée de Claude. Seul un jeton l'ouvre : la session d'un navigateur n'y sert à rien, et un jeton n'ouvre rien d'autre. `origin` : adresse publique, si claude.ai peut demander l'accès. */
-export function createClaudeDoor(db: AppDatabase, shields: Shields, origin?: string): (request: Request) => Promise<Response> {
+export function createClaudeDoor(db: AppDatabase, shields: Shields, files: ClaudeFiles, origin?: string): (request: Request) => Promise<Response> {
   const sources = new ClaudeSources(db, shields)
-  const handler = createMcpHandler(({ authInfo }) => createClaudeServer({ db, shields, sources, linkId: authInfo?.clientId ?? '' }), {
+  const handler = createMcpHandler(({ authInfo }) => createClaudeServer({ db, shields, sources, files, linkId: authInfo?.clientId ?? '', origin: String(authInfo?.extra?.origin ?? '') }), {
     responseMode: 'json',
     logger: {},
     maxRequestBodySize: MAX_BODY,
@@ -33,6 +34,6 @@ export function createClaudeDoor(db: AppDatabase, shields: Shields, origin?: str
     }
     // Une fois par heure suffit pour dire si la connexion sert encore. La réponse n'attend pas cette écriture.
     if (link.lastUsedAt === null || now - link.lastUsedAt > HOUR) void whenFree(() => touchClaudeLink(db, link.id, now)).catch(() => undefined)
-    return handler.fetch(request, { authInfo: { token: '', clientId: link.id, scopes: [] } })
+    return handler.fetch(request, { authInfo: { token: '', clientId: link.id, scopes: [], extra: { origin: origin ?? new URL(request.url).origin } } })
   }
 }

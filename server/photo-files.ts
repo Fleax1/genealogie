@@ -1,10 +1,14 @@
 import { randomInt } from 'node:crypto'
 import { mkdir, open, readdir, rename, rm, stat, statfs } from 'node:fs/promises'
 import { join } from 'node:path'
+import type { FileType } from '../core/photos.ts'
+import { whenFree } from './db/database.ts'
 import { dataPaths } from './files.ts'
 
 /** Le navigateur réduit chaque photo avant l'envoi, à moins d'un mégaoctet en général. */
 export const MAX_PHOTO_SIZE = 8 * 1024 ** 2
+/** Un acte joint par Claude garde sa taille : le serveur ne sait pas réduire une image. */
+export const MAX_ACT_SIZE = 20 * 1024 ** 2
 /** Photos d'un arbre, celles qu'on peut encore rétablir comprises. */
 export const MAX_ALBUM_SIZE = 500 * 1024 ** 2
 /** Place laissée libre sur le disque, que d'autres sites partagent. */
@@ -13,8 +17,17 @@ const MIN_FREE_SPACE = 2 * 1024 ** 3
 /** Fichier refusé. Le message s'adresse à l'utilisateur. */
 export class PhotoError extends Error {}
 
-const newName = () => `${Array.from({ length: 24 }, () => randomInt(10)).join('')}.jpg`
-const isJpeg = (content: Uint8Array) => content.length > 4 && content[0] === 0xff && content[1] === 0xd8 && content[2] === 0xff
+const newName = (type: FileType) => `${Array.from({ length: 24 }, () => randomInt(10)).join('')}.${type}`
+const startsWith = (content: Uint8Array, text: string, at = 0) => Buffer.from(content.subarray(at, at + text.length)).toString('latin1') === text
+
+/** Format d'un fichier d'après ses premiers octets : ni son nom, ni ce que dit un site ne comptent. */
+export function sniffType(content: Uint8Array): FileType | undefined {
+  if (content.length <= 4) return undefined
+  if (startsWith(content, '\xff\xd8\xff')) return 'jpg'
+  if (startsWith(content, '\x89PNG\r\n\x1a\n')) return 'png'
+  if (startsWith(content, 'RIFF') && startsWith(content, 'WEBP', 8)) return 'webp'
+  return startsWith(content, '%PDF-') ? 'pdf' : undefined
+}
 
 async function folderSize(folder: string): Promise<number> {
   const names = await readdir(folder).catch(() => [])
@@ -24,24 +37,30 @@ async function folderSize(folder: string): Promise<number> {
 
 /** Refuse un fichier qui n'est pas une photo, ou trop lourd. */
 export function checkPhoto(content: Uint8Array): void {
-  if (!isJpeg(content)) throw new PhotoError('Ce fichier n’est pas une photo que l’application sait lire.')
+  if (sniffType(content) !== 'jpg') throw new PhotoError('Ce fichier n’est pas une photo que l’application sait lire.')
   if (content.length > MAX_PHOTO_SIZE) throw new PhotoError('Cette photo est trop lourde.')
+}
+
+/** Refuse un acte que l'application ne sait pas montrer, ou trop lourd. */
+export function checkActFile(content: Uint8Array): void {
+  if (sniffType(content) === undefined) throw new PhotoError('Ce fichier n’est ni une image JPEG, PNG ou WebP, ni un PDF.')
+  if (content.length > MAX_ACT_SIZE) throw new PhotoError(`Ce fichier est trop lourd : ${MAX_ACT_SIZE / 1024 ** 2} Mo au plus.`)
 }
 
 /** Fichiers présents dans le dossier des photos d'un arbre. */
 export const listPhotos = async (dataDir: string, treeId: number): Promise<Set<string>> =>
   new Set(await readdir(dataPaths(dataDir).photos(treeId)).catch(() => []))
 
-/** Range une image JPEG avec les photos de l'arbre. Renvoie son nom. */
-export async function storePhoto(dataDir: string, treeId: number, content: Uint8Array): Promise<string> {
-  checkPhoto(content)
+/** Range un fichier avec les photos de l'arbre. Renvoie son nom. `check` : une photo réduite par le navigateur, ou un acte. */
+export async function storePhoto(dataDir: string, treeId: number, content: Uint8Array, check = checkPhoto): Promise<string> {
+  check(content)
   const folder = dataPaths(dataDir).photos(treeId)
   await mkdir(folder, { recursive: true })
   if ((await folderSize(folder)) + content.length > MAX_ALBUM_SIZE) throw new PhotoError('Cet arbre a atteint sa limite de 500 Mo de photos.')
   const { bavail, bsize } = await statfs(folder)
   if (bavail * bsize < MIN_FREE_SPACE) throw new PhotoError('Il n’y a plus assez de place sur le serveur pour une nouvelle photo.')
 
-  const name = newName()
+  const name = newName(sniffType(content)!)
   const path = join(folder, name)
   // Un nom provisoire, puis le nom définitif : la base ne cite jamais une photo coupée.
   const file = await open(`${path}.partiel`, 'wx')
@@ -56,3 +75,20 @@ export async function storePhoto(dataDir: string, treeId: number, content: Uint8
 }
 
 export const discardPhoto = (dataDir: string, treeId: number, name: string) => rm(join(dataPaths(dataDir).photos(treeId), name), { force: true })
+
+/** Range des fichiers, puis écrit dans la base ce qui les cite. Ils ne restent pas sur le disque si l'écriture n'a pas lieu. */
+export async function keepPhotos<T>(
+  { dataDir, treeId, check }: { dataDir: string; treeId: number; check?: typeof checkPhoto }, contents: readonly Uint8Array[],
+  write: (names: string[]) => T, isDone: (outcome: T) => boolean,
+): Promise<T> {
+  const names: string[] = []
+  let isKept = false
+  try {
+    for (const content of contents) names.push(await storePhoto(dataDir, treeId, content, check))
+    const outcome = await whenFree(() => write(names))
+    isKept = isDone(outcome)
+    return outcome
+  } finally {
+    if (!isKept) for (const name of names) await discardPhoto(dataDir, treeId, name)
+  }
+}

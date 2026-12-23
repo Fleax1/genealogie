@@ -40,6 +40,7 @@ Lot « Partage » avancé à la demande du propriétaire, avant la suite de la p
 | 18. Réimport avec comparaison | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 19. Connecter Claude, en lecture seule | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 20. Propositions de Claude et file de validation | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 20, suite. Acte joint par Claude, lu avant la validation | Fait le 23 décembre 2026, à vérifier avec le vrai Claude |
 | 21. Brouillons dans l'arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 22. Connexion depuis claude.ai | Fait le 23 décembre 2026, à essayer avec un vrai compte Claude |
 | 23. Téléchargement de l'arbre par les invités | Fait le 23 décembre 2026, à vérifier en ligne |
@@ -576,6 +577,25 @@ Avancé de la phase 7 à la demande du propriétaire : « pas une première vers
 - 300 propositions en attente par arbre, 40 qui s'enchaînent, et les 100 dernières tranchées à l'écran.
 - Une proposition refusée peut être remise à valider. Une proposition retirée par Claude, non.
 
+### Suite : l'acte joint à la proposition
+
+Demandée par le propriétaire le 23 décembre 2026 : Claude joint l'acte, le propriétaire le lit avant de décider, et le fichier n'entre dans l'arbre, avec sa source, qu'à la validation.
+
+- Claude donne l'adresse directe de l'image : l'application la télécharge. Ou il envoie un fichier de son espace de travail à une adresse qui ne sert qu'une fois, pendant 15 minutes.
+- L'image ou le PDF se lit à côté de la source, et à côté de chaque proposition qui la cite.
+- Sans image, la carte le dit, avec le lien et la transcription entière. « Ajouter l'image » permet de la joindre soi-même.
+- JPEG, PNG, WebP et PDF, 20 Mo et 6 fichiers par source au plus.
+
+**Ce qui reste impossible**
+- L'envoi direct de fichiers de Claude vers une application est réservé aux connecteurs du catalogue d'Anthropic (claude.com/docs/connectors/building/files, lu le 23 décembre 2026). Un connecteur ajouté par son adresse n'y a pas droit.
+- L'envoi depuis l'espace de travail de Claude demande d'autoriser le domaine de l'application dans les réglages de Claude. Des utilisateurs signalent que ce réglage ne marche pas toujours.
+- Un site qui demande un compte, bloque les robots ou découpe ses images en morceaux ne donne pas de fichier.
+
+**À vérifier par toi**
+- Demande à Claude une source dont l'image est en ligne, sur Gallica par exemple. L'acte doit être visible dans « Propositions », et absent de « Actes et sources ».
+- Valide : l'acte entre dans l'arbre avec son image.
+- Sur une proposition sans image, essaie « Ajouter l'image ».
+
 ## Lot 21. Brouillons dans l'arbre
 
 **Contenu**
@@ -982,8 +1002,10 @@ Le livre de branche et le partage d'une seule branche restent en phase 7.
   - un nouvel arbre n'est jamais ouvert d'office à une connexion existante.
 
 - **Propositions** (lot 20) : `core/proposals.ts` est la seule règle. Une proposition garde l'intention (« Marc, père de Pierre »), jamais les fiches à écrire : elles se préparent avec les règles de la saisie, une fois pour montrer l'avant et l'après, une autre pour valider. `layerOver` superpose à l'arbre celles dont elle dépend, sans rien écrire. Le lot 21 peut s'en servir pour les pointillés.
+- **Acte joint** (lot 20, suite) : le fichier est rangé avec les photos de l'arbre, mais seule la proposition le nomme. Aucune fiche ne le cite avant la validation. Aucune migration : la liste est dans le contenu de la proposition, et seul le serveur l'écrit. Le ménage garde les fichiers des propositions en attente ou refusées.
+- **Téléchargement** (lot 20, suite) : `server/claude/download.ts` ne joint que des adresses publiques, contrôlées au moment de la connexion et après chaque redirection, sur les ports habituels, avec une taille et une durée limitées. Le format se lit dans les premiers octets.
 - **Péremption** (lot 20) : chaque proposition garde une empreinte de la seule information en jeu. Ajouter un métier ne périme donc pas un décès proposé. La validation renvoie aussi l'empreinte de ce qui était à l'écran.
-- **Verrou** (lot 20) : les propositions sont dans deux tables à part, `proposal_sessions` et `proposals`. La porte de Claude garde un accès de lecteur et n'appelle que quatre écritures, toutes dans ces tables. Valider demande une session de l'application.
+- **Verrou** (lot 20) : les propositions sont dans deux tables à part, `proposal_sessions` et `proposals`. La porte de Claude garde un accès de lecteur et n'appelle que cinq écritures, toutes dans ces tables. Valider demande une session de l'application.
 - **Origine « claude »** (lot 20) : une fiche validée porte cette origine, et l'auteur est la personne qui a validé. Le réimport la traite comme une fiche saisie dans l'application.
 - **`eventId`** (lot 20) : Claude désigne un événement par un numéro qui contient l'empreinte de ce qui lui a été montré. S'il a changé, il doit relire la fiche.
 - **Brouillons dessinés** (lot 21) : `/drafts` donne les seules fiches que les propositions ajouteraient. `core/drafts.ts` les pose sur une copie de l'arbre, dans le navigateur, et seuls les arbres dessinés, la fiche et le lien de parenté la lisent. Tout le reste garde l'arbre officiel.

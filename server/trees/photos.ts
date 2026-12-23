@@ -1,8 +1,9 @@
 import { and, asc, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import { isPhotoName, PHOTO_FOLDER } from '../../core/photos.ts'
+import { imagesOf } from '../../core/proposals.ts'
 import type { Shield } from '../../core/shield.ts'
 import type { AppDatabase } from '../db/database.ts'
-import { changeRecords, changes, imports, individuals, mediaFiles, records, treeSnapshots } from '../db/schema.ts'
+import { changeRecords, changes, imports, individuals, mediaFiles, proposals, records, treeSnapshots } from '../db/schema.ts'
 import type { TreeFiles } from '../files.ts'
 import type { TreeScope } from './access.ts'
 
@@ -33,7 +34,7 @@ export function findPhoto(db: Reader, { treeId }: TreeScope, xref: string): numb
 }
 
 const CITED = `"${PHOTO_FOLDER}/`
-const NAMES = new RegExp(`"${PHOTO_FOLDER}/([0-9]+\\.jpg)"`, 'g')
+const NAMES = new RegExp(`"${PHOTO_FOLDER}/([0-9]+\\.[a-z]+)"`, 'g')
 /** Photos ajoutées que cite un texte JSON. */
 export const photosIn = (text: string): string[] => [...text.matchAll(NAMES)].map(([, name]) => name!)
 
@@ -46,7 +47,10 @@ export function readTreeFiles(db: AppDatabase, treeId: number): TreeFiles {
   const past = db.select({ before: changeRecords.before, after: changeRecords.after }).from(changeRecords)
     .innerJoin(changes, and(eq(changes.treeId, changeRecords.treeId), eq(changes.id, changeRecords.changeId)))
     .where(and(eq(changeRecords.treeId, treeId), inArray(changes.importId, [list[0]?.id ?? 0, previous?.importId ?? 0]), or(cites(changeRecords.before), cites(changeRecords.after)))).all()
-  const photos = new Set([...now, ...past].flatMap((row) => photosIn(JSON.stringify(row))).concat(previous?.photos ?? []))
+  // Un acte joint à une proposition attend une décision, ou qu'un refus soit repris.
+  const waiting = db.select({ content: proposals.content }).from(proposals).where(and(eq(proposals.treeId, treeId), inArray(proposals.state, ['pending', 'refused']))).all()
+    .flatMap(({ content }) => imagesOf(content.content))
+  const photos = new Set([...now, ...past].flatMap((row) => photosIn(JSON.stringify(row))).concat(previous?.photos ?? [], waiting))
   return { folders: list.map(({ folder }) => folder), photos, canRestore: previous !== undefined }
 }
 

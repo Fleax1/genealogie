@@ -13,7 +13,7 @@ import type { Media, PersonDetails } from '../../core/person-details.ts'
 import type { Crop, PhotoEdit } from '../../core/photos.ts'
 import type { PrintRequest } from '../../core/print.ts'
 import type { DraftTree } from '../../core/drafts.ts'
-import type { Proposal, ProposalList, SentProposal } from '../../core/proposals.ts'
+import type { Proposal, ProposalFile, ProposalList, SentProposal } from '../../core/proposals.ts'
 import type { NewPerson, RelativeEdit } from '../../core/relatives.ts'
 import type { Download, Share, ShareInput } from '../../core/sharing.ts'
 import type { EditAnswer, ExportJob, GlobalSearchResults, ImportAnswers, ImportChoices, ImportReport, MergeKind, MergePage, TreeInput, TreeSummary } from '../../core/trees.ts'
@@ -144,6 +144,11 @@ export const api = {
   refuseProposals: (treeId: number, ids: readonly number[], reason: string) => call<TreeSummary>('POST', `/trees/${treeId}/proposals/refuse`, { ids, reason }),
   propose: (treeId: number, proposal: Proposal, replaces?: number) => call<SentProposal>('POST', `/trees/${treeId}/proposals`, { proposal, replaces }),
   withdrawProposals: (treeId: number, ids: readonly number[]) => call<TreeSummary>('POST', `/trees/${treeId}/proposals/withdraw`, { ids }),
+  addProposalImage: (treeId: number, id: number, image: Blob) => {
+    const form = new FormData()
+    form.set('photo', image, 'acte.jpg')
+    return call<TreeSummary>('POST', `/trees/${treeId}/proposals/${id}/files`, form)
+  },
   reopenProposal: (treeId: number, id: number) => call<TreeSummary>('POST', `/trees/${treeId}/proposals/${id}/reopen`),
   searchAllTrees: (query: string) => call<GlobalSearchResults>('GET', `/search?q=${encodeURIComponent(query)}`),
   /** Refait la comparaison avec ces réponses, sans rien enregistrer. */
@@ -182,6 +187,7 @@ export async function printDocument(treeId: number, request: PrintRequest, signa
 }
 
 export const exportUrl = (treeId: number, id: string) => `/api/trees/${treeId}/export/${id}`
+export const proofUrl = (treeId: number, { proposalId, rank }: ProposalFile) => `/api/trees/${treeId}/proposals/${proposalId}/files/${rank}`
 export const mediaUrl = (treeId: number, { recordId, position }: Media) => `/api/trees/${treeId}/media/${recordId}/${position}`
 
 /** Envoie un fichier. XMLHttpRequest est le seul à donner l'avancement d'un envoi. */
