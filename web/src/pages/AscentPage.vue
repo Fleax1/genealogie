@@ -135,8 +135,8 @@ watch(() => ancestors.value?.rootId, () => {
         </template>
         <template #map><WheelMap :sectors="wheel.sectors" /></template>
         <template #tools="{ canvas: tools }">
-          <TreeTools :canvas="tools" :count="count" :root="rootOf(tree, summary)" has-branches @root="showRoot">
-            <AscentSettings v-model:generations="wanted" v-model:sosa="hasSosa" :shown="shown" :choices="choices" :is-wheel="isWheel" :summary="summary" @root="isPickingRoot = true" />
+          <TreeTools :canvas="tools" :count="count" :root="rootOf(tree, summary)" has-branches #="{ close }" @root="showRoot">
+            <AscentSettings v-model:generations="wanted" v-model:sosa="hasSosa" :shown="shown" :choices="choices" :is-wheel="isWheel" :summary="summary" @root="close(), (isPickingRoot = true)" />
           </TreeTools>
         </template>
       </TreeCanvas>
@@ -155,8 +155,8 @@ watch(() => ancestors.value?.rootId, () => {
           </template>
         </template>
         <template #tools="{ canvas: tools }">
-          <TreeTools :canvas="tools" :count="count" :root="rootOf(tree, summary)" has-branches @root="showRoot">
-            <AscentSettings v-model:generations="wanted" v-model:sosa="hasSosa" :shown="shown" :choices="choices" :is-wheel="isWheel" :summary="summary" @root="isPickingRoot = true" />
+          <TreeTools :canvas="tools" :count="count" :root="rootOf(tree, summary)" has-branches #="{ close }" @root="showRoot">
+            <AscentSettings v-model:generations="wanted" v-model:sosa="hasSosa" :shown="shown" :choices="choices" :is-wheel="isWheel" :summary="summary" @root="close(), (isPickingRoot = true)" />
           </TreeTools>
         </template>
       </TreeCanvas>

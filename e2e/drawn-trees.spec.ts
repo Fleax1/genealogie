@@ -250,7 +250,7 @@ test('« Tout voir » va au bout même si la fenêtre change de taille en route'
   if (test.info().project.name === 'téléphone') await page.getByRole('button', { name: 'Affichage', exact: true }).click()
   // La taille change pendant l'animation, comme quand le bandeau du filtre apparaît.
   await page.evaluate(`new Promise((resolve) => {
-    ;[...document.querySelectorAll('button')].find((one) => (one.ariaLabel ?? one.textContent.trim()) === 'Tout voir').click()
+    ;[...document.querySelectorAll('button')].find((one) => one.checkVisibility() && (one.ariaLabel ?? one.textContent.trim()) === 'Tout voir').click()
     setTimeout(() => { document.querySelector('main').style.marginTop = '40px'; resolve() }, 100)
   })`)
   await isWhole()

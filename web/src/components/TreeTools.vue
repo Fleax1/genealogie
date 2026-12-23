@@ -15,10 +15,12 @@ const props = defineProps<{
   canvas: { zoomBy(factor: number): void; fit(): void; center(): void }
 }>()
 defineEmits<{ root: [] }>()
-defineSlots<{ default?(): unknown }>()
+/** `close` : avant d'ouvrir une autre fenêtre, pour ne pas la retrouver dessous ensuite. */
+defineSlots<{ default?(scope: { close: () => void }): unknown }>()
 const isOpen = ref(false)
+const close = () => (isOpen.value = false)
 function fit() {
-  isOpen.value = false
+  close()
   props.canvas.fit()
 }
 const PILL = 'tree-pill h-12 gap-2 px-4.5 text-[0.9375rem] font-semibold text-highlighted'
@@ -29,7 +31,7 @@ const PILL = 'tree-pill h-12 gap-2 px-4.5 text-[0.9375rem] font-semibold text-hi
     <UButton color="neutral" variant="ghost" icon="i-lucide-sliders-horizontal" :class="PILL" :ui="{ leadingIcon: 'text-primary' }">Affichage</UButton>
     <template #body>
       <p class="mb-4 text-lg font-semibold text-highlighted" aria-hidden="true">Affichage</p>
-      <TreeSettingsList :has-branches="hasBranches" :count="count"><slot /></TreeSettingsList>
+      <TreeSettingsList :has-branches="hasBranches" :count="count"><slot :close="close" /></TreeSettingsList>
       <div class="mt-5 flex gap-2">
         <UButton class="h-11 flex-1 justify-center" color="neutral" variant="subtle" icon="i-lucide-maximize" @click="fit">Tout voir</UButton>
         <UButton class="size-11 justify-center" color="neutral" variant="subtle" icon="i-lucide-minus" aria-label="Dézoomer" @click="canvas.zoomBy(1 / 1.3)" />
@@ -40,7 +42,7 @@ const PILL = 'tree-pill h-12 gap-2 px-4.5 text-[0.9375rem] font-semibold text-hi
   <UPopover v-else v-model:open="isOpen" :content="{ align: 'start', side: 'top' }">
     <UButton color="neutral" variant="ghost" icon="i-lucide-sliders-horizontal" :class="PILL" :ui="{ leadingIcon: 'text-primary' }">Affichage</UButton>
     <template #content>
-      <div class="max-h-[70dvh] w-92 overflow-y-auto p-4"><TreeSettingsList :has-branches="hasBranches" :count="count"><slot /></TreeSettingsList></div>
+      <div class="max-h-[70dvh] w-92 overflow-y-auto p-4"><TreeSettingsList :has-branches="hasBranches" :count="count"><slot :close="close" /></TreeSettingsList></div>
     </template>
   </UPopover>
   <UButton v-if="root" color="neutral" variant="ghost" icon="i-lucide-house" class="min-w-0" :class="PILL" :ui="{ leadingIcon: 'text-primary' }" :aria-label="`Revenir à ${root.name}, Sosa 1`" @click="$emit('root')">
