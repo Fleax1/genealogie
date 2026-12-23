@@ -57,6 +57,8 @@ test('lire, corriger, valider et refuser ce que Claude propose', async ({ page }
   await page.getByRole('dialog').getByLabel('Motif').fill('Rien ne le prouve.')
   await shot(page, 'refuser', false)
   await page.getByRole('dialog').getByRole('button', { name: 'Refuser' }).click()
+  // Tant que la fenêtre est ouverte, la page derrière elle est masquée : seul ce message dit que le refus est enregistré.
+  await expect(page.getByText('Proposition refusée', { exact: true })).toBeVisible()
   await expect(note).toHaveCount(0)
   expect(JSON.stringify(await ask('list_proposals'))).toContain('Rien ne le prouve.')
 
