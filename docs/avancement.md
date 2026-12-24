@@ -8,7 +8,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-**Les sept phases prévues sont faites, et les lots 38 à 47 ajoutés ensuite aussi.** Il reste les vérifications du propriétaire, et un essai du partage avec un vrai invité. Détail des phases dans `docs/historique.md`.
+**Les sept phases prévues sont faites, et les lots 38 à 48 ajoutés ensuite aussi.** Il reste les vérifications du propriétaire, et un essai du partage avec un vrai invité. Détail des phases dans `docs/historique.md`.
 
 | Lot | État |
 | --- | --- |
@@ -62,6 +62,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 | 45. « Ce jour-là » sur l'accueil d'un arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 46. Claude propose de retirer une note | Fait le 24 décembre 2026, à vérifier avec le vrai Claude |
 | 47. Précision d'une date dans une liste | Fait le 24 décembre 2026, à vérifier à l'écran |
+| 48. Adoption et noms multiples | Fait le 24 décembre 2026, à vérifier à l'écran |
 
 ## Règles Git
 

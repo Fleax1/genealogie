@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { relativesOf, type CompactPerson } from '../../../../core/tree/compact.ts'
+import { relativesOf, shownParents, type CompactPerson } from '../../../../core/tree/compact.ts'
 import { isDraftId, isDraftLink } from '../../../../core/tree/drafts.ts'
+import { adoptedLabel } from '../../../../core/tree/kinship.ts'
 import { pedigreeLabel } from '../../../../core/text/labels.ts'
 import type { RelativeTarget } from '../../../../core/edit/relative-choices.ts'
 import type { LoadedTree } from '../../data/tree-data.ts'
@@ -21,6 +22,7 @@ watch(() => props.personId, () => {
   isEditingLinks.value = false
 })
 const relatives = computed(() => relativesOf(props.drawn, props.personId))
+const parents = computed(() => shownParents(relatives.value.parents))
 /** Le lien avec cette personne, dans l'une de ces familles, n'est qu'une proposition. */
 const isDraft = (id: number, familyId: number) => isDraftId(id) || [id, props.personId].some((one) => isDraftLink(props.drawn, familyId, one))
 const isDraftSibling = (id: number) => isDraftId(id) || (props.drawn.parentFamilies.get(props.personId) ?? []).filter(({ children }) => children.includes(id)).some((family) => isDraft(id, family.id))
@@ -32,7 +34,9 @@ const parentRole = bySex('Père', 'Mère', 'Parent')
 const partnerRole = bySex('Mari ou conjoint', 'Femme ou conjointe', 'Conjoint')
 const siblingRole = bySex('Frère', 'Sœur', 'Frère ou sœur')
 const halfSiblingRole = bySex('Demi-frère', 'Demi-sœur', 'Demi-frère ou demi-sœur')
-const childRole = bySex('Fils', 'Fille', 'Enfant')
+const childWord = bySex('Fils', 'Fille', 'Enfant')
+const childRole = (person: CompactPerson, { adoptions }: (typeof relatives.value.unions)[number]) =>
+  [childWord(person), adoptedLabel(person.sex, adoptions?.[person.id], props.personId)].filter(Boolean).join(', ')
 </script>
 
 <template>
@@ -49,12 +53,12 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
     <p v-if="columns === 0" class="text-sm text-muted">Aucun proche connu dans cet arbre.</p>
     <div class="grid gap-x-6 gap-y-6" :class="columns > 1 && 'md:grid-cols-2 lg:grid-cols-1'">
       <div v-if="relatives.parents.length > 0" class="space-y-4">
-        <div v-for="family in relatives.parents" :key="family.familyId">
+        <div v-for="family in parents" :key="family.familyId">
           <h4 class="mb-2 text-sm font-semibold text-highlighted">
             Parents<span v-if="pedigreeLabel(family.pedigree)" class="font-normal text-muted">, {{ pedigreeLabel(family.pedigree) }}</span>
           </h4>
           <ul v-if="family.people.length > 0" class="-mx-2">
-            <li v-for="person in family.people" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="parentRole(person)" :is-draft="isDraft(person.id, family.familyId)" @review="$emit('review', person.id)" /></li>
+            <li v-for="{ person, pedigree } in family.people" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="parentRole(person) + (family.pedigree === 'ADOPTED' && pedigree === undefined ? ', n’adopte pas' : '')" :is-draft="isDraft(person.id, family.familyId)" @review="$emit('review', person.id)" /></li>
           </ul>
           <p v-else class="text-sm text-muted">Aucun parent connu.</p>
         </div>
@@ -71,7 +75,7 @@ const childRole = bySex('Fils', 'Fille', 'Enfant')
           <div v-if="union.children.length > 0" :class="union.partners.length > 0 && 'mt-1 ml-5 border-l-2 border-default pl-4'">
             <p v-if="union.partners.length > 0" class="pb-1.5 text-xs text-muted">{{ plural(union.children.length, 'enfant') }}</p>
             <ul class="-mx-2">
-              <li v-for="person in union.children" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="childRole(person)" :is-draft="isDraft(person.id, union.familyId)" @review="$emit('review', person.id)" /></li>
+              <li v-for="person in union.children" :key="person.id"><PersonCard :tree-id="tree.treeId" :person="person" :role="childRole(person, union)" :is-draft="isDraft(person.id, union.familyId)" @review="$emit('review', person.id)" /></li>
             </ul>
           </div>
         </div>

@@ -30,6 +30,8 @@ export interface FamilyNode {
   /** Pour un inconnu : le lien qu'il aurait, prêt à être saisi. */
   missing?: RelativeTarget
   relation: string
+  /** Ce qui s'écrit au bas de la carte : « par adoption ». */
+  note?: string
   /** 0 pour la personne centrale, 1 pour ses parents, -1 pour ses enfants. */
   level: number
   /** Milieu du haut de la carte. */

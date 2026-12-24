@@ -42,10 +42,10 @@ const texts = computed(() => {
     life: fitText(lifeOf(life, sex), room, '400 12px'),
   }
 })
-/** Numéro d'Aboville, au bas de la carte. Trop long, il garde sa fin : elle distingue les frères et sœurs. */
+/** Numéro d'Aboville au bas de la carte, sinon « par adoption ». Trop long, il garde sa fin : elle distingue les frères et sœurs. */
 const tag = computed(() => {
   const number = props.sosa !== undefined && props.hasSosa ? formatNumber(props.sosa) : props.node.number
-  if (!number) return undefined
+  if (!number) return props.node.note ? { text: props.node.note, width: 78 } : undefined
   const text = number.length > MAX_NUMBER ? `…${number.slice(1 - MAX_NUMBER)}` : number
   return { text, width: Math.max(26, text.length * 6.4 + 14) }
 })

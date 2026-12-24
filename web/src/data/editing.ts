@@ -21,7 +21,7 @@ export type EditTarget =
 
 /** Ce qu'un proche propose : un changement déjà choisi, un nouvel événement, ou une de ses propositions à reprendre. */
 export type ContributionTarget =
-  | { kind: 'new'; title: string; content: ProposalContent }
+  | { kind: 'new'; title: string; content: ProposalContent; /** Fiche de la personne, pour dire qui l'adopte. */ record?: EditableRecord }
   | { kind: 'new-event'; personId: number; records: EditableRecord[] }
   | { kind: 'again'; view: ProposalView }
 

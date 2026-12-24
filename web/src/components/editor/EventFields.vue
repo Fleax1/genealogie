@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { hasText, needsType, type EventInput } from '../../../../core/edit/edit.ts'
+import type { AdoptionChoice } from '../../../../core/edit/adoption.ts'
+import AdoptionFields from './AdoptionFields.vue'
 import DateField from './DateField.vue'
 import NotesFields from './NotesFields.vue'
 import PlaceField from './PlaceField.vue'
 
 /** Champs d'un événement. */
-defineProps<{ places: readonly string[] }>()
+defineProps<{ places: readonly string[]; adoptions?: readonly AdoptionChoice[] | undefined }>()
 const event = defineModel<EventInput>({ required: true })
 
 const VALUE_LABELS: Record<string, string> = {
@@ -15,7 +17,8 @@ const VALUE_LABELS: Record<string, string> = {
 
 <template>
   <div class="space-y-5">
-    <UFormField v-if="needsType(event.tag) || event.type" :label="needsType(event.tag) ? 'Nom' : 'Précision sur le type'" :help="needsType(event.tag) ? 'Par exemple : service militaire.' : undefined">
+    <AdoptionFields v-if="event.tag === 'ADOP'" v-model="event" :choices="adoptions" />
+    <UFormField v-else-if="needsType(event.tag) || event.type" :label="needsType(event.tag) ? 'Nom' : 'Précision sur le type'" :help="needsType(event.tag) ? 'Par exemple : service militaire.' : undefined">
       <UInput v-model="event.type" size="lg" class="w-full" autocomplete="off" />
     </UFormField>
     <UFormField v-if="hasText(event.tag)" :label="VALUE_LABELS[event.tag] ?? 'Valeur'">

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ancestorsOf } from '../tree/ancestors.ts'
 import { indexTree, type CompactFamily, type TreeIndex } from '../tree/compact.ts'
 import { FAMILY_CARD, FAMILY_GAP, layoutFamily, type FamilyNode, type FamilyOptions } from './family-view.ts'
 import { ancestorLabel, descendantLabel, siblingLabel } from '../tree/kinship.ts'
@@ -184,6 +185,44 @@ describe('vue famille', () => {
     expect(all.every(({ branch }) => !branch)).toBe(true)
     expect(all.find(({ id }) => id === 2)?.relation).toBe('Père, par adoption')
     expect(links.every(({ isDashed }) => isDashed)).toBe(true)
+  })
+
+  describe('un enfant adopté par le mari de sa mère', () => {
+    // 10 a pour parents 2 et 3. 30, le second mari de 3, l'adopte ; ils ont aussi 32.
+    const birth = couple(100, 2, 3, 10)
+    const inCouple = [birth, { ...couple(101, 30, 3, 10, 32), pedigrees: { 10: 'ADOPTED' } }]
+    const alone = [birth, couple(101, 30, 3, 32), { id: 102, partners: [30], children: [10], pedigrees: { 10: 'ADOPTED' } }]
+    const apart = [birth, { ...couple(101, 30, 31, 10), pedigrees: { 10: 'ADOPTED' } }]
+    const byId = (all: readonly FamilyNode[], id: number) => all.filter((node) => node.id === id)
+
+    it.each([['dans leur couple', inCouple], ['dans sa propre famille', alone]])('le montre une fois, %s', (_, list) => {
+      const { nodes: all, lines: links } = layout(treeOf(list))
+      expect(byId(all, 30)).toMatchObject([{ relation: 'Père, par adoption', note: 'par adoption', level: 1 }])
+      expect(byId(all, 3)[0]).toMatchObject({ relation: 'Mère' })
+      expect(byId(all, 2)[0]).toMatchObject({ relation: 'Père' })
+      expect(byId(all, 10)[0]).not.toHaveProperty('note')
+      const { x, y } = byId(all, 30)[0]!
+      expect(links.filter(({ points: [start], isDashed }) => isDashed && start![0] === x && start![1] === y + FAMILY_CARD.height)).toHaveLength(1)
+      expectNoOverlap(all)
+    })
+    it('le montre aussi quand il n’est pas en couple avec un parent, ou sans les collatéraux', () => {
+      const { nodes: all } = layout(treeOf(apart))
+      expect([30, 31].map((id) => byId(all, id)[0]?.relation)).toEqual(['Père, par adoption', 'Mère, par adoption'])
+      expectNoOverlap(all)
+      expect(byId(layout(treeOf(inCouple), { hasCollaterals: false }).nodes, 30)).toHaveLength(1)
+      expect(byId(layout(treeOf(inCouple), { up: 0 }).nodes, 30)).toHaveLength(0)
+      expect(byId(layout(treeOf(inCouple), { isKept: (id) => id !== 30 }).nodes, 30)).toHaveLength(0)
+    })
+    it('l’écrit sous l’enfant, chez le père adoptif comme chez la mère', () => {
+      const [paul, anne] = [30, 3].map((center) => layout(treeOf(inCouple), {}, center))
+      expect(byId(paul!.nodes, 10)).toMatchObject([{ relation: 'Fils, par adoption', note: 'par adoption' }])
+      expect(byId(anne!.nodes, 10).map(({ relation }) => relation).sort()).toEqual(['Fils', 'Fils, adopté par P30 Fictif'])
+      expect(byId(paul!.nodes, 32)[0]).not.toHaveProperty('note')
+    })
+    it('ne change pas les ancêtres', () => {
+      const { numbers } = ancestorsOf(treeOf(inCouple), 10)
+      expect([...numbers].map(([id, list]) => [id, list.map(Number)])).toEqual([[10, [1]], [2, [2]], [3, [3]]])
+    })
   })
 
   it('se limite aux personnes gardées par le filtre, la personne centrale restant là', () => {

@@ -18,6 +18,7 @@ declare module 'vue' {
     ActPicker: typeof import('./src/components/acts/ActPicker.vue')['default']
     ActToFind: typeof import('./src/components/research/ActToFind.vue')['default']
     AddRelativeMenu: typeof import('./src/components/editor/AddRelativeMenu.vue')['default']
+    AdoptionFields: typeof import('./src/components/editor/AdoptionFields.vue')['default']
     AgeCard: typeof import('./src/components/statistics/AgeCard.vue')['default']
     AncestorProgress: typeof import('./src/components/research/AncestorProgress.vue')['default']
     AscentSettings: typeof import('./src/components/drawing/AscentSettings.vue')['default']

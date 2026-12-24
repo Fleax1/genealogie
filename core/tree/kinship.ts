@@ -1,3 +1,5 @@
+import { displayName } from '../text/names.ts'
+
 /** Mots de parenté : proches d'une personne, puis lien entre deux personnes quelconques. */
 
 type Words = readonly [male: string, female: string, unknown: string]
@@ -77,6 +79,13 @@ export function inLawLabel(up: number, down: number, isSpouse: boolean, sex?: st
   if (up === 1 && down === 0) return pick(sex, isSpouse ? CHILD_IN_LAW : STEP_CHILD)
   if (up === 1 && down === 1) return pick(sex, SIBLING_IN_LAW)
   return `${bloodLabel(up, down, sex)} par alliance`
+}
+
+/** Sous un enfant adopté : « par adoption » chez qui l'adopte, « adopté par Paul Fictif » chez l'autre parent. */
+export function adoptedLabel(sex: string | undefined, adopters: readonly { id: number; given: string; surname: string }[] | undefined, parentId: number): string | undefined {
+  if (!adopters) return undefined
+  if (adopters.length === 0 || adopters.some(({ id }) => id === parentId)) return 'par adoption'
+  return `${pick(sex, ['adopté', 'adoptée', 'adopté(e)'])} par ${adopters.map(displayName).join(' et ')}`
 }
 
 export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1)

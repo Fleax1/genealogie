@@ -141,6 +141,12 @@ describe('filiations peu sûres', () => {
     expect(say(adoption, 10, 2)).toBe('P10 est le fils de P2 par adoption.')
   })
 
+  it('ne dit pas la mère adoptive quand seul son mari adopte', () => {
+    const alone = [family([2, 3], [10], { pedigrees: { 10: 'ADOPTED' }, adopters: { 10: [2] } })]
+    expect(say(alone, 2, 10)).toBe('P2 est le père de P10 par adoption.')
+    expect(say(alone, 3, 10)).toBe('P3 est la mère de P10.')
+  })
+
   it('garde le lien de naissance à côté de l’adoption', () => {
     // 10 est adopté par son oncle 20.
     const families = [family([2, 3], [8, 20]), family([8, 9], [10], { pedigrees: { 10: 'BIRTH' } }), family([20, 21], [10], { pedigrees: { 10: 'ADOPTED' } })]

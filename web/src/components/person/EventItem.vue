@@ -35,6 +35,9 @@ const raw = computed(() => (props.event.date && props.event.date !== (date.value
     <p v-if="partnerIds.length > 0" class="text-default">
       Avec <template v-for="(id, position) in partnerIds" :key="id"><template v-if="position > 0"> et </template><PersonLink :tree="tree" :person-id="id" /></template>
     </p>
+    <p v-if="event.adopterIds" class="text-default">
+      Par <template v-for="(id, position) in event.adopterIds" :key="id"><template v-if="position > 0"> et </template><PersonLink :tree="tree" :person-id="id" /></template>
+    </p>
     <p v-if="!hasDate && !event.place && !event.value" class="text-sm text-muted">Date et lieu inconnus</p>
     <p v-if="event.age" class="text-sm text-muted">Âge : {{ formatAge(event.age) }}</p>
     <p v-if="event.cause" class="text-sm text-muted">Cause : {{ event.cause }}</p>

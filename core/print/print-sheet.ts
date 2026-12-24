@@ -1,9 +1,9 @@
 import { ancestorsOf, formatSosa, type Ancestors } from '../tree/ancestors.ts'
 import { isWebAddress } from '../edit/acts.ts'
 import { childrenOf } from '../tree/birth-order.ts'
-import { relativesOf, type CompactEvent, type CompactPerson, type TreeIndex } from '../tree/compact.ts'
+import { relativesOf, shownParents, type CompactEvent, type CompactPerson, type TreeIndex } from '../tree/compact.ts'
 import { formatAge, formatDate } from '../dates/date-format.ts'
-import { bloodLabel, halfSiblingLabel, lowerFirst, partnerLabel } from '../tree/kinship.ts'
+import { adoptedLabel, bloodLabel, halfSiblingLabel, lowerFirst, partnerLabel } from '../tree/kinship.ts'
 import { eventLabel, lifeLabel, pedigreeLabel } from '../text/labels.ts'
 import { displayName } from '../text/names.ts'
 import type { Associate, Attachments, Citation, EventDetails, Media, PersonDetails } from '../tree/person-details.ts'
@@ -157,14 +157,12 @@ export class SheetWriter {
       ...this.line(person),
       ...(portrait && { portrait }),
       otherNames,
-      parents: relatives.parents.flatMap(({ people, pedigree }) => {
-        const kind = pedigreeLabel(pedigree)
-        return people.map((one) => this.line(one, [bloodLabel(0, 1, one.sex), kind].filter(Boolean).join(', ')))
-      }),
+      parents: shownParents(relatives.parents).flatMap(({ people }) =>
+        people.map(({ person: one, pedigree }) => this.line(one, [bloodLabel(0, 1, one.sex), pedigreeLabel(pedigree)].filter(Boolean).join(', ')))),
       facts: events.filter((event) => this.isShown(event) && !isElsewhere(event.familyId)).map((event) => this.fact(event, partnersOf(event.familyId))),
-      unions: relatives.unions.filter(({ familyId }) => !isElsewhere(familyId)).map(({ partners, children }) => ({
+      unions: relatives.unions.filter(({ familyId }) => !isElsewhere(familyId)).map(({ partners, children, adoptions }) => ({
         title: breakable(partners.length > 0 ? `Avec ${partners.map((one) => [displayName(one), this.has('dates') && one.life && `(${one.life})`].filter(Boolean).join(' ')).join(' et ')}` : 'Sans autre parent connu'),
-        children: children.map((one) => this.line(one, bloodLabel(1, 0, one.sex))),
+        children: children.map((one) => this.line(one, [bloodLabel(1, 0, one.sex), adoptedLabel(one.sex, adoptions?.[one.id], id)].filter(Boolean).join(', '))),
       })),
       siblings: [
         ...relatives.siblings.map((one) => this.line(one, bloodLabel(1, 1, one.sex))),

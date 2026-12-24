@@ -1279,6 +1279,31 @@ Demandé par le propriétaire le 24 décembre 2026 : écrire « vers 1903 » est
 - Ajoute une naissance, choisis « Vers », écris 1903, puis enregistre : la fiche montre « Vers 1903 ».
 - Choisis « Entre » : un second champ apparaît.
 
+## Lot 48. Adoption et noms multiples
+
+Demandé par le propriétaire le 24 décembre 2026, après un état des lieux : un enfant garde ses parents de naissance, est adopté par le mari de sa mère et change de nom.
+
+**Contenu**
+- Noms : « Nom d'adoption » dans la liste, une sorte aussi pour le nom principal, et « En faire le nom principal ».
+- Événement « Adoption » : simple ou plénière, et qui adopte. Date, lieu et source sont facultatifs.
+- Fiche, vue famille, livre et fiches imprimées : seul celui qui adopte est dit adoptif. Il apparaît en pointillé dans la vue famille, avec « par adoption ».
+- Claude peut proposer un autre nom avec sa sorte, et une adoption avec qui adopte. Rien ne part sans validation.
+
+**Critères de fin**
+- Ajouter un nom d'adoption ne change jamais le nom principal.
+- Les ancêtres et les numéros Sosa suivent les parents de naissance.
+- Une famille fictive exportée puis réimportée est identique.
+- Un arbre sans adoption donne les mêmes fiches, les mêmes vues et le même export qu'avant.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Sans événement « Adoption », un parent déjà connu par le sang n'est pas dit adoptif.
+- Pour dire qui adopte, le parent adoptif doit déjà être relié à l'enfant. Claude, lui, propose les deux ensemble.
+
+**À vérifier par toi**
+- Ajoute un nom d'adoption : le titre de la fiche ne change pas.
+- Relie le parent adoptif avec la filiation « Adoption », puis ajoute l'événement « Adoption ».
+- Ouvre la vue famille de l'enfant, puis celle de l'adoptant.
+
 ## Menu, 23 décembre 2026
 
 Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchaient sur téléphone, sous deux rangées d'en-tête.

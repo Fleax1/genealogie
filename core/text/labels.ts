@@ -26,9 +26,13 @@ export function roleLabel(role: string, phrase?: string): string {
 
 const NAME_TYPES: Record<string, string> = {
   AKA: 'Dit', BIRTH: 'Nom de naissance', IMMIGRANT: 'Nom d’immigration', MAIDEN: 'Nom de jeune fille', MARRIED: 'Nom marital',
-  PROFESSIONAL: 'Nom de métier', OTHER: 'Autre nom',
+  PROFESSIONAL: 'Nom de métier', ADOPTION: 'Nom d’adoption', OTHER: 'Autre nom',
 }
-export const nameTypeLabel = (type: string | undefined) => (type === undefined ? 'Autre nom' : (NAME_TYPES[type] ?? type))
+/** `phrase` : le mot du fichier, pour une sorte que la norme n'a pas. */
+export function nameTypeLabel(type: string | undefined, phrase?: string): string {
+  if (type === 'OTHER' && phrase) return phrase.charAt(0).toUpperCase() + phrase.slice(1)
+  return type === undefined ? 'Autre nom' : (NAME_TYPES[type] ?? type)
+}
 
 const QUALITIES: Record<string, string> = {
   0: 'Preuve peu fiable', 1: 'Preuve douteuse', 2: 'Preuve indirecte', 3: 'Preuve directe',
@@ -46,6 +50,10 @@ const PEDIGREES: Record<string, string> = {
 /** Rien pour BIRTH : la norme précise qu'il ne garantit pas un lien biologique. */
 export const pedigreeLabel = (pedigree: string | undefined): string | undefined =>
   pedigree === undefined || pedigree === 'BIRTH' ? undefined : (PEDIGREES[pedigree] ?? pedigree)
+
+const ADOPTERS: Record<string, string> = { HUSB: 'par le père adoptif', WIFE: 'par la mère adoptive', BOTH: 'par les deux parents adoptifs' }
+/** Qui adopte, quand on ne peut nommer personne. */
+export const adoptersLabel = (by: string): string | undefined => ADOPTERS[by]
 
 const SEX_LABELS: Record<string, string> = { M: 'Homme', F: 'Femme', X: 'Autre', U: 'Inconnu' }
 export const sexLabel = (sex: string): string => SEX_LABELS[sex] ?? (sex === '' ? 'Non précisé' : sex)

@@ -1,4 +1,5 @@
 import { childrenOf } from './birth-order.ts'
+import { NOT_BY_BLOOD } from '../gedcom/family-links.ts'
 import type { DateClash } from '../research/checks.ts'
 import type { PlaceMark } from '../places/gazetteer.ts'
 import type { MissingField } from '../research/missing.ts'
@@ -90,6 +91,8 @@ export interface CompactFamily {
   children: number[]
   /** Type de filiation donné par le fichier, par enfant. */
   pedigrees?: Record<number, string>
+  /** Qui adopte, par enfant, si l'événement d'adoption le dit. Se lit avec `adoptersOf`. */
+  adopters?: Record<number, number[]>
   /** Année du mariage, prête à afficher. */
   married?: string
   marriage?: CompactEvent
@@ -133,10 +136,43 @@ export const jobsOf = ({ job, jobs }: CompactPerson): readonly CompactJob[] => j
 
 export const hasChildren = ({ unions }: TreeIndex, id: number) => (unions.get(id) ?? []).some(({ children }) => children.length > 0)
 
+export interface ParentEntry {
+  familyId: number
+  people: CompactPerson[]
+  pedigree?: string
+  /** Présent si l'un de ces parents n'adopte pas : ceux qui adoptent. */
+  adopterIds?: number[]
+}
+
+/**
+ * Ceux qui adoptent cet enfant dans cette famille. undefined si la filiation n'est pas une adoption. L'enfant qu'adopte le
+ * mari de sa mère est dans la famille de ce couple : un parent déjà connu par le sang n'adopte pas, sauf si l'événement le dit.
+ */
+export function adoptersOf({ parentFamilies }: Pick<TreeIndex, 'parentFamilies'>, family: CompactFamily, childId: number): readonly number[] | undefined {
+  if (family.pedigrees?.[childId] !== 'ADOPTED') return undefined
+  const told = family.adopters?.[childId]?.filter((id) => family.partners.includes(id)) ?? []
+  if (told.length > 0) return told
+  const byBlood = (parentFamilies.get(childId) ?? []).filter(({ pedigrees }) => ![...NOT_BY_BLOOD, 'CHALLENGED'].includes(pedigrees?.[childId] ?? ''))
+  const others = family.partners.filter((id) => !byBlood.some(({ partners }) => partners.includes(id)))
+  return others.length > 0 ? others : family.partners
+}
+
+/** Parents à montrer, avec la nature de chaque filiation. Celui qui n'adopte pas n'est cité qu'avec sa propre filiation, sauf s'il n'en a pas d'autre. */
+export function shownParents(parents: readonly ParentEntry[]): { familyId: number; pedigree?: string; people: { person: CompactPerson; pedigree?: string }[] }[] {
+  return parents.map(({ familyId, people, pedigree, adopterIds }) => ({
+    familyId, ...(pedigree && { pedigree }),
+    people: people.flatMap((person) => {
+      if (!adopterIds || adopterIds.includes(person.id)) return [{ person, ...(pedigree && { pedigree }) }]
+      return parents.some((other) => other.familyId !== familyId && other.people.includes(person)) ? [] : [{ person }]
+    }),
+  }))
+}
+
 export interface Relatives {
   /** Une entrée par famille d'origine : naissance, adoption… */
-  parents: { familyId: number; people: CompactPerson[]; pedigree?: string }[]
-  unions: { familyId: number; partners: CompactPerson[]; children: CompactPerson[]; married?: string }[]
+  parents: ParentEntry[]
+  /** `adoptions` : enfants adoptés, avec ceux de ce couple qui adoptent. */
+  unions: { familyId: number; partners: CompactPerson[]; children: CompactPerson[]; married?: string; adoptions?: Record<number, CompactPerson[]> }[]
   siblings: CompactPerson[]
   /** Enfants d'une autre union de l'un des parents. */
   halfSiblings: CompactPerson[]
@@ -156,14 +192,22 @@ export function relativesOf(tree: TreeIndex, id: number): Relatives {
   return {
     parents: families.map((family) => {
       const pedigree = family.pedigrees?.[id]
-      return { familyId: family.id, people: peopleOf(family.partners), ...(pedigree && { pedigree }) }
+      const adopterIds = adoptersOf(tree, family, id)
+      return { familyId: family.id, people: peopleOf(family.partners), ...(pedigree && { pedigree }), ...(adopterIds && adopterIds.length < family.partners.length && { adopterIds: [...adopterIds] }) }
     }),
-    unions: (unions.get(id) ?? []).map((family) => ({
-      familyId: family.id,
-      partners: peopleOf(family.partners.filter((one) => one !== id)),
-      children: peopleOf(childrenOf(tree, family)),
-      ...(family.married && { married: family.married }),
-    })),
+    unions: (unions.get(id) ?? []).map((family) => {
+      const adoptions = Object.fromEntries(family.children.flatMap((child) => {
+        const adopterIds = adoptersOf(tree, family, child)
+        return adopterIds ? [[child, peopleOf(adopterIds)]] : []
+      }))
+      return {
+        familyId: family.id,
+        partners: peopleOf(family.partners.filter((one) => one !== id)),
+        children: peopleOf(childrenOf(tree, family)),
+        ...(family.married && { married: family.married }),
+        ...(Object.keys(adoptions).length > 0 && { adoptions }),
+      }
+    }),
     siblings: peopleOf(siblings),
     halfSiblings: peopleOf(halfSiblings),
   }

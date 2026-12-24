@@ -121,7 +121,7 @@ function editEvent({ familyId, at }: PersonDetails['events'][number]) {
   const record = recordOf(familyId)
   const input = record?.events.find((one) => one.at === at)?.input
   if (mayPropose.value) {
-    if (record && input) contribution.value = { kind: 'new', title: 'Proposer une correction', content: contributedEvent(props.tree, props.personId, record.recordId, input, input) }
+    if (record && input) contribution.value = { kind: 'new', title: 'Proposer une correction', ...(person.value && { record: person.value }), content: contributedEvent(props.tree, props.personId, record.recordId, input, input) }
   } else if (record && at !== undefined) target.value = { kind: 'event', record, at, input }
 }
 /** Demandé avant l'arrivée des détails : le formulaire s'ouvre dès qu'ils sont là. */

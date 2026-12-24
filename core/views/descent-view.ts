@@ -41,6 +41,7 @@ export function layoutDescent(tree: TreeIndex, descent: Descent, { generations, 
     block.add({
       id, level, x: 0, sex: sexOf(id), number, branch: branchFor(id),
       relation: number !== undefined ? relation : `${relation}, ${filiation === 'adoptive' ? 'par adoption' : 'filiation possible'}`,
+      ...(number === undefined && filiation === 'adoptive' && { note: 'par adoption' }),
       ...(place === root && { isCenter: true }),
       ...(firstNumber !== undefined && { firstNumber }),
       ...(isLeaf && place.unions.some(({ children }) => children.some((child) => shown.has(child))) && { hasMore: true }),

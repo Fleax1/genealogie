@@ -1,14 +1,19 @@
 import { branchOf, parentageOf } from '../tree/ancestors.ts'
 import { childrenOf } from '../tree/birth-order.ts'
-import type { CompactFamily, TreeIndex } from '../tree/compact.ts'
+import { adoptersOf, type CompactFamily, type TreeIndex } from '../tree/compact.ts'
 import { isDraftId, isDraftLink } from '../tree/drafts.ts'
 import { addUnions, BAR, Block, COUPLE_HALF, FAMILY_CARD, FAMILY_GAP, finish, HALF, topOf, UNION_Y, type DrawnUnion, type FoldedLayout } from './family-block.ts'
 import {
-  ancestorLabel, descendantLabel, descendantPartnerLabel, halfSiblingLabel, otherPartnerLabel, partnerLabel, siblingLabel,
+  adoptedLabel, ancestorLabel, descendantLabel, descendantPartnerLabel, halfSiblingLabel, otherPartnerLabel, partnerLabel, siblingLabel,
 } from '../tree/kinship.ts'
 import type { RelativeTarget } from '../edit/relative-choices.ts'
 
 export { FAMILY_CARD, FAMILY_GAP, type FamilyLayout, type FamilyNode } from './family-block.ts'
+
+const BY_ADOPTION = 'par adoption'
+/** Trait d'une adoption, plus haut que la barre d'une fratrie et à côté du trait des parents. */
+const ADOPTION_BAR = 40
+const ADOPTION_SHIFT = 14
 
 export interface FamilyOptions {
   /** Générations au-dessus et en dessous de la personne centrale. */
@@ -35,13 +40,13 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
   function unionsOf(
     id: number,
     families: readonly CompactFamily[],
-    draw: { partner: (sex?: string) => string; child?: (id: number) => Block; exclude?: ReadonlySet<number>; isDashed?: boolean },
+    draw: { partner: (sex?: string) => string; child?: (id: number, family: CompactFamily) => Block; exclude?: ReadonlySet<number>; isDashed?: boolean },
   ): DrawnUnion[] {
     return families.flatMap((family) => {
       const others = family.partners.filter((one) => one !== id)
       const partner = others.find(isKept)
       const { child } = draw
-      const children = child ? childrenOf(tree, family).filter((one) => isKept(one) && !draw.exclude?.has(one)).map((one) => ({ block: child(one), isDraft: isDraftLink(tree, family.id, one) })) : []
+      const children = child ? childrenOf(tree, family).filter((one) => isKept(one) && !draw.exclude?.has(one)).map((one) => ({ block: child(one, family), isDraft: isDraftLink(tree, family.id, one), isDashed: adoptersOf(tree, family, one) !== undefined })) : []
       // Un conjoint masqué par le filtre ne compte pas comme inconnu, et une union sans rien à montrer disparaît.
       if (partner === undefined && children.length === 0) return []
       return [{
@@ -55,14 +60,20 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
     })
   }
 
-  function descendants(id: number, level: number, side: 1 | -1): Block {
+  /** Ce qui se lit sous un enfant adopté. */
+  const adoption = (id: number, family: CompactFamily, parentId: number) => {
+    const adopters = adoptersOf(tree, family, id)
+    return adoptedLabel(sexOf(id), adopters?.map((one) => personOf.get(one) ?? { id: one, given: '', surname: '' }), parentId)
+  }
+
+  function descendants(id: number, level: number, side: 1 | -1, note?: string): Block {
     const block = new Block()
     const depth = options.down + level
-    block.add({ ...card(id, level, level === 0 ? 'Personne centrale' : descendantLabel(-level, sexOf(id))), ...(level === 0 && { isCenter: true }) })
+    block.add({ ...card(id, level, level === 0 ? 'Personne centrale' : [descendantLabel(-level, sexOf(id)), note].filter(Boolean).join(', ')), ...(level === 0 && { isCenter: true }), ...(note && { note: BY_ADOPTION }) })
     if (level < 0 && depth <= 0) return block
     addUnions(block, { x: 0, level }, unionsOf(id, unions.get(id) ?? [], {
       partner: level === 0 ? partnerLabel : descendantPartnerLabel,
-      ...(depth > 0 && { child: (child: number) => descendants(child, level - 1, 1) }),
+      ...(depth > 0 && { child: (child: number, family: CompactFamily) => descendants(child, level - 1, 1, adoption(child, family, id)) }),
     }), side)
     return block
   }
@@ -80,10 +91,11 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
     // Sans aucun parent connu, le filtre ne laisse que les personnes qu'il garde.
     if (!parentage && options.isKept) return undefined
     const isAdoptive = parentage?.isAdoptive ?? false
+    const adopters = parentage && adoptersOf(tree, parentage.family, id)
     const slot = (parent: number | undefined, side: 1 | -1) => {
       const own = sosa === undefined || isAdoptive ? undefined : sosa * 2n + (side === 1 ? 1n : 0n)
       const branch = own === undefined ? undefined : branchOf(own)
-      if (parent !== undefined) return isKept(parent) ? { block: ancestor(parent, level + 1, side, own, isAdoptive), branch, id: parent } : undefined
+      if (parent !== undefined) return isKept(parent) ? { block: ancestor(parent, level + 1, side, own, isAdoptive && (adopters?.includes(parent) ?? true)), branch, id: parent } : undefined
       if (options.isKept) return undefined
       const sex = side === 1 ? 'F' : 'M'
       const unknown = new Block()
@@ -140,7 +152,7 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
   function ancestor(id: number, level: number, side: 1 | -1, sosa: bigint | undefined, isAdoptive: boolean): Block {
     const block = new Block()
     const relation = ancestorLabel(level, sexOf(id)) + (isAdoptive ? ', par adoption' : '')
-    block.add({ ...card(id, level, relation), branch: sosa === undefined ? undefined : branchOf(sosa) })
+    block.add({ ...card(id, level, relation), ...(isAdoptive && { note: BY_ADOPTION }), branch: sosa === undefined ? undefined : branchOf(sosa) })
     const parents = addParents(block, id, level, sosa)
     // Celle des parents attend leurs autres unions, qui se placent juste à côté d'eux.
     if (parents && level > 1) addSiblings(block, id, 0, level, side, parents.family)
@@ -179,5 +191,29 @@ export function layoutFamily(tree: TreeIndex, centerId: number, options: FamilyO
     }
   }
 
+  if (options.up > 0) addAdopters(block)
   return finish(block)
+
+  /** Qui adopte la personne centrale, en plus des parents suivis : le mari de sa mère par exemple. Un trait en pointillé les relie. */
+  function addAdopters(block: Block) {
+    const followed = parentageOf(tree, centerId)?.family
+    for (const family of tree.parentFamilies.get(centerId) ?? []) {
+      if (family === followed) continue
+      const drawn = new Set(followed?.partners)
+      for (const id of adoptersOf(tree, family, centerId) ?? []) {
+        if (drawn.has(id) || !isKept(id)) continue
+        const relation = `${ancestorLabel(1, sexOf(id))}, par adoption`
+        let node = block.nodes.find((one) => one.id === id && one.level === 1)
+        if (node) Object.assign(node, { relation, note: BY_ADOPTION })
+        else {
+          const side = sexOf(id) === 'M' ? -1 : 1
+          block.add({ ...card(id, 1, relation, block.edge(block.spans.has(1) ? 1 : 0, side) + side * (FAMILY_GAP + HALF)), note: BY_ADOPTION })
+          node = block.nodes.at(-1)!
+        }
+        // Sous sa carte, puis à côté du trait des parents de naissance.
+        const [bar, place] = [topOf(0) - ADOPTION_BAR, Math.sign(node.x) * ADOPTION_SHIFT]
+        block.lines.push({ points: [[node.x, topOf(1) + FAMILY_CARD.height], [node.x, bar], [place, bar], [place, topOf(0)]], isDashed: true, isDraft: isDraftLink(tree, family.id, centerId) || isDraftLink(tree, family.id, id) })
+      }
+    }
+  }
 }

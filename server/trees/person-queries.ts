@@ -8,6 +8,7 @@ import { BIRTH_TAGS, DEATH_TAGS, eventFrom, hasHappened } from '../../core/tree/
 import type { MissingField } from '../../core/research/missing.ts'
 import { readEditable } from '../../core/edit/edit.ts'
 import type { GedcomStructure } from '../../core/gedcom/model.ts'
+import { adoptersIn, readAdoption, type Origin } from '../../core/edit/adoption.ts'
 import { displayName, HIDDEN_NAME } from '../../core/text/names.ts'
 import { describePerson, type PersonDetails, type StoredRecord } from '../../core/tree/person-details.ts'
 import { guestTree } from '../../core/tree/privacy.ts'
@@ -154,11 +155,52 @@ export function readFullTree(tx: Pick<AppDatabase, 'select'>, scope: TreeScope):
     }
   }
 
+  for (const { childId, familyId, ids } of readAdopters(tx, scope)) {
+    const family = families.get(familyId)
+    if (family?.children.includes(childId)) (family.adopters ??= {})[childId] ??= ids
+  }
+
   const marks: Record<number, MissingField[]> = {}
   for (const { id, field } of tx.select({ id: exemptions.individualId, field: exemptions.field }).from(exemptions).where(eq(exemptions.treeId, treeId)).all()) {
     (marks[id] ??= []).push(field)
   }
   return { importedAt: current.createdAt, people: [...people.values()], families: [...families.values()], places: [...places.keys()], ...(Object.keys(positions).length > 0 && { positions }), marks }
+}
+
+/** Qui adopte, selon les événements d'adoption. Seules les fiches qui en ont un sont lues. */
+function readAdopters(tx: Pick<AppDatabase, 'select'>, scope: TreeScope): { childId: number; familyId: number; ids: number[] }[] {
+  const { treeId } = scope
+  const people = tx
+    .select({ id: records.id, structure: records.structure })
+    .from(records)
+    .where(and(eq(records.treeId, treeId), eq(records.kind, 'INDI'), inArray(records.id, tx.select({ id: events.recordId }).from(events).where(and(eq(events.treeId, treeId), eq(events.tag, 'ADOP'))))))
+    .orderBy(asc(records.position))
+    .all()
+  const reader = openRecordReader(tx, scope)
+  return people.flatMap(({ id: childId, structure }) => structure.children.flatMap((event) => {
+    const ids = adoptersIn(event, reader.find)
+    const family = ids.length > 0 ? reader.find(readAdoption(event).family) : undefined
+    return family ? [{ childId, familyId: family.id, ids }] : []
+  }))
+}
+
+/** Familles où une personne est enfant, pour dire qui l'adopte. Seules celles que sa fiche cite s'écrivent dans un événement. */
+function readOrigins(tx: Pick<AppDatabase, 'select'>, { treeId }: TreeScope, { id, structure }: StoredRecord): Origin[] {
+  const cited = structure.children.flatMap(({ tag, pointer }) => (tag === 'FAMC' && pointer !== undefined ? [pointer] : []))
+  if (cited.length === 0) return []
+  const links = tx
+    .select({ familyId: familyMembers.familyId, pedigree: familyMembers.pedigree, family: records.xref })
+    .from(familyMembers)
+    .innerJoin(records, and(eq(records.treeId, familyMembers.treeId), eq(records.id, familyMembers.familyId)))
+    .where(and(eq(familyMembers.treeId, treeId), eq(familyMembers.individualId, id), eq(familyMembers.role, 'child')))
+    .orderBy(asc(familyMembers.position))
+    .all()
+  return links.flatMap(({ familyId, pedigree, family }) => {
+    if (family === null || !cited.includes(family)) return []
+    const partners = tx.select({ id: familyMembers.individualId, side: familyMembers.side }).from(familyMembers)
+      .where(and(eq(familyMembers.treeId, treeId), eq(familyMembers.familyId, familyId), eq(familyMembers.role, 'partner'))).orderBy(asc(familyMembers.position)).all()
+    return [{ family, ...(pedigree && { pedigree }), partners: partners.flatMap((one) => (one.side ? [{ id: one.id, side: one.side }] : [])) }]
+  })
 }
 
 /** Témoins, parrains, officiants et parents cités des événements datés, par personne. Seules les fiches qui citent quelqu'un sont lues. */
@@ -244,7 +286,7 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number,
       hasRanks,
     )
     if (isEditable) {
-      details.editable = [person, ...unions].map(({ id: recordId, structure }) => ({ recordId, revision: revisionOf(structure), ...readEditable(structure) }))
+      details.editable = [person, ...unions].map(({ id: recordId, structure }) => ({ recordId, revision: revisionOf(structure), ...readEditable(structure), ...(recordId === id && { origins: readOrigins(tx, scope, person) }) }))
     }
     return isPartial ? { ...details, isPartial } : details
   })

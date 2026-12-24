@@ -62,9 +62,10 @@ export const isInBranch = ({ people, families }: Branch, id: number): boolean =>
 /** L'arbre réduit à une branche. Le reste n'y laisse ni fiche ni numéro. Les textes doivent déjà être nettoyés : core/sharing/shield.ts. */
 export function keepBranch(tree: CompactTree, { people, families }: Branch): CompactTree {
   const only = <T>(byPerson: Readonly<Record<number, T>>) => Object.fromEntries(Object.entries(byPerson).filter(([id]) => people.has(Number(id))))
-  const kept = tree.families.filter(({ id }) => families.has(id)).map(({ pedigrees, ...family }): CompactFamily => {
+  const kept = tree.families.filter(({ id }) => families.has(id)).map(({ pedigrees, adopters, ...family }): CompactFamily => {
     const shown = only(pedigrees ?? {})
-    return { ...family, partners: family.partners.filter((id) => people.has(id)), children: family.children.filter((id) => people.has(id)), ...(Object.keys(shown).length > 0 && { pedigrees: shown }) }
+    const shownAdopters = Object.fromEntries(Object.entries(only(adopters ?? {})).filter(([, ids]) => ids.every((id) => people.has(id))))
+    return { ...family, partners: family.partners.filter((id) => people.has(id)), children: family.children.filter((id) => people.has(id)), ...(Object.keys(shown).length > 0 && { pedigrees: shown }), ...(Object.keys(shownAdopters).length > 0 && { adopters: shownAdopters }) }
   })
   const partners = new Set(kept.flatMap((family) => family.partners))
   return {

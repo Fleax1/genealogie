@@ -4,11 +4,12 @@ import { pedigreeOf } from '../gedcom/family-links.ts'
 import { readAct, type ActFields } from './acts.ts'
 import { childOf, type GedcomStructure } from '../gedcom/model.ts'
 import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from '../gedcom/project.ts'
-import { confidenceLabel, lifeLabel, nameTypeLabel, pedigreeLabel, roleLabel, sexLabel } from '../text/labels.ts'
+import { adoptersLabel, confidenceLabel, lifeLabel, nameTypeLabel, pedigreeLabel, roleLabel, sexLabel } from '../text/labels.ts'
 import { readLife } from '../tree/life-signs.ts'
 import { displayName } from '../text/names.ts'
 import { printOf } from '../merge/merge-record.ts'
 import { labelOf, noteText } from '../tree/person-details.ts'
+import { readAdoption } from './adoption.ts'
 import { PORTRAIT_TAG } from './photos.ts'
 import { cleanPlace } from '../text/text.ts'
 
@@ -79,8 +80,8 @@ export function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
   if (tag in MEMBERS) return (pointer && nameFor(pointer)) ?? 'personne absente de l’arbre'
   if (tag === 'FAMC') return pedigreeLabel(pedigreeOf(structure)) ?? 'de naissance'
   if (tag === 'NAME') {
-    const [nickname, type] = [textOf(structure, 'NICK'), textOf(structure, 'TYPE')]
-    return [displayName(readName(structure)), nickname && `dit « ${nickname} »`, type && nameTypeLabel(type).toLowerCase()].filter(Boolean).join(', ')
+    const [nickname, type] = [textOf(structure, 'NICK'), childOf(structure, 'TYPE')]
+    return [displayName(readName(structure)), nickname && `dit « ${nickname} »`, type?.payload && nameTypeLabel(type.payload.trim(), textOf(type, 'PHRASE')).toLowerCase()].filter(Boolean).join(', ')
   }
   if (tag === 'NOTE') return noteText(structure)
   if (tag === 'SNOTE') return (pointer && nameFor(pointer)) ?? 'note partagée'
@@ -94,7 +95,7 @@ export function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
     return [name, roleLabel(role?.payload ?? 'OTHER', role && textOf(role, 'PHRASE')).toLowerCase(), life && lifeLabel(life)].filter(Boolean).join(', ')
   }
   if (!EVENTS.has(tag)) return payload.trim()
-  const parts = [payload === 'Y' ? '' : payload.trim(), dateText(structure), cleanPlace(textOf(structure, 'PLAC')), textOf(structure, 'CAUS')]
+  const parts = [payload === 'Y' ? '' : payload.trim(), dateText(structure), cleanPlace(textOf(structure, 'PLAC')), textOf(structure, 'CAUS'), tag === 'ADOP' && adoptersLabel(readAdoption(structure).by)]
   return parts.filter(Boolean).join(', ') || 'sans date ni lieu'
 }
 
@@ -137,12 +138,19 @@ export function describeActChange(before: GedcomStructure | null, after: GedcomS
   ]
 }
 
+/** Le nom principal est le premier de la fiche. S'il a seulement changé de place, aucune ligne ne le dirait. */
+function mainNameChange(before: readonly GedcomStructure[], after: readonly GedcomStructure[]): ChangeLine[] {
+  const [old, next] = [before, after].map((list) => list.filter(({ tag }) => tag === 'NAME').map((name) => displayName(readName(name)))) as [string[], string[]]
+  const [was, is] = [old[0], next[0]]
+  return was !== undefined && is !== undefined && was !== is && next.includes(was) ? [{ label: 'Nom principal', before: was, after: is }] : []
+}
+
 /** Compare deux versions d'une fiche. Une ligne identique des deux côtés n'est pas citée. */
 export function describeChange(before: GedcomStructure | null, after: GedcomStructure | null, nameFor: NameOf = () => undefined): ChangeLine[] {
   const [old, next] = [before?.children ?? [], after?.children ?? []].map((list) => list.filter(({ tag }) => tag !== 'FAMS')) as [GedcomStructure[], GedcomStructure[]]
   // Un lien de filiation ajouté ou retiré se lit dans la famille. Seul un changement de nature se lit ici.
   const isKept = (list: readonly GedcomStructure[]) => (one: GedcomStructure) => one.tag !== 'FAMC' || list.some(({ tag, pointer }) => tag === 'FAMC' && pointer === one.pointer)
-  return compare(old.filter(isKept(next)), next.filter(isKept(old)), nameFor)
+  return [...mainNameChange(old, next), ...compare(old.filter(isKept(next)), next.filter(isKept(old)), nameFor)]
 }
 
 /** Compare deux versions d'une même ligne. null si l'une des deux l'a retirée. */

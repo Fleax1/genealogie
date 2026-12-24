@@ -93,6 +93,14 @@ describe('arbre masqué', () => {
     ])
   })
 
+  it('ne dit pas qui adopte si l’un d’eux est masqué', () => {
+    const adopting = (childId: number, adopters: number[]): CompactFamily => ({ id: 13, partners: [1, 2], children: [childId], pedigrees: { [childId]: 'ADOPTED' }, adopters: { [childId]: adopters } })
+    const shown = (family: CompactFamily, masked: number[]) => hideLiving(tree(people, [family], []), new Set(masked)).families[0]
+    expect(shown(adopting(5, [1]), [3])).toHaveProperty('adopters', { 5: [1] })
+    expect(shown(adopting(5, [1]), [1])).not.toHaveProperty('adopters')
+    expect(shown(adopting(5, [1]), [5])).not.toHaveProperty('adopters')
+  })
+
   it('retire les lieux et les marques qui ne servent qu’aux personnes masquées', () => {
     expect(hidden.places).toEqual(['Vieuxbourg', 'Testigny'])
     expect(hidden.marks).toEqual({ 1: ['job'] })

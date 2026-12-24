@@ -5,8 +5,8 @@ import { blankAct, isSingleEvent, type ActFields } from '../../core/edit/acts.ts
 import { CASE_TEXT_MAX, SIDES } from '../../core/research/cases.ts'
 import type { ClaudeSource } from '../../core/proposals/claude.ts'
 import { readDateInput } from '../../core/dates/date-input.ts'
-import { EditError, FAMILY_EVENT_CHOICES, needsType, PERSON_EVENT_CHOICES, readEditable, structure, type EventInput } from '../../core/edit/edit.ts'
-import { eventLabel } from '../../core/text/labels.ts'
+import { EditError, FAMILY_EVENT_CHOICES, NAME_TYPES, needsType, PERSON_EVENT_CHOICES, readEditable, structure, type EventInput } from '../../core/edit/edit.ts'
+import { eventLabel, nameTypeLabel } from '../../core/text/labels.ts'
 import {
   MAX_PROOFS, peopleOf, readProposal, REASON_MAX, RELATION_KINDS, SESSION_TITLE_MAX, SUMMARY_MAX, type ProposalContent, type Ref, type Relation,
 } from '../../core/proposals/proposals.ts'
@@ -206,16 +206,22 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
       event: z.enum([...PERSON_EVENT_CHOICES, ...FAMILY_EVENT_CHOICES]).optional().describe(`Sorte d’un nouvel événement. Pour une personne : ${eventNames(PERSON_EVENT_CHOICES)}. Pour un couple : ${eventNames(FAMILY_EVENT_CHOICES)}`),
       ofCouple: z.boolean().optional().describe('Vrai si le nouvel événement concerne le couple et non la personne seule. Inutile pour un mariage ou un divorce'),
       spouse: ref.optional().describe('Conjoint, pour un nouvel événement de couple, si la personne a plusieurs unions'),
-      typeName: line.optional().describe('Nom de l’événement, pour EVEN et FACT'),
+      typeName: line.optional().describe('Nom de l’événement, pour EVEN et FACT. Pour une adoption : « simple » ou « plénière », si la source le dit'),
+      adopters: z.array(ref).min(1).max(2).optional().describe('Pour une adoption : qui adopte, une personne ou deux. Le lien de famille est proposé avec l’événement s’il manque. Quand le conjoint d’un parent adopte seul, ne cite que lui. Les parents de naissance ne changent pas'),
       value: line.optional().describe('Métier, titre, nationalité, description…'), date: date.optional(), place: place.optional(), cause: line.optional().describe('Cause, pour un décès'),
       note: z.string().max(5000).optional().describe('Note à ajouter à cet événement'),
       isOtherVersion: z.boolean().optional().describe('Vrai pour ajouter une seconde version d’un fait déjà connu, quand deux sources se contredisent, au lieu de le corriger'),
     }),
-  }, ({ person, eventId, event: tag, ofCouple, spouse, typeName, value, date: when, place: where, cause, note, isOtherVersion, ...own }) => write(() => {
+  }, ({ person, eventId, event: tag, ofCouple, spouse, typeName, adopters, value, date: when, place: where, cause, note, isOtherVersion, ...own }) => write(() => {
     const entered = enter(own.treeId)
     const { events, isVisible, shield, unionsOf } = entered
     const who = readPerson(person)
     if ('id' in who && !isVisible(who.id)) throw new ToolError(NOBODY)
+    const adopting = (sort: string) => {
+      if (!adopters) return {}
+      if (sort !== 'ADOP') throw new ToolError('adopters ne sert que pour une adoption.')
+      return { adopters: adopters.map(readPerson) }
+    }
     if (when !== undefined) checkDate(when)
     const fill = (from: EventInput): EventInput => ({
       ...from, type: typeName ?? from.type, value: value ?? from.value, date: when ?? from.date, place: where ?? from.place, cause: cause ?? from.cause,
@@ -226,7 +232,7 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
       const union = 'id' in who && known && known.recordId !== who.id ? unionsOf(who.id, undefined).find(({ id }) => id === known.recordId) : undefined
       if (!known || !('id' in who) || (known.recordId !== who.id && !union)) throw new ToolError('Cet événement n’est pas sur cette fiche, ou il a changé. Relis-la avec get_person.')
       const partner = union?.partners.find((id) => id !== who.id)
-      return save(entered, { kind: 'event', person: who, isUnion: union !== undefined, spouse: partner === undefined ? null : { id: partner }, target: known.input, event: fill(known.input) }, own)
+      return save(entered, { kind: 'event', person: who, isUnion: union !== undefined, spouse: partner === undefined ? null : { id: partner }, target: known.input, event: fill(known.input), ...adopting(known.input.tag) }, own)
     }
     if (tag === undefined) throw new ToolError('Donne la sorte de l’événement avec event, ou son eventId pour le corriger.')
     if (needsType(tag) && !typeName?.trim()) throw new ToolError('Donne le nom de cet événement avec typeName.')
@@ -240,17 +246,23 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
       const known = isSingleEvent(tag) && !isOtherVersion ? hosts.flatMap((id) => events.ofTag(id, tag)) : []
       if (known.length > 0) throw new ToolError(`Cet événement est déjà connu : corrige-le avec eventId ${known.join(' ou ')}, ou donne isOtherVersion si deux sources se contredisent.`)
     }
-    return save(entered, { kind: 'event', person: who, isUnion, spouse: mate, target: null, event: fill({ tag, type: '', value: '', date: '', place: '', cause: '', notes: [] }) }, own)
+    return save(entered, { kind: 'event', person: who, isUnion, spouse: mate, target: null, event: fill({ tag, type: '', value: '', date: '', place: '', cause: '', notes: [] }), ...adopting(tag) }, own)
   }))
 
   server.registerTool('propose_name', {
     title: 'Proposer un nom', annotations,
-    description: 'Propose de corriger le nom principal, le surnom ou le sexe d’une personne. Ne donne que ce qui change.',
-    inputSchema: z.object({ ...proof, personId: z.number().int(), given: line.optional(), surname: line.optional(), nickname: line.optional(), sex: z.enum(['M', 'F', 'U']).optional() }),
-  }, ({ personId, given, surname, nickname, sex, ...own }) => write(() => {
+    description: 'Propose de corriger le nom principal, le surnom ou le sexe d’une personne : ne donne que ce qui change. Ou propose un autre nom, avec otherNameKind : il s’ajoute aux noms connus, et le nom principal ne change pas. Un nom d’adoption ou marital est un autre nom, jamais une correction du nom de naissance.',
+    inputSchema: z.object({ ...proof, personId: z.number().int(), given: line.optional(), surname: line.optional(), nickname: line.optional(), sex: z.enum(['M', 'F', 'U']).optional(),
+      otherNameKind: z.enum(NAME_TYPES).optional().describe(`Pour ajouter un autre nom, sa sorte. ${NAME_TYPES.map((one) => `${one} : ${nameTypeLabel(one)}`).join('. ')}`) }),
+  }, ({ personId, given, surname, nickname, sex, otherNameKind, ...own }) => write(() => {
     const entered = enter(own.treeId)
     if (!entered.isVisible(personId)) throw new ToolError(NOBODY)
     const { names: [name], sex: known } = readEditable(findRecord(db, entered.scope, personId)!.structure)
+    if (otherNameKind !== undefined) {
+      if (nickname !== undefined || sex !== undefined) throw new ToolError('Un autre nom se propose seul : fais une autre proposition pour le surnom ou le sexe.')
+      if (!given?.trim() && !surname?.trim()) throw new ToolError('Donne les prénoms ou le nom de famille de cet autre nom.')
+      return save(entered, { kind: 'name', person: { id: personId }, given: given ?? name?.given ?? '', surname: surname ?? name?.surname ?? '', type: otherNameKind }, own)
+    }
     return save(entered, {
       kind: 'identity', person: { id: personId }, given: given ?? name?.given ?? '', surname: surname ?? name?.surname ?? '', nickname: nickname ?? name?.nickname ?? '', sex: sex ?? known,
     }, own)

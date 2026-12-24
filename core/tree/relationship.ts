@@ -1,5 +1,5 @@
 import { filiationsOf, type FiliationKind } from './ancestors.ts'
-import type { CompactFamily, TreeIndex } from './compact.ts'
+import { adoptersOf, type CompactFamily, type TreeIndex } from './compact.ts'
 import { isDraftLink } from './drafts.ts'
 import { bloodLabel, inLawLabel, lowerFirst, spouseLabel, withArticle } from './kinship.ts'
 import { displayName, ofPerson } from '../text/names.ts'
@@ -86,6 +86,8 @@ function climbFrom(tree: TreeIndex, start: number) {
     for (const { family, kind: own } of filiationsOf(tree, climb.id)) {
       const kind = weakest(climb.kind, own)
       rises.push({ climb, family, kind })
+      // Le conjoint d'un parent adoptif n'adopte pas forcément.
+      const adopters = adoptersOf(tree, family, climb.id)
       for (const id of family.partners) {
         if (seen.has(id) || !tree.personOf.has(id) || isInChain(id, climb)) continue
         seen.add(id)
@@ -95,7 +97,7 @@ function climbFrom(tree: TreeIndex, start: number) {
           continue
         }
         counts.set(id, count + 1)
-        climbs.push({ id, child: climb, length: climb.length + 1, kind })
+        climbs.push({ id, child: climb, length: climb.length + 1, kind: adopters?.includes(id) === false ? climb.kind : kind })
       }
     }
   }

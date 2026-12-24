@@ -79,14 +79,17 @@ export function hideLiving(tree: CompactTree, living: ReadonlySet<number>, isRev
     bloodFamilies.set(id, new Set((byBirth.length > 0 ? byBirth : known).map((family) => family.id)))
   }
   const families = tree.families.flatMap((family): CompactFamily[] => {
-    const { id, partners, pedigrees, married, marriage, isUnmarried } = family
+    const { id, partners, pedigrees, adopters, married, marriage, isUnmarried } = family
     const children = family.children.filter((child) => !living.has(child) || bloodFamilies.get(child)!.has(id))
     if (partners.length + children.length === 0) return []
     const kept = Object.entries(pedigrees ?? {}).filter(([child]) => !living.has(Number(child)))
+    // Qui adopte ne se dit que de personnes montrées.
+    const keptAdopters = Object.entries(adopters ?? {}).filter(([child, ids]) => !living.has(Number(child)) && !ids.some((one) => living.has(one)))
     const isShown = !hiddenFamilies.has(id)
     return [{
       id, partners, children,
       ...(kept.length > 0 && { pedigrees: Object.fromEntries(kept) }),
+      ...(keptAdopters.length > 0 && { adopters: Object.fromEntries(keptAdopters) }),
       ...(isShown && { ...(married && { married }), ...(marriage && { marriage: readEvent(marriage) }), ...(isUnmarried && { isUnmarried }) }),
     }]
   })

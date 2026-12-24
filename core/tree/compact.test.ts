@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { indexTree, relativesOf, type CompactFamily } from './compact.ts'
+import { indexTree, relativesOf, shownParents, type CompactFamily } from './compact.ts'
 
 const person = (id: number) => ({ id, given: `P${id}`, surname: 'Fictif' })
+const treeOf = (families: CompactFamily[], births: Record<number, string> = {}) =>
+  indexTree({
+    importedAt: 1, families,
+    people: Array.from({ length: 12 }, (_, index) => ({ ...person(index + 1), ...(births[index + 1] && { birth: { date: births[index + 1]! } }) })),
+  })
 const relatives = (id: number, families: CompactFamily[], births: Record<number, string> = {}) => {
-  const { parents, unions, siblings, halfSiblings } = relativesOf(
-    indexTree({ importedAt: 1, people: Array.from({ length: 12 }, (_, index) => ({ ...person(index + 1), ...(births[index + 1] && { birth: { date: births[index + 1]! } }) })), families }),
-    id,
-  )
+  const { parents, unions, siblings, halfSiblings } = relativesOf(treeOf(families, births), id)
   const ids = (list: { id: number }[]) => list.map((one) => one.id)
   return {
     parents: parents.map(({ people, ...rest }) => ({ ...rest, people: ids(people) })),
@@ -45,6 +47,21 @@ describe('relativesOf', () => {
       halfSiblings: [6],
     })
     expect(relatives(11, adopted).parents).toEqual([{ familyId: 104, people: [10] }])
+  })
+
+  it('dit qui adopte, sans changer la filiation de la mère', () => {
+    // 4 est l'enfant de 1 et 2. 9, le second mari de 2, l'adopte seul.
+    const home = { id: 105, partners: [9, 2], children: [4], pedigrees: { 4: 'ADOPTED' } }
+    const ids = (list: readonly { id: number }[]) => list.map(({ id }) => id)
+    const shown = (list: CompactFamily[]) => shownParents(relativesOf(treeOf(list), 4).parents).map(({ people }) => people.map(({ person, pedigree }) => [person.id, pedigree]))
+    expect(shown([families[0]!, home])).toEqual([[[1, undefined], [2, undefined]], [[9, 'ADOPTED']]])
+    // Sans l'autre filiation, la mère reste citée, sans être dite adoptive.
+    expect(shown([{ ...home, adopters: { 4: [9] } }])).toEqual([[[9, 'ADOPTED'], [2, undefined]]])
+    expect(shown([home])).toEqual([[[9, 'ADOPTED'], [2, 'ADOPTED']]])
+    // L'événement peut dire que les deux adoptent.
+    expect(shown([families[0]!, { ...home, adopters: { 4: [9, 2] } }])[1]).toEqual([[9, 'ADOPTED'], [2, 'ADOPTED']])
+    expect(ids(relativesOf(treeOf([families[0]!, home]), 9).unions[0]!.adoptions![4]!)).toEqual([9])
+    expect(relatives(1, [families[0]!, home]).unions[0]).not.toHaveProperty('adoptions')
   })
 
   it('range les enfants, la fratrie et la demi-fratrie par naissance', () => {

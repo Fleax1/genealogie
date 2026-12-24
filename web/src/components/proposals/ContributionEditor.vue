@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { adoptionChoices } from '../../../../core/edit/adoption.ts'
+import { displayName } from '../../../../core/text/names.ts'
 import { contributedEvent } from '../../../../core/proposals/contribution.ts'
 import type { ProposalContent } from '../../../../core/proposals/proposals.ts'
 import { useEditing, type ContributionTarget } from '../../data/editing.ts'
@@ -42,6 +44,13 @@ const partnersOf = (familyId: number) => {
   if (one?.kind !== 'new-event') return []
   return (props.tree.unions.get(one.personId) ?? []).find(({ id }) => id === familyId)?.partners.filter((id) => id !== one.personId) ?? []
 }
+/** Sans la fiche sous les yeux, qui adopte ne se choisit pas : ce qui est proposé reste. */
+const adoptions = computed(() => {
+  const one = shown.value
+  const record = one?.kind === 'new-event' ? one.records[0] : one?.kind === 'new' ? one.record : undefined
+  const known = content.value?.kind === 'event' ? content.value.target?.adoption : undefined
+  return record && adoptionChoices(record.origins ?? [], known, (id) => displayName(props.tree.personOf.get(id)))
+})
 /** Changer de sorte garde ce qui est déjà saisi. */
 watch(choice, (value) => {
   const one = shown.value
@@ -76,7 +85,7 @@ async function send() {
       <form id="contribution-form" class="space-y-5" @submit.prevent="send">
         <EventChoice v-if="shown?.kind === 'new-event'" v-model="choice" :tree="tree" :records="shown.records" :partners-of="partnersOf" />
         <template v-if="content">
-          <ProposalFields v-model="content" :places="tree.places" />
+          <ProposalFields v-model="content" :places="tree.places" :adoptions="adoptions" />
           <ProofFields v-model="proof" :tree-id="tree.treeId" :is-source="content.kind === 'act'" />
         </template>
         <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />

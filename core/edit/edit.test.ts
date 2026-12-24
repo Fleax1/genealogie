@@ -115,6 +115,35 @@ describe('applyEdit', () => {
     expect(() => applyEdit(jean, { kind: 'identity', names: [main], sex: 'Z' })).toThrow('sexe')
   })
 
+  it('un nom d’adoption s’écrit avec la phrase que demande la norme, après le nom de naissance', () => {
+    const adoption = { at: null, given: 'Jean', surname: 'Adoptant', nickname: '', type: 'ADOPTION' }
+    const next = applyEdit(jean, { kind: 'identity', names: [...editable.names, adoption], sex: 'M' })
+    expect(diff(next)).toEqual({ removed: [], added: ['1 NAME Jean /Adoptant/', '2 SURN Adoptant', '2 TYPE OTHER', '3 PHRASE Nom d’adoption'] })
+    const names = readEditable(next).names
+    expect(names.map(({ surname, type }) => [surname, type])).toEqual([['Tour', ''], ['', 'AKA'], ['Adoptant', 'ADOPTION']])
+    expect(applyEdit(next, { kind: 'identity', names, sex: 'M' })).toBe(next)
+    // Une autre sorte ne garde pas la phrase.
+    const changed = applyEdit(next, { kind: 'identity', names: names.map((one) => (one.type === 'ADOPTION' ? { ...one, type: 'MARRIED' } : one)), sex: 'M' })
+    expect(diff(changed, next)).toEqual({ removed: ['2 TYPE OTHER', '3 PHRASE Nom d’adoption'], added: ['2 TYPE MARRIED'] })
+  })
+
+  it('un autre mot que « nom d’adoption » reste tel quel', () => {
+    const typeIn = (phrase: string) => readEditable(record('0 @I1@ INDI', '1 NAME Jean /Témoin/', '2 TYPE OTHER', `3 PHRASE ${phrase}`)).names[0]!.type
+    expect(['Nom d’adoption', "nom d'adoption", 'nom adoptif', 'adopted name', 'Nom avant l’adoption', 'Nom de guerre'].map(typeIn))
+      .toEqual(['ADOPTION', 'ADOPTION', 'ADOPTION', 'ADOPTION', 'OTHER', 'OTHER'])
+  })
+
+  it('le nom principal reçoit une sorte, et se choisit parmi les noms de la fiche', () => {
+    const [main, other] = editable.names as [NameInput, NameInput]
+    expect(diff(applyEdit(jean, { kind: 'identity', names: [{ ...main, type: 'BIRTH' }, other], sex: 'M' }))).toEqual({ removed: [], added: ['2 TYPE BIRTH'] })
+    const next = applyEdit(jean, { kind: 'identity', names: [other, main], sex: 'M' })
+    expect(readEditable(next).names.map(({ given, type }) => [given, type])).toEqual([['Petit-Jean', 'AKA'], ['Jean', '']])
+    expect([...linesOf(next)].sort()).toEqual([...linesOf(jean)].sort())
+    expect(describeChange(jean, next)).toEqual([{ label: 'Nom principal', before: 'Jean Tour', after: 'Petit-Jean' }])
+    const chosen = applyEdit(jean, { kind: 'identity', names: [{ at: null, given: 'Jean', surname: 'Adoptant', nickname: '', type: 'ADOPTION' }, main, other], sex: 'M' })
+    expect(readEditable(chosen).names.map(({ surname }) => surname)).toEqual(['Adoptant', 'Tour', ''])
+  })
+
   it('une personne sans nom peut recevoir un sexe, puis un nom', () => {
     const unnamed = record('0 @I1@ INDI')
     const blank = { at: null, given: '', surname: '', nickname: '', type: '' }

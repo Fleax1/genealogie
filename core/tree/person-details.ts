@@ -5,6 +5,7 @@ import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from '../gedcom/project.ts
 import { isSingleEvent, LINK_TAG, readAct, REGISTER_TAG, VIEW_TAG, type ActFact, type ActFields } from '../edit/acts.ts'
 import { eventLabel, nameTypeLabel, qualityLabel, roleLabel } from '../text/labels.ts'
 import { displayName } from '../text/names.ts'
+import { adoptersIn } from '../edit/adoption.ts'
 import { readPortrait, type Crop } from '../edit/photos.ts'
 import { readLife } from './life-signs.ts'
 import { cleanPlace, htmlText } from '../text/text.ts'
@@ -60,6 +61,8 @@ export interface EventDetails extends Attachments {
   address?: string
   age?: string
   cause?: string
+  /** Qui adopte, si l'événement le dit. */
+  adopterIds?: number[]
   associates: Associate[]
   /** Meilleur niveau de confiance de ses sources, de « 0 » à « 3 ». */
   quality?: string
@@ -283,11 +286,12 @@ class Describer {
   }
 
   name(structure: GedcomStructure, isMain: boolean): NameDetails {
-    const type = textOf(structure, 'TYPE')
+    const type = childOf(structure, 'TYPE')
+    const kind = type?.payload?.trim()
     const nickname = textOf(structure, 'NICK')
     return {
       text: displayName(readName(structure)),
-      ...((!isMain || type) && { label: nameTypeLabel(type) }),
+      ...((!isMain || kind) && { label: nameTypeLabel(kind || undefined, type && textOf(type, 'PHRASE')) }),
       ...(nickname && { nickname }),
       ...this.attachments(structure),
     }
@@ -304,6 +308,7 @@ class Describer {
     const age = textOf(structure, 'AGE')
     const cause = textOf(structure, 'CAUS')
     const quality = bestQuality(structure)
+    const adopterIds = adoptersIn(structure, (xref) => this.#reader.find(xref))
     return {
       tag,
       label: labelOf(structure),
@@ -316,6 +321,7 @@ class Describer {
       ...(age && { age }),
       ...(cause && { cause }),
       ...(quality && { quality }),
+      ...(adopterIds.length > 0 && { adopterIds }),
       associates: this.associates(structure),
       ...this.attachments(structure),
     }
@@ -336,6 +342,8 @@ export function labelOf(structure: GedcomStructure): string {
   if (tag === 'NO') return `N’a pas eu lieu : ${eventLabel(payload ?? '').toLowerCase()}`
   const type = textOf(structure, 'TYPE')
   if (!type) return eventLabel(tag)
+  // « Adoption simple » dit déjà tout.
+  if (tag === 'ADOP' && /^adoption\b/i.test(type)) return type.charAt(0).toUpperCase() + type.slice(1)
   return tag === 'EVEN' || tag === 'FACT' ? type : `${eventLabel(tag)} (${type})`
 }
 

@@ -1,6 +1,6 @@
 import { ancestorsOf, generationOf, keepsNumber, parentageOf, type AncestorFilter } from '../tree/ancestors.ts'
 import { childrenOf } from '../tree/birth-order.ts'
-import { relativesOf, type CompactFamily, type CompactPerson, type TreeIndex } from '../tree/compact.ts'
+import { relativesOf, shownParents, type CompactFamily, type CompactPerson, type TreeIndex } from '../tree/compact.ts'
 import { descendantsOf, type Descendant } from '../tree/descendants.ts'
 import { bloodLabel, descendantLabel, partnerLabel } from '../tree/kinship.ts'
 import { pedigreeLabel } from '../text/labels.ts'
@@ -126,7 +126,7 @@ class BookWriter {
     return {
       ...base, ...(portrait && { portrait }), story, links,
       otherNames: otherNames.map(({ label, text }) => `${label} : ${text}`),
-      parents: isBesideParents ? [] : relatives.parents.flatMap(({ people, pedigree }) => people.filter((one) => !one.isHidden).map((one) => ({
+      parents: isBesideParents ? [] : shownParents(relatives.parents).flatMap(({ people }) => people.filter(({ person: one }) => !one.isHidden).map(({ person: one, pedigree }) => ({
         ...this.line(one, [bloodLabel(0, 1, one.sex), pedigreeLabel(pedigree)].filter(Boolean).join(', ')), ...(this.#expected.has(one.id) && { to: keyOf(one.id) }),
       }))),
       unions: unions.filter((_, rank) => !elsewhere.has(relatives.unions[rank]!.familyId)),

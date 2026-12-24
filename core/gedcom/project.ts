@@ -111,6 +111,15 @@ export function readName(structure: GedcomStructure): PersonName {
   return { raw, ...(type && { type }), given, surname, key: searchKey(`${given} ${surname}`) }
 }
 
+/** « Nom d’adoption », « nom adoptif », ou le mot anglais d'un autre logiciel. « Nom avant l'adoption » n'en est pas un. */
+const ADOPTION_NAME = /^((nom|name|prénom)s? )?(d['’]adoption|adopti(f|on|ve)|adopted|adopted name|adoptive name|adoption name)$/i
+/** Type d'un nom : celui de la norme, ou un ajout de l'appli. ADOPTION : nom d'adoption, que la norme n'exprime que par « OTHER » et une phrase. */
+export function nameTypeOf(name: GedcomStructure): string {
+  const type = childOf(name, 'TYPE')
+  const own = type?.payload?.replace(/\s+/g, ' ').trim() ?? ''
+  return own === 'OTHER' && ADOPTION_NAME.test(childOf(type!, 'PHRASE')?.payload?.trim() ?? '') ? 'ADOPTION' : own
+}
+
 /** Une source sans fiche reste une preuve si elle est décrite sur place. */
 const isProof = ({ tag, pointer, children }: GedcomStructure) =>
   (tag === 'SOUR' || tag === 'OBJE') && (pointer !== VOID_POINTER || children.length > 0)

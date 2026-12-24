@@ -1,6 +1,8 @@
 import { dateInputText, readDateInput } from '../dates/date-input.ts'
 import { childOf, type GedcomStructure } from '../gedcom/model.ts'
-import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, readName } from '../gedcom/project.ts'
+import { FAMILY_EVENTS, INDIVIDUAL_EVENTS, nameTypeOf, readName } from '../gedcom/project.ts'
+import { nameTypeLabel } from '../text/labels.ts'
+import { ADOPTERS, readAdoption, type AdoptionInput, type Origin } from './adoption.ts'
 
 /**
  * Modification d'une fiche. Le formulaire ne montre qu'une partie de l'enregistrement GEDCOM : seuls les champs que
@@ -17,7 +19,7 @@ export interface NameInput {
   given: string
   surname: string
   nickname: string
-  /** Type de la norme : AKA, MARRIED… Vide pour le nom principal. */
+  /** Type de la norme : AKA, MARRIED…, ou ADOPTION, ajout de l'appli lu par `nameTypeOf`. Vide s'il n'est pas donné. */
   type: string
 }
 export interface EventInput {
@@ -31,6 +33,8 @@ export interface EventInput {
   place: string
   cause: string
   notes: NoteInput[]
+  /** Pour une adoption seulement. Absent d'une demande : ce que dit la fiche ne change pas. */
+  adoption?: AdoptionInput
 }
 
 /** Acte cité par une information. */
@@ -45,6 +49,7 @@ export interface CitationInput {
 }
 
 export type RecordEdit =
+  /** Le premier nom de la liste devient le nom principal. Les autres gardent leur ordre dans la fiche. */
   | { kind: 'identity'; names: NameInput[]; sex: string }
   | { kind: 'notes'; notes: NoteInput[] }
   | { kind: 'event'; at: number | null; event: EventInput }
@@ -65,6 +70,8 @@ export interface EditableRecord {
   events: { at: number; input: EventInput; citations: CitationInput[] }[]
   /** Actes cités par la fiche entière. */
   citations: CitationInput[]
+  /** Familles où la personne est enfant, pour dire qui l'adopte. */
+  origins?: Origin[]
 }
 
 /** Saisie refusée. Le message s'adresse à l'utilisateur. */
@@ -73,11 +80,11 @@ export class EditError extends Error {
 }
 
 export const SEXES = ['M', 'F', 'X', 'U'] as const
-export const NAME_TYPES = ['AKA', 'BIRTH', 'MAIDEN', 'MARRIED', 'PROFESSIONAL', 'IMMIGRANT', 'OTHER'] as const
+export const NAME_TYPES = ['AKA', 'BIRTH', 'MAIDEN', 'MARRIED', 'ADOPTION', 'PROFESSIONAL', 'IMMIGRANT', 'OTHER'] as const
 
 /** Proposés à l'ajout, les plus courants d'abord. */
 export const PERSON_EVENT_CHOICES = [
-  'BIRT', 'CHR', 'DEAT', 'BURI', 'OCCU', 'RESI', 'CENS', 'EDUC', 'GRAD', 'CREM', 'FCOM', 'CONF', 'ORDN', 'EMIG', 'IMMI', 'NATU', 'RETI', 'WILL', 'PROB',
+  'BIRT', 'CHR', 'DEAT', 'BURI', 'OCCU', 'RESI', 'CENS', 'ADOP', 'EDUC', 'GRAD', 'CREM', 'FCOM', 'CONF', 'ORDN', 'EMIG', 'IMMI', 'NATU', 'RETI', 'WILL', 'PROB',
   'TITL', 'NATI', 'RELI', 'PROP', 'DSCR', 'EVEN', 'FACT',
 ] as const
 export const FAMILY_EVENT_CHOICES = ['MARR', 'MARB', 'MARC', 'ENGA', 'DIV', 'ANUL', 'RESI', 'CENS', 'EVEN', 'FACT'] as const
@@ -186,7 +193,7 @@ function applyCitations(parent: GedcomStructure, citations: readonly CitationInp
 
 function readNameInput(name: GedcomStructure, at: number): NameInput {
   const { given, surname } = readName(name)
-  return { at, given, surname, nickname: textOf(name, 'NICK'), type: textOf(name, 'TYPE') }
+  return { at, given, surname, nickname: textOf(name, 'NICK'), type: nameTypeOf(name) }
 }
 const readNames = (person: GedcomStructure) =>
   person.children.flatMap((child, at) => (child.tag === 'NAME' ? [readNameInput(child, at)] : []))
@@ -197,6 +204,14 @@ const replaceIn = (part: string, before: string, after: string) =>
 
 function writeName(given: string, surname: string): string {
   return [given, surname && `/${surname}/`].filter(Boolean).join(' ')
+}
+
+/** La norme n'a pas de mot pour un nom d'adoption : elle demande « OTHER » et une phrase. */
+function withNameType(name: GedcomStructure, type: string): GedcomStructure {
+  if (type !== 'ADOPTION') return setText(name, 'TYPE', type, () => false)
+  const next = setText(name, 'TYPE', 'OTHER', () => false)
+  const at = next.children.findIndex(({ tag }) => tag === 'TYPE')
+  return rebuild(next, new Map([[at, { ...next.children[at]!, children: [structure('PHRASE', nameTypeLabel(type))] }]]))
 }
 
 function applyName(name: GedcomStructure, input: NameInput): GedcomStructure {
@@ -211,24 +226,32 @@ function applyName(name: GedcomStructure, input: NameInput): GedcomStructure {
     for (const [tag, text] of [['GIVN', input.given], ['SURN', input.surname]] as const) if (childOf(next, tag)) next = setText(next, tag, text)
   }
   if (input.nickname !== before.nickname) next = setText(next, 'NICK', input.nickname)
-  if (input.type !== before.type) next = setText(next, 'TYPE', input.type, () => false)
-  return next
+  return input.type === before.type ? next : withNameType(next, input.type)
 }
 
 function newName({ given, surname, nickname, type }: NameInput): GedcomStructure {
-  const parts = [['GIVN', given], ['SURN', surname], ['NICK', nickname], ['TYPE', type]] as const
-  return structure('NAME', writeName(given, surname), parts.flatMap(([tag, text]) => (text === '' ? [] : [structure(tag, text)])))
+  const parts = [['GIVN', given], ['SURN', surname], ['NICK', nickname]] as const
+  return withNameType(structure('NAME', writeName(given, surname), parts.flatMap(([tag, text]) => (text === '' ? [] : [structure(tag, text)]))), type)
+}
+
+/** La norme préfère le premier nom de la fiche. */
+function withFirstName(person: GedcomStructure, main: GedcomStructure | undefined): GedcomStructure {
+  const first = person.children.findIndex(({ tag }) => tag === 'NAME')
+  const at = main === undefined ? first : person.children.indexOf(main)
+  return at === first ? person : { ...person, children: person.children.toSpliced(at, 1).toSpliced(first, 0, main!) }
 }
 
 function applyIdentity(person: GedcomStructure, names: readonly NameInput[], sex: string): GedcomStructure {
   const known = new Map(readNames(person).map((name) => [name.at!, name]))
   const changes = new Map<number, GedcomStructure | null>([...known.keys()].map((at) => [at, null]))
   const added: GedcomStructure[] = []
+  let main: GedcomStructure | undefined
   for (const input of names) {
     const before = input.at === null ? undefined : known.get(input.at)
     if (input.at !== null && !before) throw new EditError('Ce nom n’existe plus.')
     if (before && isSame(before, input)) {
       changes.delete(input.at!)
+      main ??= person.children[input.at!]
       continue
     }
     if (/\//.test(input.given + input.surname)) throw new EditError('Un nom ne peut pas contenir de barre oblique.')
@@ -236,10 +259,12 @@ function applyIdentity(person: GedcomStructure, names: readonly NameInput[], sex
       if (before || input.nickname !== '') throw new EditError('Donne au moins un prénom ou un nom de famille.')
       continue
     }
-    if (before) changes.set(input.at!, applyName(person.children[input.at!]!, input))
-    else added.push(newName(input))
+    const next = before ? applyName(person.children[input.at!]!, input) : newName(input)
+    main ??= next
+    if (before) changes.set(input.at!, next)
+    else added.push(next)
   }
-  const named = changes.size + added.length === 0 ? person : rebuild(person, changes, added)
+  const named = withFirstName(changes.size + added.length === 0 ? person : rebuild(person, changes, added), main)
   if (sex === textOf(person, 'SEX')) return named
   if (sex !== '' && !(SEXES as readonly string[]).includes(sex)) throw new EditError('Ce sexe n’existe pas dans la norme.')
   return setText(named, 'SEX', sex)
@@ -257,7 +282,18 @@ export function readEvent(event: GedcomStructure): EventInput {
     place: textOf(event, 'PLAC'),
     cause: textOf(event, 'CAUS'),
     notes: readNotes(event),
+    ...(event.tag === 'ADOP' && { adoption: readAdoption(event) }),
   }
+}
+
+/** Famille adoptive, et qui y adopte. Un témoin ou un acte cité par l'événement n'en dépend pas. */
+function applyAdoption(event: GedcomStructure, { family, by }: AdoptionInput): GedcomStructure {
+  const before = readAdoption(event)
+  if (family === before.family && (by === before.by || family === '')) return event
+  const at = event.children.findIndex(({ tag, pointer }) => tag === 'FAMC' && pointer === before.family)
+  if (family === '') return rebuild(event, new Map([[at, null]]))
+  const link = setText(at >= 0 && family === before.family ? event.children[at]! : { ...structure('FAMC'), pointer: family }, 'ADOP', by, () => false)
+  return at < 0 ? rebuild(event, new Map(), [link]) : rebuild(event, new Map([[at, link]]))
 }
 
 function applyDate(event: GedcomStructure, text: string): GedcomStructure {
@@ -284,6 +320,7 @@ function applyEvent(event: GedcomStructure, input: EventInput, isNew: boolean): 
   if (input.date !== before.date) next = applyDate(next, input.date)
   if (input.place !== before.place) next = setText(next, 'PLAC', input.place, (child) => !OLD_PLACE.has(child.tag))
   if (input.cause !== before.cause) next = setText(next, 'CAUS', input.cause)
+  if (tag === 'ADOP' && input.adoption) next = applyAdoption(next, input.adoption)
   if (hasText(tag)) {
     if (input.value !== before.value) next = withPayload(next, input.value)
     if (isNew && !next.payload && next.children.every((child) => child.tag === 'TYPE') && !needsType(tag)) throw new EditError('Cette information est vide.')
@@ -340,6 +377,9 @@ export function applyEdit(record: GedcomStructure, edit: RecordEdit): GedcomStru
     case 'event': {
       const { at, event: input } = edit
       if (!tags.has(input.tag)) throw new EditError('Ce type d’événement n’existe pas ici.')
+      const family = input.adoption?.family
+      const isKnown = record.children.some(({ tag, pointer }) => tag === 'FAMC' && pointer === family)
+      if (family && !isKnown && (at === null || readAdoption(record.children[at] ?? record).family !== family)) throw new EditError('La famille adoptive n’est plus celle de cette personne.')
       if (at === null) return rebuild(record, new Map(), [applyEvent(structure(input.tag), input, true)])
       const event = record.children[at]
       if (event?.tag !== input.tag) throw new EditError('Cet événement n’existe plus.')
@@ -391,6 +431,12 @@ const readNoteInputs = (value: unknown) =>
     return own === undefined ? undefined : { at, text: own }
   })
 
+function readAdoptionInput(value: unknown): AdoptionInput | undefined {
+  if (!isFields(value)) return undefined
+  const [family, by] = [readLine(value.family), value.by === '' ? '' as const : ADOPTERS.find((one) => one === value.by)]
+  return family === undefined || by === undefined ? undefined : { family, by }
+}
+
 /** undefined si la demande n'a pas la bonne forme. */
 export function readEdit(value: unknown): RecordEdit | undefined {
   if (!isFields(value)) return undefined
@@ -418,7 +464,7 @@ export function readEdit(value: unknown): RecordEdit | undefined {
   if (kind !== 'event' || !isFields(value.event) || (at !== null && !isRank(at))) return undefined
   const { event } = value
   const [tag, type, date, place, cause] = [readLine(event.tag), readLine(event.type), readLine(event.date), readLine(event.place), readLine(event.cause)]
-  const [text, notes] = [readText(event.value)?.trim(), readNoteInputs(event.notes)]
-  if (tag === undefined || type === undefined || date === undefined || place === undefined || cause === undefined || text === undefined || !notes) return undefined
-  return { kind, at, event: { tag, type, value: text, date, place, cause, notes } }
+  const [text, notes, adoption] = [readText(event.value)?.trim(), readNoteInputs(event.notes), tag === 'ADOP' && event.adoption !== undefined ? readAdoptionInput(event.adoption) : null]
+  if (tag === undefined || type === undefined || date === undefined || place === undefined || cause === undefined || text === undefined || !notes || adoption === undefined) return undefined
+  return { kind, at, event: { tag, type, value: text, date, place, cause, notes, ...(adoption && { adoption }) } }
 }

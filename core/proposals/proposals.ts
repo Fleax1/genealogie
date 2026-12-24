@@ -1,16 +1,17 @@
 import { actFieldsOf, applyActFields, type ActStore } from '../edit/act-entry.ts'
 import { isSingleEvent, isWebAddress, readActFields, type ActFields } from '../edit/acts.ts'
 import { addClue, addHypothesis, CASE_TEXT_MAX, isSide, type CaseInput, type Side } from '../research/cases.ts'
+import type { AdoptionInput } from '../edit/adoption.ts'
 import { notesIn } from '../edit/notes.ts'
 import type { ChangedRecord } from '../edit/changes.ts'
 import {
-  applyEdit, cite, EditError, FAMILY_EVENT_CHOICES, isFields, isRank, needsType, PERSON_EVENT_CHOICES, QUALITIES, readEdit, readEditable, readLine, readText, rebuild, setText, TEXT_MAX,
+  applyEdit, cite, EditError, FAMILY_EVENT_CHOICES, isFields, isRank, NAME_TYPES, needsType, PERSON_EVENT_CHOICES, QUALITIES, readEdit, readEditable, readLine, readText, rebuild, setText, TEXT_MAX,
   type EventInput, type Fields,
 } from '../edit/edit.ts'
 import { pedigreeOf } from '../gedcom/family-links.ts'
 import { childOf, type GedcomStructure } from '../gedcom/model.ts'
 import { readName } from '../gedcom/project.ts'
-import { eventLabel } from '../text/labels.ts'
+import { eventLabel, nameTypeLabel } from '../text/labels.ts'
 import { displayName, ofPerson } from '../text/names.ts'
 import type { Media } from '../tree/person-details.ts'
 import {
@@ -46,8 +47,13 @@ export type ProposalContent =
   | { kind: 'person'; person: NewPerson; relation: Relation | null }
   | { kind: 'link'; person: Ref; relation: Relation }
   /** `isUnion` : l'événement est celui du couple. `spouse` peut manquer s'il n'y a qu'une union. `target` : l'événement à corriger. */
-  | { kind: 'event'; person: Ref; isUnion: boolean; spouse: Ref | null; target: EventInput | null; event: EventInput }
+  /**
+   * `adopters` : pour une adoption, une ou deux personnes qui adoptent. Le lien de famille est ajouté avec l'événement s'il manque.
+   */
+  | { kind: 'event'; person: Ref; isUnion: boolean; spouse: Ref | null; target: EventInput | null; event: EventInput; adopters?: Ref[] }
   | { kind: 'identity'; person: Ref; given: string; surname: string; nickname: string; sex: string }
+  /** Nom à ajouter après les autres : le nom principal ne change pas. */
+  | { kind: 'name'; person: Ref; given: string; surname: string; type: string }
   | { kind: 'note'; person: Ref; text: string }
   /**
    * Note à retirer, reconnue à son texte. `event` : l'événement qui la porte, null si c'est la fiche ou l'union entière.
@@ -225,7 +231,7 @@ export function peopleOf(content: ProposalContent): Ref[] {
   if (content.kind === 'hypothesis') return content.person ? [content.person] : []
   if (content.kind === 'person') return refsIn(content.relation)
   if (content.kind === 'link') return [content.person, ...refsIn(content.relation)]
-  return [content.person, ...('spouse' in content && content.spouse ? [content.spouse] : [])]
+  return [content.person, ...('spouse' in content && content.spouse ? [content.spouse] : []), ...('adopters' in content ? (content.adopters ?? []) : [])]
 }
 /** La même demande, où une personne en remplace une autre : leurs deux fiches viennent d'être réunies. Rend la même si elle n'en parle pas. */
 export function replacePerson(proposal: Proposal, from: number, to: number): Proposal {
@@ -237,6 +243,7 @@ export function replacePerson(proposal: Proposal, from: number, to: number): Pro
     ...('person' in content && content.kind !== 'person' && { person: move(content.person) }),
     ...('relation' in content && content.relation && { relation: { ...content.relation, of: move(content.relation.of), with: move(content.relation.with) } }),
     ...('spouse' in content && { spouse: move(content.spouse) }),
+    ...('adopters' in content && content.adopters && { adopters: content.adopters.map(move) }),
   } as ProposalContent
   return { ...proposal, content: next }
 }
@@ -373,6 +380,34 @@ function planParent(store: ActStore, childId: number, who: Who, sex: string, ped
     throw new EditError('La place de ce parent est déjà prise dans l’arbre. Corrige la fiche en place, ou propose une filiation incertaine.')
   }
   return { ...base, edit: { kind: 'parent', of: childId, familyId: open ?? null, who, pedigree } }
+}
+
+/** Famille où ces personnes adoptent l'enfant. Le lien est créé s'il manque : dans l'union des deux adoptants, sinon à part. */
+function planAdoption(base: ActStore, childId: number, adopters: readonly number[]): { records: RecordDraft[]; adoption: AdoptionInput } {
+  const layer = layerOver(base)
+  const { store } = layer
+  const records = new Map<number, RecordDraft>()
+  const run = (edit: RelativeEdit) => {
+    const found = applyRelativeEdit(store, edit).records
+    for (const one of found) records.set(one.recordId, { ...one, before: records.get(one.recordId)?.before ?? one.before })
+    layer.add(found)
+  }
+  const partnersOf = (id: number) => membersOf(store, id, 'partner')
+  const adoptive = () => familiesOf(store, childId, 'child').filter((id) => pedigreeIn(store, childId, id) === 'adopted')
+  const shared = () => adoptive().find((id) => adopters.every((one) => partnersOf(id).includes(one)))
+  if (adopters.includes(childId)) throw new EditError('Une personne ne peut pas s’adopter elle-même.')
+  const parent = adopters.find((one) => !adoptive().some((id) => partnersOf(id).includes(one)) && familiesOf(store, childId, 'child').some((id) => partnersOf(id).includes(one)))
+  if (parent !== undefined) throw new EditError('L’un des adoptants est déjà son parent dans l’arbre. Ne cite que celui qui adopte, ou corrige d’abord la filiation.')
+  if (shared() === undefined) {
+    const union = adopters.length < 2 ? undefined : familiesOf(store, adopters[0]!, 'partner').find((id) => partnersOf(id).includes(adopters[1]!))
+    if (union !== undefined && adoptive().length === 0) run({ kind: 'child', of: adopters[0]!, familyId: union, who: { id: childId }, pedigree: 'adopted' })
+    else for (const id of adopters) if (!adoptive().some((family) => partnersOf(family).includes(id))) run(planParent(store, childId, { id }, sexOf(store, id), 'adopted').edit)
+  }
+  const familyId = shared()
+  const family = familyId === undefined ? undefined : recordOf(store, familyId, 'FAM')
+  if (family?.xref === undefined) throw new EditError('Ces deux personnes n’adoptent pas ensemble dans l’arbre. Propose d’abord leur lien, ou une adoption pour chacune.')
+  const side = family.children.find(({ tag, pointer }) => (tag === 'HUSB' || tag === 'WIFE') && pointer !== undefined && store.idOf(pointer) === adopters[0])?.tag
+  return { records: [...records.values()], adoption: { family: family.xref, by: adopters.length > 1 ? 'BOTH' : side === 'WIFE' ? 'WIFE' : 'HUSB' } }
 }
 
 /** Union de ces deux personnes, ou la seule union de la première. */
@@ -534,8 +569,10 @@ export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Re
       const { target, event, isUnion } = content
       const personId = idOf(content.person)
       recordOf(store, personId, 'INDI')
+      const planned = content.adopters?.length ? planAdoption(store, personId, content.adopters.map(idOf)) : undefined
+      for (const one of planned?.records ?? []) drafts.set(one.recordId, one)
       const recordId = isUnion ? unionOf(store, personId, content.spouse ? idOf(content.spouse) : null) : personId
-      const events = readEditable(recordOf(store, recordId, isUnion ? 'FAM' : 'INDI')).events
+      const events = readEditable(drafts.get(recordId)?.after ?? recordOf(store, recordId, isUnion ? 'FAM' : 'INDI')).events
       const found = target && (events.find(({ input }) => eventPrint(input) === eventPrint(target)) ?? events.find(({ input }) => isTarget(input, target)))
       if (target && !found) throw new StaleError('L’information à corriger a changé depuis, ou n’est plus dans l’arbre.')
       const alike = events.filter(({ input }) => input.tag === event.tag)
@@ -549,7 +586,11 @@ export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Re
         if (rank >= 0) return [{ ...note, at: left.splice(rank, 1)[0]!.at }]
         return known?.text === note.text ? [] : [{ ...note, at: null }]
       })
-      change(recordId, (record) => applyEdit(record, { kind: 'event', at, event: { ...event, notes } }))
+      // Ce que la correction ne change pas reste comme la fiche le dit aujourd'hui.
+      const isKept = !planned && target !== null && JSON.stringify(event.adoption) === JSON.stringify(target.adoption)
+      const { adoption: asked, ...told } = event
+      const adoption = planned?.adoption ?? (isKept ? undefined : asked)
+      change(recordId, (record) => applyEdit(record, { kind: 'event', at, event: { ...told, notes, ...(adoption && { adoption }) } }))
       const rank = at ?? drafts.get(recordId)!.after!.children.findLastIndex(({ tag }) => tag === event.tag)
       prove(recordId, (_, one) => one === rank)
       return done(null, print)
@@ -566,6 +607,16 @@ export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Re
         prove(personId, (_, at) => at === rank)
       } else proveRecord(personId)
       return done(null, [main?.given, main?.surname, main?.nickname, oldSex])
+    }
+    case 'name': {
+      const personId = idOf(content.person)
+      const { given, surname, type } = content
+      const { names, sex } = readEditable(recordOf(store, personId, 'INDI'))
+      if (names.some((one) => one.given === given && one.surname === surname && (one.type === type || type === ''))) throw new EditError('Ce nom est déjà dans la fiche.')
+      change(personId, (record) => applyEdit(record, { kind: 'identity', sex, names: [...names, { at: null, given, surname, nickname: '', type }] }))
+      const rank = drafts.get(personId)!.after!.children.findLastIndex(({ tag }) => tag === 'NAME')
+      prove(personId, (_, at) => at === rank)
+      return done(null, [])
     }
     case 'note': {
       const personId = idOf(content.person)
@@ -631,6 +682,7 @@ export function proposalTitle(content: ProposalContent, personOf: (ref: Ref) => 
       return `${label} ${ofPerson(personOf(person).name)}${spouse ? ` et ${ofPerson(personOf(spouse).name)}` : ''}${target ? ', à corriger' : ''}`
     }
     case 'identity': return `Nom ou sexe ${ofPerson(personOf(content.person).name)}, à corriger`
+    case 'name': return `${nameTypeLabel(content.type || undefined)} ${ofPerson(personOf(content.person).name)} : ${displayName(content)}`
     case 'note': return `Note sur ${personOf(content.person).name}`
     case 'remove-note': {
       const { person, spouse, isUnion, event } = content
@@ -715,6 +767,11 @@ function readContent(value: Fields): ProposalContent | undefined {
     const text = readText(value.text, REASON_MAX * 5)
     return text === undefined ? undefined : { kind, person, text: text.trim() }
   }
+  if (kind === 'name') {
+    const [given, surname, type] = [readLine(value.given), readLine(value.surname), readLine(value.type)]
+    if (given === undefined || surname === undefined || type === undefined || (type !== '' && !(NAME_TYPES as readonly string[]).includes(type))) return undefined
+    return { kind, person, given, surname, type }
+  }
   if (kind === 'remove-note') {
     const { isUnion, copy } = value
     const [spouse, event, text] = [readOptional(value.spouse, readRef), readOptional(value.event, readEventInput), readText(value.text, TEXT_MAX)]
@@ -731,7 +788,10 @@ function readContent(value: Fields): ProposalContent | undefined {
   const [spouse, target, event] = [readOptional(value.spouse, readRef), readOptional(value.target, readEventInput), readEventInput(value.event)]
   if (spouse === undefined || target === undefined || !event || (spouse && !isUnion)) return undefined
   if (target ? target.tag !== event.tag : !EVENT_TAGS[isUnion ? 'union' : 'person'].has(event.tag)) return undefined
-  return { kind, person, isUnion, spouse, target, event }
+  if (value.adopters === undefined) return { kind, person, isUnion, spouse, target, event }
+  const adopters = Array.isArray(value.adopters) ? value.adopters.map(readRef) : []
+  if (event.tag !== 'ADOP' || adopters.length < 1 || adopters.length > 2 || adopters.includes(undefined) || new Set(adopters.map((one) => JSON.stringify(one))).size < adopters.length) return undefined
+  return { kind, person, isUnion, spouse, target, event, adopters: adopters as Ref[] }
 }
 
 /** undefined si elle n'a pas la bonne forme. */

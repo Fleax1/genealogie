@@ -1,6 +1,6 @@
 import { ancestorsOf, directAncestors, generationOf, keepsNumber, type Ancestors, type Side } from '../tree/ancestors.ts'
 import { gregorianToJdn } from '../dates/calendars.ts'
-import { indexTree, jobsOf, relativesOf, type CompactEvent, type CompactPerson, type CompactTree, type TreeIndex } from '../tree/compact.ts'
+import { indexTree, jobsOf, relativesOf, shownParents, type CompactEvent, type CompactPerson, type CompactTree, type TreeIndex } from '../tree/compact.ts'
 import { formatAge, formatDate } from '../dates/date-format.ts'
 import { parseDate } from '../dates/dates.ts'
 import { childrenStatistics, couplesOf } from '../statistics/family-statistics.ts'
@@ -311,13 +311,13 @@ function sheetReader(source: ClaudeSource, isFull: boolean, ids?: SheetIds) {
     const known = personId === undefined ? undefined : refsIn(source, [personId])[0]
     return { ...(known ?? { name: name ?? 'Inconnu' }), role, ...(life && { life: life === 'dead' ? 'décédé' : 'en vie' }) }
   }
-  const event = (personId: number, { label, familyId, value, date, datePhrase, place, address, age, cause, associates, isOther, at, ...rest }: EventDetails) => {
+  const event = (personId: number, { label, familyId, value, date, datePhrase, place, address, age, cause, adopterIds, associates, isOther, at, ...rest }: EventDetails) => {
     const partners = familyId === undefined ? undefined : source.tree.unions.get(personId)?.find(({ id }) => id === familyId)?.partners.filter((id) => id !== personId)
     return {
       event: label,
       ...compactOf({
         eventId: at === undefined ? undefined : ids?.idOf(familyId ?? personId, at), value, date: date ? formatDate(date) : undefined, dateInWords: datePhrase, place, address, age: age ? formatAge(age) : undefined, cause,
-        with: partners && refsIn(source, partners), people: associates.map(associate), isAlternative: isOther,
+        with: partners && refsIn(source, partners), adoptedBy: adopterIds && refsIn(source, adopterIds), people: associates.map(associate), isAlternative: isOther,
       }),
       ...attach(rest, (noteAt) => (at === undefined ? undefined : ids?.noteIdOf(familyId ?? personId, at, noteAt))),
     }
@@ -328,8 +328,15 @@ function sheetReader(source: ClaudeSource, isFull: boolean, ids?: SheetIds) {
 function familyOf({ tree }: ClaudeSource, id: number) {
   const { parents, unions, siblings, halfSiblings } = relativesOf(tree, id)
   return compactOf({
-    parents: parents.map(({ people, pedigree }) => ({ people: people.map(refOf), ...compactOf({ filiation: pedigree }) })),
-    unions: unions.map(({ partners, children, married }) => compactOf({ partners: partners.map(refOf), children: children.map(refOf), married })),
+    parents: shownParents(parents).flatMap(({ people, pedigree }) => {
+      // Le conjoint d'un parent adoptif peut ne pas adopter : il est cité à part, avec sa propre filiation.
+      const groups = [people.filter((one) => one.pedigree === pedigree), people.filter((one) => one.pedigree !== pedigree)]
+      return groups.flatMap((list, rank) => (list.length > 0 || (rank === 0 && people.length === 0) ? [{ people: list.map(({ person }) => refOf(person)), ...compactOf({ filiation: rank === 0 ? pedigree : undefined }) }] : []))
+    }),
+    unions: unions.map(({ partners, children, married, adoptions }) => compactOf({
+      partners: partners.map(refOf), married,
+      children: children.map((child) => ({ ...refOf(child), ...compactOf({ adoptedBy: adoptions?.[child.id]?.map(refOf) }) })),
+    })),
     siblings: siblings.map(refOf),
     halfSiblings: halfSiblings.map(refOf),
   })

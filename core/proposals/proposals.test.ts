@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { adoption } from '../../tests/support/adoption.ts'
 import { person, family } from '../../tests/support/family.ts'
 import { MemoryTree } from '../../tests/support/memory-tree.ts'
 import { addEvent, addLink, addPerson, eventInput, proposal } from '../../tests/support/proposals.ts'
 import { blankAct } from '../edit/acts.ts'
 import { blankCase, type CaseInput } from '../research/cases.ts'
-import { EditError, readEditable } from '../edit/edit.ts'
+import { EditError, readEditable, type EventInput } from '../edit/edit.ts'
 import {
-  correctProposal, inOrder, layerOver, lineageOf, needsOf, nextToReview, prepareLead, prepareProposal, proposalTitle, readProposal, readyAmong, reviewOrder, StaleError, type Proposal, type ProposalContent, type ProposalView, type Ref,
+  correctProposal, inOrder, layerOver, lineageOf, needsOf, nextToReview, prepareLead, prepareProposal, proposalTitle, readProposal, readyAmong, replacePerson, reviewOrder, StaleError, type Proposal, type ProposalContent, type ProposalView, type Ref,
 } from './proposals.ts'
 import { LoopError } from '../edit/relatives.ts'
 
@@ -69,6 +70,73 @@ describe('ajouter une personne', () => {
     expect(tree.lines(madeId!)).toEqual(expect.arrayContaining(['1 SOUR @S1@', '2 SOUR @S1@', '3 PAGE vue 3', '3 QUAY 3']))
     const couple = records.find(({ after }) => after?.tag === 'FAM')!
     expect(tree.lines(couple.recordId)).toEqual(expect.arrayContaining(['1 MARR', '2 SOUR @S1@']))
+  })
+})
+
+describe('adoption et autre nom', () => {
+  /** I1 Luc, I2 Anne, I3 Paul, I4 Jean, I5 Rose, I6 Zoé, F1 : 7, F2 : 8. */
+  const [anne, paul, jean] = [{ id: 2 }, { id: 3 }, { id: 4 }]
+  const before = () => new MemoryTree(...adoption('before'))
+  const adopt = (adopters: Ref[], change: Partial<EventInput> = {}): ProposalContent => ({ ...(addEvent(jean, eventInput('ADOP', change)) as Extract<ProposalContent, { kind: 'event' }>), adopters })
+
+  it('ajoute l’adoption et son lien, sans toucher aux parents de naissance', () => {
+    const tree = before()
+    const { records } = apply(tree, proposal(adopt([paul], { type: 'simple' }), { source: { id: 9 } }))
+    expect(records).toHaveLength(3)
+    const lines = tree.lines(4)
+    expect(lines.slice(lines.indexOf('1 ADOP Y'))).toEqual(['1 ADOP Y', '2 TYPE simple', '2 FAMC @NF101@', '3 ADOP HUSB', '2 SOUR @S1@', '3 QUAY 2'])
+    expect(lines).toEqual(expect.arrayContaining(['1 FAMC @F1@', '2 PEDI BIRTH', '1 FAMC @NF101@', '2 PEDI ADOPTED']))
+    expect(tree.lines(101)).toEqual(['0 @NF101@ FAM', '1 HUSB @I3@', '1 CHIL @I4@'])
+  })
+
+  it('retrouve un lien déjà connu, et l’union de deux adoptants', () => {
+    const known = new MemoryTree(...adoption('couple').filter((line) => !/^2 FAMC|^3 ADOP/.test(line)))
+    const { input: target } = readEditable(known.records.get(4)!).events.find(({ input }) => input.tag === 'ADOP')!
+    expect(apply(known, proposal({ ...(adopt([paul]) as object), target, event: target } as ProposalContent)).records).toHaveLength(1)
+    expect(known.lines(4)).toEqual(expect.arrayContaining(['2 FAMC @F2@', '3 ADOP HUSB']))
+
+    // Zoé n'est l'enfant de personne : Luc et Anne, un couple, l'adoptent.
+    const tree = new MemoryTree(...adoption('before').filter((line, at, all) => line !== '1 CHIL @I6@' && !(line === '1 FAMC @F2@' && all.slice(0, at).includes('0 @I6@ INDI'))))
+    apply(tree, proposal({ ...(adopt([{ id: 1 }, anne]) as object), person: { id: 6 } } as ProposalContent))
+    expect(tree.lines(6)).toEqual(expect.arrayContaining(['2 FAMC @F1@', '3 ADOP BOTH', '1 FAMC @F1@', '2 PEDI ADOPTED']))
+  })
+
+  it('ne fait jamais d’un parent de naissance un parent adoptif', () => {
+    expect(refused(before(), adopt([anne]))).toThrow('déjà son parent')
+    expect(refused(before(), adopt([paul, anne]))).toThrow('déjà son parent')
+    expect(refused(before(), adopt([jean]))).toThrow('elle-même')
+  })
+
+  it('une correction qui ne parle pas d’adoption garde qui adopte', () => {
+    const tree = new MemoryTree(...adoption('couple'))
+    const { input: target } = readEditable(tree.records.get(4)!).events.find(({ input }) => input.tag === 'ADOP')!
+    const old = { ...target }
+    delete old.adoption
+    // Une proposition d'avant cette version n'a pas ce champ : elle reste valable.
+    apply(tree, proposal(addEvent(jean, { ...old, type: 'plénière' }, old)))
+    expect(tree.lines(4)).toEqual(expect.arrayContaining(['2 TYPE plénière', '2 FAMC @F2@', '3 ADOP HUSB']))
+  })
+
+  it('ajoute un nom d’adoption après le nom de naissance', () => {
+    const tree = before()
+    const content: ProposalContent = { kind: 'name', person: jean, given: 'Jean', surname: 'Adoptant', type: 'ADOPTION' }
+    expect(proposalTitle(content, () => ({ name: 'Jean Naissant', sex: 'M' }))).toBe('Nom d’adoption de Jean Naissant : Jean Adoptant')
+    apply(tree, proposal(content, { source: { id: 9 } }))
+    expect(tree.lines(4).slice(1, 11)).toEqual(['1 NAME Jean /Naissant/', '2 GIVN Jean', '2 SURN Naissant', '1 NAME Jean /Adoptant/', '2 GIVN Jean', '2 SURN Adoptant', '2 TYPE OTHER', '3 PHRASE Nom d’adoption', '2 SOUR @S1@', '3 QUAY 2'])
+    expect(refused(tree, content)).toThrow('déjà dans la fiche')
+  })
+
+  it('se lit d’une demande, et suit une personne réunie avec une autre', () => {
+    const one = proposal(adopt([paul, { proposal: 12 }]))
+    expect(readProposal(JSON.parse(JSON.stringify(one)))).toEqual(one)
+    expect(needsOf(one)).toEqual([12])
+    expect(replacePerson(one, 3, 33).content).toMatchObject({ adopters: [{ id: 33 }, { proposal: 12 }] })
+    expect(correctProposal(one, { ...one, content: { ...one.content, adopters: undefined, event: eventInput('ADOP', { type: 'plénière' }) } })!.content).toMatchObject({ adopters: [paul, { proposal: 12 }], event: { type: 'plénière' } })
+    for (const adopters of [[], [paul, paul], [paul, anne, jean], 'Paul', [{ id: 'x' }]]) expect(readProposal({ ...one, content: { ...one.content, adopters } })).toBeUndefined()
+    expect(readProposal(proposal({ ...(addEvent(jean, eventInput('BIRT')) as object), adopters: [paul] } as ProposalContent))).toBeUndefined()
+    const name = proposal({ kind: 'name', person: jean, given: 'Jean', surname: 'Adoptant', type: 'ADOPTION' })
+    expect(readProposal(JSON.parse(JSON.stringify(name)))).toEqual(name)
+    expect(readProposal({ ...name, content: { ...name.content, type: 'AUTRE' } })).toBeUndefined()
   })
 })
 

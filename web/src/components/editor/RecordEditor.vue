@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import type { EditableRecord, EventInput, NameInput, NoteInput, RecordEdit } from '../../../../core/edit/edit.ts'
+import { adoptionChoices } from '../../../../core/edit/adoption.ts'
 import { eventLabel } from '../../../../core/text/labels.ts'
+import { displayName } from '../../../../core/text/names.ts'
 import { useEditing, type EditTarget } from '../../data/editing.ts'
 import type { LoadedTree } from '../../data/tree-data.ts'
 import { messageOf } from '../../data/trees.ts'
@@ -67,6 +69,12 @@ const title = computed(() => {
   return event.value ? eventLabel(event.value.tag) : 'N’a pas eu lieu'
 })
 
+const adoptions = computed(() => {
+  const one = shown.value
+  const record = one?.kind === 'new-event' ? one.records[0] : one?.record
+  return adoptionChoices(record?.origins ?? [], one?.kind === 'event' ? one.input?.adoption : undefined, (id) => displayName(props.tree.personOf.get(id)))
+})
+
 /** Demande à envoyer, avec la fiche concernée. */
 function request(): { record: EditableRecord; edit: RecordEdit } | undefined {
   const one = shown.value
@@ -107,7 +115,7 @@ const canDelete = computed(() => shown.value?.kind === 'event')
         <NotesFields v-else-if="shown?.kind === 'notes'" v-model="notes" />
         <template v-else>
           <EventChoice v-if="shown?.kind === 'new-event'" v-model="choice" :tree="tree" :records="shown.records" :partners-of="partnersOf" />
-          <EventFields v-if="event" v-model="event" :places="tree.places" />
+          <EventFields v-if="event" v-model="event" :places="tree.places" :adoptions="adoptions" />
           <p v-else-if="shown?.kind === 'event'" class="text-default">Le fichier indique que cet événement n’a pas eu lieu. Tu peux retirer cette mention.</p>
         </template>
         <UAlert v-if="error" color="error" variant="subtle" icon="i-lucide-triangle-alert" :description="error" />
