@@ -1263,6 +1263,22 @@ Demandé par le propriétaire le 24 décembre 2026 : « le mcp doit pouvoir reti
 **À vérifier par toi**
 - Dans une nouvelle conversation, demande à Claude de retirer une note d'une fiche, puis valide sur la page « Propositions ».
 
+## Lot 47. Précision d'une date dans une liste
+
+Demandé par le propriétaire le 24 décembre 2026 : écrire « vers 1903 » est « bien accepté mais pas pratique. Je préfère un select ».
+
+**Contenu**
+- Dans tous les champs de date, une liste précède la date : Exacte, Vers, Avant, Après, Entre, De … à …, Depuis, Jusqu'à. « Entre » et « De … à … » ouvrent un second champ.
+- Écrire « vers 1903 » en entier marche toujours : le mot passe dans la liste.
+
+**Critères de fin**
+- Une date déjà enregistrée garde son sens quand la fiche s'ouvre, dans tous les calendriers.
+- Une date qui manque n'est pas devinée, et l'appli le dit.
+
+**À vérifier par toi**
+- Ajoute une naissance, choisis « Vers », écris 1903, puis enregistre : la fiche montre « Vers 1903 ».
+- Choisis « Entre » : un second champ apparaît.
+
 ## Menu, 23 décembre 2026
 
 Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchaient sur téléphone, sous deux rangées d'en-tête.

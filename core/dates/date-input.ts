@@ -122,6 +122,73 @@ export function dateInputText(raw: string): string {
   return readDateInput(text) === raw.trim().toUpperCase().replace(/\s+/g, ' ') ? text : raw
 }
 
+export const DATE_PRECISIONS = ['exact', 'about', 'before', 'after', 'between', 'period', 'from', 'to'] as const
+export type DatePrecision = (typeof DATE_PRECISIONS)[number]
+/** Date saisie avec une liste de précisions et un champ, ou deux pour « entre » et « de … à … ». */
+export interface DateParts {
+  /** Absente : la date est comprise, mais aucun choix de la liste ne la dit. */
+  precision: DatePrecision | undefined
+  first: string
+  second: string
+}
+export const hasTwoDates = (precision: DatePrecision | undefined) => precision === 'between' || precision === 'period'
+
+const PRECISION_WORDS: readonly (readonly [DatePrecision, RegExp])[] = [
+  ['about', /^(?:vers|environ|env\.?|circa|ca\.?) (.+)$/i],
+  ['before', /^avant (.+)$/i],
+  ['after', /^apr[eè]s (.+)$/i],
+  ['between', /^entre (.+) et (.+)$/i],
+  ['between', /^(\d{4}) ?[-–/] ?(\d{4})$/],
+  ['from', /^(?:[aà] partir (?:de |du |d['’])|depuis )(.+)$/i],
+  ['to', /^jusqu['’](?:[aà] |au |en )(.+)$/i],
+  ['period', /^(?:de |du |d['’])(.+) (?:[aà]|au|en) (.+)$/i],
+]
+
+function writeParts({ precision, first, second }: DateParts): string {
+  switch (precision) {
+    case undefined:
+    case 'exact':
+      return first
+    case 'about':
+      return `vers ${first}`
+    case 'before':
+      return `avant ${first}`
+    case 'after':
+      return `après ${first}`
+    case 'between':
+      return `entre ${first} et ${second}`
+    case 'period':
+      return `de ${first} à ${second}`
+    case 'from':
+      return `depuis ${first}`
+    case 'to':
+      return `jusqu’à ${first}`
+  }
+}
+
+/** Sépare la précision de la date. Un texte que l'appli ne comprend pas, ou dont le sens changerait, reste entier. */
+export function splitDateInput(input: string): DateParts {
+  const whole: DateParts = { precision: 'exact', first: input, second: '' }
+  const meaning = readDateInput(input)
+  if (meaning === undefined) return whole
+  const text = input.normalize('NFC').replace(/\s+/g, ' ').trim()
+  const bare = (date = '') => date.replace(/^(?:le |l['’])/i, '')
+  for (const [precision, words] of PRECISION_WORDS) {
+    const found = words.exec(text)
+    if (!found) continue
+    const parts: DateParts = { precision, first: bare(found[1]), second: bare(found[2]) }
+    if (readDateInput(writeParts(parts)) === meaning) return parts
+  }
+  return parseDate(meaning)?.kind === 'exact' ? whole : { ...whole, precision: undefined }
+}
+
+/** Texte de la date choisie. Une précision déjà écrite dans le champ l'emporte sur la liste. */
+export function joinDateInput(parts: DateParts): string {
+  const isBlank = parts.first.trim() === '' && (!hasTwoDates(parts.precision) || parts.second.trim() === '')
+  if (isBlank) return ''
+  return splitDateInput(parts.first).precision === 'exact' ? writeParts(parts).trim() : parts.first
+}
+
 /** Mots après lesquels une date commence. Après un mois ou un autre mot, des chiffres ne sont pas un jour. */
 const BEFORE_DATE = /(?:^|[ '])(?:le|du|au|de|a|et|vers|environ|env\.?|avant|apres|entre|depuis)$/
 

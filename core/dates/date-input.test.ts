@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { dateInputText, readDateInput, typeDate } from './date-input.ts'
+import { dateInputText, joinDateInput, readDateInput, splitDateInput, typeDate } from './date-input.ts'
 
 describe('readDateInput', () => {
   it.each([
@@ -66,4 +66,48 @@ describe('typeDate', () => {
     // Après avoir effacé jusqu'au mois, la frappe reprend normalement.
     expect(type('41846', '12/0')).toBe('12/04/1846')
   })
+})
+
+describe('splitDateInput et joinDateInput', () => {
+  it.each([
+    ['', 'exact', '', ''], ['1903', 'exact', '1903', ''], ['12 mars 1802', 'exact', '12 mars 1802', ''], ['vers 1903', 'about', '1903', ''],
+    ['Environ mars 1780', 'about', 'mars 1780', ''], ['vers 1780 (estimé)', 'about', '1780 (estimé)', ''], ['avant le 3 mai 1820', 'before', '3 mai 1820', ''],
+    ['après 1820', 'after', '1820', ''], ['entre 1812 et le 3 mai 1820', 'between', '1812', '3 mai 1820'], ['1812-1820', 'between', '1812', '1820'],
+    ['du 1er mai 1812 au 3 juin 1812', 'period', '1er mai 1812', '3 juin 1812'], ['d’avril 1812 à 1820', 'period', 'avril 1812', '1820'],
+    ['à partir de 1812', 'from', '1812', ''], ['depuis l’an IX', 'from', 'an IX', ''], ['jusqu’en 1820', 'to', '1820', ''],
+  ])('« %s » est rangé sous %s', (text, precision, first, second) => expect(splitDateInput(text)).toEqual({ precision, first, second }))
+
+  it.each(['à la Saint-Jean', 'avant la guerre', 'entre 1812 et'])('« %s » reste en entier dans le champ', (text) =>
+    expect(splitDateInput(text)).toEqual({ precision: 'exact', first: text, second: '' }))
+
+  // La liste ne sait pas la dire : elle ne prétend pas que la date est exacte.
+  it('une date approchée restée en GEDCOM n’est rangée nulle part', () =>
+    expect(splitDateInput('ABT HEBREW 5600')).toEqual({ precision: undefined, first: 'ABT HEBREW 5600', second: '' }))
+
+  it('ne change jamais le sens d’une date affichée', () => {
+    const simple = ['1802', '1 MAR 1802', 'APR 1802', 'JULIAN 4 OCT 1582', 'FRENCH_R 9', 'FRENCH_R BRUM 9', 'FRENCH_R 5 COMP 7', '15 MAR 44 BCE', 'HEBREW 3 TSH 5600']
+    const dates = [
+      ...simple, ...simple.flatMap((date) => ['ABT', 'EST', 'CAL', 'BEF', 'AFT', 'FROM', 'TO'].map((word) => `${word} ${date}`)),
+      'BET 1 MAR 1802 AND 1810', 'FROM 1 MAR 1802 TO APR 1810', 'BET FRENCH_R 1 VEND 1 AND FRENCH_R 9', 'FROM FRENCH_R 8 TO FRENCH_R 9',
+    ]
+    for (const date of dates) {
+      const parts = splitDateInput(dateInputText(date))
+      expect([date, parts.precision === 'exact']).toEqual([date, simple.includes(date)])
+      expect(readDateInput(joinDateInput(parts))).toBe(date)
+    }
+  })
+
+  it('écrit la date choisie', () => {
+    const join = (precision: Parameters<typeof joinDateInput>[0]['precision'], first: string, second = '') => joinDateInput({ precision, first, second })
+    expect(join('about', '1903')).toBe('vers 1903')
+    expect(join('before', '12/03/1845')).toBe('avant 12/03/1845')
+    expect(join('between', '1812', '1820')).toBe('entre 1812 et 1820')
+    expect(join('about', '1812', '1820')).toBe('vers 1812')
+  })
+  it('sans date, le choix de la liste n’écrit rien', () => expect(joinDateInput({ precision: 'between', first: ' ', second: '' })).toBe(''))
+  it('ne devine pas la date qui manque', () => {
+    expect(readDateInput(joinDateInput({ precision: 'between', first: '1812', second: '' }))).toBeUndefined()
+    expect(readDateInput(joinDateInput({ precision: 'period', first: '', second: '1820' }))).toBeUndefined()
+  })
+  it('les mots écrits dans le champ l’emportent sur la liste', () => expect(joinDateInput({ precision: 'about', first: 'avant 1800', second: '' })).toBe('avant 1800'))
 })

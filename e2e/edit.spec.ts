@@ -189,3 +189,48 @@ test('les « / » d’une date se mettent tout seuls, sans gêner une correction
   await save(page)
   await expect(eventItem(page, 'Naissance')).toContainText('12 avril 1846')
 })
+
+test('la précision d’une date se choisit dans une liste', async ({ page }) => {
+  await openJean(page, 'Précision')
+  await eventItem(page, 'Naissance').getByRole('button', { name: 'Modifier : Naissance' }).click()
+  const date = dialog(page).getByLabel('Date', { exact: true })
+  const precision = dialog(page).getByLabel('Précision')
+  const choose = async (name: string) => {
+    await precision.click()
+    await page.getByRole('option', { name, exact: true }).click()
+  }
+  await expect(precision).toHaveText('Exacte')
+  await date.fill('1903')
+  await precision.click()
+  await expect(page.getByRole('option')).toHaveCount(8)
+  await shot(page, 'precision-liste')
+  await page.getByRole('option', { name: 'Vers', exact: true }).click()
+  await expect(date).toHaveValue('1903')
+  await expect(dialog(page).getByText('Compris : vers 1903')).toBeVisible()
+  await shot(page, 'precision-vers')
+
+  await choose('Entre')
+  await expect(dialog(page).getByText('Il manque une des deux dates.')).toBeVisible()
+  await dialog(page).getByLabel('Date : fin').fill('1905')
+  await expect(dialog(page).getByText('Compris : entre 1903 et 1905')).toBeVisible()
+  await expectNoOverflow(page)
+  await shot(page, 'precision-entre')
+
+  // Le mot écrit au clavier passe dans la liste, sans couper la frappe.
+  await choose('Exacte')
+  await date.fill('')
+  await date.pressSequentially('avant 12031845')
+  await expect(date).toHaveValue('12/03/1845')
+  await expect(precision).toHaveText('Avant')
+  await choose('Vers')
+  await save(page)
+  await expect(eventItem(page, 'Naissance')).toContainText('Vers le 12 mars 1845')
+
+  // La fiche rouverte retrouve le choix, et l'effacement de la date ne laisse rien.
+  await eventItem(page, 'Naissance').getByRole('button', { name: 'Modifier : Naissance' }).click()
+  await expect(precision).toHaveText('Vers')
+  await expect(date).toHaveValue('12 mars 1845')
+  await date.fill('')
+  await save(page)
+  await expect(eventItem(page, 'Naissance')).not.toContainText('1845')
+})

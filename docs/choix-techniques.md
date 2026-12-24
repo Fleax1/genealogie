@@ -137,6 +137,7 @@ Pourquoi le code est fait ainsi, et les précisions choisies par défaut. À che
   - avec plusieurs unions, la période du mariage porte sur celle que décrit la colonne « Mariage ».
 
 - **Modification d'une fiche** (lot 13) : `core/edit/edit.ts` change seulement les champs touchés dans la structure GEDCOM de l'enregistrement, puis le serveur relit cet enregistrement avec le même code que l'import. Tout le reste de la fiche est donc gardé tel quel. `core/dates/date-input.ts` comprend les dates en français. Dans tous les champs de date, `12031845` devient `12/03/1845` pendant la frappe (demande du propriétaire). Les barres arrivent au cinquième chiffre, car quatre chiffres peuvent être une année seule.
+- **Précision d'une date** (lot 47) : l'événement garde un seul texte, comme avant. `splitDateInput` et `joinDateInput` (`core/dates/date-input.ts`) le séparent pour l'écran, et seulement si le sens reste le même. Une date approchée que la liste ne sait pas dire est marquée « Autre ». Les mots écrits dans le champ l'emportent sur la liste.
 - **Historique** (lot 13) : tables `changes` et `change_records`, migration `0005_historique` qui ajoute sans rien toucher. Chaque changement garde la fiche entière avant et après. La version d'un arbre (`importId.numéro du changement`) dit au navigateur quand recharger.
 - Choix par défaut du lot 13, à confirmer par le propriétaire :
   - un invité « Modification » doit voir les personnes vivantes pour modifier. Sinon, il pourrait effacer sans le savoir ce qui lui est caché ;
