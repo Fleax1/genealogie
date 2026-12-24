@@ -176,6 +176,10 @@ describe('chacun ne voit que les siennes', () => {
     expect((await guest.request('GET', path(own))).status).toBe(404)
   })
 
+  it('un proche ne propose pas de retirer une note : aucun écran ne l’offre', async () => {
+    expect(await refused(guest, proposal({ kind: 'remove-note', person: { id: people[0]! }, isUnion: false, spouse: null, event: null, text: 'Il aimait la forêt.', copy: 0 }))).toContain('pas valide')
+  })
+
   it('Claude ne lit pas celles des proches, ne les remplace pas et ne les retire pas', async () => {
     const one = await propose(guest, proposal(addPerson('Marcel', 'M', ['parent', { id: people[0]! }]), { reason: 'Un secret de famille' }))
     const theirs = (await listOf(guest))[0]!.id

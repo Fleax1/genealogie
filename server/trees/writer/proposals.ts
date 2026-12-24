@@ -105,7 +105,8 @@ export const saveProposal = (db: AppDatabase, scope: TreeScope, sessionId: numbe
 /** La même chose pour un proche. Ses propositions d'une même journée sont rangées ensemble : il n'a pas de séance à ouvrir. */
 export function contribute(db: AppDatabase, scope: TreeScope, proposal: Proposal, replaces?: number): SavedProposal {
   if (!canPropose(scope)) throw new Error('Seul un contributeur propose depuis l’application')
-  if (isLead(proposal.content)) throw new EditError('Cette proposition n’est pas valide.')
+  // Une piste ou le retrait d'une note ne se propose que par la porte de Claude.
+  if (isLead(proposal.content) || proposal.content.kind === 'remove-note') throw new EditError('Cette proposition n’est pas valide.')
   const { treeId, userId, seesLiving } = scope
   return db.transaction(
     (tx) => {

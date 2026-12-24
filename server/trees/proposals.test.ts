@@ -260,6 +260,53 @@ describe('sur ton ordinateur', () => {
     expect((await ask('propose_event', { ...wedding, event: 'DIV', spouse: { personId: jean } })).text).toContain('pas d’union')
   })
 
+  it('propose de retirer des notes par leur noteId : rien ne part avant la validation, et tout revient', async () => {
+    server.close()
+    await start(file(
+      ...person('I1', 'Jean /Témoin/', '12 MAR 1802'), '2 NOTE Vu au registre', '1 NOTE Périmée', '1 NOTE Utile', '1 SNOTE @N1@', '1 FAMS @F1@', ...person('I2', 'Rose /Fictif/', '1805'), '1 FAMS @F1@',
+      '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 NOTE Sur le couple', '1 MARR Y', '2 NOTE Aux bans', '0 @N1@ SNOTE Partagée',
+    ))
+    ;[jean, pierre] = [await idOf(id, 'jean'), await idOf(id, 'rose')]
+    const before = official(id)
+    const sheet = (await ask('get_person', { treeId: id, personId: jean })).value
+    const [birth, wedding] = ['Naissance', 'Mariage'].map((name) => sheet.events.find(({ event }: { event: string }) => event === name))
+    const [old, useful, shared] = sheet.notes
+    const notes = [old, shared, birth.notes[0], wedding.notes[0], sheet.aboutUnions[0].notes[0]]
+    for (const { noteId } of notes) await propose('propose_note_removal', { personId: jean, noteId })
+    const again = await ask('propose_note_removal', { treeId: id, sessionId, reason: 'a', personId: jean, noteId: old.noteId })
+    expect(again.value).toMatchObject({ alreadyPending: true })
+    expect(again.value).not.toHaveProperty('isHypothesis')
+    expect(official(id)).toEqual(before)
+
+    // Le numéro d'une note ne sert que sur sa fiche, et pas pour un événement.
+    const input = { treeId: id, sessionId, reason: 'a' }
+    for (const wrong of [
+      await ask('propose_note_removal', { ...input, personId: pierre, noteId: useful.noteId }), await ask('propose_note_removal', { ...input, personId: jean, noteId: birth.eventId }),
+      await ask('propose_note_removal', { ...input, personId: jean, noteId: 'x' }), await ask('propose_event', { ...input, person: { personId: jean }, eventId: useful.noteId, date: '1800' }),
+    ]) expect(wrong.text).toContain('Relis-la')
+
+    const waiting = await views(id)
+    expect(waiting.map(({ title }) => title)).toEqual([
+      'Note sur Jean Témoin, à retirer', 'Note sur Jean Témoin, à retirer', 'Note à retirer : naissance de Jean Témoin', 'Note à retirer : mariage de Jean Témoin et de Rose Fictif', 'Note à retirer : union de Jean Témoin et de Rose Fictif',
+    ])
+    expect(waiting.map(({ records }) => records.flatMap(({ lines }) => lines))).toEqual([
+      [{ label: 'Note', before: 'Périmée' }], [{ label: 'Note', before: 'Partagée' }], [{ label: 'Naissance, note', before: 'Vu au registre' }], [{ label: 'Mariage, note', before: 'Aux bans' }], [{ label: 'Note', before: 'Sur le couple' }],
+    ])
+    expect(waiting.every(({ isCorrectable, isStale, problem }) => !isCorrectable && !isStale && problem === '')).toBe(true)
+
+    expect((await accept(id, waiting)).status).toBe(200)
+    const left = (await ask('get_person', { treeId: id, personId: jean }))
+    expect(left.value.notes.map(({ text }: { text: string }) => text)).toEqual(['Utile'])
+    expect(left.text).not.toMatch(/Périmée|Partagée|Vu au|Aux bans|Sur le couple/)
+    expect(JSON.stringify(official(id).records)).not.toContain('Partagée')
+    expect((await ask('propose_note_removal', { ...input, personId: jean, noteId: old.noteId })).text).toContain('Relis-la')
+
+    const { changes } = await server.history(id)
+    expect(changes.flatMap(({ records }) => records.flatMap(({ lines }) => lines.map((one) => one.before)))).toContain('Partagée')
+    for (const change of changes) expect((await server.undo(id, change.id)).status).toBe(200)
+    expect((await ask('get_person', { treeId: id, personId: jean })).value.notes).toEqual(sheet.notes)
+  })
+
   it('refuse ce qui n’a pas de sens, sans rien garder', async () => {
     const base = { treeId: id, sessionId, reason: 'a' }
     const refusals = await Promise.all([
@@ -401,6 +448,16 @@ describe('sur ton ordinateur', () => {
     const wedding = events.find(({ event }: { event: string }) => event === 'Mariage')
     await propose('propose_event', { person: { personId: paul }, eventId: wedding.eventId, date: '1926' })
     expect((await views(id))[1]).toMatchObject({ title: 'Mariage de Paul Témoin et d’Anne Fictif, à corriger', records: [{ lines: [{ after: expect.stringContaining('1926') }] }] })
+
+    // Une note qui parle d'une personne masquée n'a pas de numéro : elle ne peut ni se viser ni se deviner.
+    const complete = (await (await connect(id, true, 'Tout voir'))('get_person', { treeId: id, personId: paul })).value.notes as { text: string; noteId: string }[]
+    const shownNotes = (await ask('get_person', { treeId: id, personId: paul })).value.notes as { text: string; noteId: string }[]
+    expect(shownNotes.map(({ text }) => text)).toEqual(['Il aimait la forêt.', 'Note partagée sur la guerre'])
+    for (const { noteId } of complete.filter(({ text }) => !shownNotes.some((one) => one.text === text))) {
+      const answer = await ask('propose_note_removal', { ...base, personId: paul, noteId })
+      expect(answer.isError).toBe(true)
+      expect(answer.text).not.toMatch(REVEALING)
+    }
 
     // Une séance faite en voyant tout le monde reste fermée à une connexion qui ne les voit pas.
     const full = await connect(id, true, 'Complète')

@@ -4,6 +4,7 @@ import { and, asc, desc, eq, inArray, lt } from 'drizzle-orm'
 import { describeActChange, describeChange, type ChangedRecord, type TreeChange, type TreeHistory } from '../../core/edit/changes.ts'
 import { childOf, type GedcomStructure } from '../../core/gedcom/model.ts'
 import { readName } from '../../core/gedcom/project.ts'
+import { noteText } from '../../core/tree/person-details.ts'
 import { displayName } from '../../core/text/names.ts'
 import type { RecordDraft } from '../../core/edit/relatives.ts'
 import { isOwner } from '../../core/sharing/sharing.ts'
@@ -54,17 +55,20 @@ interface Cited {
   id: number
   name: string
 }
-const LINKS = ['HUSB', 'WIFE', 'CHIL', 'ASSO', 'SOUR', 'REPO']
+const LINKS = ['HUSB', 'WIFE', 'CHIL', 'ASSO', 'SOUR', 'REPO', 'SNOTE']
+/** Fiches qu'un lien peut nommer. */
+const NAMED = ['INDI', 'SOUR', 'REPO', 'SNOTE']
 const actTitleOf = (source: GedcomStructure) => childOf(source, 'TITL')?.payload ?? childOf(source, 'ABBR')?.payload ?? 'Acte sans titre'
 const nameOf = (person: GedcomStructure) => {
   if (person.tag === 'SOUR') return actTitleOf(person)
+  if (person.tag === 'SNOTE') return noteText(person)
   if (person.tag === 'REPO') return childOf(person, 'NAME')?.payload ?? 'Dépôt sans nom'
   const name = childOf(person, 'NAME')
   return displayName(name && readName(name))
 }
 
 /**
- * Personnes, actes et dépôts que citent ces changements, par changement puis par identifiant. Une personne supprimée depuis garde le nom
+ * Personnes, actes, dépôts et notes partagées que citent ces changements, par changement puis par identifiant. Une personne supprimée depuis garde le nom
  * qu'elle avait : un lien de famille s'écrit des deux côtés, sa fiche est donc dans le même changement.
  */
 function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly Pick<StoredChange, 'id' | 'records'>[]): Map<number, Map<string, Cited>> {
@@ -75,14 +79,14 @@ function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly Pick<
   // Par paquets : SQLite limite le nombre de valeurs d'une demande.
   for (let from = 0; from < cited.length; from += 500) {
     const rows = tx.select({ id: records.id, xref: records.xref, structure: records.structure }).from(records)
-      .where(and(eq(records.treeId, treeId), inArray(records.kind, ['INDI', 'SOUR', 'REPO']), inArray(records.xref, cited.slice(from, from + 500)))).orderBy(asc(records.position)).all()
+      .where(and(eq(records.treeId, treeId), inArray(records.kind, NAMED), inArray(records.xref, cited.slice(from, from + 500)))).orderBy(asc(records.position)).all()
     for (const { id, xref, structure } of rows) if (!present.has(xref!)) present.set(xref!, { id, name: nameOf(structure) })
   }
   return new Map(page.map((change) => {
     const own = new Map(present)
     for (const { recordId, before, after } of change.records) {
       const record = after ?? before
-      if (record && ['INDI', 'SOUR', 'REPO'].includes(record.tag) && record.xref && !own.has(record.xref)) own.set(record.xref, { id: recordId, name: nameOf(record) })
+      if (record && NAMED.includes(record.tag) && record.xref && !own.has(record.xref)) own.set(record.xref, { id: recordId, name: nameOf(record) })
     }
     return [change.id, own]
   }))
@@ -91,8 +95,8 @@ function readCitedPeople(tx: Reader, { treeId }: TreeScope, page: readonly Pick<
 /** Une fiche touchée, en français. Rien si seul le lien vers une famille y a changé : la famille le dit déjà. */
 function describeRecord({ changeId, recordId, before, after }: StoredChange['records'][number], people: ReadonlyMap<number, ReadonlyMap<string, Cited>>, merged: StoredChange['merged'] = null): ChangedRecord[] {
   const record = (after ?? before)!
-  // La fiche qui les cite dit déjà quelle photo ou quel dépôt est ajouté ou retiré.
-  if (record.tag === 'OBJE' || record.tag === 'REPO') return []
+  // La fiche qui les cite dit déjà quelle photo, quelle note ou quel dépôt est ajouté ou retiré.
+  if (record.tag === 'OBJE' || record.tag === 'SNOTE' || record.tag === 'REPO') return []
   const known = people.get(changeId)!
   if (record.tag === 'SOUR') {
     const act = { recordId, personIds: [], names: {}, act: actTitleOf(record) }

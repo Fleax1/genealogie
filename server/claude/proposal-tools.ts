@@ -138,7 +138,7 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
     // Ajoutée après la lecture : seul le serveur nomme un fichier.
     if (proposal.content.kind === 'act' && images.length > 0) proposal.content.images = images
     const { id, title, needs, isKnown } = saveProposal(db, scope, session, proposal, replaces)
-    return { proposalId: id, title, state: 'pending', ...(isKnown && { alreadyPending: true }), ...(needs.length > 0 && { needs }), ...(!source && content.kind !== 'act' && content.kind !== 'clue' && { isHypothesis: true }) }
+    return { proposalId: id, title, state: 'pending', ...(isKnown && { alreadyPending: true }), ...(needs.length > 0 && { needs }), ...(!source && content.kind !== 'act' && content.kind !== 'clue' && content.kind !== 'remove-note' && { isHypothesis: true }) }
   }
 
   server.registerTool('start_session', {
@@ -261,6 +261,24 @@ export function registerProposalTools(server: McpServer, { db, shields, files, l
     description: 'Propose d’ajouter une note à la fiche d’une personne : un contexte, un récit, une piste.',
     inputSchema: z.object({ ...proof, person: ref, text: z.string().trim().min(1).max(REASON_MAX * 5) }),
   }, ({ person, text, ...own }) => write(() => save(enter(own.treeId), { kind: 'note', person: readPerson(person), text }, own)))
+
+  server.registerTool('propose_note_removal', {
+    title: 'Proposer de retirer une note', annotations,
+    description: 'Propose de retirer une note déjà dans l’arbre, sur la fiche d’une personne, sur un événement ou sur une union. Une note à la fois, par son noteId, lu avec get_person. Lis-la en entier avant, avec fullTexts. Une note partagée n’est retirée que de cette fiche. Pour une note que tu as proposée et qui attend encore, sers-toi de withdraw_proposal.',
+    inputSchema: z.object({
+      treeId, sessionId, replaces: proof.replaces, reason: z.string().min(1).max(REASON_MAX).describe('Pourquoi la retirer : demande de l’utilisateur, doublon, erreur, ou contenu repris ailleurs, et où'),
+      personId: z.number().int().describe('Personne dont la fiche montre cette note'), noteId: z.string().max(40).describe('Note à retirer'),
+    }),
+  }, ({ personId, noteId, ...own }) => write(() => {
+    const entered = enter(own.treeId)
+    if (!entered.isVisible(personId)) throw new ToolError(NOBODY)
+    const note = entered.events.findNote(noteId)
+    const union = note && note.recordId !== personId ? entered.unionsOf(personId, undefined).find(({ id }) => id === note.recordId) : undefined
+    if (!note || (note.recordId !== personId && !union)) throw new ToolError('Cette note n’est pas sur cette fiche, ou elle a changé. Relis-la avec get_person.')
+    const partner = union?.partners.find((id) => id !== personId)
+    const { event, text, copy } = note
+    return save(entered, { kind: 'remove-note', person: { id: personId }, isUnion: union !== undefined, spouse: partner === undefined ? null : { id: partner }, event, text, copy }, own)
+  }))
 
   server.registerTool('propose_source', {
     title: 'Proposer une source ou une transcription', annotations: { ...annotations, openWorldHint: true },

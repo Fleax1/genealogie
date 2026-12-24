@@ -41,6 +41,7 @@ Pour proposer :
   1. L'image est en ligne : donne son adresse directe dans imageUrls. Une page de visionneuse ne suffit pas. Avec un serveur IIIF, comme Gallica, l'adresse finit par « /full/full/0/default.jpg » ou « native.jpg » ; pour une image trop lourde, remplace le second « full » par « 3000, ».
   2. L'utilisateur t'a donné le fichier, ou tu l'as dans ton espace de travail : propose la source, demande create_upload_link, puis envoie le fichier avec la commande reçue.
   3. Ni l'un ni l'autre n'est possible : donne le lien et la transcription, et dis à l'utilisateur que l'image manque et pourquoi. Il peut l'ajouter lui-même sur la page « Propositions ».
+- Pour retirer une note, donne son noteId à propose_note_removal. Ne le fais que si l'utilisateur le demande, ou si la note est fausse, en double ou déjà reprise ailleurs, et dis où. Pour en remplacer une, propose d'abord la nouvelle avec propose_note.
 - Dans le doute entre deux homonymes ou deux filiations, dis-le au lieu de choisir. Une filiation dont tu n'es pas sûr se propose avec filiation « uncertain ».
 - Un dossier d'énigme, lu avec list_cases, rassemble ce que l'utilisateur sait d'une question difficile. Pour la faire avancer, propose une piste avec propose_hypothesis et des indices avec propose_clue, pour comme contre. Ne relis pas les registres de alreadyRead, et ne tranche pas à sa place. Quand un acte prouve la réponse, propose le fait lui-même.
 - Termine par summarize_session : ce que tu as cherché, trouvé et pas trouvé. Dis à l'utilisateur d'ouvrir la page « Propositions » de l'arbre.
@@ -105,12 +106,12 @@ export function createClaudeServer({ db, shields, sources, files, linkId, origin
 
   server.registerTool('get_person', {
     title: 'Lire une fiche', annotations,
-    description: 'Donne la fiche complète d’une personne : noms, événements avec leur eventId, témoins, famille avec les identifiants, notes, sources, transcriptions, informations manquantes et périodes où les chercher. issues et possibleDuplicates, s’ils sont là, disent ce qui est à vérifier avant de proposer un changement.',
+    description: 'Donne la fiche complète d’une personne : noms, événements avec leur eventId, témoins, famille avec les identifiants, notes avec leur noteId, sources, transcriptions, informations manquantes et périodes où les chercher. issues et possibleDuplicates, s’ils sont là, disent ce qui est à vérifier avant de proposer un changement.',
     inputSchema: z.object({ treeId, personId, fullTexts: z.boolean().optional().describe('Vrai pour recevoir les notes et transcriptions longues sans coupure') }),
   }, ({ treeId: id, personId: who, fullTexts }) => answer(() => {
     const { scope, source } = open(id)
     const events = openEvents(db, scope, shields.of(db, scope))
-    const sheet = personSheet(source, found(readPersonDetails(db, scope, who, shields, true)), fullTexts, events.idOf)
+    const sheet = personSheet(source, found(readPersonDetails(db, scope, who, shields, true)), fullTexts, events)
     return { ...sheet, ...(!sheet.isHidden && personReview(source, who, { ...issuesOf(db, scope, source), ...duplicatesOf(db, scope, source) })) }
   }))
 

@@ -199,6 +199,7 @@ Claude se connecte par un serveur MCP intégré à l’appli et écrit dans l’
 | Chercher, lire une fiche, lister les lacunes, interroger les statistiques | Direct |
 | Ajouter ou corriger un individu, un événement, une filiation, une source | Brouillon |
 | Rédiger une note, une transcription, une piste ou un indice de dossier | Brouillon |
+| Retirer une note de l’arbre | Brouillon |
 | Modifier ou retirer ses propres brouillons | Direct |
 | Valider, importer, supprimer un arbre, changer les droits | Impossible |
 

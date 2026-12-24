@@ -94,6 +94,36 @@ test('lire, corriger, valider et refuser ce que Claude propose', async ({ page }
   await client.close()
 })
 
+test('retirer une note que Claude propose d’enlever, puis la remettre', async ({ page }) => {
+  const { client, ask, idOf, sessionId, treeId } = await prepare(page)
+  const luc = await idOf('luc')
+  await ask('propose_note', { sessionId, reason: 'Vu dans un registre fictif.', person: { personId: luc }, text: 'Parti à la ville avant 1790, sans preuve.' })
+  await page.goto(`/arbres/${treeId}/propositions`)
+  await card(page, 'Note sur Luc Exemple').getByRole('button', { name: 'Valider' }).click()
+  await expect(page.getByText('Rien à valider')).toBeVisible()
+
+  const { noteId } = (await ask('get_person', { personId: luc })).notes[0]
+  await ask('propose_note_removal', { sessionId, reason: 'L’acte de mariage de 1792 le montre encore au village.', personId: luc, noteId })
+  await page.reload()
+  const removal = card(page, 'Note sur Luc Exemple, à retirer')
+  await expect(removal).toContainText('Parti à la ville avant 1790')
+  await expect(removal).toContainText('L’acte de mariage de 1792')
+  // Rien à corriger ni à prouver par un acte : le motif suffit.
+  await expect(removal).not.toContainText('Hypothèse')
+  await expect(removal).not.toContainText('ne cite aucune source')
+  await expect(removal.getByRole('button', { name: 'Corriger' })).toHaveCount(0)
+  await shot(page, 'retirer-note', false)
+  await expectNoOverflow(page)
+  await removal.getByRole('button', { name: 'Valider' }).click()
+  await expect(page.getByText('Rien à valider')).toBeVisible()
+  expect((await ask('get_person', { personId: luc })).notes).toBeUndefined()
+
+  await page.goto(`/arbres/${treeId}/historique`)
+  await page.getByRole('button', { name: 'Annuler' }).first().click()
+  await expect.poll(async () => (await ask('get_person', { personId: luc })).notes?.length).toBe(1)
+  await client.close()
+})
+
 test('une proposition tranchée quitte la liste, même si la relecture tarde', async ({ page }) => {
   const { client, ask, idOf, sessionId, treeId, pierre } = await prepare(page)
   const person = { personId: await idOf('luc') }

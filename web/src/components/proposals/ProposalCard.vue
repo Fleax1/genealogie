@@ -27,7 +27,9 @@ const lead = computed(() => {
   return content.kind === 'hypothesis' || content.kind === 'clue' ? content : undefined
 })
 const clue = computed(() => (lead.value?.kind === 'clue' ? lead.value : undefined))
-const isHypothesis = computed(() => props.view.proposal.content.kind !== 'act' && !lead.value && (props.view.proposal.source === null || props.view.proposal.quality === '0'))
+/** Retirer une note ne s'appuie pas sur un acte : son motif suffit. */
+const isRemoval = computed(() => props.view.proposal.content.kind === 'remove-note')
+const isHypothesis = computed(() => props.view.proposal.content.kind !== 'act' && !isRemoval.value && !lead.value && (props.view.proposal.source === null || props.view.proposal.quality === '0'))
 const mayAccept = computed(() => isPending.value && !props.view.isStale && props.view.problem === '')
 /** Images et PDF de la source, déjà dans l'arbre ou joints à la proposition qui l'ajoute. */
 const proofs = computed(() => [
@@ -46,7 +48,7 @@ const records = computed(() => (act.value?.transcription
   : props.view.records))
 /** Ce qui manque pour lire la preuve avant de décider. */
 const gap = computed(() => {
-  if (!isPending.value || proofs.value.length > 0) return ''
+  if (!isPending.value || isRemoval.value || proofs.value.length > 0) return ''
   if (act.value || source.value) return 'L’image de l’acte n’est pas jointe.'
   if (lead.value) return clue.value && !clue.value.reference && !clue.value.link ? 'Claude ne dit pas où il a lu cet indice.' : ''
   return props.view.from === 'claude' ? 'Claude ne cite aucune source.' : ''

@@ -256,7 +256,8 @@ export function readProposals(db: AppDatabase, scope: TreeScope, view: 'pending'
       const own = evaluationOf(one)
       return {
         ...base, ...(holder?.state === 'pending' && { attachTo: holder.id }), decidedAt: null, revision: book.revisionOf(one, own), isStale: book.isStale(one, own), problem: own.error?.message ?? '',
-        isCorrectable: !(own.error instanceof BlockedError || own.error instanceof StaleError),
+        // Rien ne se corrige dans le retrait d'une note : il se valide ou se refuse.
+        isCorrectable: proposal.content.kind !== 'remove-note' && !(own.error instanceof BlockedError || own.error instanceof StaleError),
         records: own.prepared ? describeDrafts(tx, scope, own.prepared.records, own.around) : [],
         needs: own.needs.map((need) => {
           const other = book.find(need)!

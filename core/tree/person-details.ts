@@ -68,6 +68,8 @@ export interface EventDetails extends Attachments {
 }
 
 export interface Note {
+  /** Rang parmi les lignes qui la portent, pour la désigner. Seulement pour Claude. */
+  at?: number
   text: string
   citations: Citation[]
 }
@@ -157,7 +159,7 @@ const childrenOf = (parent: GedcomStructure, tag: string) => parent.children.fil
 const textOf = (parent: GedcomStructure, tag: string) => childOf(parent, tag)?.payload?.trim() || undefined
 
 /** Une note peut être en HTML : seul son texte est gardé. */
-const noteText = (structure: GedcomStructure): string => {
+export const noteText = (structure: GedcomStructure): string => {
   const text = structure.payload ?? ''
   return textOf(structure, 'MIME') === 'text/html' ? htmlText(text) : text.trim()
 }
@@ -180,9 +182,11 @@ function sortKey(structure: GedcomStructure): number {
 
 class Describer {
   readonly #reader: RecordReader
+  readonly #hasNoteRanks: boolean
 
-  constructor(reader: RecordReader) {
+  constructor(reader: RecordReader, hasNoteRanks = false) {
     this.#reader = reader
+    this.#hasNoteRanks = hasNoteRanks
   }
 
   #target(structure: GedcomStructure, tag: string): StoredRecord | undefined {
@@ -207,10 +211,10 @@ class Describer {
   }
 
   /** Notes propres et notes partagées. */
-  #noteStructures(parent: GedcomStructure): GedcomStructure[] {
-    return parent.children.flatMap((child) => {
+  #noteStructures(parent: GedcomStructure): { note: GedcomStructure; at: number }[] {
+    return parent.children.flatMap((child, at) => {
       const note = child.tag === 'NOTE' ? child : child.tag === 'SNOTE' ? this.#target(child, 'SNOTE')?.structure : undefined
-      return note && noteText(note) ? [note] : []
+      return note && noteText(note) ? [{ note, at }] : []
     })
   }
 
@@ -229,7 +233,7 @@ class Describer {
     const data = childOf(structure, 'DATA')
     const text = [data && textOf(data, 'TEXT'), optional('TEXT')].filter(Boolean).join('\n\n')
     // Les notes d'une source ne donnent que leur texte : une source peut se citer elle-même.
-    const notes = [structure, ...(source ? [source] : [])].flatMap((one) => this.#noteStructures(one).map(noteText))
+    const notes = [structure, ...(source ? [source] : [])].flatMap((one) => this.#noteStructures(one).map(({ note }) => noteText(note)))
     const media = new Map(
       [structure, ...(source ? [source] : [])]
         .flatMap((one) => this.#media(one, title))
@@ -255,7 +259,7 @@ class Describer {
   attachments(parent: GedcomStructure): Attachments {
     const citations = (one: GedcomStructure) => childrenOf(one, 'SOUR').map((link) => this.#citation(link))
     return {
-      notes: this.#noteStructures(parent).map((note) => ({ text: noteText(note), citations: citations(note) })),
+      notes: this.#noteStructures(parent).map(({ note, at }) => ({ text: noteText(note), citations: citations(note), ...(this.#hasNoteRanks && { at }) })),
       citations: citations(parent),
       media: this.#media(parent),
     }
@@ -275,7 +279,7 @@ class Describer {
       const repository = this.#reader.find(xref)?.structure
       return repository?.tag === 'REPO' ? textOf(repository, 'NAME') : undefined
     })
-    return { fields, media: this.#media(source, fields.title || 'Source sans titre'), notes: this.#noteStructures(source).map(noteText) }
+    return { fields, media: this.#media(source, fields.title || 'Source sans titre'), notes: this.#noteStructures(source).map(({ note }) => noteText(note)) }
   }
 
   name(structure: GedcomStructure, isMain: boolean): NameDetails {
@@ -371,8 +375,8 @@ export function citedFacts(structure: GedcomStructure, xref: string): Omit<ActFa
 
 const isEmpty = ({ notes, citations, media }: Attachments) => notes.length + citations.length + media.length === 0
 
-export function describePerson({ id, structure, families, citedIn }: PersonRecords, reader: RecordReader, isEditable = false): PersonDetails {
-  const describer = new Describer(reader)
+export function describePerson({ id, structure, families, citedIn }: PersonRecords, reader: RecordReader, isEditable = false, hasNoteRanks = false): PersonDetails {
+  const describer = new Describer(reader, hasNoteRanks)
   const eventsOf = (record: GedcomStructure, tags: ReadonlySet<string>) =>
     record.children.map((event, at) => ({ event, at, isOther: isSingleEvent(event.tag) && record.children.findIndex(({ tag }) => tag === event.tag) < at })).filter(({ event: { tag } }) => tags.has(tag) || tag === 'NO')
   const events = [

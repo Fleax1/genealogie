@@ -20,6 +20,7 @@ function apply(tree: MemoryTree, one: Proposal, resolve = byId) {
 }
 const print = (tree: MemoryTree, content: ProposalContent) => prepareProposal(tree.store(), proposal(content), byId).print
 const refused = (tree: MemoryTree, content: ProposalContent) => () => prepareProposal(tree.store(), proposal(content), byId)
+const eventsOf = (tree: MemoryTree, id: number) => readEditable(tree.records.get(id)!).events.map(({ input }) => input)
 const source = ['0 @S1@ SOUR', '1 TITL Registre fictif']
 /** I1 Pierre, I2 Anne, I3 Jean, F1 : 4. */
 const sexed = [...person('I1', 'Pierre /Témoin/', '1770'), '1 SEX M', '1 FAMS @F1@', ...person('I2', 'Anne /Fictif/', '1775'), '1 SEX F', '1 FAMS @F1@', ...person('I3', 'Jean /Témoin/', '12 MAR 1802'), '1 SEX M', '1 FAMC @F1@', '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 CHIL @I3@']
@@ -109,7 +110,6 @@ describe('relier deux personnes', () => {
 })
 
 describe('événements, noms, notes et sources', () => {
-  const eventsOf = (tree: MemoryTree, id: number) => readEditable(tree.records.get(id)!).events.map(({ input }) => input)
 
   it('ajoute un événement avec sa source, sans toucher au reste', () => {
     const tree = new MemoryTree(...sexed, ...source)
@@ -147,6 +147,87 @@ describe('événements, noms, notes et sources', () => {
     const { madeId } = apply(tree, proposal({ kind: 'act', act: null, fields: { ...blankAct(), title: 'Autre registre', repository: 'Archives fictives' } }))
     expect(tree.lines(madeId!)).toContain('1 TITL Autre registre')
     expect(refused(tree, { kind: 'act', act: null, fields: blankAct() })).toThrow(EditError)
+  })
+})
+
+describe('retirer une note', () => {
+  const noted = [
+    ...person('I1', 'Pierre /Témoin/', '1770'), '2 NOTE Vu', '2 NOTE Relu', '1 SEX M', '1 FAMS @F1@', '1 NOTE Une note', '1 NOTE En double', '1 NOTE En double', '2 SOUR @S1@', '1 NOTE <p>Mise en <b>forme</b></p>', '2 MIME text/html',
+    '1 SNOTE @N1@', '1 SNOTE @N2@', '1 OCCU fileur', '2 NOTE Vu', '1 OCCU maire', '2 NOTE Vu',
+    ...person('I2', 'Anne /Fictif/', '1775'), '1 SEX F', '1 FAMS @F1@', '1 SNOTE @N2@',
+    '0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 NOTE Sur l’union', '1 MARR', '2 DATE 1800', '2 NOTE Aux bans',
+    '0 @N1@ SNOTE Pour lui seul', '0 @N2@ SNOTE Pour les deux', '0 @S1@ SOUR', '1 TITL Registre fictif',
+  ]
+  const remove = (text: string, change: Partial<Extract<ProposalContent, { kind: 'remove-note' }>> = {}): ProposalContent =>
+    ({ kind: 'remove-note', person: { id: 1 }, isUnion: false, spouse: null, event: null, text, copy: 0, ...change })
+
+  it('retire la seule note visée, même mise en forme ou en double', () => {
+    const tree = new MemoryTree(...noted)
+    const before = tree.lines(1)
+    apply(tree, proposal(remove('Une note')))
+    expect(tree.lines(1)).toEqual(before.filter((line) => line !== '1 NOTE Une note'))
+    apply(tree, proposal(remove('Mise en forme')))
+    expect(tree.lines(1).join()).not.toContain('text/html')
+    // La seconde des deux, avec sa source : la première reste.
+    apply(tree, proposal(remove('En double', { copy: 1 })))
+    expect(tree.lines(1).filter((line) => line.includes('En double') || line.includes('@S1@'))).toEqual(['1 NOTE En double'])
+    // Elle reste retirable si l'autre est partie avant elle.
+    apply(tree, proposal(remove('En double', { copy: 1 })))
+    expect(tree.lines(1).join()).not.toContain('En double')
+  })
+
+  it('retire une note d’un événement, de la personne ou du couple, sans toucher aux autres', () => {
+    const tree = new MemoryTree(...noted)
+    const [birth, spinner] = eventsOf(tree, 1)
+    apply(tree, proposal(remove('Vu', { event: spinner! })))
+    expect(tree.lines(1).filter((line) => line === '2 NOTE Vu')).toHaveLength(2)
+    // Une autre note du même événement partie avant, ou sa date corrigée : celle-ci se retire encore.
+    apply(tree, proposal(remove('Vu', { event: birth! })))
+    apply(tree, proposal(addEvent({ id: 1 }, { ...eventsOf(tree, 1)[0]!, date: '1771' }, eventsOf(tree, 1)[0])))
+    apply(tree, proposal(remove('Relu', { event: birth! })))
+    expect(tree.lines(1).slice(0, 6).join()).not.toContain('NOTE')
+    const wedding = readEditable(tree.records.get(3)!).events[0]!.input
+    apply(tree, proposal(remove('Aux bans', { isUnion: true, spouse: { id: 2 }, event: wedding })))
+    apply(tree, proposal(remove('Sur l’union', { isUnion: true, spouse: { id: 2 } })))
+    expect(tree.lines(3)).toEqual(['0 @F1@ FAM', '1 HUSB @I1@', '1 WIFE @I2@', '1 MARR', '2 DATE 1800'])
+  })
+
+  it('une note partagée quitte cette fiche seule, et l’arbre quand plus personne ne la cite', () => {
+    const tree = new MemoryTree(...noted)
+    apply(tree, proposal(remove('Pour les deux')))
+    expect([tree.lines(1).includes('1 SNOTE @N2@'), tree.lines(2).includes('1 SNOTE @N2@'), tree.records.has(5)]).toEqual([false, true, true])
+    apply(tree, proposal(remove('Pour les deux', { person: { id: 2 } })))
+    apply(tree, proposal(remove('Pour lui seul')))
+    expect([tree.records.has(4), tree.records.has(5)]).toEqual([false, false])
+  })
+
+  it('est périmée si la note a changé ou n’est plus là', () => {
+    const tree = new MemoryTree(...noted)
+    apply(tree, proposal(remove('Une note')))
+    for (const gone of [remove('Une note'), remove('Autre'), remove('Vu'), remove('Aux bans', { isUnion: true, spouse: { id: 2 } })]) expect(refused(tree, gone)).toThrow(StaleError)
+    // Deux événements semblables, et aucun n'est celui qui a été montré : rien n'est choisi au hasard.
+    expect(refused(tree, remove('Vu', { event: eventInput('OCCU', { value: 'meunier' }) }))).toThrow(StaleError)
+  })
+
+  it('ne périme pas la correction de son événement, et n’y revient pas', () => {
+    const tree = new MemoryTree(...noted)
+    const [birth] = eventsOf(tree, 1)
+    const correction = addEvent({ id: 1 }, { ...birth!, place: 'Testigny' }, birth)
+    apply(tree, proposal(remove('Vu', { event: birth! })))
+    apply(tree, proposal(correction))
+    expect(tree.lines(1).slice(2, 6)).toEqual(['1 BIRT', '2 DATE 1770', '2 NOTE Relu', '2 PLAC Testigny'])
+  })
+
+  it('se nomme, se lit, et ne change pas de cible', () => {
+    const personOf = () => ({ name: 'Anne Fictif', sex: 'F' })
+    expect(proposalTitle(remove('a'), personOf)).toBe('Note sur Anne Fictif, à retirer')
+    expect(proposalTitle(remove('a', { event: eventInput('BIRT') }), personOf)).toBe('Note à retirer : naissance d’Anne Fictif')
+    expect(proposalTitle(remove('a', { isUnion: true, spouse: { id: 2 } }), personOf)).toBe('Note à retirer : union d’Anne Fictif et d’Anne Fictif')
+    const good = proposal(remove('Vu', { event: eventInput('BIRT'), copy: 1 }))
+    expect(readProposal(JSON.parse(JSON.stringify(good)))).toEqual(good)
+    expect(correctProposal(good, proposal(remove('Autre', { person: { id: 2 } })))?.content).toEqual(good.content)
+    for (const bad of [remove(''), remove('a', { copy: -1 }), remove('a', { person: { proposal: 3 } }), remove('a', { spouse: { id: 2 } })]) expect(readProposal(proposal(bad))).toBeUndefined()
+    expect(readProposal(proposal(remove('a'), { source: { id: 5 } }))).toBeUndefined()
   })
 })
 

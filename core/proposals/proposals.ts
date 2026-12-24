@@ -1,9 +1,10 @@
 import { actFieldsOf, applyActFields, type ActStore } from '../edit/act-entry.ts'
 import { isSingleEvent, isWebAddress, readActFields, type ActFields } from '../edit/acts.ts'
 import { addClue, addHypothesis, CASE_TEXT_MAX, isSide, type CaseInput, type Side } from '../research/cases.ts'
+import { notesIn } from '../edit/notes.ts'
 import type { ChangedRecord } from '../edit/changes.ts'
 import {
-  applyEdit, cite, EditError, FAMILY_EVENT_CHOICES, isFields, isRank, needsType, PERSON_EVENT_CHOICES, QUALITIES, readEdit, readEditable, readLine, readText, rebuild, setText,
+  applyEdit, cite, EditError, FAMILY_EVENT_CHOICES, isFields, isRank, needsType, PERSON_EVENT_CHOICES, QUALITIES, readEdit, readEditable, readLine, readText, rebuild, setText, TEXT_MAX,
   type EventInput, type Fields,
 } from '../edit/edit.ts'
 import { pedigreeOf } from '../gedcom/family-links.ts'
@@ -48,6 +49,11 @@ export type ProposalContent =
   | { kind: 'event'; person: Ref; isUnion: boolean; spouse: Ref | null; target: EventInput | null; event: EventInput }
   | { kind: 'identity'; person: Ref; given: string; surname: string; nickname: string; sex: string }
   | { kind: 'note'; person: Ref; text: string }
+  /**
+   * Note à retirer, reconnue à son texte. `event` : l'événement qui la porte, null si c'est la fiche ou l'union entière.
+   * `copy` : son rang parmi les notes de même texte au même endroit.
+   */
+  | { kind: 'remove-note'; person: Ref; isUnion: boolean; spouse: Ref | null; event: EventInput | null; text: string; copy: number }
   /**
    * `act` : l'acte à compléter, null pour un nouveau. `images` : images et PDF rangés avec les photos de l'arbre. Aucune fiche
    * ne les cite avant la validation. Seul le serveur écrit cette liste : ce qui vient d'ailleurs n'est pas lu.
@@ -219,7 +225,7 @@ export function peopleOf(content: ProposalContent): Ref[] {
   if (content.kind === 'hypothesis') return content.person ? [content.person] : []
   if (content.kind === 'person') return refsIn(content.relation)
   if (content.kind === 'link') return [content.person, ...refsIn(content.relation)]
-  return [content.person, ...(content.kind === 'event' && content.spouse ? [content.spouse] : [])]
+  return [content.person, ...('spouse' in content && content.spouse ? [content.spouse] : [])]
 }
 /** La même demande, où une personne en remplace une autre : leurs deux fiches viennent d'être réunies. Rend la même si elle n'en parle pas. */
 export function replacePerson(proposal: Proposal, from: number, to: number): Proposal {
@@ -230,7 +236,7 @@ export function replacePerson(proposal: Proposal, from: number, to: number): Pro
     ...content,
     ...('person' in content && content.kind !== 'person' && { person: move(content.person) }),
     ...('relation' in content && content.relation && { relation: { ...content.relation, of: move(content.relation.of), with: move(content.relation.with) } }),
-    ...(content.kind === 'event' && { spouse: move(content.spouse) }),
+    ...('spouse' in content && { spouse: move(content.spouse) }),
   } as ProposalContent
   return { ...proposal, content: next }
 }
@@ -260,6 +266,7 @@ export interface Layer {
   drafts: ReadonlyMap<number, GedcomStructure | null>
   add: (records: readonly RecordDraft[]) => void
 }
+const cites = (structure: GedcomStructure, xref: string): boolean => structure.children.some((child) => child.pointer === xref || cites(child, xref))
 const MEMBER_ROLES: Record<string, 'partner' | 'child'> = { HUSB: 'partner', WIFE: 'partner', CHIL: 'child' }
 
 /** L'arbre tel qu'il serait avec ces fiches. Rien n'y est écrit. */
@@ -280,7 +287,6 @@ export function layerOver(base: ActStore): Layer {
     }
     return [...found.values()]
   }
-  const cites = (structure: GedcomStructure, xref: string): boolean => structure.children.some((child) => child.pointer === xref || cites(child, xref))
   return {
     drafts,
     add(records) {
@@ -407,9 +413,29 @@ function planRelation(store: ActStore, who: Who, sex: string, { kind, pedigree, 
   return { edit: { kind, of, familyId: shared, who, marriage }, print: ['partner', namesakes(partners)], proven: null }
 }
 
-/** Un événement sans ce qui ne le décrit pas : le rang de ses notes. */
-const eventPrint = ({ notes, ...event }: EventInput) => JSON.stringify([event.tag, event.type, event.value, event.date, event.place, event.cause, notes.map(({ text }) => text)])
+const factOf = ({ tag, type, value, date, place, cause }: EventInput) => [tag, type, value, date, place, cause]
+const factPrint = (event: EventInput) => JSON.stringify(factOf(event))
+/** Un événement sans ce qui ne le décrit pas : le rang de ses notes. Les propositions en attente gardent cette empreinte : en changer la forme les périmerait. */
+const eventPrint = (event: EventInput) => JSON.stringify([...factOf(event), event.notes.map(({ text }) => text)])
+/** Le même événement, dont des notes ont pu être retirées depuis. */
+const isTarget = (event: EventInput, target: EventInput) => factPrint(event) === factPrint(target) && event.notes.every(({ text }) => target.notes.some((note) => note.text === text))
 const isSameFact = (a: EventInput, b: EventInput) => a.tag === b.tag && searchKey(a.type) === searchKey(b.type) && searchKey(a.value) === searchKey(b.value) && a.date === b.date
+
+/** La note visée, dans la première de ces fiches qui la porte. Un événement corrigé depuis se reconnaît s'il est seul de sa sorte à la porter. */
+function findNote(store: ActStore, hosts: readonly number[], { event, text, copy }: Extract<ProposalContent, { kind: 'remove-note' }>) {
+  const found = hosts.flatMap((hostId) => {
+    const record = store.read(hostId)!
+    const holders = event === null ? [{ at: null, input: null, parent: record }]
+      : readEditable(record).events.filter(({ input }) => input.tag === event.tag).map(({ at, input }) => ({ at, input, parent: record.children[at]! }))
+    return holders.flatMap(({ parent, ...holder }) => {
+      const notes = notesIn(parent, (xref) => store.read(store.idOf(xref) ?? -1)).filter((note) => note.text === text)
+      const note = notes[copy] ?? notes.at(-1)
+      return note ? [{ hostId, ...holder, note }] : []
+    })
+  })
+  if (event === null) return found[0]
+  return found.find(({ input }) => factPrint(input!) === factPrint(event)) ?? (found.length === 1 ? found[0] : undefined)
+}
 
 /** Cite l'acte, avec sa page et son niveau de confiance. */
 const citeAct = (parent: GedcomStructure, xref: string, { page, quality }: Proposal): GedcomStructure => {
@@ -510,13 +536,19 @@ export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Re
       recordOf(store, personId, 'INDI')
       const recordId = isUnion ? unionOf(store, personId, content.spouse ? idOf(content.spouse) : null) : personId
       const events = readEditable(recordOf(store, recordId, isUnion ? 'FAM' : 'INDI')).events
-      const found = target && events.find(({ input }) => eventPrint(input) === eventPrint(target))
+      const found = target && (events.find(({ input }) => eventPrint(input) === eventPrint(target)) ?? events.find(({ input }) => isTarget(input, target)))
       if (target && !found) throw new StaleError('L’information à corriger a changé depuis, ou n’est plus dans l’arbre.')
       const alike = events.filter(({ input }) => input.tag === event.tag)
       const print = target ? [] : isSingleEvent(event.tag) ? alike.map(({ input }) => eventPrint(input)) : [alike.filter(({ input }) => isSameFact(input, event)).length]
       const at = found?.at ?? null
-      // Le rang d'une note a pu changer dans la fiche, pas son texte.
-      const notes = event.notes.map((note) => (note.at === null ? note : { ...note, at: found?.input.notes[target!.notes.findIndex((one) => one.at === note.at)]?.at ?? null }))
+      // Le rang d'une note a pu changer dans la fiche, pas son texte. Celle qui a été retirée depuis ne revient pas.
+      const left = [...(found?.input.notes ?? [])]
+      const notes = event.notes.flatMap((note) => {
+        const known = note.at === null ? undefined : target?.notes.find((one) => one.at === note.at)
+        const rank = known ? left.findIndex(({ text }) => text === known.text) : -1
+        if (rank >= 0) return [{ ...note, at: left.splice(rank, 1)[0]!.at }]
+        return known?.text === note.text ? [] : [{ ...note, at: null }]
+      })
       change(recordId, (record) => applyEdit(record, { kind: 'event', at, event: { ...event, notes } }))
       const rank = at ?? drafts.get(recordId)!.after!.children.findLastIndex(({ tag }) => tag === event.tag)
       prove(recordId, (_, one) => one === rank)
@@ -542,6 +574,24 @@ export function prepareProposal(store: ActStore, proposal: Proposal, resolve: Re
       change(personId, (record) => applyEdit(record, { kind: 'notes', notes: [...known, { at: null, text: content.text }] }))
       const rank = drafts.get(personId)!.after!.children.findLastIndex(({ tag }) => tag === 'NOTE')
       prove(personId, (_, at) => at === rank)
+      return done(null, [])
+    }
+    case 'remove-note': {
+      const personId = idOf(content.person)
+      recordOf(store, personId, 'INDI')
+      const spouseId = content.spouse && idOf(content.spouse)
+      const hosts = content.isUnion ? familiesOf(store, personId, 'partner').filter((id) => spouseId === null || membersOf(store, id, 'partner').includes(spouseId)) : [personId]
+      const found = findNote(store, hosts, content)
+      if (!found) throw new StaleError('Cette note a changé depuis, ou n’est plus dans l’arbre.')
+      const { hostId, at, note } = found
+      const without = (parent: GedcomStructure) => rebuild(parent, new Map([[note.at, null]]))
+      change(hostId, (record) => (at === null ? without(record) : rebuild(record, new Map([[at, without(record.children[at]!)]]))))
+      // Une note partagée que plus rien ne cite ne se verrait plus nulle part, mais resterait dans l'export.
+      const { shared } = note
+      const sharedId = shared === undefined ? undefined : store.idOf(shared)
+      if (shared !== undefined && sharedId !== undefined && !cites(drafts.get(hostId)!.after!, shared) && store.citing(shared).every((id) => id === hostId)) {
+        drafts.set(sharedId, { recordId: sharedId, before: store.read(sharedId)!, after: null })
+      }
       return done(null, [])
     }
     case 'act': {
@@ -582,6 +632,13 @@ export function proposalTitle(content: ProposalContent, personOf: (ref: Ref) => 
     }
     case 'identity': return `Nom ou sexe ${ofPerson(personOf(content.person).name)}, à corriger`
     case 'note': return `Note sur ${personOf(content.person).name}`
+    case 'remove-note': {
+      const { person, spouse, isUnion, event } = content
+      const who = `${ofPerson(personOf(person).name)}${spouse ? ` et ${ofPerson(personOf(spouse).name)}` : ''}`
+      if (!event) return isUnion ? `Note à retirer : union ${who}` : `Note sur ${personOf(person).name}, à retirer`
+      const label = needsType(event.tag) && event.type ? event.type : eventLabel(event.tag)
+      return `Note à retirer : ${label.charAt(0).toLowerCase()}${label.slice(1)} ${who}`
+    }
     case 'act': return `Source${content.act === null ? '' : ' à compléter'} : ${content.fields.title}`
     case 'hypothesis': return `Hypothèse : ${brief(content.text) || personOf(content.person!).name}`
     case 'clue': return `Indice : ${brief(content.text)}`
@@ -658,6 +715,13 @@ function readContent(value: Fields): ProposalContent | undefined {
     const text = readText(value.text, REASON_MAX * 5)
     return text === undefined ? undefined : { kind, person, text: text.trim() }
   }
+  if (kind === 'remove-note') {
+    const { isUnion, copy } = value
+    const [spouse, event, text] = [readOptional(value.spouse, readRef), readOptional(value.event, readEventInput), readText(value.text, TEXT_MAX)]
+    // Ce qui n'est encore que proposé se corrige ou se retire autrement.
+    if (!('id' in person) || typeof isUnion !== 'boolean' || !isRank(copy) || spouse === undefined || (spouse && !isUnion) || event === undefined || !text) return undefined
+    return { kind, person, isUnion, spouse, event, text, copy }
+  }
   if (kind === 'identity') {
     const [given, surname, nickname, sex] = [readLine(value.given), readLine(value.surname), readLine(value.nickname), readLine(value.sex)]
     return given === undefined || surname === undefined || nickname === undefined || sex === undefined ? undefined : { kind, person, given, surname, nickname, sex }
@@ -675,7 +739,7 @@ export function readProposal(value: unknown): Proposal | undefined {
   if (!isFields(value) || !isFields(value.content)) return undefined
   const [content, source, page, quality, reason] = [readContent(value.content), readOptional(value.source, readRef), readLine(value.page), readLine(value.quality), readText(value.reason, REASON_MAX)?.trim()]
   if (!content || source === undefined || page === undefined || quality === undefined || reason === undefined) return undefined
-  if (!(QUALITIES as readonly string[]).includes(quality) || ((content.kind === 'act' || content.kind === 'hypothesis') && source !== null)) return undefined
+  if (!(QUALITIES as readonly string[]).includes(quality) || ((content.kind === 'act' || content.kind === 'hypothesis' || content.kind === 'remove-note') && source !== null)) return undefined
   return { content, source, page, quality, reason }
 }
 
@@ -697,7 +761,7 @@ function aimAs(before: ProposalContent, next: ProposalContent): ProposalContent 
   if (before.kind === 'event' && next.kind === 'event') {
     return { ...before, event: { ...next.event, tag: before.event.tag } }
   }
-  if (isLead(before) || isLead(next) || before.kind === 'act' || next.kind === 'act' || before.kind === 'person' || next.kind === 'person') return before
+  if (isLead(before) || isLead(next) || before.kind === 'remove-note' || before.kind === 'act' || next.kind === 'act' || before.kind === 'person' || next.kind === 'person') return before
   return { ...next, person: before.person } as ProposalContent
 }
 

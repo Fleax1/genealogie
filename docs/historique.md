@@ -1242,6 +1242,27 @@ Demandé par le propriétaire le 23 décembre 2026.
 - Ouvre un arbre le jour anniversaire d'un ancêtre : « Ce jour-là » est sous l'individu racine.
 - Le lendemain, la ligne a disparu ou changé.
 
+## Lot 46. Claude propose de retirer une note
+
+Demandé par le propriétaire le 24 décembre 2026 : « le mcp doit pouvoir retirer des notes ».
+
+**Contenu**
+- `get_person` donne un `noteId` à chaque note d'une fiche, d'un événement ou d'une union. `propose_note_removal` propose de la retirer.
+- Rien ne part sans validation. Une validation s'annule dans l'historique.
+
+**Critères de fin**
+- Une seule note est visée, même si une autre porte le même texte.
+- Une note changée ou déjà partie périme la proposition.
+- Une note qui parle d'une personne masquée n'a pas de numéro et ne peut pas être visée.
+
+**Choix par défaut, à confirmer par le propriétaire**
+- Claude ne le propose que si on le lui demande, ou si la note est fausse, en double ou reprise ailleurs.
+- Une note partagée ne quitte que la fiche visée. Quand plus rien ne la cite, elle quitte aussi l'arbre.
+- Les notes d'un nom et d'une source ne sont pas concernées.
+
+**À vérifier par toi**
+- Dans une nouvelle conversation, demande à Claude de retirer une note d'une fiche, puis valide sur la page « Propositions ».
+
 ## Menu, 23 décembre 2026
 
 Demande du propriétaire : « Il faut revoir le menu ». Huit onglets se touchaient sur téléphone, sous deux rangées d'en-tête.

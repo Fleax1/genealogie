@@ -290,13 +290,20 @@ const compactOf = <T extends object>(value: T) =>
 /** Numéro d'un événement, d'après sa fiche et son rang. Claude le redonne pour proposer de le corriger. */
 type EventIdOf = (recordId: number, at: number) => string
 
-function sheetReader(source: ClaudeSource, isFull: boolean, eventIdOf?: EventIdOf) {
+/** Numéro d'une note. `noteAt` : son rang dans l'événement, quand c'est un événement qui la porte. */
+type NoteIdOf = (recordId: number, at: number, noteAt?: number) => string | undefined
+export interface SheetIds {
+  idOf: EventIdOf
+  noteIdOf: NoteIdOf
+}
+
+function sheetReader(source: ClaudeSource, isFull: boolean, ids?: SheetIds) {
   const text = (value: string | undefined) => (value === undefined ? undefined : cutText(value, isFull))
   const cite = ({ actId, title, page, author, publication, repository, register, view, link, quality, text: copy, notes, media }: Citation) => ({
     title, ...compactOf({ actId, page, author, publication, repository, register, view, link, quality, text: text(copy), notes: notes.map((one) => cutText(one, isFull)), images: media.length || undefined }),
   })
-  const attach = ({ notes, citations, media }: Attachments) => compactOf({
-    notes: notes.map((note) => ({ text: cutText(note.text, isFull), ...compactOf({ sources: note.citations.map(cite) }) })),
+  const attach = ({ notes, citations, media }: Attachments, noteId?: (at: number) => string | undefined) => compactOf({
+    notes: notes.map((note) => ({ text: cutText(note.text, isFull), ...compactOf({ noteId: note.at === undefined ? undefined : noteId?.(note.at), sources: note.citations.map(cite) }) })),
     sources: citations.map(cite),
     images: media.length || undefined,
   })
@@ -309,10 +316,10 @@ function sheetReader(source: ClaudeSource, isFull: boolean, eventIdOf?: EventIdO
     return {
       event: label,
       ...compactOf({
-        eventId: at === undefined ? undefined : eventIdOf?.(familyId ?? personId, at), value, date: date ? formatDate(date) : undefined, dateInWords: datePhrase, place, address, age: age ? formatAge(age) : undefined, cause,
+        eventId: at === undefined ? undefined : ids?.idOf(familyId ?? personId, at), value, date: date ? formatDate(date) : undefined, dateInWords: datePhrase, place, address, age: age ? formatAge(age) : undefined, cause,
         with: partners && refsIn(source, partners), people: associates.map(associate), isAlternative: isOther,
       }),
-      ...attach(rest),
+      ...attach(rest, (noteAt) => (at === undefined ? undefined : ids?.noteIdOf(familyId ?? personId, at, noteAt))),
     }
   }
   return { attach, associate, event }
@@ -329,26 +336,26 @@ function familyOf({ tree }: ClaudeSource, id: number) {
 }
 
 /** Fiche complète. D'une personne masquée, il ne reste que sa place dans l'arbre. */
-export function personSheet(source: ClaudeSource, details: PersonDetails, isFull = false, eventIdOf?: EventIdOf): PersonRef & { sosa?: string[] } & Partial<ReturnType<typeof factsOf>> {
+export function personSheet(source: ClaudeSource, details: PersonDetails, isFull = false, ids?: SheetIds): PersonRef & { sosa?: string[] } & Partial<ReturnType<typeof factsOf>> {
   const person = source.tree.personOf.get(details.id)
   const sosa = numbersIn(source.ancestors, details.id)
   return {
     ...(person ? refOf(person) : { id: details.id, name: displayName(undefined) }),
     ...(sosa.length > 0 && { sosa }),
-    ...(person && !person.isHidden ? factsOf(source, details, person, isFull, eventIdOf) : { family: familyOf(source, details.id) }),
+    ...(person && !person.isHidden ? factsOf(source, details, person, isFull, ids) : { family: familyOf(source, details.id) }),
   }
 }
 
-function factsOf(source: ClaudeSource, details: PersonDetails, { id, sex }: CompactPerson, isFull: boolean, eventIdOf: EventIdOf | undefined) {
-  const { attach, associate, event } = sheetReader(source, isFull, eventIdOf)
+function factsOf(source: ClaudeSource, details: PersonDetails, { id, sex }: CompactPerson, isFull: boolean, ids: SheetIds | undefined) {
+  const { attach, associate, event } = sheetReader(source, isFull, ids)
   return {
     ...compactOf({ sex }),
     names: details.names.map(({ text, label, nickname, ...rest }) => ({ name: text, ...compactOf({ kind: label, nickname }), ...attach(rest) })),
     events: details.events.map((one) => event(id, one)),
     family: familyOf(source, id),
-    ...attach(details.about),
+    ...attach(details.about, (at) => ids?.noteIdOf(id, at)),
     ...compactOf({
-      aboutUnions: details.unions.map(({ familyId, ...rest }) => ({ with: refsIn(source, source.tree.unions.get(id)?.find((one) => one.id === familyId)?.partners.filter((one) => one !== id) ?? []), ...attach(rest) })),
+      aboutUnions: details.unions.map(({ familyId, ...rest }) => ({ with: refsIn(source, source.tree.unions.get(id)?.find((one) => one.id === familyId)?.partners.filter((one) => one !== id) ?? []), ...attach(rest, (at) => ids?.noteIdOf(familyId, at)) })),
       relatedPeople: details.associates.map(associate),
       citedIn: details.appearances.map(({ personIds, role, event: label, date }) => ({ people: refsIn(source, personIds), role, ...compactOf({ event: label, date: date ? formatDate(date) : undefined }) })),
       gaps: gapsIn(source, id),

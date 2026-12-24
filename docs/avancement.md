@@ -8,7 +8,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 
 ## Où en est-on
 
-**Les sept phases prévues sont faites, et les lots 38 à 45 ajoutés ensuite aussi.** Il reste les vérifications du propriétaire, et un essai du partage avec un vrai invité. Détail des phases dans `docs/historique.md`.
+**Les sept phases prévues sont faites, et les lots 38 à 46 ajoutés ensuite aussi.** Il reste les vérifications du propriétaire, et un essai du partage avec un vrai invité. Détail des phases dans `docs/historique.md`.
 
 | Lot | État |
 | --- | --- |
@@ -60,6 +60,7 @@ Référence fonctionnelle unique : `docs/cahier-des-charges.md`. Ce fichier suit
 | 43. Plus de contexte pour Claude | Fait le 23 décembre 2026, à vérifier avec le vrai Claude |
 | 44. Lien direct vers les registres d'une commune | Fait le 23 décembre 2026, à vérifier à l'écran |
 | 45. « Ce jour-là » sur l'accueil d'un arbre | Fait le 23 décembre 2026, à vérifier à l'écran |
+| 46. Claude propose de retirer une note | Fait le 24 décembre 2026, à vérifier avec le vrai Claude |
 
 ## Règles Git
 

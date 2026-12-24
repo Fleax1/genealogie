@@ -188,7 +188,7 @@ const unionsOf = (db: Pick<AppDatabase, 'select'>, { treeId }: TreeScope, id: nu
     .orderBy(asc(familyMembers.position))
     .all()
 
-/** `hasRanks` : donne le rang des événements dans leur fiche même à qui ne peut pas la modifier. Claude en a besoin pour en désigner un. */
+/** `hasRanks` : donne le rang des notes, et celui des événements dans leur fiche même à qui ne peut pas la modifier. Claude en a besoin pour en désigner un. */
 export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number, shields: Shields, hasRanks = false): PersonDetails | undefined {
   return db.transaction((tx) => {
     const { treeId } = scope
@@ -241,6 +241,7 @@ export function readPersonDetails(db: AppDatabase, scope: TreeScope, id: number,
       { id, structure: clean(person.structure, id), families: keepShown(unions), citedIn: keepShown(citedIn) },
       reader,
       isEditable || hasRanks,
+      hasRanks,
     )
     if (isEditable) {
       details.editable = [person, ...unions].map(({ id: recordId, structure }) => ({ recordId, revision: revisionOf(structure), ...readEditable(structure) }))

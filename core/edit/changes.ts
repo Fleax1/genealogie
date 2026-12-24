@@ -8,7 +8,7 @@ import { confidenceLabel, lifeLabel, nameTypeLabel, pedigreeLabel, roleLabel, se
 import { readLife } from '../tree/life-signs.ts'
 import { displayName } from '../text/names.ts'
 import { printOf } from '../merge/merge-record.ts'
-import { labelOf } from '../tree/person-details.ts'
+import { labelOf, noteText } from '../tree/person-details.ts'
 import { PORTRAIT_TAG } from './photos.ts'
 import { cleanPlace } from '../text/text.ts'
 
@@ -62,7 +62,7 @@ export interface TreeHistory {
 }
 
 const EVENTS = new Set([...INDIVIDUAL_EVENTS, ...FAMILY_EVENTS])
-/** Nom de la personne ou titre de l'acte que vise un lien. undefined si elle n'est plus connue. */
+/** Nom de la personne, titre de l'acte ou texte de la note partagée que vise un lien. undefined si elle n'est plus connue. */
 type NameOf = (pointer: string) => string | undefined
 /** Liens de famille. Côté personne, seule la nature de la filiation se lit : la famille cite déjà ses membres. */
 const MEMBERS: Record<string, string> = { HUSB: 'Conjoint', WIFE: 'Conjoint', CHIL: 'Enfant' }
@@ -82,6 +82,8 @@ export function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
     const [nickname, type] = [textOf(structure, 'NICK'), textOf(structure, 'TYPE')]
     return [displayName(readName(structure)), nickname && `dit « ${nickname} »`, type && nameTypeLabel(type).toLowerCase()].filter(Boolean).join(', ')
   }
+  if (tag === 'NOTE') return noteText(structure)
+  if (tag === 'SNOTE') return (pointer && nameFor(pointer)) ?? 'note partagée'
   if (tag === 'SEX') return sexLabel(payload)
   if (tag === 'OBJE') return textOf(structure, 'TITL') ? `« ${textOf(structure, 'TITL')} »` : 'sans légende'
   if (tag === PORTRAIT_TAG) return 'image choisie'
@@ -100,7 +102,7 @@ export function summaryOf(structure: GedcomStructure, nameFor: NameOf): string {
 export function nameOf(structure: GedcomStructure): string {
   if (structure.tag === 'NAME') return 'Nom'
   if (structure.tag === 'SEX') return 'Sexe'
-  if (structure.tag === 'NOTE') return 'Note'
+  if (structure.tag === 'NOTE' || structure.tag === 'SNOTE') return 'Note'
   if (structure.tag === 'OBJE') return 'Photo'
   if (structure.tag === PORTRAIT_TAG) return 'Portrait'
   if (structure.tag === 'FAMC') return 'Filiation'
@@ -149,7 +151,7 @@ export function describeLine(before: GedcomStructure | null, after: GedcomStruct
 }
 
 /** Ce qui se lit à part de l'événement : ses notes, ses sources et les personnes qu'il cite. */
-const partsOf = ({ tag, children }: GedcomStructure) => (EVENTS.has(tag) || tag === 'NAME' ? children.filter((child) => ['NOTE', 'SOUR', 'ASSO'].includes(child.tag)) : [])
+const partsOf = ({ tag, children }: GedcomStructure) => (EVENTS.has(tag) || tag === 'NAME' ? children.filter((child) => ['NOTE', 'SNOTE', 'SOUR', 'ASSO'].includes(child.tag)) : [])
 
 function compare(before: readonly GedcomStructure[], after: readonly GedcomStructure[], nameFor: NameOf, prefix = ''): ChangeLine[] {
   const same = new Map<string, number>()
